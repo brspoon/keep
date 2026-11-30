@@ -614,9 +614,9 @@ class CandidateReviewTests(unittest.TestCase):
                    json.loads((ROOT / 'docs/image-exceptions.json').read_text()))
         policy_bytes = policy_path.read_bytes()
         for arch in DIRECT:
-            for day, status in ((datetime.date(2026, 11, 25), 0),
-                                (datetime.date(2026, 12, 2), 0),
-                                (datetime.date(2026, 12, 3), 1)):
+            for day, status in ((datetime.date(2026, 11, 30), 0),
+                                (datetime.date(2026, 12, 9), 0),
+                                (datetime.date(2026, 12, 10), 1)):
                 with self.subTest(arch=arch, day=day), chdir(self.root), \
                      patch.object(review_image, 'current_day', return_value=day), \
                      redirect_stdout(io.StringIO()):
