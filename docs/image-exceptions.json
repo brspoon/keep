@@ -1357,7 +1357,7 @@
       "review": {
         "reviewed_on": "2026-11-30",
         "deadline": "2026-12-09",
-        "approval": "Following the November 10 review, the November 30 user-approved renewal continues only CVE-2026-119586 at High severity for the exact APK sqlite-libs 3.54.1-r0 Grype NVD CPE match shown here, and only when the exact scanned image configuration is independently bound to complete runtime and all-layer proof that the vulnerable SQLite command-line shell is absent. Keep the raw finding visible; do not mark the library fixed or suppress the report. Through December 2, 2026 UTC inclusive. No other package, architecture identity, CPE, matcher, constraint or finding is approved; no automatic future renewal.",
+        "approval": "Following the November 10 review, the November 30 user-approved renewal continues only CVE-2026-119586 at High severity for the exact APK sqlite-libs 3.54.1-r0 Grype NVD CPE match shown here, and only when the exact scanned image configuration is independently bound to complete runtime and all-layer proof that the vulnerable SQLite command-line shell is absent. Keep the raw finding visible; do not mark the library fixed or suppress the report. Through December 9, 2026 UTC inclusive. No other package, architecture identity, CPE, matcher, constraint or finding is approved; no automatic future renewal.",
         "remove_when": "Retire this component review when the exact finding disappears from complete unsuppressed scans after a verified upstream/package/matcher correction, or if the image shell status is no longer proven absent. Require all source, provenance, native and hosted-analysis gates."
       }
     }
