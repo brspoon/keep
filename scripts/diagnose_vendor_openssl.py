@@ -15,7 +15,10 @@ def main():
     probe = """
 import hashlib
 import json
+import os
 from pathlib import Path
+import posixpath
+import tarfile
 from runtime_dependency_checks import exercise_openssl, exercise_python_tls, verify_loaded_library
 import sys
 
@@ -25,7 +28,11 @@ assert hashlib.sha256(b'abc').hexdigest() == 'ba7816bf8f01cfea414140de5dae2223b0
 maps = Path('/proc/self/maps').read_text()
 for library, expected in zip(('libssl', 'libcrypto'), sys.argv[1:]):
     verify_loaded_library(Path(f'/usr/lib/{library}.so.3'), library + '.so', maps, expected)
-print(json.dumps({'runtime_version': version, 'tls_passed': True, 'mapped_hashes_verified': True}))
+if sys.platform != 'linux' or os.name != 'posix' or tarfile.os.path is not posixpath:
+    raise RuntimeError('Expected the POSIX tarfile path implementation in the Keep runtime')
+print(json.dumps({'runtime_version': version, 'tls_passed': True, 'mapped_hashes_verified': True,
+                  'python_platform': sys.platform, 'tarfile_path_module': tarfile.os.path.__name__,
+                  'tarfile_sha256': hashlib.sha256(Path(tarfile.__file__).read_bytes()).hexdigest()}))
 """
     with Path(f'vendor-openssl-runtime-{arch}.json').open('w') as report:
         subprocess.run(['docker', 'run', '--rm', '--network', 'none', '--read-only',

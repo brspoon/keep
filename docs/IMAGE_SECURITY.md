@@ -1046,3 +1046,12 @@ report. The [CPython issue](https://github.com/python/cpython/issues/161323)
 identifies Windows-specific tarfile behavior. Keep uses Linux containers.
 The finding still blocks automated qualification under the current policy
 until the scanner corrects the match or an exact review is approved.
+
+[Run 47225596228](https://github.com/brspoon/keep/actions/runs/47225596228)
+repeated the diagnostic using the vendor candidate target built from Keep
+source at commit `4390c46`. The native jobs again verified the mapped library
+hashes, passed TLS, and found zero OpenSSL matches in either scanner. Scout
+reported only the existing musl match. Grype reported ten Python matches
+(including CVE-2026-107784) and one SQLite match on each architecture. These
+were diagnostic scans, so the successful jobs do not indicate policy approval
+or release qualification.
