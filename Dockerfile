@@ -89,7 +89,7 @@ RUN ["/usr/bin/python3.14", "-B", "/opt/runtime-build-tools/build_patched_socket
 FROM socket-build-inputs AS socket-builder
 RUN ["/usr/bin/python3.14", "-B", "/opt/runtime-build-tools/build_patched_socket.py", "--build", "--output", "/opt/runtime-packages/socket-patched"]
 
-FROM dhi.io/python:3.14-alpine3.24@sha256:b945ad65f9dcea58d20d119a7a7d650517cb9d27ad26031ac5a6d3ceeaa972f7
+FROM dhi.io/python:3.14-alpine3.24@sha256:b945ad65f9dcea58d20d119a7a7d650517cb9d27ad26031ac5a6d3ceeaa972f7 AS runtime
 USER 0
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH="/venv/bin:$PATH"
 WORKDIR /app
@@ -131,3 +131,19 @@ USER 10001:10001
 EXPOSE 5000
 ENTRYPOINT []
 CMD ["gunicorn", "--no-control-socket", "--bind", "0.0.0.0:5000", "--workers", "1", "--threads", "4", "--timeout", "60", "app:app"]
+
+# Build the vendor candidate from the same source and runtime stages as Keep.
+FROM runtime-inputs AS vendor-openssl-inputs
+ARG TARGETARCH
+COPY scripts/dhi_openssl_packages.py /opt/runtime-build-tools/
+RUN ["python", "-B", "-c", "import os, sys; sys.path.insert(0, '/opt/runtime-build-tools'); from dhi_openssl_packages import prepare_packages; prepare_packages(os.environ['TARGETARCH'], '/opt/vendor-openssl')"]
+
+FROM runtime AS vendor-openssl-candidate
+USER 0
+RUN --mount=from=package-manager,source=/sbin/apk,target=/sbin/apk \
+    --mount=from=package-manager,source=/usr/lib/libapk.so.3.0.0,target=/usr/lib/libapk.so.3.0.0 \
+    --mount=from=vendor-openssl-inputs,source=/opt/vendor-openssl,target=/opt/vendor-openssl \
+    ["python", "-B", "-c", "from pathlib import Path; import subprocess; root = Path('/opt/vendor-openssl'); subprocess.run(['/sbin/apk', 'add', '--no-network', '--repositories-file', '/dev/null', '--keys-dir', str(root / 'keys'), '--no-cache', '--upgrade', *map(str, sorted(root.glob('*.apk')))], check=True); Path('/app/OPENSSL_SECURITY.json').unlink(); Path('/app/OPENSSL_BUILD.json').unlink()"]
+USER 10001:10001
+
+FROM runtime AS release

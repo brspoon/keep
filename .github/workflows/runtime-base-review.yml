@@ -468,15 +468,20 @@ jobs:
           - runner: ubuntu-24.04-arm
             arch: arm64
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 16
+    timeout-minutes: 60
     env:
       REVIEW_ARCH: ${{ matrix.arch }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Install and check the signed replacement in a disposable Keep image
-        run: python3 -B scripts/diagnose_vendor_openssl.py
+      - name: Build and check the signed replacement using the Keep Dockerfile
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login dhi.io --username "$DOCKERHUB_USERNAME" --password-stdin
+          python3 -B scripts/diagnose_vendor_openssl.py
       - name: Read unfiltered Scout findings
         if: ${{ !cancelled() }}
         env:

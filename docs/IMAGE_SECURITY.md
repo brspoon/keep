@@ -1029,3 +1029,20 @@ may pass only with complete source-bound native replacement evidence and the
 existing review deadline; raw findings and hosted counts remain visible.
 No FIPS certification is claimed. Other finding scopes and deadlines remain
 unchanged, and all release, source, notice and hosted-image gates still apply.
+
+### Docker OpenSSL 3.5.10-r2 diagnostic
+
+[Run 47224448495](https://github.com/brspoon/keep/actions/runs/47224448495)
+installed the signed Docker OpenSSL, libssl3 and libcrypto3 APKs over the
+published Keep 2.30.8 native images. Both architectures loaded the pinned
+OpenSSL 3.5.10 libraries, passed the TLS checks, and reported zero OpenSSL
+findings in the unfiltered Scout and Grype reports. This tests the APK
+replacement in disposable images. Qualification still requires the regular
+Keep build and its package source, native runtime, and scanner checks.
+
+Grype also reported CVE-2026-107784 at Medium on both architectures for
+Python 3.14.10-r1 through its generic CPE matcher, with no fixed version in the
+report. The [CPython issue](https://github.com/python/cpython/issues/161323)
+identifies Windows-specific tarfile behavior. Keep uses Linux containers.
+The finding still blocks automated qualification under the current policy
+until the scanner corrects the match or an exact review is approved.
