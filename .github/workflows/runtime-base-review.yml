@@ -2,6 +2,10 @@ name: Review vendor runtime candidate
 on:
   workflow_dispatch:
     inputs:
+      openssl_vendor_diagnostic:
+        type: boolean
+        default: false
+        description: Check signed DHI OpenSSL r3 against the published Keep runtime on both architectures
       openssl_preparation:
         type: boolean
         default: false
@@ -34,7 +38,7 @@ permissions:
   contents: read
 jobs:
   review:
-    if: ${{ !inputs.qualification && !inputs.expat_preparation && !inputs.socket_preparation && !inputs.sqlite_preparation && github.repository == 'brspoon/keep' && github.ref == 'refs/heads/main' }}
+    if: ${{ !inputs.openssl_vendor_diagnostic && !inputs.qualification && !inputs.expat_preparation && !inputs.socket_preparation && !inputs.sqlite_preparation && github.repository == 'brspoon/keep' && github.ref == 'refs/heads/main' }}
     strategy:
       fail-fast: false
       matrix:
@@ -452,3 +456,45 @@ jobs:
       - name: Inspect the published native hashlib boundary without changing OpenSSL outside disposable processes
         run: |
           docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m -v "$PWD/scripts/hashlib_security_checks.py:/checks.py:ro" brspoon/keep@sha256:ca33eda31a70a38aff259ecc2157f00d61f9fbc3dfddc878ebdfe4dc2908506a python -I -S -B /checks.py --diagnose
+
+  openssl-vendor-diagnostic:
+    if: ${{ inputs.openssl_vendor_diagnostic && github.repository == 'brspoon/keep' && startsWith(github.ref, 'refs/heads/brspoon/') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 16
+    env:
+      REVIEW_ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install and check the signed replacement in a disposable Keep image
+        run: python3 -B scripts/diagnose_vendor_openssl.py
+      - name: Read unfiltered Scout findings
+        if: ${{ !cancelled() }}
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          docker image inspect keep-openssl-diagnostic >/dev/null
+          python3 -B scripts/inspect_candidate.py --scan-only --image keep-openssl-diagnostic --prefix vendor-openssl
+      - name: Read unfiltered Grype findings
+        if: ${{ !cancelled() }}
+        run: |
+          docker image inspect keep-openssl-diagnostic >/dev/null
+          bash scripts/scan_image.sh keep-openssl-diagnostic vendor-openssl-grype.json --report-only
+      - name: Retain original diagnostic reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: vendor-openssl-3.5.10-r2-${{ matrix.arch }}
+          path: vendor-openssl-*.json
+          if-no-files-found: warn
+          retention-days: 7

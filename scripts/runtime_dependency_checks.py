@@ -329,13 +329,13 @@ def exercise_expat():
     return EXPAT_VERSION
 
 
-def exercise_openssl():
+def exercise_openssl(version=OPENSSL_VERSION):
     import ssl
 
     # CPython decodes OpenSSL 3's 0xMNN00PP0 number using the legacy five
     # fields, so the patch release is the fourth field, not the third.
-    require(ssl.OPENSSL_VERSION.startswith('OpenSSL ' + OPENSSL_VERSION + ' ')
-            and ssl.OPENSSL_VERSION_INFO == (3, 5, 0, 9, 0),
+    require(ssl.OPENSSL_VERSION.startswith('OpenSSL ' + version + ' ')
+            and ssl.OPENSSL_VERSION_INFO == (3, 5, 0, int(version.rsplit('.', 1)[1]), 0),
             'Unexpected ordinary ssl version')
     context = ssl.create_default_context()
     require(context.verify_mode == ssl.CERT_REQUIRED and context.check_hostname
@@ -350,7 +350,7 @@ def exercise_openssl():
         require(outgoing.pending > 0, 'TLS object did not produce a normal ClientHello')
     else:
         raise ValueError('TLS object unexpectedly completed without a peer')
-    return OPENSSL_VERSION
+    return version
 
 
 def memory_tls_handshake(client, server, client_in, client_out, server_in, server_out):
