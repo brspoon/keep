@@ -201,7 +201,7 @@ def check_native_wheels(inventory, lock, arch):
             raise ValueError('Runtime native wheel differs from reviewed source: ' + wheel['package'])
 
 
-def check_runtime(inventory, lock, os_lock, arch, *, root=ROOT):
+def check_runtime(inventory, lock, os_lock, arch, *, root=ROOT, vendor_openssl=None):
     """Cover exactly the packages in the candidate, including build identities."""
     if not isinstance(inventory, dict) or not inventory.get('python') or not inventory.get('os_packages'):
         raise ValueError('A complete candidate runtime inventory is required')
@@ -218,6 +218,16 @@ def check_runtime(inventory, lock, os_lock, arch, *, root=ROOT):
             if row['name'] in expected:
                 raise ValueError('Duplicate OS package in reviewed source map')
             expected[row['name']] = (row['version'], origin['origin'], row['build_commit'], row['license'])
+    if vendor_openssl is not None:
+        from dhi_openssl_packages import APK_VERSION, PACKAGE_SHA256
+        if vendor_openssl['package_version'] != APK_VERSION:
+            raise ValueError('OpenSSL vendor source lock version differs')
+        for name in PACKAGE_SHA256[arch]:
+            if expected.get(name, (None, None))[1] != 'openssl':
+                raise ValueError('OpenSSL vendor package is outside the reviewed source map')
+            expected[name] = (APK_VERSION, 'openssl', vendor_openssl['package_build_commit'], 'Apache-2.0')
+        if 'openssl_replacement' in inventory:
+            raise ValueError('Vendor OpenSSL runtime still declares the local overlay')
     actual = {}
     for row in inventory['os_packages']:
         if row['name'] in actual:
@@ -233,7 +243,7 @@ def check_runtime(inventory, lock, os_lock, arch, *, root=ROOT):
     if any(row['origin'] == 'sqlite' for row in os_lock['origins']):
         from collect_package_sources import verify_sqlite_replacement
         verify_sqlite_replacement(inventory, arch, root=root)
-    if any(row['origin'] == 'openssl' for row in os_lock['origins']):
+    if vendor_openssl is None and any(row['origin'] == 'openssl' for row in os_lock['origins']):
         from collect_package_sources import verify_openssl_replacement
         verify_openssl_replacement(inventory, arch, root=root)
     check_native_wheels(inventory, lock, arch)
@@ -731,8 +741,10 @@ def retain_packages(source, destination, os_lock, arch, *, material_inspector=No
                 coverage.append(retain_signed_alpine(package_root, target / 'public-sources',
                     origin, result, arch, runtime_inventory))
             elif name == 'openssl' and base_source is not None and runtime_inventory is not None:
+                openssl_inventory = (read_json(base_source, 'base-runtime-inventory.json')
+                                     if 'openssl_vendor' in report else runtime_inventory)
                 coverage.append(retain_openssl(package_root, target / 'public-sources', origin, result, arch,
-                    base_source=base_source, os_lock=os_lock, runtime_inventory=runtime_inventory))
+                    base_source=base_source, os_lock=os_lock, runtime_inventory=openssl_inventory))
             else:
                 coverage.append(retain_timezone(package_root, target / 'public-sources', origin, result, arch))
             continue
@@ -977,7 +989,9 @@ def consolidate_notices(stage, os_lock, arch, runtime_inventory=None, *, selecte
     if openssl.exists():
         origins = [row for row in os_lock['origins'] if row['origin'] == 'openssl']
         import_public_notices(openssl, public / 'openssl', origin='openssl', architecture=arch,
-            package_spec=origins[0], base_provenance=provenance, runtime_inventory=runtime_inventory)
+            package_spec=origins[0], base_provenance=provenance,
+            runtime_inventory=(read_json(stage / 'original-base', 'base-runtime-inventory.json')
+                               if (stage / 'openssl-vendor').is_dir() else runtime_inventory))
     expat = stage / 'os-packages/expat/public-sources'
     if expat.exists():
         origins = [row for row in os_lock['origins'] if row['origin'] == 'expat']
@@ -1333,6 +1347,38 @@ def build_bundle(sources, architecture, runtime_inventory, output, *, root=ROOT,
             'provider_bound_origins': len(provider_bound), 'public_source_fallbacks': public_fallbacks}
 
 
+def retain_vendor_openssl(package_root, output, arch, lock, *, fetch):
+    from check_vendor_openssl_sources import check
+    from package_source_notices import _inspect_records
+
+    source = package_root / 'openssl-vendor'
+    acquired = read_json(source, 'manifest.json')
+    by_url = {row['url']: name for name, row in lock['materials'].items()}
+
+    def source_fetch(url):
+        return regular(source, by_url[url]).read_bytes() if url in by_url else fetch(url)
+
+    checked = check(arch, lock, output=output, fetch=source_fetch)
+    if acquired != checked or read_json(package_root, 'package-sources.json').get('openssl_vendor') != checked:
+        raise ValueError('OpenSSL vendor source evidence differs from the verified materials')
+    for name, checksum in checked['notice_sha256'].items():
+        if file_sha(regular(source, name)) != checksum:
+            raise ValueError('OpenSSL acquired notice differs from the verified bytes')
+    archive = next(name for name in lock['materials'] if name.endswith('.tar.gz'))
+    binding = {'origin': 'openssl-vendor', 'version': lock['package_version'], 'architecture': arch,
+               'provider_oci_binding': False, 'source_image_digest': None,
+               'binding_method': 'Pinned public inputs and verified Docker APKs',
+               'source_url': lock['materials'][archive]['url']}
+    records = [{'path': name, 'source_path': name, 'type': 'file', 'sha256': digest,
+                'bytes': (output / name).stat().st_size} for name, digest in
+               {archive: lock['materials'][archive]['sha256'], **checked['notice_sha256']}.items()]
+    report = _inspect_records(output, output / 'source-notices', origin='openssl-vendor',
+        version=lock['package_version'], architecture=arch, manifest={'files': records}, binding=binding)
+    if not report['success']:
+        raise ValueError('Vendor OpenSSL source notices are incomplete')
+    return checked
+
+
 def prepare_notices(sources, architecture, runtime_inventory, output, *, root=ROOT,
                     fetch=fetch_source, material_inspector=None):
     """Generate reviewable runtime notices before their candidate-image rebuild.
@@ -1350,10 +1396,13 @@ def prepare_notices(sources, architecture, runtime_inventory, output, *, root=RO
     os_lock = read_json(root, 'docs/os-package-sources.json')
     inventory_path = Path(runtime_inventory)
     inventory = read_json(inventory_path.parent, inventory_path.name)
-    counts = check_runtime(inventory, lock, os_lock, architecture, root=root)
     package_root = source / 'packages'
     if not package_root.exists():
         package_root = source / 'os-packages'
+    acquisition = read_json(package_root, 'package-sources.json')
+    vendor = (read_json(root, 'docs/openssl-vendor-source-candidate.json')
+              if 'openssl_vendor' in acquisition else None)
+    counts = check_runtime(inventory, lock, os_lock, architecture, root=root, vendor_openssl=vendor)
     output.mkdir(parents=True, exist_ok=True)
     coverage = retain_packages(package_root, output / 'os-packages', os_lock, architecture,
         material_inspector=material_inspector, base_source=source, runtime_inventory=inventory)
@@ -1365,13 +1414,15 @@ def prepare_notices(sources, architecture, runtime_inventory, output, *, root=RO
     from openssl_overlay_sources import retain as retain_openssl_overlay
     openssl_coverage = (retain_openssl_overlay(output, inventory, architecture, root=root, fetch=fetch)
                         if 'openssl_replacement' in inventory else None)
+    vendor_coverage = (retain_vendor_openssl(package_root, output / 'openssl-vendor',
+                       architecture, vendor, fetch=fetch) if vendor else None)
     notices = consolidate_notices(output, os_lock, architecture, inventory, retain_inputs=True)
     notice_inputs = read_json(output / 'notice-inputs', 'index.json')
     report = {'format': 'keep-runtime-notice-preparation-v1', 'architecture': architecture,
         'runtime': counts, 'os_origins': coverage, 'original_base': base,
         'socket_overlay': socket_coverage,
         'sqlite_overlay': sqlite_coverage,
-        'openssl_overlay': openssl_coverage,
+        'openssl_overlay': openssl_coverage, 'openssl_vendor': vendor_coverage,
         'notices': len(notices['notices']), 'notice_directory': 'os-notices',
         'notice_inputs_directory': 'notice-inputs', 'notice_input_bundles': len(notice_inputs['bundles']),
         'notice_input_files': notice_inputs['notice_files'],

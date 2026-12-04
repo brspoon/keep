@@ -11,12 +11,12 @@ import dhi_openssl_packages as openssl
 import dhi_python_packages as dhi
 
 
-def check(architecture, lock, *, output=None):
+def check(architecture, lock, *, output=None, fetch=dhi.download):
     if lock['package_version'] != openssl.APK_VERSION:
         raise ValueError('OpenSSL source candidate version mismatch')
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        openssl.prepare_packages(architecture, root)
+        openssl.prepare_packages(architecture, root, fetch=fetch)
         key = (root / 'keys' / dhi.KEY_NAME).read_bytes()
         for filename in openssl.package_files(architecture):
             signature, control, payload = dhi.gzip_parts((root / filename).read_bytes())
@@ -34,7 +34,7 @@ def check(architecture, lock, *, output=None):
             }
             if any(info.get(name) != [value] for name, value in expected.items()):
                 raise ValueError(f'Unexpected signed APK metadata: {filename}')
-    materials = {name: dhi.checked(dhi.download(record['url']), record['sha256'], name)
+    materials = {name: dhi.checked(fetch(record['url']), record['sha256'], name)
                  for name, record in lock['materials'].items()}
     recipe = materials['APKBUILD'].decode()
     checksum_section = recipe.split('sha512sums="\n', 1)[1].split('"', 1)[0]
