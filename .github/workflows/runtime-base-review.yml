@@ -501,7 +501,7 @@ jobs:
         if: matrix.arch == 'amd64'
         run: |
           python3 -B - <<'PY'
-          import json, pathlib, subprocess, sys, tempfile
+          import hashlib, json, pathlib, subprocess, sys, tempfile
           sys.path.insert(0, 'scripts')
           from inspect_candidate import DIRECT, download
 
@@ -527,7 +527,16 @@ jobs:
                   raise ValueError('Docker source statement does not identify the catalog Static image')
               pathlib.Path('vendor-openssl-static-source.json').write_bytes(body)
               pathlib.Path('vendor-openssl-static-source-claims.json').write_bytes(claims_raw)
-              print('Verified Docker signature and Static image subject; APK linkage is a separate check.')
+              source = statement.get('predicate', {}).get('source', {})
+              source_digest = 'sha256:00191fa767be3960861eb0f7fedab7316b5855bd3e2343222ee62a01dbbd119c'
+              if source != {'name': 'dhi/static', 'digest': source_digest}:
+                  raise ValueError('Docker source statement names an unexpected source image')
+              source_ref = f'dhi.io/static@{source_digest}'
+              manifest = subprocess.check_output([str(regctl), 'manifest', 'get', source_ref, '--format', 'raw-body'])
+              if 'sha256:' + hashlib.sha256(manifest).hexdigest() != source_digest:
+                  raise ValueError('Static source image manifest digest mismatch')
+              pathlib.Path('vendor-openssl-static-source-manifest.json').write_bytes(manifest)
+              print('Verified the signed Static source image reference and its manifest digest.')
           PY
       - name: Verify OpenSSL vendor source inputs
         run: python3 -B scripts/check_vendor_openssl_sources.py "$REVIEW_ARCH" > "vendor-openssl-source-$REVIEW_ARCH.json"
