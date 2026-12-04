@@ -6,7 +6,8 @@ if __package__:
 else:
     import dhi_python_packages as dhi
 
-APK_VERSION = '3.5.10-r2'
+VERSION = '3.5.10'
+APK_VERSION = VERSION + '-r2'
 PACKAGE_SHA256 = {'amd64': {'openssl': '0aa5feea870c316c1c00df248bc771ebead978d7612160488423bcea492ff9c1',
            'libssl3': '49e9e28ac94489e2dcede10009cda925968012796f7f11ce71fba0632845b2f2',
            'libcrypto3': 'f3a2a938e7b76fdbd65e035c5937dc709c77a3d697119020cdc01f4192dbad13'},
@@ -36,3 +37,13 @@ def prepare_packages(architecture, root, fetch=dhi.download):
     for filename, digest in package_files(architecture).items():
         body = dhi.checked(fetch(f'{repository}/{filename}'), digest, filename)
         (root / filename).write_bytes(body)
+
+def runtime_manifest(architecture):
+    return {
+        'schema': 'keep-vendor-openssl-v1',
+        'architecture': architecture,
+        'apk_version': APK_VERSION,
+        'packages': package_files(architecture),
+        'native': {'files': {f'usr/lib/lib{name}.so.3': digest
+                             for name, digest in LIBRARY_SHA256[architecture].items()}},
+    }

@@ -22,11 +22,13 @@ import zipfile
 import io
 
 if __package__:
+    from . import dhi_openssl_packages as vendor_openssl
     from . import certificate_trust_checks as certificate_trust
     from . import build_patched_expat as patched_expat
     from . import expat_security_checks as expat_security
     from . import sqlite_security_checks as sqlite_security
 else:
+    import dhi_openssl_packages as vendor_openssl
     import certificate_trust_checks as certificate_trust
     import build_patched_expat as patched_expat
     import expat_security_checks as expat_security
@@ -733,8 +735,18 @@ def openssl_runtime_manifest(arch):
     else:
         import build_patched_openssl as build
     lock = Path('/app/OPENSSL_BUILD.json')
-    body = build.profile.regular_bytes('/app/OPENSSL_SECURITY.json', 'OpenSSL runtime receipt')
-    manifest = build.verify_manifest(json.loads(body), arch, lock_path=lock)
+    legacy = Path('/app/OPENSSL_SECURITY.json')
+    vendor = Path('/app/OPENSSL_VENDOR_SECURITY.json')
+    if vendor.exists() or vendor.is_symlink():
+        require(not any(path.exists() or path.is_symlink() for path in (legacy, lock)),
+                'Conflicting OpenSSL runtime receipts')
+        body = build.profile.regular_bytes(vendor, 'Vendor OpenSSL runtime receipt')
+        manifest = json.loads(body)
+        require(manifest == vendor_openssl.runtime_manifest(arch),
+                'Vendor OpenSSL receipt differs from the pinned packages')
+    else:
+        body = build.profile.regular_bytes(legacy, 'OpenSSL runtime receipt')
+        manifest = build.verify_manifest(json.loads(body), arch, lock_path=lock)
     require(body == build.json_bytes(manifest), 'OpenSSL receipt is not canonical')
     for name, checksum in manifest['native']['files'].items():
         path = Path('/') / name
@@ -747,7 +759,8 @@ def openssl_runtime_manifest(arch):
 
 def check_openssl(arch, maps_path=MAPS_PATH):
     manifest = openssl_runtime_manifest(arch)
-    version = exercise_openssl()
+    version = (exercise_openssl(vendor_openssl.VERSION)
+               if manifest.get('schema') == 'keep-vendor-openssl-v1' else exercise_openssl())
     maps_text = Path(maps_path).read_text()
     trust = certificate_trust.qualify_trust(
         arch, TLS_CERTIFICATE, TLS_PRIVATE_KEY, memory_tls_handshake)
@@ -926,7 +939,10 @@ def validate_report(report, arch, root=ROOT):
             and type(report['tests']) is int and report['tests'] == 5
             and type(report['failures']) is int and report['failures'] == 0
             and report['errors'] == [], 'Missing or failed native dependency qualification')
-    require(report['versions'] == {'expat': EXPAT_VERSION, 'openssl': OPENSSL_VERSION,
+    openssl = report['openssl_build_manifest']
+    vendor = isinstance(openssl, dict) and openssl.get('schema') == 'keep-vendor-openssl-v1'
+    openssl_version = vendor_openssl.VERSION if vendor else OPENSSL_VERSION
+    require(report['versions'] == {'expat': EXPAT_VERSION, 'openssl': openssl_version,
                                    'python': PYTHON_VERSION, 'musl': MUSL_PACKAGE_VERSION,
                                    'sqlite': SQLITE_VERSION},
             'Dependency report versions differ from the reviewed runtime')
@@ -935,7 +951,11 @@ def validate_report(report, arch, root=ROOT):
         from . import build_patched_openssl as openssl_build
     else:
         import build_patched_openssl as openssl_build
-    openssl = openssl_build.verify_manifest(report['openssl_build_manifest'], arch, root)
+    if vendor:
+        require(openssl == vendor_openssl.runtime_manifest(arch),
+                'Dependency report vendor OpenSSL receipt differs from the pinned packages')
+    else:
+        openssl = openssl_build.verify_manifest(openssl, arch, root)
     require(report['openssl_build_manifest_sha256'] == openssl_build.digest(openssl_build.json_bytes(openssl)),
             'Dependency report OpenSSL receipt digest differs')
     expected = validate_expat_manifest(expected_expat_manifest(arch, root), arch)

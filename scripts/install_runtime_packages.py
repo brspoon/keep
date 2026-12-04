@@ -402,6 +402,11 @@ def main():
         prepare()
     elif args.install:
         install()
+        if os.environ.get('KEEP_VENDOR_OPENSSL') == '1':
+            import dhi_openssl_packages
+            receipt = dhi_openssl_packages.runtime_manifest(arch())
+            Path('/app/OPENSSL_VENDOR_SECURITY.json').write_text(
+                json.dumps(receipt, indent=2, sort_keys=True) + '\n')
     elif args.install_certificates:
         install_certificates()
     elif args.install_build_musl:
