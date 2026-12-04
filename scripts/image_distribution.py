@@ -607,18 +607,6 @@ def python_backport_inventory():
     return {'files': files, 'archive_cli': archive_cli}
 
 
-def installed_os_packages(installed):
-    os_packages = []
-    for record in installed.decode('utf-8').split('\n\n'):
-        fields = dict(line.split(':', 1) for line in record.splitlines()
-                      if len(line) > 1 and line[1] == ':' and line[0] in 'PVLoUc')
-        if fields.get('P'):
-            os_packages.append({'name': fields.get('P'), 'version': fields.get('V'),
-                'license': fields.get('L'), 'origin': fields.get('o'),
-                'url': fields.get('U'), 'build_commit': fields.get('c')})
-    return os_packages
-
-
 def runtime_inventory(*, http_framing=False):
     """Read actual installed metadata, without importing the application."""
     distributions = []
@@ -639,8 +627,15 @@ def runtime_inventory(*, http_framing=False):
             'license_classifiers': [value for value in distribution.metadata.get_all('Classifier', [])
                                    if value.startswith('License ::')], 'notices': files,
             'native_files': native_files})
+    os_packages = []
     installed = Path('/lib/apk/db/installed').read_bytes()
-    os_packages = installed_os_packages(installed)
+    for record in installed.decode('utf-8').split('\n\n'):
+        fields = dict(line.split(':', 1) for line in record.splitlines()
+                      if len(line) > 1 and line[1] == ':' and line[0] in 'PVLoUc')
+        if fields.get('P'):
+            os_packages.append({'name': fields.get('P'), 'version': fields.get('V'),
+                'license': fields.get('L'), 'origin': fields.get('o'),
+                'url': fields.get('U'), 'build_commit': fields.get('c')})
     locations = ('/usr/share/licenses', '/usr/share/doc', '/app')
     notices = []
     for location in locations:

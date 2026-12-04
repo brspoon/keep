@@ -16,7 +16,7 @@ import review_image
 from review_image import assess, deadline_warnings, review_candidate
 from inspect_candidate import DIRECT
 from tests.native_dependency_fixture import dependency_report, certificate_failure_reports, musl_failure_reports
-from tests.image_review_policy_fixture import historical_review_policy, RENEWED_FINDINGS
+from tests.image_review_policy_fixture import bind_fixture_sources, historical_review_policy, RENEWED_FINDINGS
 
 
 PYTHON_FINDINGS = {
@@ -611,7 +611,7 @@ class CandidateReviewTests(unittest.TestCase):
                  redirect_stdout(io.StringIO()):
                 self.assertEqual(review_image.main([arch, '--check-only']), 1)
         self.write('docs/image-exceptions.json',
-                   json.loads((ROOT / 'docs/image-exceptions.json').read_text()))
+                   bind_fixture_sources(json.loads((ROOT / 'docs/image-exceptions.json').read_text())))
         policy_bytes = policy_path.read_bytes()
         for arch in DIRECT:
             for day, status in ((datetime.date(2026, 11, 30), 0),

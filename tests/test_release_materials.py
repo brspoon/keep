@@ -24,7 +24,7 @@ import release_materials as materials
 import registry_transfer
 import review_image
 from tests.native_dependency_fixture import dependency_report, certificate_failure_reports, musl_failure_reports
-from tests.image_review_policy_fixture import historical_review_policy, renewed_review_policy, RENEWED_FINDINGS
+from tests.image_review_policy_fixture import bind_fixture_sources, historical_review_policy, renewed_review_policy, RENEWED_FINDINGS
 
 
 def tar_bytes(entries):
@@ -389,7 +389,7 @@ class ReleaseMaterialsTests(unittest.TestCase):
     def write_reviewed_policy(self, *, empty_exceptions=False, require_zero_findings=False,
                               policy=None):
         repository = Path(materials.__file__).resolve().parents[1]
-        policy = copy.deepcopy(policy) if policy is not None else historical_review_policy()
+        policy = bind_fixture_sources(copy.deepcopy(policy)) if policy is not None else historical_review_policy()
         policy['require_zero_findings'] = require_zero_findings
         if empty_exceptions:
             policy['exceptions'] = {}
