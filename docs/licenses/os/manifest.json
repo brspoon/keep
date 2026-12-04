@@ -856,6 +856,50 @@
           "version": "3.5.9",
           "source_path": "openssl-3.5.9.tar.gz!openssl-3.5.9/LICENSE.txt",
           "discovery": "notice-file"
+        },
+        {
+          "origin": "openssl-vendor",
+          "version": "3.5.10-r2",
+          "architecture": "amd64",
+          "provider_oci_binding": false,
+          "source_image_digest": null,
+          "binding_method": "Pinned public inputs and verified Docker APKs",
+          "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
+          "source_path": "openssl-3.5.10.tar.gz!openssl-3.5.10/LICENSE.txt",
+          "discovery": "notice-file"
+        },
+        {
+          "origin": "openssl-vendor",
+          "version": "3.5.10-r2",
+          "architecture": "amd64",
+          "provider_oci_binding": false,
+          "source_image_digest": null,
+          "binding_method": "Pinned public inputs and verified Docker APKs",
+          "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
+          "source_path": "LICENSE.txt!LICENSE.txt",
+          "discovery": "notice-file"
+        },
+        {
+          "origin": "openssl-vendor",
+          "version": "3.5.10-r2",
+          "architecture": "arm64",
+          "provider_oci_binding": false,
+          "source_image_digest": null,
+          "binding_method": "Pinned public inputs and verified Docker APKs",
+          "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
+          "source_path": "openssl-3.5.10.tar.gz!openssl-3.5.10/LICENSE.txt",
+          "discovery": "notice-file"
+        },
+        {
+          "origin": "openssl-vendor",
+          "version": "3.5.10-r2",
+          "architecture": "arm64",
+          "provider_oci_binding": false,
+          "source_image_digest": null,
+          "binding_method": "Pinned public inputs and verified Docker APKs",
+          "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
+          "source_path": "LICENSE.txt!LICENSE.txt",
+          "discovery": "notice-file"
         }
       ]
     },
@@ -908,6 +952,28 @@
           "source_image_digest": null,
           "version": "3.5.9",
           "source_path": "openssl-3.5.9.tar.gz!openssl-3.5.9/external/perl/Text-Template-1.56/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
+          "origin": "openssl-vendor",
+          "version": "3.5.10-r2",
+          "architecture": "amd64",
+          "provider_oci_binding": false,
+          "source_image_digest": null,
+          "binding_method": "Pinned public inputs and verified Docker APKs",
+          "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
+          "source_path": "openssl-3.5.10.tar.gz!openssl-3.5.10/external/perl/Text-Template-1.56/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
+          "origin": "openssl-vendor",
+          "version": "3.5.10-r2",
+          "architecture": "arm64",
+          "provider_oci_binding": false,
+          "source_image_digest": null,
+          "binding_method": "Pinned public inputs and verified Docker APKs",
+          "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
+          "source_path": "openssl-3.5.10.tar.gz!openssl-3.5.10/external/perl/Text-Template-1.56/LICENSE",
           "discovery": "notice-file"
         }
       ]

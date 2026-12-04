@@ -259,7 +259,7 @@ def check_runtime(inventory, lock, os_lock, arch, *, root=ROOT, vendor_openssl=N
             'os_origins': len(os_lock['origins']), 'native_wheels': 2}
 
 
-def check_runtime_notices(root, inventory, os_lock, arch):
+def check_runtime_notices(root, inventory, os_lock, arch, *, vendor_openssl=None):
     """Require complete committed OS notices inside the actual candidate."""
     directory = Path(root) / 'docs/licenses/os'
     manifest = read_json(directory, 'manifest.json')
@@ -278,6 +278,8 @@ def check_runtime_notices(root, inventory, os_lock, arch):
         expected['sqlite-overlay'] = '3.54.1'
     if 'openssl_replacement' in inventory:
         expected['openssl-overlay'] = '3.5.9'
+    if vendor_openssl is not None:
+        expected['openssl-vendor'] = vendor_openssl['package_version']
     installed = {row['path']: row for row in inventory.get('notices', [])}
     covered = set()
     seen = set()
@@ -1286,14 +1288,15 @@ def build_bundle(sources, architecture, runtime_inventory, output, *, root=ROOT,
         raise ValueError('Requirements differ from reviewed source lock')
     inventory_path = Path(runtime_inventory)
     inventory = read_json(inventory_path.parent, inventory_path.name)
-    counts = check_runtime(inventory, lock, os_lock, architecture, root=root)
-    runtime_notices = check_runtime_notices(root, inventory, os_lock, architecture)
-    version = regular(root, 'VERSION').read_text().strip()
-    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.+_-]*', version):
-        raise ValueError('Unsafe Keep version for distribution archive')
     package_root = source / 'packages'
     if not package_root.exists():
         package_root = source / 'os-packages'
+    vendor = vendor_openssl_source_lock(package_root, root)
+    counts = check_runtime(inventory, lock, os_lock, architecture, root=root, vendor_openssl=vendor)
+    runtime_notices = check_runtime_notices(root, inventory, os_lock, architecture, vendor_openssl=vendor)
+    version = regular(root, 'VERSION').read_text().strip()
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.+_-]*', version):
+        raise ValueError('Unsafe Keep version for distribution archive')
     # Separate staging prevents unrelated bootstrap files and failed acquisition
     # layouts from silently entering the final archive.
     with tempfile.TemporaryDirectory(prefix='keep-distribution-') as directory:
@@ -1308,6 +1311,13 @@ def build_bundle(sources, architecture, runtime_inventory, output, *, root=ROOT,
         from openssl_overlay_sources import retain as retain_openssl_overlay
         openssl_coverage = (retain_openssl_overlay(stage, inventory, architecture, root=root, fetch=fetch)
                             if 'openssl_replacement' in inventory else None)
+        vendor_coverage = None
+        if vendor is not None:
+            vendor_coverage = retain_vendor_openssl(package_root, stage / 'openssl-vendor',
+                                                     architecture, vendor, fetch=fetch)
+            for filename in ('scripts/dhi_openssl_packages.py', 'scripts/check_vendor_openssl_sources.py',
+                             'docs/openssl-vendor-source-candidate.json'):
+                copy_file(root, filename, stage / 'openssl-vendor' / 'verification' / filename)
         notice_union = consolidate_notices(stage, os_lock, architecture, inventory,
             selected_comment_paths=reviewed_notice_comments(root, architecture))
         check_generated_notices(root, notice_union, architecture)
@@ -1338,6 +1348,8 @@ def build_bundle(sources, architecture, runtime_inventory, output, *, root=ROOT,
                     'provider_bound_origins': provider_bound, 'public_source_fallbacks': public_fallbacks,
                     'python_source_packages': len(python['packages']), 'native_source_materials': len(lock['native_wheels']['materials']),
                     'limitations': 'Reviewed public fallbacks are explicitly listed and have no historical package-source OCI binding. Signed build provenance is distinguished from source-image attestations. APK byte matches were checked against acquisition images before binary layouts were omitted. Links and original modes remain in material manifests for reconstruction. Signatures do not prove Rekor inclusion or legal clearance.'}
+        if vendor_coverage is not None:
+            coverage['openssl_vendor'] = vendor_coverage
         write_json(stage / 'SOURCE-COVERAGE.json', coverage)
         manifest = {'format': 'keep-container-source-bundle-v1', 'version': version,
                     'revision': revision, 'architecture': architecture,
@@ -1353,6 +1365,13 @@ def build_bundle(sources, architecture, runtime_inventory, output, *, root=ROOT,
     return {'archive': archive.name, 'bytes': archive.stat().st_size, 'sha256': sha,
             'revision': revision, 'architecture': architecture, 'coverage': counts,
             'provider_bound_origins': len(provider_bound), 'public_source_fallbacks': public_fallbacks}
+
+
+def vendor_openssl_source_lock(package_root, root):
+    path = package_root / 'openssl-vendor'
+    if path.exists() or path.is_symlink():
+        return read_json(root, 'docs/openssl-vendor-source-candidate.json')
+    return None
 
 
 def retain_vendor_openssl(package_root, output, arch, lock, *, fetch):
@@ -1407,9 +1426,7 @@ def prepare_notices(sources, architecture, runtime_inventory, output, *, root=RO
     package_root = source / 'packages'
     if not package_root.exists():
         package_root = source / 'os-packages'
-    vendor_path = package_root / 'openssl-vendor'
-    vendor = (read_json(root, 'docs/openssl-vendor-source-candidate.json')
-              if vendor_path.exists() or vendor_path.is_symlink() else None)
+    vendor = vendor_openssl_source_lock(package_root, root)
     counts = check_runtime(inventory, lock, os_lock, architecture, root=root, vendor_openssl=vendor)
     output.mkdir(parents=True, exist_ok=True)
     coverage = retain_packages(package_root, output / 'os-packages', os_lock, architecture,
