@@ -64,11 +64,30 @@ def check(architecture, lock, *, output=None):
     return evidence
 
 
+def verify_runtime_binding(runtime, architecture, lock):
+    if (runtime.get('openssl_receipt') != openssl.runtime_manifest(architecture)
+            or runtime.get('runtime_version') != openssl.VERSION
+            or runtime.get('mapped_hashes_verified') is not True):
+        raise ValueError('OpenSSL runtime evidence differs from the pinned package payloads')
+    packages = runtime['openssl_packages']
+    expected = {(name, lock['package_version'], 'openssl', 'Apache-2.0',
+                 lock['package_build_commit']) for name in openssl.PACKAGE_SHA256[architecture]}
+    fields = ('name', 'version', 'origin', 'license', 'build_commit')
+    if len(packages) != len(expected) or {tuple(row[key] for key in fields) for row in packages} != expected:
+        raise ValueError('Installed OpenSSL package identities differ from signed source inputs')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('architecture', choices=dhi.ARCHES)
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--runtime-report', type=Path)
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     lock = json.loads((root / 'docs/openssl-vendor-source-candidate.json').read_text())
-    print(json.dumps(check(args.architecture, lock, output=args.output), indent=2, sort_keys=True))
+    if args.runtime_report:
+        verify_runtime_binding(json.loads(args.runtime_report.read_text()), args.architecture, lock)
+    result = check(args.architecture, lock, output=args.output)
+    if args.runtime_report:
+        result['installed_runtime_binding_verified'] = True
+    print(json.dumps(result, indent=2, sort_keys=True))

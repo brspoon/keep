@@ -19,6 +19,7 @@ import os
 from pathlib import Path
 import posixpath
 import tarfile
+from image_distribution import installed_os_packages
 from runtime_dependency_checks import exercise_openssl, exercise_python_tls, openssl_runtime_manifest, verify_loaded_library
 import sys
 
@@ -34,6 +35,9 @@ for library, expected in zip(('libssl', 'libcrypto'), sys.argv[1:]):
 if sys.platform != 'linux' or os.name != 'posix' or tarfile.os.path is not posixpath:
     raise RuntimeError('Expected the POSIX tarfile path implementation in the Keep runtime')
 print(json.dumps({'runtime_version': version, 'tls_passed': True, 'mapped_hashes_verified': True,
+                  'openssl_receipt': receipt,
+                  'openssl_packages': [row for row in installed_os_packages(
+                      Path('/lib/apk/db/installed').read_bytes()) if row['origin'] == 'openssl'],
                   'python_platform': sys.platform, 'tarfile_path_module': tarfile.os.path.__name__,
                   'tarfile_sha256': hashlib.sha256(Path(tarfile.__file__).read_bytes()).hexdigest()}))
 """
