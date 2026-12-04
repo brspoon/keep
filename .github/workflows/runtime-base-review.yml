@@ -8,8 +8,8 @@ on:
         description: Check signed DHI OpenSSL r3 against the published Keep runtime on both architectures
       openssl_vendor_qualification:
         type: boolean
-        default: false
-        description: Use signed vendor OpenSSL in the nonpublishing native qualification run
+        default: true
+        description: Use signed vendor OpenSSL during native qualification
       openssl_preparation:
         type: boolean
         default: false

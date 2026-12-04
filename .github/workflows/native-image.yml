@@ -7,7 +7,7 @@ on:
         default: false
       openssl_vendor_qualification:
         type: boolean
-        default: false
+        default: true
       prepare_notices:
         type: boolean
         default: true
@@ -50,7 +50,7 @@ jobs:
           DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
           VERSION: ${{ steps.release.outputs.version }}
-          KEEP_VENDOR_OPENSSL: ${{ inputs.qualification && inputs.openssl_vendor_qualification && startsWith(github.ref, 'refs/heads/brspoon/') && '1' || '0' }}
+          KEEP_VENDOR_OPENSSL: ${{ inputs.openssl_vendor_qualification && '1' || '0' }}
         run: |
           python3 - <<'PYBUILD'
           import os, subprocess, tempfile
@@ -139,7 +139,7 @@ jobs:
         env:
           DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-          KEEP_VENDOR_OPENSSL: ${{ inputs.qualification && inputs.openssl_vendor_qualification && startsWith(github.ref, 'refs/heads/brspoon/') && '1' || '0' }}
+          KEEP_VENDOR_OPENSSL: ${{ inputs.openssl_vendor_qualification && '1' || '0' }}
         run: |
           set -o pipefail
           vendor_args=()

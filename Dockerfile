@@ -57,7 +57,7 @@ RUN --mount=from=openssl-vendor,source=/usr,target=/opt/openssl-vendor-usr \
     ["python", "-B", "/opt/scripts/build_patched_openssl.py", "--preparation", "--output", "/opt/openssl-preparation"]
 
 FROM openssl-build-inputs AS dependencies
-ARG KEEP_VENDOR_OPENSSL=0
+ARG KEEP_VENDOR_OPENSSL=1
 COPY scripts/dhi_openssl_packages.py /opt/runtime-build-tools/
 RUN ["python", "-B", "-c", "import os, platform, sys; sys.path.insert(0, '/opt/runtime-build-tools'); from dhi_openssl_packages import prepare_packages; os.environ['KEEP_VENDOR_OPENSSL'] == '1' and prepare_packages({'x86_64': 'amd64', 'aarch64': 'arm64'}[platform.machine()], '/opt/runtime-packages/openssl-vendor')"]
 RUN --mount=from=openssl-vendor,source=/usr,target=/opt/openssl-vendor-usr \
@@ -93,7 +93,7 @@ FROM socket-build-inputs AS socket-builder
 RUN ["/usr/bin/python3.14", "-B", "/opt/runtime-build-tools/build_patched_socket.py", "--build", "--output", "/opt/runtime-packages/socket-patched"]
 
 FROM dhi.io/python:3.14-alpine3.24@sha256:b945ad65f9dcea58d20d119a7a7d650517cb9d27ad26031ac5a6d3ceeaa972f7 AS runtime
-ARG KEEP_VENDOR_OPENSSL=0
+ARG KEEP_VENDOR_OPENSSL=1
 USER 0
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH="/venv/bin:$PATH"
 WORKDIR /app
