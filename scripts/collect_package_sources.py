@@ -1071,6 +1071,16 @@ def acquire_origin(origin, architecture, destination, registry, *, base_provenan
                 acquire_expat_compiler_provenance(architecture, compiler_proof, registry)
                 manifest = collect_sources(origin, architecture, runtime_inventory,
                     root / directory, compiler_proof=compiler_proof)
+        elif origin['origin'] == 'musl':
+            from alpine_musl_sources import download as download_musl
+
+            def fetch_musl(url):
+                try:
+                    return download_musl(url)
+                except OSError as error:
+                    raise OSError(f'Musl source download failed at {url}: {error}') from error
+
+            manifest = collect_sources(origin, architecture, runtime_inventory, root / directory, fetch=fetch_musl)
         else:
             manifest = collect_sources(origin, architecture, runtime_inventory, root / directory)
         result = {'origin': origin['origin'], 'version': origin['version'],

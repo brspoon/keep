@@ -136,7 +136,13 @@ def finding_decision(finding, policy, today, *, inventory=None, layers=None,
     expected = {key: rule[key] for key in FINDING_FIELDS - {'id'}}
     expected['id'] = finding['id']
     if finding != expected:
-        return 'exception_mismatch'
+        native = {'amd64': 'x86_64', 'arm64': 'aarch64'}.get(arch)
+        # Scout 1.30 adds the native APK architecture to this same stable-branch match.
+        legacy_purl = 'pkg:apk/alpine/musl@1.2.6-r3?os_name=alpine&os_version=3.24'
+        if (finding['id'] != 'CVE-2026-107891' or native is None
+                or expected['purl'] != legacy_purl
+                or finding != {**expected, 'purl': legacy_purl.replace('?', f'?arch={native}&', 1)}):
+            return 'exception_mismatch'
     if policy.get('require_zero_findings', False):
         return 'finding_not_permitted'
     if today > deadlines[finding['id']]:

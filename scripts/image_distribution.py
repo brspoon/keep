@@ -651,6 +651,11 @@ def runtime_inventory(*, http_framing=False):
         lock = json.loads(Path(__file__).with_name('http_framing_sources.json').read_text())
         result['http_framing'] = verify_sources(lock)
         result['python_backports'] = python_backport_inventory()
+        tarfile_path = Path(tarfile.__file__)
+        result['python_tarfile_platform'] = {
+            'platform': sys.platform, 'path_module': tarfile.os.path.__name__,
+            'sha256': digest(tarfile_path.read_bytes()),
+        }
     replacement = expat_replacement_inventory()
     if replacement is not None:
         result['expat_replacement'] = replacement

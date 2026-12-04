@@ -95,7 +95,7 @@ class ScoutExceptionPolicyTests(unittest.TestCase):
     def test_current_joint_review_preserves_the_previously_reviewed_scopes(self):
         policy = json.loads((ROOT / 'docs/image-exceptions.json').read_text())
         python_findings = ('CVE-2025-15367', 'CVE-2026-103995', 'CVE-2026-116566')
-        self.assertEqual(set(policy['exceptions']), set(python_findings) | {'CVE-2026-119170'})
+        self.assertEqual(set(policy['exceptions']), set(python_findings) | {'CVE-2026-119170', 'CVE-2026-107784'})
         self.assertEqual(policy['exceptions']['CVE-2026-119170']['review']['reviewed_on'], '2026-11-30')
         self.assertEqual(set(policy['grype_component_reviews']), {'CVE-2026-119586'})
         self.assertEqual(set(policy['scout_exceptions']), {FINDING_ID})
@@ -150,6 +150,16 @@ class ScoutExceptionPolicyTests(unittest.TestCase):
                 # Message text never supplies or overrides structured identity.
                 result['message']['text'] = 'CVE-2099-9999; musl 1.2.6-r2; HIGH'
                 self.assertEqual(canonical_scout_finding(run, result), FINDING)
+
+    def test_scout_130_musl_purl_requires_matching_native_architecture(self):
+        for arch, native, other in (('amd64', 'x86_64', 'arm64'), ('arm64', 'aarch64', 'amd64')):
+            finding = {**FINDING, 'purl': FINDING['purl'].replace('?', f'?arch={native}&', 1)}
+            self.assertIsNone(finding_decision(finding, self.policy, DEADLINE, arch=arch))
+            self.assertEqual(finding_decision(finding, self.policy, DEADLINE, arch=other),
+                             'exception_mismatch')
+            self.assertEqual(finding_decision(finding, self.policy, DEADLINE), 'exception_mismatch')
+            self.assertEqual(finding_decision(finding, self.policy, DEADLINE + datetime.timedelta(days=1),
+                                              arch=arch), 'exception_expired')
 
     def test_exact_approval_is_inclusive_and_only_blocks_when_needed_after_expiry(self):
         for day, accepted in ((datetime.date(2026, 10, 22), True),
