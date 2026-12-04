@@ -497,6 +497,38 @@ jobs:
               echo "::warning::The authenticated manifest could not be retrieved for $ref"
             fi
           done
+      - name: Verify the catalog Static source attestation
+        if: matrix.arch == 'amd64'
+        run: |
+          python3 -B - <<'PY'
+          import json, pathlib, subprocess, sys, tempfile
+          sys.path.insert(0, 'scripts')
+          from inspect_candidate import DIRECT, download
+
+          digest = '95593bfa0345718fecfd7d366e57cfee6c74974892f6c2ce8b293bb6a4d18ccd'
+          subject = '1b31a540c00c2683d570f5fbb58bf107a9b9515ba4e530cf9472be89e1362dc8'
+          reference = f'dhi.io/static@sha256:{digest}'
+          with tempfile.TemporaryDirectory() as directory:
+              root = pathlib.Path(directory)
+              regctl = download(root, 'regctl', 'https://github.com/regclient/regclient/releases/download/v0.11.6/regctl-linux-amd64', DIRECT['amd64'][2])
+              cosign = download(root, 'cosign', 'https://github.com/sigstore/cosign/releases/download/v3.1.3/cosign-linux-amd64', DIRECT['amd64'][3])
+              key = download(root, 'dhi.pub', 'https://registry.scout.docker.com/keyring/dhi/latest.pub',
+                             '1d02bbccf149283ae6288d96264dcad3fb23ee1911d90324a48eab28e4cb8a5f')
+              claims_raw = subprocess.check_output([str(cosign), 'verify', reference, '--key', str(key),
+                  '--experimental-oci11', '--insecure-ignore-tlog=true'])
+              claims = json.loads(claims_raw)
+              if not claims or not all(c['critical']['image']['docker-manifest-digest'] == f'sha256:{digest}' for c in claims):
+                  raise ValueError('Docker signature does not cover the pinned source attestation')
+              body = subprocess.check_output([str(regctl), 'artifact', 'get', reference])
+              statement = json.loads(body)
+              if statement.get('predicateType') != 'https://docker.com/dhi/source/v0.1' or not any(
+                  item.get('digest', {}).get('sha256') == subject for item in statement.get('subject', [])
+              ):
+                  raise ValueError('Docker source statement does not identify the catalog Static image')
+              pathlib.Path('vendor-openssl-static-source.json').write_bytes(body)
+              pathlib.Path('vendor-openssl-static-source-claims.json').write_bytes(claims_raw)
+              print('Verified Docker signature and Static image subject; APK linkage is a separate check.')
+          PY
       - name: Verify OpenSSL vendor source inputs
         run: python3 -B scripts/check_vendor_openssl_sources.py "$REVIEW_ARCH" > "vendor-openssl-source-$REVIEW_ARCH.json"
       - name: Read unfiltered Scout findings
