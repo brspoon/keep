@@ -108,15 +108,15 @@ class ScoutExceptionPolicyTests(unittest.TestCase):
         self.assertEqual(policy['scout_exceptions'][FINDING_ID]['review']['reviewed_on'],
                          '2026-11-30')
         self.assertEqual(policy['scout_exceptions'][FINDING_ID]['severity'], 'HIGH')
-        self.assertTrue(all(rule['review']['deadline'] == '2026-12-09' for rule in rules))
+        self.assertTrue(all(rule['review']['deadline'] == '2026-12-16' for rule in rules))
         matches = [{'vulnerability': {'id': finding, 'severity': {'CVE-2025-15367': 'Medium', 'CVE-2026-103995': 'Low', 'CVE-2026-116566': 'Medium'}[finding]},
                     'artifact': {'name': 'python-3.14', 'type': 'apk', 'version': '3.14.10-r1'}}
                    for finding in python_findings]
         for arch in DIRECT:
             original = scout_report(arch)
             for day, expired in ((datetime.date(2026, 11, 30), False),
-                                 (datetime.date(2026, 12, 9), False),
-                                 (datetime.date(2026, 12, 10), True)):
+                                 (datetime.date(2026, 12, 16), False),
+                                 (datetime.date(2026, 12, 17), True)):
                 result = self.assess(copy.deepcopy(original), arch=arch, day=day,
                                      policy=policy, matches=matches)
                 with self.subTest(arch=arch, day=day):

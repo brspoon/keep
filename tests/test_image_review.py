@@ -376,7 +376,7 @@ class CurrentImageReviewTests(unittest.TestCase):
             reviewed_on = ('2026-12-04' if finding == review_image.WINDOWS_TARFILE_FINDING
                            else '2026-11-30')
             self.assertEqual(rule['review']['reviewed_on'], reviewed_on)
-            self.assertEqual(rule['review']['deadline'], '2026-12-09')
+            self.assertEqual(rule['review']['deadline'], '2026-12-16')
             self.assertTrue(rule['evidence'].strip())
             self.assertTrue(rule['review']['approval'].strip())
             self.assertTrue(rule['review']['remove_when'].strip())
@@ -394,15 +394,15 @@ class CurrentImageReviewTests(unittest.TestCase):
                 self.assertEqual([entry['reason'] for entry in result['blocked']],
                                  ['exception_expired', 'exception_expired'])
             for day, expired in ((datetime.date(2026, 11, 30), False),
-                                 (datetime.date(2026, 12, 9), False),
-                                 (datetime.date(2026, 12, 10), True)):
+                                 (datetime.date(2026, 12, 16), False),
+                                 (datetime.date(2026, 12, 17), True)):
                 with self.subTest(arch=arch, day=day):
                     result = self.result(arch, day)
                     self.assertEqual([entry['id'] for entry in result['accepted_fixed']],
                                      [] if expired else list(CURRENT_FINDINGS))
                     self.assertEqual(len(result['blocked']), len(CURRENT_FINDINGS) if expired else 0)
                     for entry in result['accepted_fixed'] + result['blocked']:
-                        self.assertEqual(entry['deadline'], '2026-12-09')
+                        self.assertEqual(entry['deadline'], '2026-12-16')
                     for entry in result['blocked']:
                         self.assertEqual(entry['reason'], 'exception_expired')
 
@@ -618,8 +618,8 @@ class CandidateReviewTests(unittest.TestCase):
         policy_bytes = policy_path.read_bytes()
         for arch in DIRECT:
             for day, status in ((datetime.date(2026, 11, 30), 0),
-                                (datetime.date(2026, 12, 9), 0),
-                                (datetime.date(2026, 12, 10), 1)):
+                                (datetime.date(2026, 12, 16), 0),
+                                (datetime.date(2026, 12, 17), 1)):
                 with self.subTest(arch=arch, day=day), chdir(self.root), \
                      patch.object(review_image, 'current_day', return_value=day), \
                      redirect_stdout(io.StringIO()):
