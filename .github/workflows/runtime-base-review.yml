@@ -484,13 +484,19 @@ jobs:
           python3 -B scripts/diagnose_vendor_openssl.py
       - name: Look up the exact Docker OpenSSL package manifest
         run: |
-          ref=dhi.io/pkg-openssl:3.5.10-r2-alpine3.24
-          if docker buildx imagetools inspect --raw "$ref" > vendor-openssl-package-index.tmp; then
-            mv vendor-openssl-package-index.tmp "vendor-openssl-package-index-$REVIEW_ARCH.json"
-          else
-            rm -f vendor-openssl-package-index.tmp
-            echo "::warning::The authenticated Docker package manifest could not be retrieved"
-          fi
+          for candidate in package-tag version-tag static-index; do
+            case "$candidate" in
+              package-tag) ref=dhi.io/pkg-openssl:3.5.10-r2-alpine3.24 ;;
+              version-tag) ref=dhi.io/pkg-openssl:3.5.10-alpine3.24 ;;
+              static-index) ref=dhi.io/static@sha256:5f13aa5733a17e8ba55d9ac6b398f7132235e9b1a33f3baf04f68abdb4ffaddd ;;
+            esac
+            if docker buildx imagetools inspect --raw "$ref" > vendor-openssl-package-index.tmp; then
+              mv vendor-openssl-package-index.tmp "vendor-openssl-$candidate-$REVIEW_ARCH.json"
+            else
+              rm -f vendor-openssl-package-index.tmp
+              echo "::warning::The authenticated manifest could not be retrieved for $ref"
+            fi
+          done
       - name: Verify OpenSSL vendor source inputs
         run: python3 -B scripts/check_vendor_openssl_sources.py "$REVIEW_ARCH" > "vendor-openssl-source-$REVIEW_ARCH.json"
       - name: Read unfiltered Scout findings
