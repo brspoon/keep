@@ -6,6 +6,10 @@ on:
         type: boolean
         default: false
         description: Check signed DHI OpenSSL r3 against the published Keep runtime on both architectures
+      openssl_vendor_qualification:
+        type: boolean
+        default: false
+        description: Use signed vendor OpenSSL in the nonpublishing native qualification run
       openssl_preparation:
         type: boolean
         default: false
@@ -160,6 +164,7 @@ jobs:
     uses: ./.github/workflows/native-image.yml
     with:
       qualification: true
+      openssl_vendor_qualification: ${{ inputs.openssl_vendor_qualification }}
       prepare_notices: ${{ inputs.prepare_notices }}
     secrets: inherit
   expat-preparation:
