@@ -1210,7 +1210,7 @@ def acquire_origin(origin, architecture, destination, registry, *, base_provenan
 
 
 def collect_packages(lock, architecture, destination, registry, *, base_provenance=None, runtime_inventory=None,
-                     workers=None):
+                     workers=None, original_openssl_inventory=None):
     if (lock.get('schema_version') != 1 or architecture not in lock.get('architectures', [])
             or lock.get('source_predicate_type') != PREDICATE):
         raise ValueError('Unsupported reviewed OS package source map')
@@ -1231,8 +1231,11 @@ def collect_packages(lock, architecture, destination, registry, *, base_provenan
 
     def acquire(origin):
         try:
+            inventory = (original_openssl_inventory
+                         if origin['origin'] == 'openssl' and original_openssl_inventory is not None
+                         else runtime_inventory)
             return acquire_origin(origin, architecture, destination / origin['origin'], registry,
-                                  base_provenance=base_provenance, runtime_inventory=runtime_inventory)
+                                  base_provenance=base_provenance, runtime_inventory=inventory)
         except Exception as error:
             return {'origin': origin['origin'], 'success': False,
                     'error': type(error).__name__ + ': ' + str(error)}
@@ -1265,6 +1268,24 @@ def verified_base_inputs(provenance_path, inventory_path, proof_directory, archi
     return json.loads(original), json.loads(read_regular(inventory_path))
 
 
+def collect_vendor_openssl(architecture, destination, runtime_inventory, dependencies, *, root=ROOT):
+    """Retain the signed replacement cohort's sources separately from the base."""
+    from check_vendor_openssl_sources import check, verify_runtime_binding
+    from runtime_dependency_checks import validate_report
+
+    validate_report(dependencies, architecture, root=root)
+    lock = json.loads((root / 'docs/openssl-vendor-source-candidate.json').read_bytes())
+    verify_runtime_binding({
+        'openssl_receipt': dependencies['openssl_build_manifest'],
+        'runtime_version': dependencies['versions']['openssl'],
+        'mapped_hashes_verified': True,
+        'openssl_packages': [row for row in runtime_inventory['os_packages']
+                             if row['origin'] == 'openssl'],
+    }, architecture, lock)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    return check(architecture, lock, output=destination)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--map', default=str(ROOT / 'docs/os-package-sources.json'))
@@ -1272,6 +1293,8 @@ def main():
     parser.add_argument('--architecture', choices=('amd64', 'arm64'))
     parser.add_argument('--base-provenance', help='Verified base SLSA JSON (defaults beside output directory)')
     parser.add_argument('--runtime-inventory', help='Actual runtime inventory JSON (defaults to base inventory beside output)')
+    parser.add_argument('--vendor-openssl-dependencies', type=Path,
+                        help='Native dependency report for vendor OpenSSL qualification')
     parser.add_argument('--workers', type=int, choices=range(1, 5),
                         help='Concurrent source origins (default KEEP_SOURCE_DOWNLOAD_WORKERS or 4)')
     parser.add_argument('--discover-origin', action='append', default=[],
@@ -1307,8 +1330,23 @@ def main():
             inventory_path = Path(args.runtime_inventory) if args.runtime_inventory else Path(args.output).parent / 'base-runtime-inventory.json'
             provenance, inventory = verified_base_inputs(provenance_path, inventory_path,
                 Path(args.output).parent / 'base-build-provenance', architecture)
+            original_openssl_inventory = None
+            if args.vendor_openssl_dependencies:
+                if args.runtime_inventory is None:
+                    raise ValueError('Vendor OpenSSL qualification requires the final runtime inventory')
+                _, original_openssl_inventory = verified_base_inputs(
+                    provenance_path, Path(args.output).parent / 'base-runtime-inventory.json',
+                    Path(args.output).parent / 'base-build-provenance', architecture)
+                evidence = collect_vendor_openssl(
+                    architecture, Path(args.output) / 'openssl-vendor', inventory,
+                    json.loads(read_regular(args.vendor_openssl_dependencies)))
             report = collect_packages(lock, architecture, args.output, client,
-                base_provenance=provenance, runtime_inventory=inventory, workers=args.workers)
+                base_provenance=provenance, runtime_inventory=inventory, workers=args.workers,
+                original_openssl_inventory=original_openssl_inventory)
+            if args.vendor_openssl_dependencies:
+                report['openssl_vendor'] = evidence
+                (Path(args.output) / 'package-sources.json').write_text(
+                    json.dumps(redacted(report), indent=2) + '\n')
     (Path(args.output).parent / 'os-package-source-review.json').write_text(json.dumps(redacted(report), indent=2) + '\n')
     print(json.dumps(redacted(report), indent=2), flush=True)
     if not args.discover_origin and not report['success']:
