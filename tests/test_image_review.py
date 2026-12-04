@@ -16,7 +16,7 @@ import review_image
 from review_image import assess, deadline_warnings, review_candidate
 from inspect_candidate import DIRECT
 from tests.native_dependency_fixture import dependency_report, certificate_failure_reports, musl_failure_reports
-from tests.image_review_policy_fixture import historical_review_policy, RENEWED_FINDINGS
+from tests.image_review_policy_fixture import bind_fixture_sources, historical_review_policy, RENEWED_FINDINGS
 
 
 PYTHON_FINDINGS = {
@@ -367,13 +367,16 @@ class CurrentImageReviewTests(unittest.TestCase):
         self.assertFalse(self.policy['require_zero_findings'])
         expected = {finding: (severity, 'apk', 'python-3.14', '3.14.10-r1', 'fixed')
                     for finding, severity in CURRENT_FINDINGS.items()}
+        expected[review_image.WINDOWS_TARFILE_FINDING] = (
+            'Medium', 'apk', 'python-3.14', '3.14.10-r1', 'not_affected')
         self.assertEqual({finding: tuple(rule[field] for field in
                                         ('severity', 'type', 'package', 'version', 'status'))
                           for finding, rule in self.policy['exceptions'].items()}, expected)
         for finding, rule in self.policy['exceptions'].items():
-            reviewed_on = '2026-11-30'
+            reviewed_on = ('2026-12-04' if finding == review_image.WINDOWS_TARFILE_FINDING
+                           else '2026-11-30')
             self.assertEqual(rule['review']['reviewed_on'], reviewed_on)
-            self.assertEqual(rule['review']['deadline'], '2026-12-09')
+            self.assertEqual(rule['review']['deadline'], '2026-12-16')
             self.assertTrue(rule['evidence'].strip())
             self.assertTrue(rule['review']['approval'].strip())
             self.assertTrue(rule['review']['remove_when'].strip())
@@ -391,15 +394,15 @@ class CurrentImageReviewTests(unittest.TestCase):
                 self.assertEqual([entry['reason'] for entry in result['blocked']],
                                  ['exception_expired', 'exception_expired'])
             for day, expired in ((datetime.date(2026, 11, 30), False),
-                                 (datetime.date(2026, 12, 9), False),
-                                 (datetime.date(2026, 12, 10), True)):
+                                 (datetime.date(2026, 12, 16), False),
+                                 (datetime.date(2026, 12, 17), True)):
                 with self.subTest(arch=arch, day=day):
                     result = self.result(arch, day)
                     self.assertEqual([entry['id'] for entry in result['accepted_fixed']],
                                      [] if expired else list(CURRENT_FINDINGS))
                     self.assertEqual(len(result['blocked']), len(CURRENT_FINDINGS) if expired else 0)
                     for entry in result['accepted_fixed'] + result['blocked']:
-                        self.assertEqual(entry['deadline'], '2026-12-09')
+                        self.assertEqual(entry['deadline'], '2026-12-16')
                     for entry in result['blocked']:
                         self.assertEqual(entry['reason'], 'exception_expired')
 
@@ -611,12 +614,12 @@ class CandidateReviewTests(unittest.TestCase):
                  redirect_stdout(io.StringIO()):
                 self.assertEqual(review_image.main([arch, '--check-only']), 1)
         self.write('docs/image-exceptions.json',
-                   json.loads((ROOT / 'docs/image-exceptions.json').read_text()))
+                   bind_fixture_sources(json.loads((ROOT / 'docs/image-exceptions.json').read_text())))
         policy_bytes = policy_path.read_bytes()
         for arch in DIRECT:
             for day, status in ((datetime.date(2026, 11, 30), 0),
-                                (datetime.date(2026, 12, 9), 0),
-                                (datetime.date(2026, 12, 10), 1)):
+                                (datetime.date(2026, 12, 16), 0),
+                                (datetime.date(2026, 12, 17), 1)):
                 with self.subTest(arch=arch, day=day), chdir(self.root), \
                      patch.object(review_image, 'current_day', return_value=day), \
                      redirect_stdout(io.StringIO()):

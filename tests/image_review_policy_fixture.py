@@ -4,6 +4,7 @@ These synthetic policies keep their original review dates when the active policy
 changes. Current base/source bindings are used so integrity checks still exercise
 the actual checked-in inputs; this fixture never authorizes an image.
 """
+import hashlib
 import json
 from pathlib import Path
 
@@ -13,8 +14,24 @@ HISTORICAL_FINDINGS = ('CVE-2026-87910', 'CVE-2025-15367', 'CVE-2026-12345')
 RENEWED_FINDINGS = ('CVE-2025-15367', 'CVE-2026-12345')
 
 
+def bind_fixture_sources(policy):
+    """Bind a synthetic policy to the bytes copied into its test workspace."""
+    previous = dict(policy['reviewed_sources'])
+    for name in previous:
+        policy['reviewed_sources'][name] = hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
+    for rules in policy.values():
+        if not isinstance(rules, dict):
+            continue
+        for rule in rules.values():
+            if isinstance(rule, dict):
+                for name, digest in rule.get('source_bindings', {}).items():
+                    if name in previous and digest == previous[name]:
+                        rule['source_bindings'][name] = policy['reviewed_sources'][name]
+    return policy
+
+
 def historical_review_policy():
-    inputs = json.loads((ROOT / 'docs/image-exceptions.json').read_text())
+    inputs = bind_fixture_sources(json.loads((ROOT / 'docs/image-exceptions.json').read_text()))
     return {
         'base': inputs['base'],
         'reviewed_sources': inputs['reviewed_sources'],

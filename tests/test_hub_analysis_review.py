@@ -149,6 +149,8 @@ class HubFalsePositiveReviewTests(unittest.TestCase):
                        'remove_when': 'Both scanners and native proof confirm the correction.'},
             'source_bindings': {},
         }}
+        from tests.image_review_policy_fixture import bind_fixture_sources
+        bind_fixture_sources(policy)
         for name in policy['reviewed_sources']:
             body = (repository / name).read_bytes()
             target = self.root / name

@@ -1,11 +1,12 @@
 import copy
 import datetime
+import json
 from pathlib import Path
 import unittest
 
 from scripts import build_patched_openssl as build
 from scripts import review_image
-from scripts.scout_exception_policy import OPENSSL_FINDINGS, finding_decision, canonical_scout_finding
+from scripts.scout_exception_policy import OPENSSL_FINDINGS, OPENSSL_SOURCE_BINDINGS, finding_decision, canonical_scout_finding
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,7 +14,23 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class OpenSSLReviewTests(unittest.TestCase):
     def setUp(self):
-        self.policy = review_image.reviewed_policy(ROOT)
+        # These tests exercise finding decisions, not the checkout integrity gate.
+        self.policy = json.loads((ROOT / 'docs/image-exceptions.json').read_text())
+        for finding in OPENSSL_FINDINGS:
+            self.policy['scout_exceptions'][finding] = {
+                'status': 'fixed_false_positive', 'evidence': 'Historical OpenSSL overlay fixture',
+                'type': 'apk', 'package': 'openssl', 'version': '3.5.9-r0',
+                'distribution': 'alpine', 'distribution_version': '3.24',
+                'severity': 'MEDIUM' if finding == 'CVE-2026-88822' else 'HIGH',
+                'purl': 'pkg:apk/alpine/openssl@3.5.9-r0?os_name=alpine&os_version=3.24',
+                'affected_version': '<3.5.9-r1', 'fixed_version': '3.5.9-r1',
+                'source_bindings': {name: self.policy['reviewed_sources'][name]
+                                    for name in OPENSSL_SOURCE_BINDINGS},
+                'review': {'reviewed_on': '2026-11-30', 'deadline': '2026-12-09',
+                           'approval': 'Synthetic historical approval',
+                           'remove_when': 'Vendor fix verified'},
+            }
+        review_image.exception_deadlines(self.policy)
         spec = build.reviewed_spec(ROOT)
         self.inventory = {}
         self.config = 'a' * 64

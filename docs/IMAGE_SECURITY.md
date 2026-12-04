@@ -37,7 +37,7 @@ build inputs, signed compiler-image proof and full Python license. All existing 
 below retain the November 11 deadline; no socket or certificate exception is added.
 
 Every architecture job verifies signed vendor provenance, runs checksum-pinned
-Docker Scout `1.27.0` and an unsuppressed Grype scan, and executes all ten runtime
+Docker Scout `1.30.0` and an unsuppressed Grype scan, and executes all ten runtime
 regression probes.
 The HTTP framing group exercises both loaded `http.client` and the actual
 Requests/urllib3 response path. Python's upstream correction `2eb2af8` and
@@ -1029,3 +1029,96 @@ may pass only with complete source-bound native replacement evidence and the
 existing review deadline; raw findings and hosted counts remain visible.
 No FIPS certification is claimed. Other finding scopes and deadlines remain
 unchanged, and all release, source, notice and hosted-image gates still apply.
+
+### Docker OpenSSL 3.5.10-r2 diagnostic
+
+[Run 47224448495](https://github.com/brspoon/keep/actions/runs/47224448495)
+installed the signed Docker OpenSSL, libssl3 and libcrypto3 APKs over the
+published Keep 2.30.8 native images. Both architectures loaded the pinned
+OpenSSL 3.5.10 libraries, passed the TLS checks, and reported zero OpenSSL
+findings in the unfiltered Scout and Grype reports. This tests the APK
+replacement in disposable images. Qualification still requires the regular
+Keep build and its package source, native runtime, and scanner checks.
+
+Grype also reported CVE-2026-107784 at Medium on both architectures for
+Python 3.14.10-r1 through its generic CPE matcher, with no fixed version in the
+report. The [CPython issue](https://github.com/python/cpython/issues/161323)
+identifies Windows-specific tarfile behavior. Keep uses Linux containers.
+The finding still blocks automated qualification under the current policy
+until the scanner corrects the match or an exact review is approved.
+
+[Run 47225596228](https://github.com/brspoon/keep/actions/runs/47225596228)
+repeated the diagnostic using the vendor candidate target built from Keep
+source at commit `4390c46`. The native jobs again verified the mapped library
+hashes, passed TLS, and found zero OpenSSL matches in either scanner. Scout
+reported only the existing musl match. Grype reported ten Python matches
+(including CVE-2026-107784) and one SQLite match on each architecture. These
+were diagnostic scans, so the successful jobs do not indicate policy approval
+or release qualification.
+
+[Run 47229398187](https://github.com/brspoon/keep/actions/runs/47229398187)
+confirmed that the signed Python runtime uses Linux `posixpath` inside
+`tarfile` on both architectures. Both images loaded the same `tarfile.py`
+(SHA-256 `c475c3fa509ae8ceb39564ad2e849185d51e4ea71a5926850587103e59376d00`).
+Grype still matched CVE-2026-107784 on both images. This records the platform
+evidence for an upstream correction to the match. It adds no policy exception.
+
+### Docker Python 3.14.10-r5 package review
+
+The amd64 and arm64 Python APKs are available from Docker. Both verified
+against Keep's pinned Docker signing key, and their architecture, version and
+payload hashes matched the signed metadata. The Docker recipe explicitly
+lists patches for CVE-2026-103995 and CVE-2026-116566. The signed `http.client`
+and `_socket` files changed on both architectures compared with r1.
+The arm64 `_hashlib` extension is byte-identical to r1. The amd64 extension
+changed, which alone supplies no evidence of a fix for CVE-2026-119170.
+There is no verified replacement for all four existing Python exceptions.
+
+- amd64 APK SHA-256: `96c80264aadda2ec695ffd10bd52cc47ccad3bff2ef3b59587ea3d640d953b45`
+- arm64 APK SHA-256: `2f711ee63798b08725aff9b8152210822ee775a9a58f8d29f8ee09f97568369e`
+
+### Scanner correction drafts
+
+- **Grype, CVE-2026-107784.** The APK matcher falls back to a generic NVD
+  CPython CPE for Alpine 3.24 Python 3.14.10-r1. The CPython issue identifies
+  Windows drive-relative path behavior. The exact Keep Linux runtime uses
+  POSIX path handling on both architectures (run 47229398187). Please review
+  whether the generic CPE matches can honor the Windows applicability condition.
+- **Docker Scout, CVE-2026-107891.** Scout reports an affected range below
+  1.2.6-r6 for the Alpine 3.24 musl package. Alpine's 3.24-stable APKBUILD
+  records the fix at 1.2.6-r3, the version in the Keep reports. Please use the
+  stable branch fix version for Alpine 3.24.
+- **Grype, CVE-2026-119586.** Grype reports the SQLite shell's `.recover` issue
+  against Alpine 3.24 `sqlite-libs` 3.54.1-r0. Keep's reviewed package and
+  image evidence show the library without the shell. Please review component
+  matching so a library-only image does not inherit the shell finding.
+
+### Docker Static source attestation
+
+[Run 47254507464](https://github.com/brspoon/keep/actions/runs/47254507464)
+verified Docker's signature on the amd64 Static source statement and its
+exact image subject. The statement identifies source image
+`dhi.io/static@sha256:00191fa767be3960861eb0f7fedab7316b5855bd3e2343222ee62a01dbbd119c`.
+It does not list the OpenSSL APK hashes. In
+[run 47255669353](https://github.com/brspoon/keep/actions/runs/47255669353),
+the source image manifest fetch failed with `empty challenge header` after
+the statement passed signature and subject verification. The signed statement
+therefore supplies no verified link to the three APKs Keep installs.
+
+The full Docker Python 3.14.10-r5 cohort has now been checked for both native
+architectures. All eight APK downloads verified against the pinned Docker
+key, and each signed control record identified the expected package,
+version, architecture (or noarch) and compressed payload hash. All records
+name package build commit `d290c042f8ae009640a6c069bbfd6e0918c542d2`.
+
+| APK | amd64 SHA-256 | arm64 SHA-256 |
+| --- | --- | --- |
+| pyc-3.14 | `bedb6e523fb6c440d7a1187bc47075522cf231f1c09bef3a2e5187268bc9945a` | `bedb6e523fb6c440d7a1187bc47075522cf231f1c09bef3a2e5187268bc9945a` |
+| python-3.14 | `96c80264aadda2ec695ffd10bd52cc47ccad3bff2ef3b59587ea3d640d953b45` | `2f711ee63798b08725aff9b8152210822ee775a9a58f8d29f8ee09f97568369e` |
+| python-3.14-pyc | `d09e4736399d72b7cfcb20606424bdbf5bd7430bfb913465cf395286012f4607` | `d09e4736399d72b7cfcb20606424bdbf5bd7430bfb913465cf395286012f4607` |
+| python-3.14-pycache-pyc0 | `9726d680740ffeeae81727d8146bb483016b5b3e6fcc2c98f1959ea3e2981966` | `c15e7694bf7b7c0e2dd9a3f0ac04a982dd64efc24d1c1ed6f3051e4515f20018` |
+
+The OpenSSL default qualification's arm64 retry failed again while acquiring
+musl sources, with `Network is unreachable`. The error did not identify a
+specific download URL. No complete final arm64 bundle was produced by that
+run.

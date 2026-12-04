@@ -54,6 +54,27 @@ def verify_image_binding(report, layers, arch, expected_image_config):
     return expected
 
 
+WINDOWS_TARFILE_FINDING = 'CVE-2026-107784'
+WINDOWS_TARFILE_RULE = {
+    'status': 'not_affected', 'type': 'apk', 'package': 'python-3.14',
+    'version': '3.14.10-r1', 'severity': 'Medium',
+}
+LINUX_TARFILE_PROOF = {
+    'platform': 'linux', 'path_module': 'posixpath',
+    'sha256': 'c475c3fa509ae8ceb39564ad2e849185d51e4ea71a5926850587103e59376d00',
+}
+
+
+def windows_tarfile_match(match, arch):
+    native = {'amd64': 'x86_64', 'arm64': 'aarch64'}[arch]
+    return grype_backport_identity(match, arch) == {
+        'severity': 'Medium', 'namespace': 'nvd:cpe', 'package': 'python-3.14',
+        'type': 'apk', 'version': '3.14.10-r1',
+        'purl': f'pkg:apk/alpine/python-3.14@3.14.10-r1?arch={native}&distro=alpine-3.24',
+        'match_details_sha256': '98c75c921b3b81023c45f156892e39fbab64fa792c8adf2d9a8d8641d1312e33',
+    }
+
+
 def exception_deadlines(policy):
     if (not isinstance(policy, dict)
             or not isinstance(policy.get('base'), str)
@@ -75,7 +96,10 @@ def exception_deadlines(policy):
     scout_deadlines(policy)
     deadlines = {}
     for finding, rule in rules.items():
-        if not isinstance(rule, dict) or rule.get('status') != 'fixed':
+        if finding == WINDOWS_TARFILE_FINDING:
+            if not isinstance(rule, dict) or any(rule.get(key) != value for key, value in WINDOWS_TARFILE_RULE.items()):
+                raise ValueError('Windows tarfile review must match the exact Linux Python package')
+        elif not isinstance(rule, dict) or rule.get('status') != 'fixed':
             raise ValueError(f'{finding}: only verified-fixed exceptions are permitted')
         for field in ('severity', 'type', 'package', 'version', 'evidence'):
             if not isinstance(rule.get(field), str) or not rule[field].strip():
@@ -402,6 +426,24 @@ def assess(report, scout, evidence, policy, arch, today=None, *, inventory=None,
                               'component': component_rule['component'],
                               'deadline': component_rule['review']['deadline']})
                 grype_not_affected.append(entry)
+            continue
+        if finding == WINDOWS_TARFILE_FINDING and rule is not None:
+            entry = {'id': finding, 'package': package['name'], 'version': package['version'],
+                     'deadline': deadlines[finding].isoformat()}
+            if finding in seen_grype_components:
+                entry['reason'] = 'duplicate_component_finding'
+            elif not windows_tarfile_match(match, arch):
+                entry['reason'] = 'exception_mismatch'
+            elif policy.get('require_zero_findings', False):
+                entry['reason'] = 'finding_not_permitted'
+            elif not datetime.date.fromisoformat(rule['review']['reviewed_on']) <= today <= deadlines[finding]:
+                entry['reason'] = 'platform_review_outside_approved_dates'
+            elif image_config is None or (inventory or {}).get('python_tarfile_platform') != LINUX_TARFILE_PROOF:
+                entry['reason'] = 'missing_linux_tarfile_runtime_proof'
+            else:
+                entry.update(status='not_affected', justification='windows_only', component='python-tarfile')
+            seen_grype_components.add(finding)
+            (blocked if 'reason' in entry else grype_not_affected).append(entry)
             continue
         valid = bool(rule and package['type'] == rule['type']
                      and package['name'] == rule['package']

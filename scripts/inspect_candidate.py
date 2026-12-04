@@ -12,8 +12,8 @@ import urllib.request
 
 BASE = 'dhi.io/python@sha256:b945ad65f9dcea58d20d119a7a7d650517cb9d27ad26031ac5a6d3ceeaa972f7'
 HASHES = {
-    'x86_64': ('amd64', '815207e27559fd3d7dddfe778e86f0aeb823eeb24b3cd79d00bc5cd8dfd0724d'),
-    'aarch64': ('arm64', '3da088c321f55ddf2c2d1c5c9d49c66673b7a978a8b2b65f6a1ca9a3944dc3cd'),
+    'x86_64': ('amd64', 'bd8d24896d2aa0f9e01d25830ac53cfd416a3254f8fbfce2cb10bcd7a1afe152'),
+    'aarch64': ('arm64', '4396c268e310d692e2f1aeb41945e7acbb1829e0ab3d938f0bc9304de70cffaf'),
 }
 
 
@@ -46,7 +46,7 @@ def main():
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
         archive = root / 'scout.tar.gz'
-        url = f'https://github.com/docker/scout-cli/releases/download/v1.27.0/docker-scout_1.27.0_linux_{arch}.tar.gz'
+        url = f'https://github.com/docker/scout-cli/releases/download/v1.30.0/docker-scout_1.30.0_linux_{arch}.tar.gz'
         with urllib.request.urlopen(url, timeout=60) as response:
             archive.write_bytes(response.read())
         if hashlib.sha256(archive.read_bytes()).hexdigest() != checksum:

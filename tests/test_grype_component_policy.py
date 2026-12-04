@@ -77,7 +77,7 @@ class GrypeComponentPolicyTests(unittest.TestCase):
             self.assertEqual(result['grype_not_affected'], [{
                 'id': FINDING, 'package': 'sqlite-libs', 'version': '3.54.1-r0',
                 'status': 'not_affected', 'justification': 'vulnerable_code_not_present',
-                'component': 'sqlite-command-line-shell', 'deadline': '2026-12-09'}])
+                'component': 'sqlite-command-line-shell', 'deadline': '2026-12-16'}])
             validate.assert_called_once_with({'sqlite_cli': {'success': True}}, {
                 'architecture': arch, 'config_sha256': CONFIG, 'success': True, 'findings': []},
                 arch, root=ROOT, image_config_sha256=CONFIG)
@@ -115,7 +115,7 @@ class GrypeComponentPolicyTests(unittest.TestCase):
         result, validate = self.assess(day=datetime.date(2026, 11, 30))
         self.assertFalse(result['blocked'])
         validate.assert_called_once()
-        result, validate = self.assess(day=datetime.date(2026, 12, 10))
+        result, validate = self.assess(day=datetime.date(2026, 12, 17))
         self.assertEqual(result['blocked'][0]['reason'], 'exception_expired')
         validate.assert_not_called()
         result, validate = self.assess(zero=True)

@@ -5,6 +5,9 @@ on:
       qualification:
         type: boolean
         default: false
+      openssl_vendor_qualification:
+        type: boolean
+        default: true
       prepare_notices:
         type: boolean
         default: true
@@ -47,6 +50,7 @@ jobs:
           DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
           VERSION: ${{ steps.release.outputs.version }}
+          KEEP_VENDOR_OPENSSL: ${{ inputs.openssl_vendor_qualification && '1' || '0' }}
         run: |
           python3 - <<'PYBUILD'
           import os, subprocess, tempfile
@@ -55,7 +59,7 @@ jobs:
           with tempfile.TemporaryDirectory() as directory:
               env = {**os.environ, 'DOCKER_CONFIG': directory}
               subprocess.run(['docker', 'login', 'dhi.io', '--username', username, '--password-stdin'], input=token, text=True, env=env, check=True)
-              subprocess.run(['docker', 'build', '--label', 'org.opencontainers.image.version=' + env['VERSION'], '--label', 'org.opencontainers.image.revision=' + env['GITHUB_SHA'], '--label', 'org.opencontainers.image.source=https://github.com/' + env['GITHUB_REPOSITORY'], '-t', 'keep-ci', '.'], env=env, check=True)
+              subprocess.run(['docker', 'build', '--build-arg', 'KEEP_VENDOR_OPENSSL=' + env['KEEP_VENDOR_OPENSSL'], '--label', 'org.opencontainers.image.version=' + env['VERSION'], '--label', 'org.opencontainers.image.revision=' + env['GITHUB_SHA'], '--label', 'org.opencontainers.image.source=https://github.com/' + env['GITHUB_REPOSITORY'], '-t', 'keep-ci', '.'], env=env, check=True)
           PYBUILD
       - name: Test installation launcher on the native host
         run: |
@@ -135,7 +139,16 @@ jobs:
         env:
           DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: set -o pipefail; python3 scripts/collect_package_sources.py --map docs/os-package-sources.json --architecture ${{ matrix.arch }} --runtime-inventory candidate-notices-${{ matrix.arch }}.json --output source-materials/packages | tee source-acquisition-packages-${{ matrix.arch }}.log
+          KEEP_VENDOR_OPENSSL: ${{ inputs.openssl_vendor_qualification && '1' || '0' }}
+        run: |
+          set -o pipefail
+          vendor_args=()
+          if [[ "$KEEP_VENDOR_OPENSSL" == 1 ]]; then
+            vendor_args=(--vendor-openssl-dependencies "candidate-dependencies-${{ matrix.arch }}.json")
+          fi
+          python3 scripts/collect_package_sources.py --map docs/os-package-sources.json \
+            --architecture ${{ matrix.arch }} --runtime-inventory candidate-notices-${{ matrix.arch }}.json \
+            --output source-materials/packages "${vendor_args[@]}" | tee source-acquisition-packages-${{ matrix.arch }}.log
       - name: Verify rebuilt source distribution without retaining images
         if: ${{ inputs.qualification && !inputs.prepare_notices && !cancelled() && steps.package_sources.outcome == 'success' }}
         run: |

@@ -2,6 +2,18 @@ name: Review vendor runtime candidate
 on:
   workflow_dispatch:
     inputs:
+      remaining_vendor_diagnostics:
+        type: boolean
+        default: false
+        description: Check arm64 musl download URLs and scan the signed Python r5 candidate
+      openssl_vendor_diagnostic:
+        type: boolean
+        default: false
+        description: Check signed DHI OpenSSL r3 against the published Keep runtime on both architectures
+      openssl_vendor_qualification:
+        type: boolean
+        default: true
+        description: Use signed vendor OpenSSL during native qualification
       openssl_preparation:
         type: boolean
         default: false
@@ -34,7 +46,7 @@ permissions:
   contents: read
 jobs:
   review:
-    if: ${{ !inputs.qualification && !inputs.expat_preparation && !inputs.socket_preparation && !inputs.sqlite_preparation && github.repository == 'brspoon/keep' && github.ref == 'refs/heads/main' }}
+    if: ${{ !inputs.remaining_vendor_diagnostics && !inputs.openssl_vendor_diagnostic && !inputs.qualification && !inputs.expat_preparation && !inputs.socket_preparation && !inputs.sqlite_preparation && github.repository == 'brspoon/keep' && github.ref == 'refs/heads/main' }}
     strategy:
       fail-fast: false
       matrix:
@@ -156,6 +168,7 @@ jobs:
     uses: ./.github/workflows/native-image.yml
     with:
       qualification: true
+      openssl_vendor_qualification: ${{ inputs.openssl_vendor_qualification }}
       prepare_notices: ${{ inputs.prepare_notices }}
     secrets: inherit
   expat-preparation:
@@ -452,3 +465,181 @@ jobs:
       - name: Inspect the published native hashlib boundary without changing OpenSSL outside disposable processes
         run: |
           docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m -v "$PWD/scripts/hashlib_security_checks.py:/checks.py:ro" brspoon/keep@sha256:ca33eda31a70a38aff259ecc2157f00d61f9fbc3dfddc878ebdfe4dc2908506a python -I -S -B /checks.py --diagnose
+
+  openssl-vendor-diagnostic:
+    if: ${{ inputs.openssl_vendor_diagnostic && github.repository == 'brspoon/keep' && startsWith(github.ref, 'refs/heads/brspoon/') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      REVIEW_ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build and check the signed replacement using the Keep Dockerfile
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login dhi.io --username "$DOCKERHUB_USERNAME" --password-stdin
+          python3 -B scripts/diagnose_vendor_openssl.py
+      - name: Look up the exact Docker OpenSSL package manifest
+        run: |
+          for candidate in package-tag version-tag static-index; do
+            case "$candidate" in
+              package-tag) ref=dhi.io/pkg-openssl:3.5.10-r2-alpine3.24 ;;
+              version-tag) ref=dhi.io/pkg-openssl:3.5.10-alpine3.24 ;;
+              static-index) ref=dhi.io/static@sha256:5f13aa5733a17e8ba55d9ac6b398f7132235e9b1a33f3baf04f68abdb4ffaddd ;;
+            esac
+            if docker buildx imagetools inspect --raw "$ref" > vendor-openssl-package-index.tmp; then
+              mv vendor-openssl-package-index.tmp "vendor-openssl-$candidate-$REVIEW_ARCH.json"
+            else
+              rm -f vendor-openssl-package-index.tmp
+              echo "::warning::The authenticated manifest could not be retrieved for $ref"
+            fi
+          done
+      - name: Verify the catalog Static source attestation
+        if: matrix.arch == 'amd64'
+        run: |
+          python3 -B - <<'PY'
+          import hashlib, json, pathlib, subprocess, sys, tempfile
+          sys.path.insert(0, 'scripts')
+          from inspect_candidate import DIRECT, download
+
+          digest = '95593bfa0345718fecfd7d366e57cfee6c74974892f6c2ce8b293bb6a4d18ccd'
+          subject = '1b31a540c00c2683d570f5fbb58bf107a9b9515ba4e530cf9472be89e1362dc8'
+          reference = f'dhi.io/static@sha256:{digest}'
+          with tempfile.TemporaryDirectory() as directory:
+              root = pathlib.Path(directory)
+              regctl = download(root, 'regctl', 'https://github.com/regclient/regclient/releases/download/v0.11.6/regctl-linux-amd64', DIRECT['amd64'][2])
+              cosign = download(root, 'cosign', 'https://github.com/sigstore/cosign/releases/download/v3.1.3/cosign-linux-amd64', DIRECT['amd64'][3])
+              key = download(root, 'dhi.pub', 'https://registry.scout.docker.com/keyring/dhi/latest.pub',
+                             '1d02bbccf149283ae6288d96264dcad3fb23ee1911d90324a48eab28e4cb8a5f')
+              claims_raw = subprocess.check_output([str(cosign), 'verify', reference, '--key', str(key),
+                  '--experimental-oci11', '--insecure-ignore-tlog=true'])
+              claims = json.loads(claims_raw)
+              if not claims or not all(c['critical']['image']['docker-manifest-digest'] == f'sha256:{digest}' for c in claims):
+                  raise ValueError('Docker signature does not cover the pinned source attestation')
+              body = subprocess.check_output([str(regctl), 'artifact', 'get', reference])
+              statement = json.loads(body)
+              if statement.get('predicateType') != 'https://docker.com/dhi/source/v0.1' or not any(
+                  item.get('digest', {}).get('sha256') == subject for item in statement.get('subject', [])
+              ):
+                  raise ValueError('Docker source statement does not identify the catalog Static image')
+              pathlib.Path('vendor-openssl-static-source.json').write_bytes(body)
+              pathlib.Path('vendor-openssl-static-source-claims.json').write_bytes(claims_raw)
+              source = statement.get('predicate', {}).get('source', {})
+              source_digest = 'sha256:00191fa767be3960861eb0f7fedab7316b5855bd3e2343222ee62a01dbbd119c'
+              if source != {'name': 'dhi/static', 'digest': source_digest}:
+                  raise ValueError('Docker source statement names an unexpected source image')
+              source_ref = f'dhi.io/static@{source_digest}'
+              try:
+                  manifest = subprocess.check_output([str(regctl), 'manifest', 'get', source_ref, '--format', 'raw-body'])
+              except subprocess.CalledProcessError:
+                  print('::warning::Docker Static source image could not be retrieved; the signed statement is retained.')
+                  sys.exit(0)
+              if 'sha256:' + hashlib.sha256(manifest).hexdigest() != source_digest:
+                  raise ValueError('Static source image manifest digest mismatch')
+              pathlib.Path('vendor-openssl-static-source-manifest.json').write_bytes(manifest)
+              print('Verified the signed Static source image reference and its manifest digest.')
+          PY
+      - name: Verify and retain public OpenSSL source inputs
+        run: |
+          python3 -B scripts/check_vendor_openssl_sources.py "$REVIEW_ARCH" \
+            --runtime-report "vendor-openssl-runtime-$REVIEW_ARCH.json" \
+            --output vendor-openssl-public-source > "vendor-openssl-source-$REVIEW_ARCH.json"
+      - name: Read unfiltered Scout findings
+        if: ${{ !cancelled() }}
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          docker image inspect keep-openssl-diagnostic >/dev/null
+          python3 -B scripts/inspect_candidate.py --scan-only --image keep-openssl-diagnostic --prefix vendor-openssl
+      - name: Read unfiltered Grype findings
+        if: ${{ !cancelled() }}
+        run: |
+          docker image inspect keep-openssl-diagnostic >/dev/null
+          bash scripts/scan_image.sh keep-openssl-diagnostic vendor-openssl-grype.json --report-only
+      - name: Retain original diagnostic reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: vendor-openssl-3.5.10-r2-${{ matrix.arch }}
+          path: |
+            vendor-openssl-*.json
+            vendor-openssl-public-source/
+          if-no-files-found: warn
+          retention-days: 7
+
+  musl-source-diagnostic:
+    if: ${{ inputs.remaining_vendor_diagnostics && github.repository == 'brspoon/keep' && startsWith(github.ref, 'refs/heads/brspoon/') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check each pinned musl download
+        run: |
+          python3 -B - <<'PY'
+          import sys
+          sys.path.insert(0, 'scripts')
+          import alpine_musl_sources as musl
+
+          arch = 'arm64'
+          spec = musl.reviewed_spec()
+          key = spec['signing_keys'][arch]
+          inputs = [(key['url'], key['sha256']), (musl.APORTS_URL, musl.APORTS_SHA256),
+                    (musl.SOURCE_URL, musl.SOURCE_SHA256),
+                    (musl.SOURCE_URL + '.asc', musl.SIGNATURE_SHA256)]
+          inputs += [(p['binaries'][arch]['url'], p['binaries'][arch]['sha256'])
+                     for p in spec['packages'] + spec['build_only_packages']]
+          failures = 0
+          for url, digest in inputs:
+              print(f'Checking {url}', flush=True)
+              try:
+                  musl.checked(musl.download(url), 'sha256', digest, url)
+              except (ValueError, OSError) as error:
+                  failures += 1
+                  print(f'::error::{url}: {error}', flush=True)
+          raise SystemExit(bool(failures))
+          PY
+
+  python-vendor-diagnostic:
+    if: ${{ inputs.remaining_vendor_diagnostics && github.repository == 'brspoon/keep' && startsWith(github.ref, 'refs/heads/brspoon/') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    env:
+      REVIEW_ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install signed Python r5 in a disposable Keep image
+        run: python3 -B scripts/diagnose_vendor_python.py
+      - name: Collect unfiltered Python candidate findings
+        run: bash scripts/scan_image.sh keep-python-diagnostic vendor-python-grype.json --report-only
+      - name: Retain diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: vendor-python-r5-${{ matrix.arch }}
+          path: vendor-python-*.json
+          retention-days: 7

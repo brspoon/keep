@@ -1,0 +1,22 @@
+{
+  "materials": {
+    "APKBUILD": {
+      "sha256": "1d8a6a569287a2b528721af4efcd1f7fb692cf445a8c35c7562e14774adb3b19",
+      "url": "https://raw.githubusercontent.com/alpinelinux/aports/cfb6d6707229d0229667025f983ba271d3c02bec/main/openssl/APKBUILD"
+    },
+    "auxv.patch": {
+      "sha256": "0b3a36c0f1b3d8e0adcf02c251374ce4d2578b0c9f4b88207bf85c5c1b58c7d8",
+      "url": "https://raw.githubusercontent.com/alpinelinux/aports/cfb6d6707229d0229667025f983ba271d3c02bec/main/openssl/auxv.patch"
+    },
+    "docker-recipe.yaml": {
+      "sha256": "20db7840d446da237e39a1a85fbe823dea2a94b4a1f404ca819335deaac38f07",
+      "url": "https://raw.githubusercontent.com/docker-hardened-images/catalog/8569b99f16e63e2a285a2ecb709fe866c386e9da/package/apk/main/openssl/alpine-3.24/3.yaml"
+    },
+    "openssl-3.5.10.tar.gz": {
+      "sha256": "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03",
+      "url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz"
+    }
+  },
+  "package_build_commit": "8e58b726b0022d774a8da3c8b4f65564e2de2392",
+  "package_version": "3.5.10-r2"
+}
