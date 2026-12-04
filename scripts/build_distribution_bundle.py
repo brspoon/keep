@@ -1399,9 +1399,9 @@ def prepare_notices(sources, architecture, runtime_inventory, output, *, root=RO
     package_root = source / 'packages'
     if not package_root.exists():
         package_root = source / 'os-packages'
-    acquisition = read_json(package_root, 'package-sources.json')
+    vendor_path = package_root / 'openssl-vendor'
     vendor = (read_json(root, 'docs/openssl-vendor-source-candidate.json')
-              if 'openssl_vendor' in acquisition else None)
+              if vendor_path.exists() or vendor_path.is_symlink() else None)
     counts = check_runtime(inventory, lock, os_lock, architecture, root=root, vendor_openssl=vendor)
     output.mkdir(parents=True, exist_ok=True)
     coverage = retain_packages(package_root, output / 'os-packages', os_lock, architecture,
