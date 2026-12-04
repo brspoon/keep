@@ -37,7 +37,7 @@ build inputs, signed compiler-image proof and full Python license. All existing 
 below retain the November 11 deadline; no socket or certificate exception is added.
 
 Every architecture job verifies signed vendor provenance, runs checksum-pinned
-Docker Scout `1.27.0` and an unsuppressed Grype scan, and executes all ten runtime
+Docker Scout `1.30.0` and an unsuppressed Grype scan, and executes all ten runtime
 regression probes.
 The HTTP framing group exercises both loaded `http.client` and the actual
 Requests/urllib3 response path. Python's upstream correction `2eb2af8` and
