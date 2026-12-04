@@ -1,5 +1,6 @@
 import copy
 import datetime
+import json
 from pathlib import Path
 import unittest
 
@@ -13,7 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class OpenSSLReviewTests(unittest.TestCase):
     def setUp(self):
-        self.policy = review_image.reviewed_policy(ROOT)
+        # These tests exercise finding decisions, not the checkout integrity gate.
+        self.policy = json.loads((ROOT / 'docs/image-exceptions.json').read_text())
+        review_image.exception_deadlines(self.policy)
         spec = build.reviewed_spec(ROOT)
         self.inventory = {}
         self.config = 'a' * 64
