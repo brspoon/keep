@@ -1,15 +1,17 @@
 """Check the public source inputs and signed APK build identity for the vendor candidate."""
 import argparse
 import hashlib
+import io
 import json
 from pathlib import Path
+import tarfile
 import tempfile
 
 import dhi_openssl_packages as openssl
 import dhi_python_packages as dhi
 
 
-def check(architecture, lock):
+def check(architecture, lock, *, output=None):
     if lock['package_version'] != openssl.APK_VERSION:
         raise ValueError('OpenSSL source candidate version mismatch')
     with tempfile.TemporaryDirectory() as directory:
@@ -39,13 +41,34 @@ def check(architecture, lock):
     for name in ('auxv.patch', f'openssl-{openssl.VERSION}.tar.gz'):
         if f'{hashlib.sha512(materials[name]).hexdigest()}  {name}' not in checksum_section.splitlines():
             raise ValueError(f'Alpine recipe checksum mismatch: {name}')
-    return {'architecture': architecture, **lock, 'signed_provider_source_binding_verified': False}
+    notices = {}
+    archive_name = f'openssl-{openssl.VERSION}.tar.gz'
+    with tarfile.open(fileobj=io.BytesIO(materials[archive_name]), mode='r:gz') as archive:
+        for name in ('LICENSE.txt', 'AUTHORS.md'):
+            matches = [member for member in archive
+                       if member.name == f'openssl-{openssl.VERSION}/{name}']
+            if len(matches) != 1 or not matches[0].isfile() or matches[0].size > 256 * 1024:
+                raise ValueError(f'Unusable OpenSSL upstream notice: {name}')
+            with archive.extractfile(matches[0]) as stream:
+                notices[name] = stream.read()
+    evidence = {'architecture': architecture, **lock,
+                'apk_sha256': openssl.package_files(architecture),
+                'notice_sha256': {name: hashlib.sha256(body).hexdigest()
+                                  for name, body in notices.items()},
+                'signed_provider_source_binding_verified': False}
+    if output is not None:
+        output.mkdir()
+        for name, body in {**materials, **notices}.items():
+            (output / name).write_bytes(body)
+        (output / 'manifest.json').write_text(json.dumps(evidence, indent=2, sort_keys=True) + '\n')
+    return evidence
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('architecture', choices=dhi.ARCHES)
+    parser.add_argument('--output', type=Path)
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     lock = json.loads((root / 'docs/openssl-vendor-source-candidate.json').read_text())
-    print(json.dumps(check(args.architecture, lock), indent=2, sort_keys=True))
+    print(json.dumps(check(args.architecture, lock, output=args.output), indent=2, sort_keys=True))

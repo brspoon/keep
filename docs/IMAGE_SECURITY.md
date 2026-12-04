@@ -1092,3 +1092,15 @@ There is no verified replacement for all four existing Python exceptions.
   against Alpine 3.24 `sqlite-libs` 3.54.1-r0. Keep's reviewed package and
   image evidence show the library without the shell. Please review component
   matching so a library-only image does not inherit the shell finding.
+
+### Docker Static source attestation
+
+[Run 47254507464](https://github.com/brspoon/keep/actions/runs/47254507464)
+verified Docker's signature on the amd64 Static source statement and its
+exact image subject. The statement identifies source image
+`dhi.io/static@sha256:00191fa767be3960861eb0f7fedab7316b5855bd3e2343222ee62a01dbbd119c`.
+It does not list the OpenSSL APK hashes. In
+[run 47255669353](https://github.com/brspoon/keep/actions/runs/47255669353),
+the source image manifest fetch failed with `empty challenge header` after
+the statement passed signature and subject verification. The signed statement
+therefore supplies no verified link to the three APKs Keep installs.
