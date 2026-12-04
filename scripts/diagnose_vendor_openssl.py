@@ -11,7 +11,7 @@ def main():
     libraries = LIBRARY_SHA256[arch]
     image = 'keep-openssl-diagnostic'
     subprocess.run(['docker', 'build', '--progress=plain', '--platform', f'linux/{arch}',
-                    '--target', 'vendor-openssl-candidate', '--tag', image, '.'], check=True)
+                    '--build-arg', 'KEEP_VENDOR_OPENSSL=1', '--tag', image, '.'], check=True)
     probe = """
 import hashlib
 import json

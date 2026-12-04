@@ -106,6 +106,17 @@ def clean_stdlib():
 def install(root=ROOT):
     architecture = arch()
     packages = installation_inputs(root, architecture)
+    vendor_openssl = os.environ.get('KEEP_VENDOR_OPENSSL') == '1'
+    if vendor_openssl:
+        if __package__:
+            from . import dhi_openssl_packages as openssl
+        else:
+            import dhi_openssl_packages as openssl
+        vendor_root = root / 'openssl-vendor'
+        checked_file(vendor_root / 'keys' / python.KEY_NAME, python.KEY_SHA256)
+        checked_file(root / 'keys' / python.KEY_NAME, python.KEY_SHA256)
+        packages.extend(checked_file(vendor_root / name, digest)
+                        for name, digest in openssl.package_files(architecture).items())
     subprocess.run(['/sbin/apk', 'add', '--no-network', '--repositories-file', '/dev/null',
                     '--keys-dir', str(root / 'keys'), '--no-cache', '--upgrade',
                     *(str(path) for path in packages)], check=True)
@@ -117,8 +128,9 @@ def install(root=ROOT):
                     str(root / 'python/PYTHON_SECURITY.json')], check=True)
     verify_musl(root, architecture)
     verify_certificates(root, architecture)
-    subprocess.run(['/usr/bin/python3.14', '-B', '/opt/scripts/build_patched_openssl.py',
-                    '--install', '--output', str(root / 'openssl-patched')], check=True)
+    if not vendor_openssl:
+        subprocess.run(['/usr/bin/python3.14', '-B', '/opt/scripts/build_patched_openssl.py',
+                        '--install', '--output', str(root / 'openssl-patched')], check=True)
     subprocess.run(['/usr/bin/python3.14', '-B', str(Path(__file__)),
                     '--install-expat'], check=True)
     subprocess.run(['/usr/bin/python3.14', '-B', str(Path(__file__)),

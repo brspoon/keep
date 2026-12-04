@@ -1055,3 +1055,40 @@ reported only the existing musl match. Grype reported ten Python matches
 (including CVE-2026-107784) and one SQLite match on each architecture. These
 were diagnostic scans, so the successful jobs do not indicate policy approval
 or release qualification.
+
+[Run 47229398187](https://github.com/brspoon/keep/actions/runs/47229398187)
+confirmed that the signed Python runtime uses Linux `posixpath` inside
+`tarfile` on both architectures. Both images loaded the same `tarfile.py`
+(SHA-256 `c475c3fa509ae8ceb39564ad2e849185d51e4ea71a5926850587103e59376d00`).
+Grype still matched CVE-2026-107784 on both images. This records the platform
+evidence for an upstream correction to the match. It adds no policy exception.
+
+### Docker Python 3.14.10-r5 package review
+
+The amd64 and arm64 Python APKs are available from Docker. Both verified
+against Keep's pinned Docker signing key, and their architecture, version and
+payload hashes matched the signed metadata. The Docker recipe explicitly
+lists patches for CVE-2026-103995 and CVE-2026-116566. The signed `http.client`
+and `_socket` files changed on both architectures compared with r1.
+The arm64 `_hashlib` extension is byte-identical to r1. The amd64 extension
+changed, which alone supplies no evidence of a fix for CVE-2026-119170.
+There is no verified replacement for all four existing Python exceptions.
+
+- amd64 APK SHA-256: `96c80264aadda2ec695ffd10bd52cc47ccad3bff2ef3b59587ea3d640d953b45`
+- arm64 APK SHA-256: `2f711ee63798b08725aff9b8152210822ee775a9a58f8d29f8ee09f97568369e`
+
+### Scanner correction drafts
+
+- **Grype, CVE-2026-107784.** The APK matcher falls back to a generic NVD
+  CPython CPE for Alpine 3.24 Python 3.14.10-r1. The CPython issue identifies
+  Windows drive-relative path behavior. The exact Keep Linux runtime uses
+  POSIX path handling on both architectures (run 47229398187). Please review
+  whether the generic CPE matches can honor the Windows applicability condition.
+- **Docker Scout, CVE-2026-107891.** Scout reports an affected range below
+  1.2.6-r6 for the Alpine 3.24 musl package. Alpine's 3.24-stable APKBUILD
+  records the fix at 1.2.6-r3, the version in the Keep reports. Please use the
+  stable branch fix version for Alpine 3.24.
+- **Grype, CVE-2026-119586.** Grype reports the SQLite shell's `.recover` issue
+  against Alpine 3.24 `sqlite-libs` 3.54.1-r0. Keep's reviewed package and
+  image evidence show the library without the shell. Please review component
+  matching so a library-only image does not inherit the shell finding.

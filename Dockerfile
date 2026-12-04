@@ -57,8 +57,11 @@ RUN --mount=from=openssl-vendor,source=/usr,target=/opt/openssl-vendor-usr \
     ["python", "-B", "/opt/scripts/build_patched_openssl.py", "--preparation", "--output", "/opt/openssl-preparation"]
 
 FROM openssl-build-inputs AS dependencies
+ARG KEEP_VENDOR_OPENSSL=0
+COPY scripts/dhi_openssl_packages.py /opt/runtime-build-tools/
+RUN ["python", "-B", "-c", "import os, platform, sys; sys.path.insert(0, '/opt/runtime-build-tools'); from dhi_openssl_packages import prepare_packages; os.environ['KEEP_VENDOR_OPENSSL'] == '1' and prepare_packages({'x86_64': 'amd64', 'aarch64': 'arm64'}[platform.machine()], '/opt/runtime-packages/openssl-vendor')"]
 RUN --mount=from=openssl-vendor,source=/usr,target=/opt/openssl-vendor-usr \
-    ["python", "-B", "/opt/scripts/build_patched_openssl.py", "--output", "/opt/runtime-packages/openssl-patched"]
+    ["python", "-B", "-c", "import os, subprocess; os.environ['KEEP_VENDOR_OPENSSL'] != '1' and subprocess.run(['python', '-B', '/opt/scripts/build_patched_openssl.py', '--output', '/opt/runtime-packages/openssl-patched'], check=True)"]
 RUN ["python", "-B", "/opt/scripts/build_patched_expat.py", "--output", "/opt/runtime-packages/expat-patched"]
 RUN ["python", "-B", "/opt/scripts/build_patched_sqlite.py", "--output", "/opt/runtime-packages/sqlite-patched"]
 # Keep the original cp314 compiler environment with matching updated libc headers;
@@ -90,6 +93,7 @@ FROM socket-build-inputs AS socket-builder
 RUN ["/usr/bin/python3.14", "-B", "/opt/runtime-build-tools/build_patched_socket.py", "--build", "--output", "/opt/runtime-packages/socket-patched"]
 
 FROM dhi.io/python:3.14-alpine3.24@sha256:b945ad65f9dcea58d20d119a7a7d650517cb9d27ad26031ac5a6d3ceeaa972f7 AS runtime
+ARG KEEP_VENDOR_OPENSSL=0
 USER 0
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH="/venv/bin:$PATH"
 WORKDIR /app
@@ -102,9 +106,10 @@ RUN --mount=from=package-manager,source=/sbin/apk,target=/sbin/apk \
     --mount=from=socket-builder,source=/opt/scripts,target=/opt/scripts \
     --mount=from=socket-builder,source=/opt/docs,target=/opt/docs \
     ["python", "-B", "/opt/runtime-build-tools/install_runtime_packages.py", "--install"]
+RUN --mount=from=dependencies,source=/opt/runtime-packages,target=/opt/runtime-packages \
+    --mount=from=dependencies,source=/opt/docs,target=/opt/docs \
+    ["python", "-B", "-c", "import os, shutil; os.environ['KEEP_VENDOR_OPENSSL'] != '1' and (shutil.copyfile('/opt/runtime-packages/openssl-patched/OPENSSL_SECURITY.json', '/app/OPENSSL_SECURITY.json'), shutil.copyfile('/opt/docs/openssl-build.json', '/app/OPENSSL_BUILD.json'))"]
 COPY --from=socket-builder /opt/runtime-packages/socket-patched/SOCKET_SECURITY.json /app/SOCKET_SECURITY.json
-COPY --from=dependencies /opt/runtime-packages/openssl-patched/OPENSSL_SECURITY.json /app/OPENSSL_SECURITY.json
-COPY docs/openssl-build.json /app/OPENSSL_BUILD.json
 COPY --from=socket-builder /opt/runtime-packages/socket-patched/PYTHON_SOCKET_BUILD.json /app/PYTHON_SOCKET_BUILD.json
 COPY --from=socket-builder /opt/runtime-packages/socket-patched/pyconfig.h /app/PYTHON_SOCKET_PYCONFIG.h
 COPY --from=dependencies /opt/runtime-packages/expat/EXPAT_SECURITY.json /app/EXPAT_SECURITY.json
@@ -131,19 +136,3 @@ USER 10001:10001
 EXPOSE 5000
 ENTRYPOINT []
 CMD ["gunicorn", "--no-control-socket", "--bind", "0.0.0.0:5000", "--workers", "1", "--threads", "4", "--timeout", "60", "app:app"]
-
-# Build the vendor candidate from the same source and runtime stages as Keep.
-FROM runtime-inputs AS vendor-openssl-inputs
-ARG TARGETARCH
-COPY scripts/dhi_openssl_packages.py /opt/runtime-build-tools/
-RUN ["python", "-B", "-c", "import os, sys; sys.path.insert(0, '/opt/runtime-build-tools'); from dhi_openssl_packages import prepare_packages; prepare_packages(os.environ['TARGETARCH'], '/opt/vendor-openssl')"]
-
-FROM runtime AS vendor-openssl-candidate
-USER 0
-RUN --mount=from=package-manager,source=/sbin/apk,target=/sbin/apk \
-    --mount=from=package-manager,source=/usr/lib/libapk.so.3.0.0,target=/usr/lib/libapk.so.3.0.0 \
-    --mount=from=vendor-openssl-inputs,source=/opt/vendor-openssl,target=/opt/vendor-openssl \
-    ["python", "-B", "-c", "from pathlib import Path; import subprocess; root = Path('/opt/vendor-openssl'); subprocess.run(['/sbin/apk', 'add', '--no-network', '--repositories-file', '/dev/null', '--keys-dir', str(root / 'keys'), '--no-cache', '--upgrade', *map(str, sorted(root.glob('*.apk')))], check=True); Path('/app/OPENSSL_SECURITY.json').unlink(); Path('/app/OPENSSL_BUILD.json').unlink()"]
-USER 10001:10001
-
-FROM runtime AS release
