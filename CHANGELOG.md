@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.30.9 — 2026-12-04
+
+- Update the container to OpenSSL 3.5.10 using Docker's signed packages.
+
 ## 2.30.8 — 2026-11-25
 
 - Update Expat to 2.11.0 with XML parser security fixes.
