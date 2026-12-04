@@ -69,6 +69,8 @@ def fetch_source(url):
     import build_patched_sqlite as sqlite_build
     import build_patched_openssl as openssl_build
     import openssl_build_tools as perl_build
+    import dhi_openssl_packages as vendor_openssl
+    import dhi_python_packages as dhi
     hosts = {'pypi.org', 'files.pythonhosted.org', 'github.com', 'codeload.github.com',
              'raw.githubusercontent.com'}
     perl = perl_build.reviewed_spec()
@@ -87,6 +89,12 @@ def fetch_source(url):
         hosts = {source_host}
         if source_host == 'github.com':
             hosts.add('codeload.github.com')
+    vendor_urls = {f'https://dhi.io/apk/alpine/v3.24/main/{machine}/{name}'
+                   for arch, machine in dhi.ARCHES.items()
+                   for name in vendor_openssl.package_files(arch)}
+    vendor_urls.add('https://dhi.io/keyring/' + dhi.KEY_NAME)
+    if url in vendor_urls:
+        hosts = {'dhi.io'}
     public_url(url, hosts)
     request = urllib.request.Request(url, headers={'User-Agent': 'Keep-source-bundle/1'})
     with urllib.request.urlopen(request, timeout=60) as response:
