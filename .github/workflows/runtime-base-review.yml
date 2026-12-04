@@ -482,6 +482,8 @@ jobs:
         run: |
           printf '%s' "$DOCKERHUB_TOKEN" | docker login dhi.io --username "$DOCKERHUB_USERNAME" --password-stdin
           python3 -B scripts/diagnose_vendor_openssl.py
+      - name: Verify OpenSSL vendor source inputs
+        run: python3 -B scripts/check_vendor_openssl_sources.py "$REVIEW_ARCH" > "vendor-openssl-source-$REVIEW_ARCH.json"
       - name: Read unfiltered Scout findings
         if: ${{ !cancelled() }}
         env:
