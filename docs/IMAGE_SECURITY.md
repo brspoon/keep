@@ -1104,3 +1104,21 @@ It does not list the OpenSSL APK hashes. In
 the source image manifest fetch failed with `empty challenge header` after
 the statement passed signature and subject verification. The signed statement
 therefore supplies no verified link to the three APKs Keep installs.
+
+The full Docker Python 3.14.10-r5 cohort has now been checked for both native
+architectures. All eight APK downloads verified against the pinned Docker
+key, and each signed control record identified the expected package,
+version, architecture (or noarch) and compressed payload hash. All records
+name package build commit `d290c042f8ae009640a6c069bbfd6e0918c542d2`.
+
+| APK | amd64 SHA-256 | arm64 SHA-256 |
+| --- | --- | --- |
+| pyc-3.14 | `bedb6e523fb6c440d7a1187bc47075522cf231f1c09bef3a2e5187268bc9945a` | `bedb6e523fb6c440d7a1187bc47075522cf231f1c09bef3a2e5187268bc9945a` |
+| python-3.14 | `96c80264aadda2ec695ffd10bd52cc47ccad3bff2ef3b59587ea3d640d953b45` | `2f711ee63798b08725aff9b8152210822ee775a9a58f8d29f8ee09f97568369e` |
+| python-3.14-pyc | `d09e4736399d72b7cfcb20606424bdbf5bd7430bfb913465cf395286012f4607` | `d09e4736399d72b7cfcb20606424bdbf5bd7430bfb913465cf395286012f4607` |
+| python-3.14-pycache-pyc0 | `9726d680740ffeeae81727d8146bb483016b5b3e6fcc2c98f1959ea3e2981966` | `c15e7694bf7b7c0e2dd9a3f0ac04a982dd64efc24d1c1ed6f3051e4515f20018` |
+
+The OpenSSL default qualification's arm64 retry failed again while acquiring
+musl sources, with `Network is unreachable`. The error did not identify a
+specific download URL. No complete final arm64 bundle was produced by that
+run.

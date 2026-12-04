@@ -2,6 +2,10 @@ name: Review vendor runtime candidate
 on:
   workflow_dispatch:
     inputs:
+      remaining_vendor_diagnostics:
+        type: boolean
+        default: false
+        description: Check arm64 musl download URLs and scan the signed Python r5 candidate
       openssl_vendor_diagnostic:
         type: boolean
         default: false
@@ -42,7 +46,7 @@ permissions:
   contents: read
 jobs:
   review:
-    if: ${{ !inputs.openssl_vendor_diagnostic && !inputs.qualification && !inputs.expat_preparation && !inputs.socket_preparation && !inputs.sqlite_preparation && github.repository == 'brspoon/keep' && github.ref == 'refs/heads/main' }}
+    if: ${{ !inputs.remaining_vendor_diagnostics && !inputs.openssl_vendor_diagnostic && !inputs.qualification && !inputs.expat_preparation && !inputs.socket_preparation && !inputs.sqlite_preparation && github.repository == 'brspoon/keep' && github.ref == 'refs/heads/main' }}
     strategy:
       fail-fast: false
       matrix:
@@ -574,4 +578,68 @@ jobs:
             vendor-openssl-*.json
             vendor-openssl-public-source/
           if-no-files-found: warn
+          retention-days: 7
+
+  musl-source-diagnostic:
+    if: ${{ inputs.remaining_vendor_diagnostics && github.repository == 'brspoon/keep' && startsWith(github.ref, 'refs/heads/brspoon/') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check each pinned musl download
+        run: |
+          python3 -B - <<'PY'
+          import sys
+          sys.path.insert(0, 'scripts')
+          import alpine_musl_sources as musl
+
+          arch = 'arm64'
+          spec = musl.reviewed_spec()
+          key = spec['signing_keys'][arch]
+          inputs = [(key['url'], key['sha256']), (musl.APORTS_URL, musl.APORTS_SHA256),
+                    (musl.SOURCE_URL, musl.SOURCE_SHA256),
+                    (musl.SOURCE_URL + '.asc', musl.SIGNATURE_SHA256)]
+          inputs += [(p['binaries'][arch]['url'], p['binaries'][arch]['sha256'])
+                     for p in spec['packages'] + spec['build_only_packages']]
+          failures = 0
+          for url, digest in inputs:
+              print(f'Checking {url}', flush=True)
+              try:
+                  musl.checked(musl.download(url), 'sha256', digest, url)
+              except (ValueError, OSError) as error:
+                  failures += 1
+                  print(f'::error::{url}: {error}', flush=True)
+          raise SystemExit(bool(failures))
+          PY
+
+  python-vendor-diagnostic:
+    if: ${{ inputs.remaining_vendor_diagnostics && github.repository == 'brspoon/keep' && startsWith(github.ref, 'refs/heads/brspoon/') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    env:
+      REVIEW_ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install signed Python r5 in a disposable Keep image
+        run: python3 -B scripts/diagnose_vendor_python.py
+      - name: Collect unfiltered Python candidate findings
+        run: bash scripts/scan_image.sh keep-python-diagnostic vendor-python-grype.json --report-only
+      - name: Retain diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b6886f43607fa02 # v4
+        with:
+          name: vendor-python-r5-${{ matrix.arch }}
+          path: vendor-python-*.json
           retention-days: 7
