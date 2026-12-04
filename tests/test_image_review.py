@@ -241,7 +241,7 @@ class ImageReviewTests(unittest.TestCase):
                     for finding, severity in PYTHON_FINDINGS.items()}
         self.assertEqual({finding: tuple(rule[field] for field in
                                         ('severity', 'type', 'package', 'version'))
-                          for finding, rule in self.policy['exceptions'].items() if rule['status'] == 'fixed'}, expected)
+                          for finding, rule in self.policy['exceptions'].items()}, expected)
         for rule in self.policy['exceptions'].values():
             self.assertEqual(rule['status'], 'fixed')
             self.assertEqual(rule['review']['reviewed_on'], '2026-10-07')
@@ -367,13 +367,14 @@ class CurrentImageReviewTests(unittest.TestCase):
         self.assertFalse(self.policy['require_zero_findings'])
         expected = {finding: (severity, 'apk', 'python-3.14', '3.14.10-r1', 'fixed')
                     for finding, severity in CURRENT_FINDINGS.items()}
+        expected[review_image.WINDOWS_TARFILE_FINDING] = (
+            'Medium', 'apk', 'python-3.14', '3.14.10-r1', 'not_affected')
         self.assertEqual({finding: tuple(rule[field] for field in
                                         ('severity', 'type', 'package', 'version', 'status'))
                           for finding, rule in self.policy['exceptions'].items()}, expected)
         for finding, rule in self.policy['exceptions'].items():
-            if rule['status'] != 'fixed':
-                continue
-            reviewed_on = '2026-11-30'
+            reviewed_on = ('2026-12-04' if finding == review_image.WINDOWS_TARFILE_FINDING
+                           else '2026-11-30')
             self.assertEqual(rule['review']['reviewed_on'], reviewed_on)
             self.assertEqual(rule['review']['deadline'], '2026-12-09')
             self.assertTrue(rule['evidence'].strip())
