@@ -167,6 +167,13 @@
       "url": "https://github.com/docker-hardened-images/catalog/archive/e74ceb30fa1b1f5ae262f97fbc9b7154b9b68305.tar.gz",
       "sha256": "2a1855451165ea7d29ea9e9e2d6cc4e3cd89dd10244707336ac15a68cd2aef25",
       "bytes": 27187562
+    },
+    {
+      "origin": "python-3.14",
+      "revision": "85d7705c9363293eb5ef3e8f9fbb39641610f158",
+      "url": "https://github.com/docker-hardened-images/catalog/archive/85d7705c9363293eb5ef3e8f9fbb39641610f158.tar.gz",
+      "sha256": "f40640724a4b6a6b623a2923fdae083ccd86bd6f005dd6c6e62d6ee123ae79a9",
+      "bytes": 37076760
     }
   ]
 }

@@ -34,7 +34,7 @@
     "scripts/bootstrap_build_pip.py": "e2f5aec604af9add63fab0f2078f02f794851c7d2ac8d0a19f0c54c5e4b01474",
     "docs/distribution-sources.json": "16d4002d62ef78b772afaa3e3e620fbac0804a0038641116ca6386fe4a02ee2d",
     "scripts/package_provenance_sources.py": "6cf5d353e12a205efea1729f03fcd24c50b985c2d98e1c0aae98b51069d869bd",
-    "docs/aports-source-lock.json": "9988fc62bc077f07b80f57b6718abe8cb1bc4b29dc0c4a110bef8cb54d1f652d",
+    "docs/aports-source-lock.json": "e42ff59ea4a31f00baab26d645359a4060479a4bca5bb17f00d897bf788b02c5",
     "scripts/alpine_musl_sources.py": "e3a501923494451f49ccb5284644ad46d96eb8b33ebd0c1a45f4ce777e1e55b2",
     "scripts/scout_exception_policy.py": "470e1322ca18f563215d587cdc8917877ed62901997cc9c2c9989bd810152245",
     "scripts/build_patched_expat.py": "e2e447d0692ad253132e242220ac83689a571036909b43abb2af44159d1e798f",
