@@ -104,6 +104,19 @@ class PreferredSourceTests(unittest.TestCase):
             statement['subject'][0]['name'] = 'pkg:docker/dhi/pkg-python'
         return context_url
 
+    def test_current_python_recipe_has_one_matching_catalog_archive(self):
+        from dhi_python_packages import reviewed_spec
+
+        revision = reviewed_spec(sources.ROOT)['recipe']['revision']
+        lock = json.loads((sources.ROOT / 'docs/aports-source-lock.json').read_bytes())
+        matches = [row for row in lock['provider_contexts']
+                   if row['origin'] == 'python-3.14' and row['revision'] == revision]
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0]['url'],
+                         f'https://github.com/docker-hardened-images/catalog/archive/{revision}.tar.gz')
+        self.assertRegex(matches[0]['sha256'], r'^[a-f0-9]{64}$')
+        self.assertGreater(matches[0]['bytes'], 0)
+
     def test_python_provider_context_retains_complete_archive_and_nested_patches(self):
         context_url = self.python_provider_context()
         result = self.collect()

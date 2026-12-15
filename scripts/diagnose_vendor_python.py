@@ -7,26 +7,26 @@ import tempfile
 
 from dhi_python_packages import ARCHES, KEY_NAME, KEY_SHA256, checked, download
 
-VERSION = '3.14.10-r5'
+VERSION = '3.14.11-r0'
 PACKAGE_MANAGER = 'alpine:3.24@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6'
 KEEP = {
-    'amd64': '70b55596c17deb59004134b086e40b5849c8cf047eb831bfecf9881223e6897c',
-    'arm64': '75b440717dcb600d04f32a5554c304ae916583fcc9c50c95ac3166b9fc74b1b6',
+    'amd64': 'e7f5ad5207209a200362785d1d5220916189e2d5ac6a752e5e1d73209fc6cd7f',
+    'arm64': '685f7141a4bbc686424fa95e90bebe7ed8bc81ac92d5c355ffe4d574aba2d4da',
 }
-HASHES = {'amd64': {'pyc-3.14': 'bedb6e523fb6c440d7a1187bc47075522cf231f1c09bef3a2e5187268bc9945a',
-           'python-3.14': '96c80264aadda2ec695ffd10bd52cc47ccad3bff2ef3b59587ea3d640d953b45',
-           'python-3.14-pyc': 'd09e4736399d72b7cfcb20606424bdbf5bd7430bfb913465cf395286012f4607',
-           'python-3.14-pycache-pyc0': '9726d680740ffeeae81727d8146bb483016b5b3e6fcc2c98f1959ea3e2981966'},
- 'arm64': {'pyc-3.14': 'bedb6e523fb6c440d7a1187bc47075522cf231f1c09bef3a2e5187268bc9945a',
-           'python-3.14': '2f711ee63798b08725aff9b8152210822ee775a9a58f8d29f8ee09f97568369e',
-           'python-3.14-pyc': 'd09e4736399d72b7cfcb20606424bdbf5bd7430bfb913465cf395286012f4607',
-           'python-3.14-pycache-pyc0': 'c15e7694bf7b7c0e2dd9a3f0ac04a982dd64efc24d1c1ed6f3051e4515f20018'}}
+HASHES = {'amd64': {'pyc-3.14': '5123d71a7943ac51fa1521a0f16abd1a8f02bec2a05e92e4804eb83017511745',
+           'python-3.14': 'd27b1c9dab819b82aae80595f4acb85d865e17d13c43ec002728e29216c9150e',
+           'python-3.14-pyc': '14ee9377076758d6620e610131610ec9cf71308240ff20233b5d694dddc1d3b1',
+           'python-3.14-pycache-pyc0': '53a67fffea86e30584eb8552874a10a634a1b62a0655f9e1d5a771d362c4e402'},
+ 'arm64': {'pyc-3.14': '5123d71a7943ac51fa1521a0f16abd1a8f02bec2a05e92e4804eb83017511745',
+           'python-3.14': 'c3a2d58bf17e20c05f7e162853152bb5c07306e9c2b34ff0d95055a2a7063694',
+           'python-3.14-pyc': '14ee9377076758d6620e610131610ec9cf71308240ff20233b5d694dddc1d3b1',
+           'python-3.14-pycache-pyc0': '0c4c1d4bb6c52d05eb82557b83c7c2669a9712bacc74d9199f2edc7c14fac341'}}
 
 
 def main():
     arch = os.environ['REVIEW_ARCH']
     image = 'keep-python-diagnostic'
-    with tempfile.TemporaryDirectory(prefix='keep-python-r5-') as directory:
+    with tempfile.TemporaryDirectory(prefix='keep-python-31411-') as directory:
         root = Path(directory)
         keys = root / 'keys'
         keys.mkdir()
@@ -59,8 +59,8 @@ for section in Path('/lib/apk/db/installed').read_text().split('\\n\\n'):
                   if line.startswith(('P:', 'V:', 'c:')))
     if fields.get('P') in names:
         packages[fields['P']] = {'version': fields['V'], 'build_commit': fields['c']}
-expected = {'version': '3.14.10-r5', 'build_commit': 'd290c042f8ae009640a6c069bbfd6e0918c542d2'}
-if packages != dict.fromkeys(names, expected) or sys.version_info[:3] != (3, 14, 10):
+expected = {'version': '3.14.11-r0', 'build_commit': '4b4864764e6b0104a746b24e1b0f89d69e843a2d'}
+if packages != dict.fromkeys(names, expected) or sys.version_info[:3] != (3, 14, 11):
     raise RuntimeError('Unexpected Python runtime cohort')
 print(json.dumps({'packages': packages, 'http_module': http.client.__file__,
                   'socket_module': socket.__file__}))

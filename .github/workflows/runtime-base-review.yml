@@ -5,7 +5,7 @@ on:
       remaining_vendor_diagnostics:
         type: boolean
         default: false
-        description: Check arm64 musl download URLs and scan the signed Python r5 candidate
+        description: Check arm64 musl download URLs and scan the signed Python 3.14.11-r0 candidate
       openssl_vendor_diagnostic:
         type: boolean
         default: false
@@ -632,7 +632,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Install signed Python r5 in a disposable Keep image
+      - name: Install signed Python 3.14.11-r0 in a disposable Keep image
         run: python3 -B scripts/diagnose_vendor_python.py
       - name: Collect unfiltered Python candidate findings
         run: bash scripts/scan_image.sh keep-python-diagnostic vendor-python-grype.json --report-only
@@ -640,6 +640,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: vendor-python-r5-${{ matrix.arch }}
+          name: vendor-python-31411-${{ matrix.arch }}
           path: vendor-python-*.json
           retention-days: 7

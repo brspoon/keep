@@ -82,7 +82,7 @@ def fetch_source(url):
         hosts = {source_host}
         if source_host == 'github.com':
             hosts.update({'codeload.github.com', 'release-assets.githubusercontent.com'})
-    if url == 'https://www.python.org/ftp/python/3.14.10/Python-3.14.10.tar.xz':
+    if url == 'https://www.python.org/ftp/python/3.14.11/Python-3.14.11.tar.xz':
         hosts = {'www.python.org'}
     elif url in {row['url'] for row in sqlite_build.source_download_records()}:
         source_host = urlsplit(url).hostname
@@ -273,7 +273,7 @@ def check_runtime_notices(root, inventory, os_lock, arch, *, vendor_openssl=None
         original_python = read_json(root, 'docs/base-python-sources.json')
         expected['python-3.14-ensurepip'] = original_python['package']['version']
         if 'socket_replacement' in inventory:
-            expected['python-socket-overlay'] = '3.14.10'
+            expected['python-socket-overlay'] = '3.14.11'
     if 'sqlite_replacement' in inventory:
         expected['sqlite-overlay'] = '3.54.1'
     if 'openssl_replacement' in inventory:
@@ -861,7 +861,7 @@ def reviewed_original_base_origins(os_lock):
             expected_originals.add('sqlite')
         if origin.get('source_method') == 'alpine-signed-musl-v1':
             expected_originals.add('musl')
-        if origin.get('origin') == 'python-3.14' and origin.get('version') in {'3.14.8-r0', '3.14.10-r1'}:
+        if origin.get('origin') == 'python-3.14' and origin.get('version') in {'3.14.8-r0', '3.14.11-r0'}:
             expected_originals.add('python-3.14')
         if origin.get('origin') == 'ca-certificates' and origin.get('version') == '20261020-r0':
             expected_originals.add('ca-certificates')
@@ -1182,7 +1182,7 @@ def retain_socket_sources(stage, inventory, arch, *, root=ROOT, fetch=fetch_sour
     target = source / patch['path']
     target.write_bytes(build.patched_source(target.read_bytes(), patch))
     (source / 'pyconfig.h').write_bytes(replacement['pyconfig'].encode())
-    (output / 'Python-3.14.10.tar.xz').write_bytes(archive)
+    (output / 'Python-3.14.11.tar.xz').write_bytes(archive)
     for name in ('scripts/python_socket_patches.json', 'scripts/build_patched_socket.py',
                  'scripts/socket_security_checks.py', 'docs/python-socket-build.json'):
         copy_file(root, name, output / Path(name).name)
@@ -1206,14 +1206,14 @@ def retain_socket_sources(stage, inventory, arch, *, root=ROOT, fetch=fetch_sour
     notice = output / 'notices' / (license_hash + '.txt')
     notice.parent.mkdir()
     notice.write_bytes(license_body)
-    provenance = {'origin': 'python-socket-overlay', 'version': '3.14.10',
+    provenance = {'origin': 'python-socket-overlay', 'version': '3.14.11',
                   'architecture': arch, 'source_image_digest': None,
                   'provider_oci_binding': False,
                   'binding_method': 'Reviewed native socket source/build/output hash binding',
                   'source_url': build.SOURCE_URL,
                   'upstream_source_sha256': build.SOURCE_SHA256,
                   'replacement_manifest_sha256': replacement['manifest_sha256']}
-    notice_record = {'path': 'Python-3.14.10/LICENSE',
+    notice_record = {'path': 'Python-3.14.11/LICENSE',
         'notice_file': 'notices/' + notice.name, 'sha256': license_hash,
         'bytes': len(license_body), 'encoding': 'utf-8',
         'discovery': 'checked-public-standalone-notice', 'provenance': provenance}

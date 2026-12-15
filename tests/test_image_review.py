@@ -343,7 +343,7 @@ class ImageReviewTests(unittest.TestCase):
 
 
 CURRENT_FINDINGS = {'CVE-2025-15367': 'Medium', 'CVE-2026-103995': 'Low',
-                    'CVE-2026-116566': 'Medium', 'CVE-2026-119170': 'High'}
+                    'CVE-2026-116566': 'Medium'}
 
 
 class CurrentImageReviewTests(unittest.TestCase):
@@ -351,7 +351,7 @@ class CurrentImageReviewTests(unittest.TestCase):
         self.policy = json.loads((ROOT / 'docs/image-exceptions.json').read_text())
         self.report = {'matches': [{
             'vulnerability': {'id': finding, 'severity': CURRENT_FINDINGS[finding]},
-            'artifact': {'name': 'python-3.14', 'type': 'apk', 'version': '3.14.10-r1'},
+            'artifact': {'name': 'python-3.14', 'type': 'apk', 'version': '3.14.11-r0'},
         } for finding in CURRENT_FINDINGS]}
         self.scout = {'runs': [{'results': []}]}
 
@@ -365,10 +365,10 @@ class CurrentImageReviewTests(unittest.TestCase):
     def test_active_grype_reviews_are_limited_to_exact_fixed_scopes_and_dates(self):
         self.assertNotIn('expires', self.policy)
         self.assertFalse(self.policy['require_zero_findings'])
-        expected = {finding: (severity, 'apk', 'python-3.14', '3.14.10-r1', 'fixed')
+        expected = {finding: (severity, 'apk', 'python-3.14', '3.14.11-r0', 'fixed')
                     for finding, severity in CURRENT_FINDINGS.items()}
         expected[review_image.WINDOWS_TARFILE_FINDING] = (
-            'Medium', 'apk', 'python-3.14', '3.14.10-r1', 'not_affected')
+            'Medium', 'apk', 'python-3.14', '3.14.11-r0', 'not_affected')
         self.assertEqual({finding: tuple(rule[field] for field in
                                         ('severity', 'type', 'package', 'version', 'status'))
                           for finding, rule in self.policy['exceptions'].items()}, expected)
@@ -376,7 +376,7 @@ class CurrentImageReviewTests(unittest.TestCase):
             reviewed_on = ('2026-12-04' if finding == review_image.WINDOWS_TARFILE_FINDING
                            else '2026-11-30')
             self.assertEqual(rule['review']['reviewed_on'], reviewed_on)
-            self.assertEqual(rule['review']['deadline'], '2026-12-16')
+            self.assertEqual(rule['review']['deadline'], '2026-12-23')
             self.assertTrue(rule['evidence'].strip())
             self.assertTrue(rule['review']['approval'].strip())
             self.assertTrue(rule['review']['remove_when'].strip())
@@ -394,25 +394,25 @@ class CurrentImageReviewTests(unittest.TestCase):
                 self.assertEqual([entry['reason'] for entry in result['blocked']],
                                  ['exception_expired', 'exception_expired'])
             for day, expired in ((datetime.date(2026, 11, 30), False),
-                                 (datetime.date(2026, 12, 16), False),
-                                 (datetime.date(2026, 12, 17), True)):
+                                 (datetime.date(2026, 12, 23), False),
+                                 (datetime.date(2026, 12, 24), True)):
                 with self.subTest(arch=arch, day=day):
                     result = self.result(arch, day)
                     self.assertEqual([entry['id'] for entry in result['accepted_fixed']],
                                      [] if expired else list(CURRENT_FINDINGS))
                     self.assertEqual(len(result['blocked']), len(CURRENT_FINDINGS) if expired else 0)
                     for entry in result['accepted_fixed'] + result['blocked']:
-                        self.assertEqual(entry['deadline'], '2026-12-16')
+                        self.assertEqual(entry['deadline'], '2026-12-23')
                     for entry in result['blocked']:
                         self.assertEqual(entry['reason'], 'exception_expired')
 
     def test_retired_findings_block_if_they_reappear_on_either_architecture(self):
         original = copy.deepcopy(self.report)
-        for finding in ('CVE-2026-87910', 'CVE-2026-12345'):
+        for finding in ('CVE-2026-87910', 'CVE-2026-12345', 'CVE-2026-119170', 'CVE-2026-124249'):
             self.report = copy.deepcopy(original)
             self.report['matches'].append({
                 'vulnerability': {'id': finding, 'severity': 'Medium'},
-                'artifact': {'name': 'python-3.14', 'type': 'apk', 'version': '3.14.10-r1'},
+                'artifact': {'name': 'python-3.14', 'type': 'apk', 'version': '3.14.11-r0'},
             })
             for arch in DIRECT:
                 with self.subTest(arch=arch, finding=finding):
@@ -421,7 +421,7 @@ class CurrentImageReviewTests(unittest.TestCase):
                                      list(CURRENT_FINDINGS))
                     self.assertEqual(result['blocked'], [{
                         'id': finding, 'package': 'python-3.14',
-                        'version': '3.14.10-r1', 'reason': 'unmatched_finding',
+                        'version': '3.14.11-r0', 'reason': 'unmatched_finding',
                     }])
 
     def test_http_scope_does_not_accept_a_different_severity(self):
@@ -429,7 +429,7 @@ class CurrentImageReviewTests(unittest.TestCase):
         for arch in DIRECT:
             result = self.result(arch, datetime.date(2026, 11, 25))
             self.assertEqual([entry['id'] for entry in result['accepted_fixed']],
-                             ['CVE-2025-15367', 'CVE-2026-116566', 'CVE-2026-119170'])
+                             ['CVE-2025-15367', 'CVE-2026-116566'])
             self.assertEqual(result['blocked'][0]['reason'], 'exception_mismatch')
 
     def test_renewal_does_not_accept_unknown_or_broaden_package_and_severity_matches(self):
@@ -440,7 +440,7 @@ class CurrentImageReviewTests(unittest.TestCase):
             ('artifact', 'name', 'other-python', 'exception_mismatch'),
             ('artifact', 'version', '3.14.8-r1', 'exception_mismatch'),
             ('artifact', 'version', '3.14.8-r0', 'exception_mismatch'),
-            ('artifact', 'version', '3.14.10-r0', 'exception_mismatch'),
+            ('artifact', 'version', '3.14.10-r1', 'exception_mismatch'),
             ('artifact', 'type', 'python', 'exception_mismatch'),
         ):
             self.report = copy.deepcopy(original)
@@ -451,13 +451,13 @@ class CurrentImageReviewTests(unittest.TestCase):
                     self.assertEqual(len(result['blocked']), 1)
                     self.assertEqual(result['blocked'][0]['reason'], reason)
                     self.assertEqual([entry['id'] for entry in result['accepted_fixed']],
-                                     ['CVE-2026-103995', 'CVE-2026-116566', 'CVE-2026-119170'])
+                                     ['CVE-2026-103995', 'CVE-2026-116566'])
 
     def test_unused_expired_renewals_do_not_block_clean_scans(self):
         self.report['matches'] = []
         for arch in DIRECT:
             with self.subTest(arch=arch):
-                result = self.result(arch, datetime.date(2026, 11, 25))
+                result = self.result(arch, datetime.date(2026, 12, 24))
                 self.assertFalse(result['blocked'])
                 self.assertFalse(result['scout_blocked'])
 
@@ -601,7 +601,7 @@ class CandidateReviewTests(unittest.TestCase):
         for arch in DIRECT:
             self.write(f'candidate-{arch}.json', {'matches': [{
                 'vulnerability': {'id': finding, 'severity': CURRENT_FINDINGS[finding]},
-                'artifact': {'type': 'apk', 'name': 'python-3.14', 'version': '3.14.10-r1'},
+                'artifact': {'type': 'apk', 'name': 'python-3.14', 'version': '3.14.11-r0'},
             } for finding in CURRENT_FINDINGS]})
             (self.root / f'candidate-review-{arch}.json').write_bytes(
                 b' { "review_date": "2026-10-18", "deadline": "2026-10-20" }\r\n\n')
@@ -618,8 +618,8 @@ class CandidateReviewTests(unittest.TestCase):
         policy_bytes = policy_path.read_bytes()
         for arch in DIRECT:
             for day, status in ((datetime.date(2026, 11, 30), 0),
-                                (datetime.date(2026, 12, 16), 0),
-                                (datetime.date(2026, 12, 17), 1)):
+                                (datetime.date(2026, 12, 23), 0),
+                                (datetime.date(2026, 12, 24), 1)):
                 with self.subTest(arch=arch, day=day), chdir(self.root), \
                      patch.object(review_image, 'current_day', return_value=day), \
                      redirect_stdout(io.StringIO()):

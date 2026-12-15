@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.30.10 — 2026-12-15
+
+- Update the container to Python 3.14.11, which includes security fixes for cookie handling and hashing.
+
 ## 2.30.9 — 2026-12-04
 
 - Update the container to OpenSSL 3.5.10 using Docker's signed packages.

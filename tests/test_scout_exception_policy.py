@@ -95,8 +95,8 @@ class ScoutExceptionPolicyTests(unittest.TestCase):
     def test_current_joint_review_preserves_the_previously_reviewed_scopes(self):
         policy = json.loads((ROOT / 'docs/image-exceptions.json').read_text())
         python_findings = ('CVE-2025-15367', 'CVE-2026-103995', 'CVE-2026-116566')
-        self.assertEqual(set(policy['exceptions']), set(python_findings) | {'CVE-2026-119170', 'CVE-2026-107784'})
-        self.assertEqual(policy['exceptions']['CVE-2026-119170']['review']['reviewed_on'], '2026-11-30')
+        self.assertEqual(set(policy['exceptions']), set(python_findings) | {'CVE-2026-107784'})
+        self.assertNotIn('CVE-2026-124249', policy['grype_backport_reviews'])
         self.assertEqual(set(policy['grype_component_reviews']), {'CVE-2026-119586'})
         self.assertEqual(set(policy['scout_exceptions']), {FINDING_ID})
         self.assertEqual(policy['scout_component_reviews'], {})
@@ -108,15 +108,15 @@ class ScoutExceptionPolicyTests(unittest.TestCase):
         self.assertEqual(policy['scout_exceptions'][FINDING_ID]['review']['reviewed_on'],
                          '2026-11-30')
         self.assertEqual(policy['scout_exceptions'][FINDING_ID]['severity'], 'HIGH')
-        self.assertTrue(all(rule['review']['deadline'] == '2026-12-16' for rule in rules))
+        self.assertTrue(all(rule['review']['deadline'] == '2026-12-23' for rule in rules))
         matches = [{'vulnerability': {'id': finding, 'severity': {'CVE-2025-15367': 'Medium', 'CVE-2026-103995': 'Low', 'CVE-2026-116566': 'Medium'}[finding]},
-                    'artifact': {'name': 'python-3.14', 'type': 'apk', 'version': '3.14.10-r1'}}
+                    'artifact': {'name': 'python-3.14', 'type': 'apk', 'version': '3.14.11-r0'}}
                    for finding in python_findings]
         for arch in DIRECT:
             original = scout_report(arch)
             for day, expired in ((datetime.date(2026, 11, 30), False),
-                                 (datetime.date(2026, 12, 16), False),
-                                 (datetime.date(2026, 12, 17), True)):
+                                 (datetime.date(2026, 12, 23), False),
+                                 (datetime.date(2026, 12, 24), True)):
                 result = self.assess(copy.deepcopy(original), arch=arch, day=day,
                                      policy=policy, matches=matches)
                 with self.subTest(arch=arch, day=day):

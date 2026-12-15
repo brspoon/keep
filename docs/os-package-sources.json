@@ -755,21 +755,21 @@
     },
     {
       "origin": "python-3.14",
-      "version": "3.14.10-r1",
+      "version": "3.14.11-r0",
       "image": "dhi.io/pkg-python",
-      "tag": "3.14.10-r1-apk-alpine3.24",
-      "reference": "dhi.io/pkg-python:3.14.10-r1-apk-alpine3.24",
+      "tag": "3.14.11-r0-apk-alpine3.24",
+      "reference": "dhi.io/pkg-python:3.14.11-r0-apk-alpine3.24",
       "predicate_image_name": "dhi/pkg-python",
       "recipe": {
         "path": "package/apk/main/python/alpine-3.24/3.14.yaml",
-        "revision": "e74ceb30fa1b1f5ae262f97fbc9b7154b9b68305",
-        "sha256": "6c2e5f57588f6f73ba7b1224582682c6d6d76647d3f29a12ef535a35b0ac517d",
-        "url": "https://raw.githubusercontent.com/docker-hardened-images/catalog/e74ceb30fa1b1f5ae262f97fbc9b7154b9b68305/package/apk/main/python/alpine-3.24/3.14.yaml",
+        "revision": "85d7705c9363293eb5ef3e8f9fbb39641610f158",
+        "sha256": "6f1fb1cb44f80b7fd5dd6caeeb82b70c48f14ab04ce29efbe8cc146e58ff16e3",
+        "url": "https://raw.githubusercontent.com/docker-hardened-images/catalog/85d7705c9363293eb5ef3e8f9fbb39641610f158/package/apk/main/python/alpine-3.24/3.14.yaml",
         "upstream_commit": null
       },
       "declared_tags": [
-        "3.14.10-apk-alpine3.24",
-        "3.14.10-r1-apk-alpine3.24"
+        "3.14.11-apk-alpine3.24",
+        "3.14.11-r0-apk-alpine3.24"
       ],
       "mutable_tag_reused_across_upstream_versions": false,
       "signing_keys": {
@@ -787,65 +787,65 @@
       "packages": [
         {
           "name": "pyc-3.14",
-          "version": "3.14.10-r1",
+          "version": "3.14.11-r0",
           "license": "PSF-2.0",
-          "build_commit": "2057d765a36e9e029e58a57fe2e2ad70c69994e7",
+          "build_commit": "4b4864764e6b0104a746b24e1b0f89d69e843a2d",
           "binaries": {
             "amd64": {
-              "url": "https://dhi.io/apk/alpine/v3.24/main/x86_64/pyc-3.14-3.14.10-r1.apk",
-              "sha256": "32af44001d15520d2af972ea7649648e3331d0d8944b1741028c45722c1a523e"
+              "url": "https://dhi.io/apk/alpine/v3.24/main/x86_64/pyc-3.14-3.14.11-r0.apk",
+              "sha256": "5123d71a7943ac51fa1521a0f16abd1a8f02bec2a05e92e4804eb83017511745"
             },
             "arm64": {
-              "url": "https://dhi.io/apk/alpine/v3.24/main/aarch64/pyc-3.14-3.14.10-r1.apk",
-              "sha256": "32af44001d15520d2af972ea7649648e3331d0d8944b1741028c45722c1a523e"
+              "url": "https://dhi.io/apk/alpine/v3.24/main/aarch64/pyc-3.14-3.14.11-r0.apk",
+              "sha256": "5123d71a7943ac51fa1521a0f16abd1a8f02bec2a05e92e4804eb83017511745"
             }
           }
         },
         {
           "name": "python-3.14",
-          "version": "3.14.10-r1",
+          "version": "3.14.11-r0",
           "license": "PSF-2.0",
-          "build_commit": "2057d765a36e9e029e58a57fe2e2ad70c69994e7",
+          "build_commit": "4b4864764e6b0104a746b24e1b0f89d69e843a2d",
           "binaries": {
             "amd64": {
-              "url": "https://dhi.io/apk/alpine/v3.24/main/x86_64/python-3.14-3.14.10-r1.apk",
-              "sha256": "b6cafd2183d664a9789cd98624d67642599756c296997718556baa3c083de086"
+              "url": "https://dhi.io/apk/alpine/v3.24/main/x86_64/python-3.14-3.14.11-r0.apk",
+              "sha256": "d27b1c9dab819b82aae80595f4acb85d865e17d13c43ec002728e29216c9150e"
             },
             "arm64": {
-              "url": "https://dhi.io/apk/alpine/v3.24/main/aarch64/python-3.14-3.14.10-r1.apk",
-              "sha256": "f9fc352af6ee077f52bedd53f18585f0f3a72dcd28ef406f8626251923a1d8ad"
+              "url": "https://dhi.io/apk/alpine/v3.24/main/aarch64/python-3.14-3.14.11-r0.apk",
+              "sha256": "c3a2d58bf17e20c05f7e162853152bb5c07306e9c2b34ff0d95055a2a7063694"
             }
           }
         },
         {
           "name": "python-3.14-pyc",
-          "version": "3.14.10-r1",
+          "version": "3.14.11-r0",
           "license": "PSF-2.0",
-          "build_commit": "2057d765a36e9e029e58a57fe2e2ad70c69994e7",
+          "build_commit": "4b4864764e6b0104a746b24e1b0f89d69e843a2d",
           "binaries": {
             "amd64": {
-              "url": "https://dhi.io/apk/alpine/v3.24/main/x86_64/python-3.14-pyc-3.14.10-r1.apk",
-              "sha256": "4517f5d126e44adc55ac3a837d9d8c0139d7a35ac0af68718673b0a24c3f3817"
+              "url": "https://dhi.io/apk/alpine/v3.24/main/x86_64/python-3.14-pyc-3.14.11-r0.apk",
+              "sha256": "14ee9377076758d6620e610131610ec9cf71308240ff20233b5d694dddc1d3b1"
             },
             "arm64": {
-              "url": "https://dhi.io/apk/alpine/v3.24/main/aarch64/python-3.14-pyc-3.14.10-r1.apk",
-              "sha256": "4517f5d126e44adc55ac3a837d9d8c0139d7a35ac0af68718673b0a24c3f3817"
+              "url": "https://dhi.io/apk/alpine/v3.24/main/aarch64/python-3.14-pyc-3.14.11-r0.apk",
+              "sha256": "14ee9377076758d6620e610131610ec9cf71308240ff20233b5d694dddc1d3b1"
             }
           }
         },
         {
           "name": "python-3.14-pycache-pyc0",
-          "version": "3.14.10-r1",
+          "version": "3.14.11-r0",
           "license": "PSF-2.0",
-          "build_commit": "2057d765a36e9e029e58a57fe2e2ad70c69994e7",
+          "build_commit": "4b4864764e6b0104a746b24e1b0f89d69e843a2d",
           "binaries": {
             "amd64": {
-              "url": "https://dhi.io/apk/alpine/v3.24/main/x86_64/python-3.14-pycache-pyc0-3.14.10-r1.apk",
-              "sha256": "54d713e15e1fa923804393dbb21458eadfd94d1e918d97342e67dbef085faa2f"
+              "url": "https://dhi.io/apk/alpine/v3.24/main/x86_64/python-3.14-pycache-pyc0-3.14.11-r0.apk",
+              "sha256": "53a67fffea86e30584eb8552874a10a634a1b62a0655f9e1d5a771d362c4e402"
             },
             "arm64": {
-              "url": "https://dhi.io/apk/alpine/v3.24/main/aarch64/python-3.14-pycache-pyc0-3.14.10-r1.apk",
-              "sha256": "4a437079fbbfe51b905be567a5a86ab2f9d66416594a229a2f88ddad8d61341b"
+              "url": "https://dhi.io/apk/alpine/v3.24/main/aarch64/python-3.14-pycache-pyc0-3.14.11-r0.apk",
+              "sha256": "0c4c1d4bb6c52d05eb82557b83c7c2669a9712bacc74d9199f2edc7c14fac341"
             }
           }
         }

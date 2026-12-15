@@ -57,11 +57,11 @@ def verify_image_binding(report, layers, arch, expected_image_config):
 WINDOWS_TARFILE_FINDING = 'CVE-2026-107784'
 WINDOWS_TARFILE_RULE = {
     'status': 'not_affected', 'type': 'apk', 'package': 'python-3.14',
-    'version': '3.14.10-r1', 'severity': 'Medium',
+    'version': '3.14.11-r0', 'severity': 'Medium',
 }
 LINUX_TARFILE_PROOF = {
     'platform': 'linux', 'path_module': 'posixpath',
-    'sha256': 'c475c3fa509ae8ceb39564ad2e849185d51e4ea71a5926850587103e59376d00',
+    'sha256': '1798af3f341c52925eaa161392c239e9c50cce8fa9eaf06fed6bf465eb6afae2',
 }
 
 
@@ -69,9 +69,9 @@ def windows_tarfile_match(match, arch):
     native = {'amd64': 'x86_64', 'arm64': 'aarch64'}[arch]
     return grype_backport_identity(match, arch) == {
         'severity': 'Medium', 'namespace': 'nvd:cpe', 'package': 'python-3.14',
-        'type': 'apk', 'version': '3.14.10-r1',
-        'purl': f'pkg:apk/alpine/python-3.14@3.14.10-r1?arch={native}&distro=alpine-3.24',
-        'match_details_sha256': '98c75c921b3b81023c45f156892e39fbab64fa792c8adf2d9a8d8641d1312e33',
+        'type': 'apk', 'version': '3.14.11-r0',
+        'purl': f'pkg:apk/alpine/python-3.14@3.14.11-r0?arch={native}&distro=alpine-3.24',
+        'match_details_sha256': '2bb18583e89233da96066032fd17a95741f69d6d1ccda9132db32eeb9e548475',
     }
 
 

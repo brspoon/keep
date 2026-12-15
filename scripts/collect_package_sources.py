@@ -23,6 +23,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import time
 import urllib.request
 
 from image_distribution import redacted
@@ -1075,10 +1076,13 @@ def acquire_origin(origin, architecture, destination, registry, *, base_provenan
             from alpine_musl_sources import download as download_musl
 
             def fetch_musl(url):
-                try:
-                    return download_musl(url)
-                except OSError as error:
-                    raise OSError(f'Musl source download failed at {url}: {error}') from error
+                for attempt in range(3):
+                    try:
+                        return download_musl(url)
+                    except OSError as error:
+                        if attempt == 2:
+                            raise OSError(f'Musl source download failed at {url}: {error}') from error
+                        time.sleep(2 ** attempt)
 
             manifest = collect_sources(origin, architecture, runtime_inventory, root / directory, fetch=fetch_musl)
         else:
