@@ -47,14 +47,23 @@ package recipe separately records the upstream Alpine recipe commit. Those
 identifiers are not interchangeable. The image-level source collection contains
 assembly inputs, so package-level sources are collected separately.
 
-The source map covers 18 origins and 29 installed OS packages. The original
-DHI Expat 2.8.5, Python 3.14.7-r2, zlib 1.3.2-r0, musl 1.2.6-r2, SQLite 3.53.4-r0 and CA bundle 20260909-r0 in earlier image layers retain their exact APK hashes,
-native-base material binding and signed package sources separately from the
-installed replacement packages. Alpine's zlib 1.4-r0 is verified separately
+For Keep 2.30.11, the source map covers 18 origins and 29 installed OS packages.
+Earlier image layers contain DHI Expat 2.8.5, Python 3.14.7-r2, zlib 1.3.2-r0,
+musl 1.2.6-r2, SQLite 3.53.4-r0 and CA bundle 20260909-r0. Keep retains their
+APK hashes, native base provenance and signed package sources separately from
+the installed replacements.
+
+Alpine's zlib 1.4-r0 is verified separately
 against signed APKs, its complete pinned aports context, upstream source,
-integrated gzwrite correction and full Zlib notice. The candidate DHI Python 3.14.10-r1 cohort requires matching signed
-native build/source records on both architectures; public recipe and
-archive inspection alone cannot satisfy that gate. Keep's exact Python patches
+integrated gzwrite correction and full Zlib notice. Live builds fetch the
+[zlib 1.4 release archive](https://github.com/madler/zlib/releases/tag/v1.4)
+from upstream GitHub. The build log shows both URLs. The source lock and
+offline replay retain the Alpine recipe URL. The archive must match both
+the pinned SHA-256 and the recipe SHA-512 before extraction.
+
+The DHI Python `3.14.11-r0` packages require matching signed
+native build and source records on both architectures. Inspecting the public
+recipe and archive alone cannot satisfy that gate. Keep's exact Python patches
 are also included. Both architectures' committed notice union is regenerated
 from their checked native inventories and verified in the rebuilt source-archive
 gate. Passing source and notice checks does not waive the separate security gate.
@@ -143,6 +152,10 @@ only after the exact POSIXtz archive and its LGPL header have been verified.
 Their original package signatures and source identities remain in the notice
 provenance.
 
+Keep 2.30.11 installs Docker's signed OpenSSL, libssl3 and libcrypto3
+`3.5.10-r2` packages. Their [source records](openssl-vendor-source-candidate.json)
+are separate from the original base layer's OpenSSL `3.5.9-r0` materials.
+
 If the reviewed OpenSSL 3.5.9-r0 package repository has no retrievable image or
 package attestation, a separate narrow reconstruction checks the actual APK
 identities against the signed pinned base provenance and runtime inventory,
@@ -158,7 +171,7 @@ still requires matching native APK bytes, signature and subject verification,
 and the exact source-manifest hash. Missing or conflicting reviewed proof
 blocks; a new cohort uses source and notice preparation before qualification.
 
-The original Expat inputs use Alpine's signed `2.10.0-r0` APKs, independently
+The Expat build uses Alpine's signed `2.11.0-r0` APKs, independently
 pinned for amd64 and arm64. The installer checks each APK and official key hash,
 its RSA signature, signed metadata and payload hash, exact library bytes and
 SONAME alias. It installs only these files with networking disabled and the
@@ -167,20 +180,11 @@ without entering a final image layer. Source collection retains the original
 APKs and key, complete immutable aports context, checksum-matching upstream
 source and full MIT notice. It records Alpine package verification without a
 Docker package-build or source-image attestation claim. The upstream detached
-signature is retained without claiming separate OpenPGP verification. The exact
-new package recipe and complete aports context are pinned to Alpine's primary
-GitLab repository, because the GitHub mirror had not yet received that commit.
-
-The runtime then replaces the canonical library with the separately identified
-Keep build in `docs/expat-build.json`. Its source set contains the complete
-[Expat 2.10.0 release](https://github.com/libexpat/libexpat/releases/tag/R_2_10_0),
-the empty downstream-patch inventory, builder, native compiler/output hashes
-and full replayed sources. The release includes the entity-accounting and
-parser-reset fixes, upstream literal-markup handling, the external-parser
-empty-feed fix and attribute-counter overflow guards. The former Keep-local
-literal accounting patch is no longer applied. Source replay pins the release
-tag, commit, archive and individual reviewed source hashes. The runtime reports
-2.10.0 and uses `libexpat.so.1.13.1`; original APK version records remain 2.10.0-r0.
+signature is retained without claiming separate OpenPGP verification. The
+[Expat build record](expat-build.json) pins the upstream
+[2.11.0 release](https://github.com/libexpat/libexpat/releases/tag/R_2_11_0)
+and native output hashes. Keep builds the runtime `libexpat.so.1.14.0` from
+that source and retains the build inputs for offline verification.
 Original signed materials and manifests remain unchanged
 under `alpine-expat-sources/vendor-inputs/`; the additional source set is under
 `keep-build/`. The combined proof records
@@ -423,9 +427,11 @@ all release assets are accessible. See the [release policy](RELEASE_POLICY.md) f
 validation, source delivery and reporting requirements.
 
 The separately built Python `_socket` extension retains the checksum-locked
-upstream 3.14.10 archive, complete preferred source with the socket correction,
-generated `pyconfig.h`, exact build inputs and output hashes, verified compiler
-source records, and the full Python license. Original signed Python package
+upstream 3.14.11 archive, complete preferred source, generated `pyconfig.h`,
+exact build inputs and output hashes, verified compiler source records, and
+the full Python license. Python 3.14.11 includes the null-byte check in
+`getaddrinfo`, so the rebuild applies no additional socket patch.
+Original signed Python package
 sources remain separate. The upstream synthetic distrusted-SPKI test fixture is
 retained in Keep's matching source under the Python license; its public test
 credentials are excluded from the runtime image.

@@ -1,40 +1,39 @@
 # Image security
 
-The exact vendor Python 3.14.10-r1 `_hashlib` extension already enforces the
-OpenSSL property boundary described by CVE-2026-119170. Native review run
-43310515856 verified all 12 constructor, generic, alias, public and cache-order
-cases on amd64 and arm64. The scanner's version-only match remains visible.
-Release qualification now also binds this module to its signed APK payload,
-checks its ordinary loaded path and hash, repeats the isolated native property
-checks, and verifies ordinary SHA-256, MD5, HMAC and PBKDF2 behavior. Only this
-exact High finding may pass through November 18 UTC inclusive with that proof;
-no other existing scope or deadline changes. No replacement extension or FIPS
-certification is claimed.
+## Keep 2.30.11
 
+The [2.30.11 release](https://github.com/brspoon/keep/releases/tag/2.30.11)
+includes the original security reports for Linux amd64 and arm64 and the
+Docker Hub review. Both [native builds](https://github.com/brspoon/keep/actions/runs/49650409448)
+passed. On each architecture, Grype reported seven findings reviewed as fixed
+and two reviewed as not affected. Scout and Docker Hub each reported one High
+finding, `CVE-2026-107891`. Alpine 3.24 includes the fix in musl `1.2.6-r3`.
+Scout applied the `1.2.6-r6` threshold from Alpine edge.
 
-The portable runtime uses the digest-pinned Docker Hardened Python base in
-Dockerfile. The build removes installation tools, runs as UID 10001, applies
-the reviewed upstream Python fixes and separately identified Keep hardening in
-scripts/python_security_patches.json, and
-installs the exact signed Alpine musl `1.2.6-r3`, zlib `1.4-r0`, DHI Python `3.14.10-r1` and
-DHI CA bundle `20261020-r0` and Alpine SQLite library `3.54.1-r0` packages. Package versions change through verified offline APK installation;
-the build never relabels an older package or suppresses a finding.
+The [review policy](image-exceptions.json) for this release contains ten
+time-limited reviews through **December 23, 2026 UTC inclusive**. These cover
+four Grype exceptions, four Grype backport reviews, one Grype component review
+and the Scout musl exception. Each requires an exact match and supporting
+evidence. Unmatched findings block publication. See
+[exception review deadlines](#exception-review-deadlines) for renewal rules.
+Earlier reviews below describe the packages and decisions at the time.
 
-The compiled `_socket` extension is separately rebuilt from the exact Python
-3.14.10 source archive with the upstream null-byte rejection correction for
-`CVE-2026-116566` / `PSF-2026-48`. The Python 3.14 backport is pinned by source
-head in scripts/python_socket_patches.json. The 3.14 backport has merged, but
-the pinned vendor package does not yet replace this verified overlay. The interpreter and original APK metadata remain unchanged.
-The independent docs/python-socket-build.json lock binds both native extension
-hashes, original extension hashes, generated configuration headers and compiler
-identities. No Python wrapper substitutes for the compiled correction.
-Native dependency qualification checks both raw `_socket.getaddrinfo` and public
-`socket.getaddrinfo`, rejection before the resolver audit, ordinary numeric
-controls and canonical loaded-extension hashes/inodes. The original numeric-only
-control reproduces the truncation without DNS during preparation. Matching-source
-archives retain the full original and patched preferred source, generated header,
-build inputs, signed compiler-image proof and full Python license. All existing protections remain. The two exact verified-fixed Python scopes
-below retain the November 11 deadline; no socket or certificate exception is added.
+### Runtime and verification
+
+Keep runs as UID 10001 on a digest-pinned Docker Hardened Python base. The
+runtime uses Docker's signed Python `3.14.11-r0`, OpenSSL `3.5.10-r2` and CA
+bundle `20261020-r0`, along with Alpine musl `1.2.6-r3` and zlib `1.4-r0`.
+The Expat and SQLite builds use signed Alpine inputs `2.11.0-r0` and
+`3.54.1-r0`. The build verifies packages offline and removes installation tools.
+
+Python 3.14.11 already rejects embedded null bytes in `getaddrinfo`
+(`CVE-2026-116566`). Keep rebuilds the compiled `_socket` extension from
+the pinned 3.14.11 source. The [socket patch record](../scripts/python_socket_patches.json)
+has identical input and output hashes and no patch hunks. The
+[build record](python-socket-build.json) pins the original and rebuilt
+extensions, configuration headers and compiler identities. Native probes
+check the loaded extension and exercise both `_socket.getaddrinfo` and
+`socket.getaddrinfo` with invalid and valid inputs.
 
 Every architecture job verifies signed vendor provenance, runs checksum-pinned
 Docker Scout `1.30.0` and an unsuppressed Grype scan, and executes all ten runtime
@@ -53,16 +52,8 @@ its locked original source archive and retains the patched module and MIT
 notices. These runtime changes do not patch the separate CI host interpreter.
 The new group checks malformed numeric framing, connection closure, valid
 length padding, chunk extensions, ordinary body reads and truncation. It adds
-no new scanner scope. The fresh October 28 joint review renews only the same
-three scopes through November 11, 2026 UTC inclusive.
-Zero Scout and Docker Hub findings remain the default requirement. The only
-temporary Scout approval is the verified musl false positive described below,
-through November 11, 2026 UTC inclusive. Grype's complete raw findings remain visible;
-only CVE-2025-15367 at Medium and CVE-2026-103995 at Low for exact APK
-`python-3.14` version `3.14.10-r1` may pass through November 11, 2026 UTC inclusive.
-The earlier cleanup approval is retired; a returning match blocks.
-Every other Grype finding blocks. Historical Python `3.14.7-r2` and zlib
-`1.3.2-r0` scopes are retired and cannot authorize this runtime.
+no new scanner scope.
+
 Source hashes, base identity, complete scans, successful probes and the deadline
 of each exception used by a finding are enforced by scripts/review_image.py.
 Full JSON report contents are printed in the workflow logs under each
@@ -86,17 +77,12 @@ reviewed synthetic examples remain visible in its evidence. See
 requirements. Layer heuristics do not certify arbitrary
 secrets absent. Build-generated dependency bytecode is omitted; runtime source
 and notices remain, with bytecode writes already disabled by the runtime environment.
-The reviewed newer DHI base supplies OpenSSL `3.5.9-r0`. The image upgrades
-its Expat `2.8.5-r0` packages to Alpine's signed `2.9.0-r0` APKs with exact hashes
-for both architectures. Installation checks the pinned public keys and package
-signatures without networking or repository updates. BuildKit mounts the APKs,
-keys and package manager read-only; those inputs do not enter a final image layer.
-A separate native dependency report verifies ordinary `pyexpat` and `ssl` imports,
-functional XML/TLS checks and the mapped libraries' canonical paths, file
-identities and hashes. The original signed Expat APK is retained as vendor input;
-the loaded library must match the separately reviewed Keep build described below. This
-report is retained with the original evidence and rechecked during promotion.
-No OpenSSL or Expat exception is added.
+
+The base contains OpenSSL `3.5.9-r0` and Expat `2.8.5-r0`. Native checks
+verify the loaded OpenSSL and Expat libraries by path and hash and exercise
+TLS and XML parsing. The Expat runtime hash must match Keep's reviewed build.
+Neither package has a current exception.
+
 Native jobs acquire corresponding package sources and original signature
 evidence, verify the actual runtime package identities, and package versioned
 source/notice archives with SHA-256 manifests before transferring an image.
@@ -135,6 +121,29 @@ For a release, review the successful native workflow for its exact source revisi
 and image digests. The exception policy, patch inputs and regression checks are
 tracked in this repository; results for an older image do not validate a newer
 candidate.
+
+## Earlier Python reviews
+
+[Keep 2.30.10](https://github.com/brspoon/keep/releases/tag/2.30.10)
+introduced Python `3.14.11-r0` and retired the cookie handling and hashing
+exceptions for `CVE-2026-124249` and `CVE-2026-119170`. A recurrence blocks
+release. Native checks still verify the signed `_hashlib` extension, its
+loaded path and hash, OpenSSL property handling, SHA-256, MD5, HMAC and PBKDF2.
+[Both native builds](https://github.com/brspoon/keep/actions/runs/49460947764)
+passed. Docker Hub reported only the reviewed musl finding on each architecture.
+
+### Python 3.14.10-r1 review through November 18, 2026
+
+The exact vendor Python 3.14.10-r1 `_hashlib` extension already enforces the
+OpenSSL property boundary described by CVE-2026-119170. Native review run
+43310515856 verified all 12 constructor, generic, alias, public and cache-order
+cases on amd64 and arm64. The scanner's version-only match remains visible.
+Release qualification now also binds this module to its signed APK payload,
+checks its ordinary loaded path and hash, repeats the isolated native property
+checks, and verifies ordinary SHA-256, MD5, HMAC and PBKDF2 behavior. Only this
+exact High finding may pass through November 18 UTC inclusive with that proof;
+no other existing scope or deadline changes. No replacement extension or FIPS
+certification is claimed.
 
 ## Expat 2.10.0 maintenance (November 2)
 
@@ -619,7 +628,9 @@ daily and on manual dispatch with read-only repository access, no dependency
 installation, registry credentials, image build or publication. These notices
 allow reviews to begin ahead of a deadline without blocking a clean candidate.
 
-The fresh October 28 joint review covers only the same two Python `3.14.8-r0`
+### October 28, 2026 review record
+
+The October 28 joint review covers only the same two Python `3.14.8-r0`
 findings and exact Alpine 3.24 musl `1.2.6-r3` Scout false positive through
 **November 11, 2026 UTC inclusive**. Complete [native qualification](https://github.com/brspoon/keep/actions/runs/40725395019)
 at `37b0b63b034e4685bf45a1a2636ed0b72246a3bf` passed both architectures,
