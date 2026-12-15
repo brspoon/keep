@@ -447,6 +447,32 @@ their source and cannot be changed through the UI, except for the three Plex
 connection fields described above. TLS uses `ssl` internally
 (usually port 465); STARTTLS uses `starttls` (usually port 587).
 
+## Deleting media on slow storage
+
+If Radarr or Sonarr takes more than 20 seconds to remove files, add these
+optional settings to the Compose `.env` file and run `docker compose up -d`
+from the installation directory. For example, for a slow NAS use
+
+```dotenv
+KEEP_DELETE_TIMEOUT=90
+KEEP_DELETE_BUDGET=180
+```
+
+- `KEEP_DELETE_TIMEOUT` sets the timeout for each Radarr or Sonarr DELETE
+  request. The default is 20 seconds. Reads and other requests keep their
+  existing timeouts.
+- `KEEP_DELETE_BUDGET` gives the deletion workflow 60 seconds by default.
+  Keep limits each media service request to the remaining time and stops
+  starting new requests when that time runs out. Allow time for permission
+  checks, file removal, title removal and verification.
+
+Both values must be whole seconds from 1 to 600. Invalid values prevent
+startup. The budget is not a hard wall-clock limit. A reverse proxy may
+also have its own timeout. Longer waits can delay other Keep changes.
+
+If a request times out, Radarr or Sonarr may still finish it. Check the
+title and files in the media service and reload the library before retrying.
+
 ## Optional integrations and background checks
 
 - Radarr and Sonarr provide Library Management inventory and file deletion through

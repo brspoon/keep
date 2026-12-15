@@ -4105,15 +4105,21 @@ def perform_library_deletion():
                     paths={path for n in seasons for path in fresh_files[n]['paths']})
                 if not remaining:
                     remove_deleted_from_leaving('sonarr', fresh_item)
-            except (ValueError, requests.RequestException):
+            except (ValueError, requests.RequestException) as exc:
                 library_artwork_cache().forget(artwork_cache.namespace(service, connection_value) + ':' + str(item_id) + ':')
                 log_activity('season-delete-unconfirmed', f'Season deletion needs review for series {item_id}; seasons {sorted(seasons)}')
-                return jsonify(error='Could not confirm complete deletion. Selected seasons may now be unmonitored and some files may have been deleted. Reload the library before trying again.', refreshRequired=True), 502
+                reason = str(exc) if isinstance(exc, media_services.DeletionTimeout) else 'Could not confirm complete deletion.'
+                return jsonify(error=f'{reason} Selected seasons may now be unmonitored and some files may have been deleted. Reload the library before trying again.', refreshRequired=True), 502
             library_artwork_cache().forget(artwork_cache.namespace(service, connection_value) + ':' + str(item_id) + ':')
             log_activity('seasons-deleted', f'Deleted seasons {sorted(seasons)} of {title} from {library["name"]}; series retained')
             queue_seerr_availability()
             return jsonify(status='seasons-deleted', title=title, seasons=sorted(seasons))
-        media_services.delete_media(service, item_id, connection_value)
+        try:
+            media_services.delete_media(service, item_id, connection_value)
+        except media_services.DeletionTimeout as exc:
+            library_artwork_cache().forget(artwork_cache.namespace(service, connection_value) + ':' + str(item_id) + ':')
+            log_activity('media-delete-unconfirmed', f'{exc} {service} item {item_id}')
+            return jsonify(error=f'{exc} Some files may have been removed. Check {service.title()} and reload the library before retrying.', refreshRequired=True), 502
         # Arr removes its database record before asynchronous folder deletion.
         # Keep partial completion distinct from a rejected deletion request.
         try:

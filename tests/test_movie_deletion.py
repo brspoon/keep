@@ -182,6 +182,15 @@ class MovieDeletionRouteTests(unittest.TestCase):
         self.assertEqual(self.fetch.call_count, 2)
         queued.assert_called_once_with()
 
+    def test_title_timeout_requires_review_without_retry(self):
+        self.remove.side_effect = keep.media_services.DeletionTimeout('Timed out waiting for title record removal.')
+        response = self.post()
+        self.assertEqual(response.status_code, 502)
+        self.assertTrue(response.json['refreshRequired'])
+        self.assertIn('title record removal', response.json['error'])
+        self.remove.assert_called_once()
+        self.cleanup.assert_not_called()
+
     def test_partial_completion_does_not_report_success(self):
         for target in (self.disk, self.cleanup):
             with self.subTest(target=target):

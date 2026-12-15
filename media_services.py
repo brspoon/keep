@@ -2,6 +2,7 @@
 from urllib.parse import urljoin
 import hashlib
 import json
+import os
 import time
 from contextvars import ContextVar
 from contextlib import contextmanager
@@ -32,8 +33,25 @@ ARTWORK_TYPES = {"image/jpeg", "image/png", "image/webp"}
 _deadline = ContextVar('media_request_deadline', default=None)
 
 
+def _seconds(name, default):
+    value = os.environ.get(name, str(default)).strip()
+    if not (value.isascii() and value.isdecimal() and len(value) <= 3 and 1 <= int(value) <= 600):
+        raise ValueError(f"{name} must be a whole number of seconds from 1 to 600")
+    return int(value)
+
+
+DELETE_TIMEOUT = _seconds("KEEP_DELETE_TIMEOUT", 20)
+DELETE_BUDGET = _seconds("KEEP_DELETE_BUDGET", 60)
+
+
+class DeletionTimeout(ValueError):
+    """A destructive request could not be confirmed."""
+
+
 @contextmanager
-def request_budget(seconds=60):
+def request_budget(seconds=None):
+    if seconds is None:
+        seconds = DELETE_BUDGET
     token = _deadline.set(time.monotonic() + seconds)
     try:
         yield
@@ -55,12 +73,15 @@ def _request(service, settings, method, path, **kwargs):
     if not base_url or not api_key:
         raise ValueError(f"{service.title()} is not configured")
     headers = {"X-Api-Key": api_key, "Accept": "application/json", **kwargs.pop("headers", {})}
-    remaining = _deadline.get() - time.monotonic() if _deadline.get() is not None else 20
+    timeout = DELETE_TIMEOUT if method == "DELETE" else 20
+    remaining = _deadline.get() - time.monotonic() if _deadline.get() is not None else timeout
     if remaining <= 0:
+        if method == 'DELETE':
+            raise DeletionTimeout('The deletion budget expired before the next request.')
         raise ValueError('Media operation timed out')
     response = requests.request(
         method, urljoin(base_url.rstrip("/") + "/", path.lstrip("/")),
-        headers=headers, timeout=min(20, remaining), allow_redirects=False, **kwargs,
+        headers=headers, timeout=min(timeout, remaining), allow_redirects=False, **kwargs,
     )
     response.raise_for_status()
     if not 200 <= response.status_code < 300:
@@ -110,6 +131,13 @@ def get_media(service, item_id, settings):
     return row
 
 
+def _delete(service, settings, path, stage, **kwargs):
+    try:
+        return _request(service, settings, "DELETE", path, **kwargs)
+    except requests.Timeout as exc:
+        raise DeletionTimeout(f"Timed out waiting for {stage}.") from exc
+
+
 def delete_media(service, item_id, settings):
     config = _config(service)
     # Delete tracked files synchronously before removing their title record.
@@ -128,11 +156,11 @@ def delete_media(service, item_id, settings):
         raise ValueError('Duplicate media file inventory')
     if service == 'radarr':
         for file_id in ids:
-            _request(service, settings, 'DELETE', f'/api/v3/moviefile/{file_id}')
+            _delete(service, settings, f'/api/v3/moviefile/{file_id}', 'movie file removal')
     elif ids:
         delete_episode_files(ids, settings)
-    return _request(
-        service, settings, "DELETE", config["singular"].format(item_id=item_id),
+    return _delete(
+        service, settings, config["singular"].format(item_id=item_id), "title record removal",
         params={"deleteFiles": "true", config["delete_exclusion"]: "false"},
     )
 
@@ -258,7 +286,7 @@ def unmonitor_episodes(episode_ids, settings):
 def delete_episode_files(file_ids, settings):
     if not file_ids or any(type(n) is not int or n < 1 for n in file_ids) or len(set(file_ids)) != len(file_ids):
         raise ValueError('Invalid episode file IDs')
-    return _request('sonarr', settings, 'DELETE', '/api/v3/episodefile/bulk', json={'episodeFileIds': file_ids})
+    return _delete('sonarr', settings, '/api/v3/episodefile/bulk', 'episode file removal', json={'episodeFileIds': file_ids})
 
 
 def _artwork_path(item, item_id):
