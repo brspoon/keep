@@ -30,7 +30,7 @@ is missing or unusable. It does not install prerequisites or change Docker's
 permissions automatically. See [missing prerequisite help](#missing-prerequisites).
 
 Keep starts on your trusted local network. Git, a domain, and a reverse proxy
-are not required. The installation uses the prebuilt `brspoon/keep:2.30.10` image
+are not required. The installation uses the prebuilt `brspoon/keep:2.30.11` image
 for both the web app and worker, with a shared `keep-data` volume. Docker selects
 the amd64 or arm64 image for your server.
 
@@ -43,13 +43,13 @@ are optional alternatives; they are not additional steps for a default install.
 **Linux / macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.30.10/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.30.11/install.sh | sh
 ```
 
 **Windows — PowerShell**
 
 ```powershell
-irm https://raw.githubusercontent.com/brspoon/keep/2.30.10/install.ps1 | iex
+irm https://raw.githubusercontent.com/brspoon/keep/2.30.11/install.ps1 | iex
 ```
 
 The installer checks prerequisites, downloads the release files into your home
@@ -125,13 +125,13 @@ server. You can also choose another available port or installation directory:
 **Linux / macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.30.10/install.sh | sh -s -- --bind-address 192.168.1.100 --port 5001 --directory "$HOME/keep"
+curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.30.11/install.sh | sh -s -- --bind-address 192.168.1.100 --port 5001 --directory "$HOME/keep"
 ```
 
 **Windows — PowerShell**
 
 ```powershell
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/brspoon/keep/2.30.10/install.ps1'))) --bind-address 192.168.1.100 --port 5001 --directory "$HOME\keep"
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/brspoon/keep/2.30.11/install.ps1'))) --bind-address 192.168.1.100 --port 5001 --directory "$HOME\keep"
 ```
 
 Replace the example address with your server's address. If automatic detection
@@ -150,7 +150,7 @@ The commands above execute a versioned installation script. To review the Linux/
 macOS launcher first, download the same file, read it, then run it:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.30.10/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.30.11/install.sh -o install.sh
 less install.sh
 sh install.sh
 ```
@@ -159,7 +159,7 @@ On Windows, fetch the PowerShell launcher into a variable, inspect it, then
 execute that exact text:
 
 ```powershell
-$installer = irm 'https://raw.githubusercontent.com/brspoon/keep/2.30.10/install.ps1'
+$installer = irm 'https://raw.githubusercontent.com/brspoon/keep/2.30.11/install.ps1'
 $installer
 & ([scriptblock]::Create($installer))
 ```
@@ -200,13 +200,13 @@ HTTP. Replace the example hostname with the hostname configured in your proxy.
 **Linux / macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.30.10/install.sh | sh -s -- --url https://keep.example.com
+curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.30.11/install.sh | sh -s -- --url https://keep.example.com
 ```
 
 **Windows — PowerShell**
 
 ```powershell
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/brspoon/keep/2.30.10/install.ps1'))) --url https://keep.example.com
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/brspoon/keep/2.30.11/install.ps1'))) --url https://keep.example.com
 ```
 
 HTTPS mode binds the app to `127.0.0.1:5000` by default and uses secure session
@@ -446,6 +446,32 @@ needed in `.env`. Advanced deployments may explicitly override `PLEX_SERVER_URL`
 their source and cannot be changed through the UI, except for the three Plex
 connection fields described above. TLS uses `ssl` internally
 (usually port 465); STARTTLS uses `starttls` (usually port 587).
+
+## Deleting media on slow storage
+
+If Radarr or Sonarr takes more than 20 seconds to remove files, add these
+optional settings to the Compose `.env` file and run `docker compose up -d`
+from the installation directory. For example, for a slow NAS use
+
+```dotenv
+KEEP_DELETE_TIMEOUT=90
+KEEP_DELETE_BUDGET=180
+```
+
+- `KEEP_DELETE_TIMEOUT` sets the timeout for each Radarr or Sonarr DELETE
+  request. The default is 20 seconds. Reads and other requests keep their
+  existing timeouts.
+- `KEEP_DELETE_BUDGET` gives the deletion workflow 60 seconds by default.
+  Keep limits each media service request to the remaining time and stops
+  starting new requests when that time runs out. Allow time for permission
+  checks, file removal, title removal and verification.
+
+Both values must be whole seconds from 1 to 600. Invalid values prevent
+startup. The budget is not a hard wall-clock limit. A reverse proxy may
+also have its own timeout. Longer waits can delay other Keep changes.
+
+If a request times out, Radarr or Sonarr may still finish it. Check the
+title and files in the media service and reload the library before retrying.
 
 ## Optional integrations and background checks
 
