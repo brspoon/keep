@@ -188,6 +188,15 @@ class SeasonRouteTests(unittest.TestCase):
         self.assertFalse(self.item['seasons'][1]['monitored'])
         self.assertTrue(self.item['seasons'][2]['monitored'])
 
+    def test_season_timeout_keeps_internal_details_private(self):
+        error = keep.media_services.DeletionTimeout('episode file removal')
+        error.args = ('private transport details',)
+        self.delete.side_effect = error
+        response = self.post()
+        self.assertEqual(response.status_code, 502)
+        self.assertIn('episode file removal', response.json['error'])
+        self.assertNotIn('private transport details', response.get_data(as_text=True))
+
     def test_multiple_seasons_and_specials_ignore_client_file_claims(self):
         response=self.post(seasons=[0,1],episodeFileIds=[999],requesterId=999,canDeleteAny=True)
         self.assertEqual(response.status_code,200)

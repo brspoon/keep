@@ -47,6 +47,10 @@ DELETE_BUDGET = _seconds("KEEP_DELETE_BUDGET", 60)
 class DeletionTimeout(ValueError):
     """A destructive request could not be confirmed."""
 
+    def __init__(self, stage):
+        self.stage = stage
+        super().__init__(stage)
+
 
 @contextmanager
 def request_budget(seconds=None):
@@ -77,7 +81,7 @@ def _request(service, settings, method, path, **kwargs):
     remaining = _deadline.get() - time.monotonic() if _deadline.get() is not None else timeout
     if remaining <= 0:
         if method == 'DELETE':
-            raise DeletionTimeout('The deletion budget expired before the next request.')
+            raise DeletionTimeout('budget')
         raise ValueError('Media operation timed out')
     response = requests.request(
         method, urljoin(base_url.rstrip("/") + "/", path.lstrip("/")),
@@ -135,7 +139,7 @@ def _delete(service, settings, path, stage, **kwargs):
     try:
         return _request(service, settings, "DELETE", path, **kwargs)
     except requests.Timeout as exc:
-        raise DeletionTimeout(f"Timed out waiting for {stage}.") from exc
+        raise DeletionTimeout(stage) from exc
 
 
 def delete_media(service, item_id, settings):

@@ -3969,6 +3969,19 @@ def delete_library_media():
         return perform_library_deletion()
 
 
+def deletion_timeout_message(error):
+    if isinstance(error, media_services.DeletionTimeout):
+        if error.stage == 'budget':
+            return 'The deletion budget expired before the next request.'
+        if error.stage == 'movie file removal':
+            return 'Timed out waiting for movie file removal.'
+        if error.stage == 'episode file removal':
+            return 'Timed out waiting for episode file removal.'
+        if error.stage == 'title record removal':
+            return 'Timed out waiting for title record removal.'
+    return 'Could not confirm complete deletion.'
+
+
 def perform_library_deletion():
     csrf_error = require_csrf()
     if csrf_error:
@@ -4108,7 +4121,7 @@ def perform_library_deletion():
             except (ValueError, requests.RequestException) as exc:
                 library_artwork_cache().forget(artwork_cache.namespace(service, connection_value) + ':' + str(item_id) + ':')
                 log_activity('season-delete-unconfirmed', f'Season deletion needs review for series {item_id}; seasons {sorted(seasons)}')
-                reason = str(exc) if isinstance(exc, media_services.DeletionTimeout) else 'Could not confirm complete deletion.'
+                reason = deletion_timeout_message(exc)
                 return jsonify(error=f'{reason} Selected seasons may now be unmonitored and some files may have been deleted. Reload the library before trying again.', refreshRequired=True), 502
             library_artwork_cache().forget(artwork_cache.namespace(service, connection_value) + ':' + str(item_id) + ':')
             log_activity('seasons-deleted', f'Deleted seasons {sorted(seasons)} of {title} from {library["name"]}; series retained')
@@ -4118,8 +4131,9 @@ def perform_library_deletion():
             media_services.delete_media(service, item_id, connection_value)
         except media_services.DeletionTimeout as exc:
             library_artwork_cache().forget(artwork_cache.namespace(service, connection_value) + ':' + str(item_id) + ':')
-            log_activity('media-delete-unconfirmed', f'{exc} {service} item {item_id}')
-            return jsonify(error=f'{exc} Some files may have been removed. Check {service.title()} and reload the library before retrying.', refreshRequired=True), 502
+            reason = deletion_timeout_message(exc)
+            log_activity('media-delete-unconfirmed', f'{reason} {service} item {item_id}')
+            return jsonify(error=f'{reason} Some files may have been removed. Check {service.title()} and reload the library before retrying.', refreshRequired=True), 502
         # Arr removes its database record before asynchronous folder deletion.
         # Keep partial completion distinct from a rejected deletion request.
         try:
