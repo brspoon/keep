@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.30.11 — 2026-12-15
+
+- Allow more time for Radarr and Sonarr deletions on slow storage with `KEEP_DELETE_TIMEOUT` and `KEEP_DELETE_BUDGET`. The defaults remain 20 seconds per DELETE request and 60 seconds overall.
+- Show which deletion step timed out so you can check the files or title record before retrying.
+
 ## 2.30.10 — 2026-12-15
 
 - Update the container to Python 3.14.11, which includes security fixes for cookie handling and hashing.
