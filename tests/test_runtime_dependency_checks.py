@@ -630,7 +630,7 @@ class LoadedPythonIdentityTests(unittest.TestCase):
              patch.object(checks, 'check_socket_runtime', return_value={'library': {}}), \
              patch.object(checks, 'check_hashlib_runtime', return_value=({}, {})), \
              patch.object(checks, 'exercise_python', return_value={
-                 'version': '3.14.10', 'tls_probes': dict(checks.PYTHON_TLS_PROBES)}) as probes:
+                 'version': '3.14.11', 'tls_probes': dict(checks.PYTHON_TLS_PROBES)}) as probes:
             result = checks.check_python('amd64', self.root / 'manifest.json', maps)
             self.assertEqual(result['tls_probes'], checks.PYTHON_TLS_PROBES)
             self.assertEqual(result['install_manifest_sha256'], 'c' * 64)
@@ -761,17 +761,17 @@ class BenignFunctionalChecksTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'ordinary Python version'):
                 checks.exercise_python()
             tls.assert_not_called()
-        with patch.object(sys, 'version_info', version(3, 14, 10, 'final', 0)), \
+        with patch.object(sys, 'version_info', version(3, 14, 11, 'final', 0)), \
              patch.object(checks.platform, 'python_implementation', return_value='CPython'), \
              patch.object(sys, 'abiflags', ''), \
              patch.object(checks, 'exercise_python_tls', return_value=dict(checks.PYTHON_TLS_PROBES)):
             self.assertEqual(checks.exercise_python(),
-                             {'version': '3.14.10', 'tls_probes': checks.PYTHON_TLS_PROBES})
+                             {'version': '3.14.11', 'tls_probes': checks.PYTHON_TLS_PROBES})
 
-    @unittest.skipUnless(sys.version_info[:3] == (3, 14, 10), 'Requires the reviewed native Python')
+    @unittest.skipUnless(sys.version_info[:3] == (3, 14, 11), 'Requires the reviewed native Python')
     def test_reviewed_native_python_runs_the_unmodified_tls_probes(self):
         self.assertEqual(checks.exercise_python(),
-                         {'version': '3.14.10', 'tls_probes': checks.PYTHON_TLS_PROBES})
+                         {'version': '3.14.11', 'tls_probes': checks.PYTHON_TLS_PROBES})
 
 
 class LoadedSQLiteIdentityTests(unittest.TestCase):
@@ -890,7 +890,7 @@ class RuntimeReportTests(unittest.TestCase):
              'build_manifest_sha256': valid['openssl_build_manifest_sha256'],
              'libraries': {'ssl': library('libssl.so.3'),
                                             'crypto': library('libcrypto.so.3')}},
-            {'version': '3.14.10',
+            {'version': '3.14.11',
              'libraries': {'python': library('libpython3.14.so.1.0'),
                            'python_ssl': library('_ssl.fixture.so')},
              'files': {'executable': library('python3.14'), 'abi_library': library('libpython3.so')},
@@ -922,7 +922,7 @@ class RuntimeReportTests(unittest.TestCase):
             report = checks.qualify_runtime()
         self.assertEqual(report, {
             'schema': 9, 'arch': 'arm64', 'success': True, 'tests': 5, 'failures': 0,
-            'errors': [], 'versions': {'expat': '2.11.0', 'openssl': '3.5.9', 'python': '3.14.10',
+            'errors': [], 'versions': {'expat': '2.11.0', 'openssl': '3.5.9', 'python': '3.14.11',
                                       'musl': '1.2.6-r3', 'sqlite': '3.54.1'},
             'loaded_libraries': {**expat['libraries'], **openssl['libraries'], **python['libraries'],
                                  **musl['libraries'], **sqlite['libraries']},
@@ -963,7 +963,7 @@ class RuntimeReportTests(unittest.TestCase):
         self.assertEqual(report['tests'], 5)
         self.assertEqual(report['failures'], 1)
         self.assertEqual(report['errors'], [{'check': 'expat', 'message': 'wrong binding'}])
-        self.assertEqual(report['versions'], {'openssl': '3.5.9', 'python': '3.14.10', 'musl': '1.2.6-r3',
+        self.assertEqual(report['versions'], {'openssl': '3.5.9', 'python': '3.14.11', 'musl': '1.2.6-r3',
                                             'sqlite': '3.54.1'})
         ssl_check.assert_called_once()
         python_check.assert_called_once()

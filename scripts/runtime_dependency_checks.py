@@ -58,7 +58,7 @@ SQLITE_MANIFEST_PATH = Path('/app/SQLITE_PATCHED_SECURITY.json')
 SQLITE_BUILD_PATH = Path('/app/SQLITE_BUILD.json')
 SQLITE_VERSION = '3.54.1'
 PROC_EXECUTABLE_PATH = Path('/proc/self/exe')
-PYTHON_VERSION = '3.14.10'
+PYTHON_VERSION = '3.14.11'
 PYTHON_TLS_PROBES = {'wrap_bio_requires_hostname': True,
                      'sni_context_switch_handshake': True,
                      'tls_memory_bio_handshake': True,
@@ -477,7 +477,7 @@ def exercise_python_tls():
 
 def exercise_python():
     require(platform.python_implementation() == 'CPython'
-            and sys.version_info[:3] == (3, 14, 10)
+            and sys.version_info[:3] == (3, 14, 11)
             and sys.version_info.releaselevel == 'final' and not sys.abiflags,
             'Unexpected ordinary Python version or ABI')
     return {'version': PYTHON_VERSION, 'tls_probes': exercise_python_tls()}

@@ -15,34 +15,34 @@ import tempfile
 import urllib.request
 import zlib
 
-VERSION = '3.14.10-r1'
-BUILD_COMMIT = '2057d765a36e9e029e58a57fe2e2ad70c69994e7'
-RECIPE_REVISION = 'e74ceb30fa1b1f5ae262f97fbc9b7154b9b68305'
-RECIPE_SHA256 = '6c2e5f57588f6f73ba7b1224582682c6d6d76647d3f29a12ef535a35b0ac517d'
+VERSION = '3.14.11-r0'
+BUILD_COMMIT = '4b4864764e6b0104a746b24e1b0f89d69e843a2d'
+RECIPE_REVISION = '7fffbe76d29ac225cf632369d34d59e612baed93'
+RECIPE_SHA256 = 'dff866de44f84acc8993b31ff47a808bda47ab8cc96aa1f5d0175329323a13a0'
 ARCHES = {'amd64': 'x86_64', 'arm64': 'aarch64'}
 PACKAGES = ('pyc-3.14', 'python-3.14', 'python-3.14-pyc', 'python-3.14-pycache-pyc0')
 KEY_NAME = 'dhi-apk@docker-0F81AD7700D99184.rsa.pub'
 KEY_SHA256 = '0003d0ae2bf20db9669f784d6ccd5d52265cb1b73fdb14f5186b348b3308f0cd'
 ROOT = Path(__file__).resolve().parents[1]
 LIMIT = 64 * 1024 * 1024
-BINARY_SHA256 = {'amd64': {'pyc-3.14': '32af44001d15520d2af972ea7649648e3331d0d8944b1741028c45722c1a523e',
-           'python-3.14': 'b6cafd2183d664a9789cd98624d67642599756c296997718556baa3c083de086',
-           'python-3.14-pyc': '4517f5d126e44adc55ac3a837d9d8c0139d7a35ac0af68718673b0a24c3f3817',
-           'python-3.14-pycache-pyc0': '54d713e15e1fa923804393dbb21458eadfd94d1e918d97342e67dbef085faa2f'},
- 'arm64': {'pyc-3.14': '32af44001d15520d2af972ea7649648e3331d0d8944b1741028c45722c1a523e',
-           'python-3.14': 'f9fc352af6ee077f52bedd53f18585f0f3a72dcd28ef406f8626251923a1d8ad',
-           'python-3.14-pyc': '4517f5d126e44adc55ac3a837d9d8c0139d7a35ac0af68718673b0a24c3f3817',
-           'python-3.14-pycache-pyc0': '4a437079fbbfe51b905be567a5a86ab2f9d66416594a229a2f88ddad8d61341b'}}
-PKGINFO_SHA256 = {'amd64': {'pyc-3.14': 'e508bd0ed055755fe7321da156d885a1f88bd3fdf174c96e23dfdf46b3de9c13',
-           'python-3.14': '36cbd935b41f3a9eeaa800805cdf6d18d9f730f1f7574c75e521887915d17eb3',
-           'python-3.14-pyc': 'dd091d0638620b1b7e01d973bafb81cfa7a0dbadf30d118312e09423271e6903',
-           'python-3.14-pycache-pyc0': '4fc29dfc0a0e314399c87b20b6a570b24506539f549b690a3bec9683454fa6e8'},
- 'arm64': {'pyc-3.14': 'e508bd0ed055755fe7321da156d885a1f88bd3fdf174c96e23dfdf46b3de9c13',
-           'python-3.14': '834cfcc0d24c01a9adf331674ee4ad78e61de2d696db0a620af8c37b8e08801c',
-           'python-3.14-pyc': 'dd091d0638620b1b7e01d973bafb81cfa7a0dbadf30d118312e09423271e6903',
-           'python-3.14-pycache-pyc0': '97cc9ca76ee5dd567b9e8a35d7beb6302afd1e1298ba9755c833498690737dcb'}}
-PKGINFO_FIELDS = {'pyc-3.14': {'provides': ['pyc=3.14.10-r1']},
- 'python-3.14': {'depend': ['python3~3.14',
+BINARY_SHA256 = {'amd64': {'pyc-3.14': '5123d71a7943ac51fa1521a0f16abd1a8f02bec2a05e92e4804eb83017511745',
+           'python-3.14': 'd27b1c9dab819b82aae80595f4acb85d865e17d13c43ec002728e29216c9150e',
+           'python-3.14-pyc': '14ee9377076758d6620e610131610ec9cf71308240ff20233b5d694dddc1d3b1',
+           'python-3.14-pycache-pyc0': '53a67fffea86e30584eb8552874a10a634a1b62a0655f9e1d5a771d362c4e402'},
+ 'arm64': {'pyc-3.14': '5123d71a7943ac51fa1521a0f16abd1a8f02bec2a05e92e4804eb83017511745',
+           'python-3.14': 'c3a2d58bf17e20c05f7e162853152bb5c07306e9c2b34ff0d95055a2a7063694',
+           'python-3.14-pyc': '14ee9377076758d6620e610131610ec9cf71308240ff20233b5d694dddc1d3b1',
+           'python-3.14-pycache-pyc0': '0c4c1d4bb6c52d05eb82557b83c7c2669a9712bacc74d9199f2edc7c14fac341'}}
+PKGINFO_SHA256 = {'amd64': {'pyc-3.14': '59fc99319e44ac6a3ff5fabc4597df07c5a18f19fa1f957dd9a04a977dbb20ef',
+           'python-3.14': '6ff0a26c90f84fa0ec539d717cd8d413c39a61f9f649a680c5be3daee41d8023',
+           'python-3.14-pyc': '06dd81c86ec53e50ded5c73d43293553e63ab1398bfaa52b71804120f2b9c03e',
+           'python-3.14-pycache-pyc0': '6c6a5c06bce6822559b4a501c895f2f0354efb54b944cc5deca12a88ecdc28f3'},
+ 'arm64': {'pyc-3.14': '59fc99319e44ac6a3ff5fabc4597df07c5a18f19fa1f957dd9a04a977dbb20ef',
+           'python-3.14': '0985c6573e0fade5c82af21f3ff899198fef393878a909193240245adea2182d',
+           'python-3.14-pyc': '06dd81c86ec53e50ded5c73d43293553e63ab1398bfaa52b71804120f2b9c03e',
+           'python-3.14-pycache-pyc0': '7c19ec4c1fc09eab4383a768ffff18f7e4254c73fdf1561681360522020e520a'}}
+PKGINFO_FIELDS = {'pyc-3.14': {'provides': ['pyc=3.14.11-r0']},
+ 'python-3.14': {'depend': ['!python3-ndbm', 'python3~3.14',
                             'so:libbz2.so.1',
                             'so:libc.musl-x86_64.so.1',
                             'so:libcrypto.so.3',
@@ -58,46 +58,46 @@ PKGINFO_FIELDS = {'pyc-3.14': {'provides': ['pyc=3.14.10-r1']},
                             'so:libssl.so.3',
                             'so:libuuid.so.1',
                             'so:libz.so.1'],
-                 'provides': ['python3=3.14.10-r1',
-                              'cmd:idle3.14=3.14.10-r1',
-                              'cmd:idle3=3.14.10-r1',
-                              'cmd:idle=3.14.10-r1',
-                              'cmd:pydoc3.14=3.14.10-r1',
-                              'cmd:pydoc3=3.14.10-r1',
-                              'cmd:pydoc=3.14.10-r1',
-                              'cmd:python3.14=3.14.10-r1',
-                              'cmd:python3=3.14.10-r1',
-                              'cmd:python=3.14.10-r1',
+                 'provides': ['python3=3.14.11-r0',
+                              'cmd:idle3.14=3.14.11-r0',
+                              'cmd:idle3=3.14.11-r0',
+                              'cmd:idle=3.14.11-r0',
+                              'cmd:pydoc3.14=3.14.11-r0',
+                              'cmd:pydoc3=3.14.11-r0',
+                              'cmd:pydoc=3.14.11-r0',
+                              'cmd:python3.14=3.14.11-r0',
+                              'cmd:python3=3.14.11-r0',
+                              'cmd:python=3.14.11-r0',
                               'so:libpython3.14.so.1.0=1.0',
                               'so:libpython3.so=0']},
- 'python-3.14-pyc': {'depend': ['python-3.14-pycache-pyc0=3.14.10-r1', 'pyc-3.14'],
-                     'provides': ['python3-pyc=3.14.10-r1'],
-                     'install_if': ['python-3.14=3.14.10-r1']},
- 'python-3.14-pycache-pyc0': {'provides': ['python3-pycache-pyc0=3.14.10-r1']}}
+ 'python-3.14-pyc': {'depend': ['python-3.14-pycache-pyc0=3.14.11-r0', 'pyc-3.14'],
+                     'provides': ['python3-pyc=3.14.11-r0'],
+                     'install_if': ['python-3.14=3.14.11-r0']},
+ 'python-3.14-pycache-pyc0': {'depend': ['!python3-ndbm'], 'provides': ['python3-pycache-pyc0=3.14.11-r0']}}
 RUNTIME_FILES = {'amd64': {'executable': {'path': '/usr/bin/python3.14',
                           'sha256': '40a479011281ea749aff463b96105c1e55b8e91eb94652a097fb64ea3e7c5c10'},
            'library': {'path': '/usr/lib/libpython3.14.so.1.0',
                        'soname': 'libpython3.14.so.1.0',
-                       'sha256': 'da668f94c32f5f8f085cb0cf86a705c7e214b8ad398340cfc97ee6289aa9e44a'},
+                       'sha256': '947870b84c2479bb26e93388ddbebd3704e4268143de28fd4bcf43dec829b3bd'},
            'abi_library': {'path': '/usr/lib/libpython3.so',
                            'sha256': 'b176cf514525d9406fd90259b3c10a1fed308c668df7a11fda8bca2b143a1e0d'},
            'ssl_extension': {'path': '/usr/lib/python3.14/lib-dynload/_ssl.cpython-314-x86_64-linux-musl.so',
-                             'sha256': 'fb3c55514bb59ad8c8ed0499f66c3e7eef81b8a0d21dbf3f8c12ce84f0d00bab'}},
+                             'sha256': '0022691cae7d72f501170ef880df002331368cf04f4002439b3271d042e9661c'}},
  'arm64': {'executable': {'path': '/usr/bin/python3.14',
                           'sha256': 'a6779dd68626ee4d1741609b59b45c40433fd9afd0f8a4183a544359ad47e629'},
            'library': {'path': '/usr/lib/libpython3.14.so.1.0',
                        'soname': 'libpython3.14.so.1.0',
-                       'sha256': 'ead775886e9b8497ab9a09257475e123df1386fd52c1d00db44adf471a593866'},
+                       'sha256': '0ae03f508ee265ade44e7f302f7bde4024c7d139638ed794a98edb31aadac5cc'},
            'abi_library': {'path': '/usr/lib/libpython3.so',
                            'sha256': '2f3ffcd3570a1e39b52c0fee4b6083143a5acd0b262de1147078b0bbde8d9d7f'},
            'ssl_extension': {'path': '/usr/lib/python3.14/lib-dynload/_ssl.cpython-314-aarch64-linux-musl.so',
-                             'sha256': '38603ae8d849c474935e0fe12e74f2463c12a954c84ecd7adde6f150439a0cfd'}}}
+                             'sha256': 'dfada66820be5b6b630d0e1f104b70bf65d8a6fa9458edc4afc801210ee42201'}}}
 RUNTIME_FILES['amd64']['hashlib_extension'] = {
     'path': '/usr/lib/python3.14/lib-dynload/_hashlib.cpython-314-x86_64-linux-musl.so',
-    'sha256': '01d7d5bc85f7451db614cc9d58075e8d8ad2cbdb4b4d6ea948c967b42d8c50de'}
+    'sha256': '278e49c388fdfe15a8c52715dfd7439fb25d6882ae10e922bf65e324337fcdcd'}
 RUNTIME_FILES['arm64']['hashlib_extension'] = {
     'path': '/usr/lib/python3.14/lib-dynload/_hashlib.cpython-314-aarch64-linux-musl.so',
-    'sha256': '442f4c487f751effd548c6344c41038796702e34973bf1e0fd8fb1b96a2d887d'}
+    'sha256': '14862d046590cb80aca6ef5d585e1c244dbdef6aba81c7f694c4fd897cc17f56'}
 
 ALIASES = {'/usr/bin/python': 'python3', '/usr/bin/python3': 'python3.14'}
 
@@ -128,7 +128,7 @@ def reviewed_spec(root=None):
                    'url': 'https://raw.githubusercontent.com/docker-hardened-images/catalog/'
                           + RECIPE_REVISION + '/' + recipe_path,
                    'upstream_commit': None},
-        'declared_tags': ['3.14.10-apk-alpine3.24', VERSION + '-apk-alpine3.24'],
+        'declared_tags': ['3.14.11-apk-alpine3.24', VERSION + '-apk-alpine3.24'],
         'mutable_tag_reused_across_upstream_versions': False,
         'signing_keys': {arch: {'name': KEY_NAME,
                                'url': 'https://dhi.io/keyring/' + KEY_NAME,
@@ -285,7 +285,7 @@ def security_manifest(spec, architecture):
     if architecture not in ARCHES:
         raise ValueError('Unsupported Python architecture')
     return {'schema': 'keep-python-security-v1', 'architecture': architecture,
-            'version': '3.14.10', 'package_version': VERSION, 'build_commit': BUILD_COMMIT,
+            'version': '3.14.11', 'package_version': VERSION, 'build_commit': BUILD_COMMIT,
             'source_manifest_sha256': hashlib.sha256(lock).hexdigest(),
             **{key: dict(value) for key, value in RUNTIME_FILES[architecture].items()},
             'aliases': dict(ALIASES),

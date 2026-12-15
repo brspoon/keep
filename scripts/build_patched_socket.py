@@ -19,13 +19,13 @@ if __package__:
 else:
     import build_patched_expat as compiler_profile
 
-SOURCE_URL = 'https://www.python.org/ftp/python/3.14.10/Python-3.14.10.tar.xz'
-SOURCE_SHA256 = 'de414a57119abef52784d8993e341d53aed635fc2b05c2607d9f98a2c5b72032'
+SOURCE_URL = 'https://www.python.org/ftp/python/3.14.11/Python-3.14.11.tar.xz'
+SOURCE_SHA256 = '700b6544c39dab58dcde2d9358e77a3408995aa1bf9fa6eb51105432fe4e6335'
 PATCH_PATH = Path(__file__).with_name('python_socket_patches.json')
 WORK = Path('/opt/keep-socket-build')
-SOURCE_DIRECTORY = 'Python-3.14.10'
+SOURCE_DIRECTORY = 'Python-3.14.11'
 ROOT = Path(__file__).resolve().parents[1]
-IDENTITY = 'keep-python-3.14.10-socket-nul-v1'
+IDENTITY = 'keep-python-3.14.11-socket-nul-v1'
 ARCH_NAMES = {'amd64': 'x86_64', 'arm64': 'aarch64'}
 
 
@@ -108,7 +108,7 @@ def require(ok, message):
 def patched_source(body, manifest):
     require(manifest.get('schema') == 'keep-python-socket-patches-v1'
             and manifest.get('path') == 'Modules/socketmodule.c'
-            and manifest.get('upstream_version') == '3.14.10', 'Wrong socket patch scope')
+            and manifest.get('upstream_version') == '3.14.11', 'Wrong socket patch scope')
     require(digest(body) == manifest['before_sha256'], 'Socket source input differs')
     for hunk in manifest['hunks']:
         before, after = hunk['before'].encode(), hunk['after'].encode()
@@ -148,8 +148,8 @@ def extract_source(body, destination):
 
 
 def build(output, preparation=False):
-    require(platform.system() == 'Linux' and sys.version_info[:3] == (3, 14, 10),
-            'Socket preparation requires native Linux Python 3.14.10')
+    require(platform.system() == 'Linux' and sys.version_info[:3] == (3, 14, 11),
+            'Socket preparation requires native Linux Python 3.14.11')
     arch = {'x86_64': 'amd64', 'aarch64': 'arm64'}.get(platform.machine())
     require(arch is not None, 'Unsupported native socket architecture')
     require(output.is_absolute() and not output.exists() and not WORK.exists(),
@@ -159,11 +159,9 @@ def build(output, preparation=False):
     import _socket
     original = Path(_socket.__file__)
     require(original.is_file() and not original.is_symlink(), 'Original socket is not regular')
-    # Numeric-only flags prohibit DNS even in the deliberately vulnerable control.
-    rows = _socket.getaddrinfo('127.0.0.1\0ignored', '8\0ignored', _socket.AF_INET,
-        _socket.SOCK_STREAM, 0, _socket.AI_NUMERICHOST | _socket.AI_NUMERICSERV)
-    require(rows and all(row[4] == ('127.0.0.1', 8) for row in rows),
-            'Original socket no longer reproduces the reviewed numeric truncation')
+    probe_script = Path(__file__).with_name('socket_security_checks.py')
+    vendor_probes = subprocess.check_output(
+        [sys.executable, '-B', str(probe_script)], timeout=30)
     compiler_hash, _ = compiler_profile.compiler_identity(arch)
     require(compiler_hash == compiler_profile.reviewed_spec()['compiler_sha256'][arch],
             'Socket compiler differs from reviewed native toolchain')
@@ -205,6 +203,8 @@ def build(output, preparation=False):
     probes = subprocess.check_output([sys.executable, '-B',
         str(Path(__file__).with_name('socket_security_checks.py')),
         '--extension', str(library)], env=env, timeout=30)
+    require(json.loads(vendor_probes) == json.loads(probes),
+            'Vendor and rebuilt socket probes differ')
     (output / 'SOCKET_PROBES.json').write_bytes(probes)
     (output / 'python_socket_patches.json').write_bytes(patch_body)
     (output / 'socketmodule.c').write_bytes(target.read_bytes())
@@ -219,7 +219,7 @@ def build(output, preparation=False):
               'compiler_sha256': digest(compiler.read_bytes()),
               'effective_hardening': hardening,
               'original_extension_sha256': digest(original.read_bytes()),
-              'original_numeric_truncation_reproduced': True,
+              'vendor_probes': json.loads(vendor_probes),
               'compiler_version': subprocess.check_output([str(compiler), '--version']).decode(),
               'configure': configure, 'compile': command,
               'extension': library.name, 'extension_sha256': digest(library.read_bytes()),

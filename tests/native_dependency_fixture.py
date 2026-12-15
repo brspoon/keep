@@ -32,7 +32,7 @@ def dependency_report(arch, *, root=ROOT):
     return {
         'schema': 9, 'arch': arch, 'success': True, 'tests': 5,
         'failures': 0, 'errors': [],
-        'versions': {'expat': '2.11.0', 'openssl': '3.5.9', 'python': '3.14.10', 'musl': '1.2.6-r3',
+        'versions': {'expat': '2.11.0', 'openssl': '3.5.9', 'python': '3.14.11', 'musl': '1.2.6-r3',
                      'sqlite': '3.54.1'},
         'loaded_libraries': {
             name: {'path': path, 'sha256': digest, 'device': '0:1', 'inode': inode}
