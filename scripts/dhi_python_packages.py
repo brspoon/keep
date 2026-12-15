@@ -17,8 +17,8 @@ import zlib
 
 VERSION = '3.14.11-r0'
 BUILD_COMMIT = '4b4864764e6b0104a746b24e1b0f89d69e843a2d'
-RECIPE_REVISION = '7fffbe76d29ac225cf632369d34d59e612baed93'
-RECIPE_SHA256 = 'dff866de44f84acc8993b31ff47a808bda47ab8cc96aa1f5d0175329323a13a0'
+RECIPE_REVISION = '85d7705c9363293eb5ef3e8f9fbb39641610f158'
+RECIPE_SHA256 = '6f1fb1cb44f80b7fd5dd6caeeb82b70c48f14ab04ce29efbe8cc146e58ff16e3'
 ARCHES = {'amd64': 'x86_64', 'arm64': 'aarch64'}
 PACKAGES = ('pyc-3.14', 'python-3.14', 'python-3.14-pyc', 'python-3.14-pycache-pyc0')
 KEY_NAME = 'dhi-apk@docker-0F81AD7700D99184.rsa.pub'
