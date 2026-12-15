@@ -26,6 +26,11 @@ PYTHON_FINDINGS = {
 }
 
 
+class ReviewedSourceTests(unittest.TestCase):
+    def test_checked_in_policy_matches_reviewed_sources(self):
+        review_image.reviewed_policy(ROOT)
+
+
 class ImageReviewTests(unittest.TestCase):
     def setUp(self):
         # Keep the original October 20 approvals independent of future renewals.
