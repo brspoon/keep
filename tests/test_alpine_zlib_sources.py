@@ -315,6 +315,18 @@ class AlpineZlibSourceTests(unittest.TestCase):
             with self.subTest(original=original), self.assertRaises(ValueError):
                 sources.recipe_identity(changed)
 
+    def test_live_release_download_keeps_recipe_identity_and_checksums(self):
+        bodies = self.bodies.copy()
+        bodies[sources.RELEASE_URL] = bodies.pop(sources.SOURCE_URL)
+        with patch.object(sources, 'download', side_effect=bodies.__getitem__):
+            with tempfile.TemporaryDirectory() as directory:
+                result = sources.collect_sources(self.package_spec, 'amd64', self.inventory(), directory)
+                archive_record = next(row for row in result['files'] if row['path'] == 'zlib-1.4.tar.gz')
+                self.assertEqual(archive_record['url'], sources.SOURCE_URL)
+            bodies[sources.RELEASE_URL] += b'changed'
+            with tempfile.TemporaryDirectory() as directory, self.assertRaisesRegex(ValueError, 'zlib source checksum'):
+                sources.collect_sources(self.package_spec, 'amd64', self.inventory(), directory)
+
     def test_changed_aports_or_source_archive_is_rejected(self):
         for url in (sources.APORTS_URL, sources.SOURCE_URL):
             original = self.bodies[url]
