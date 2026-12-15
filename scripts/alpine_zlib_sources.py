@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import platform
 import re
+import sys
 
 if __package__:
     from .alpine_expat_sources import (
@@ -36,6 +37,7 @@ APKBUILD_URL = (f'https://gitlab.alpinelinux.org/alpine/aports/-/raw/{BUILD_COMM
                 '/main/zlib/APKBUILD')
 APKBUILD_SHA256 = 'f03e134596ecd53717a25715fd7b7616a0ad42a151246ee9c2a06242370ec51b'
 SOURCE_URL = 'https://zlib.net/fossils/zlib-1.4.tar.gz'
+RELEASE_URL = 'https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.gz'
 SOURCE_SHA256 = '02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584'
 SOURCE_SHA512 = ('13f02285da85956ff722d814695b96807aff7a511ebf4b6d98cf708c35392066609'
                  '3cc18b6653cd7992c8e75c103f7b4baf2de3a105c2db9dcd62bab2c940859')
@@ -221,7 +223,16 @@ def prepare_packages(package_spec, architecture, output_root, fetch=download):
     return prepare(empty_output(output_root), package_spec, architecture, fetch, [])[0]
 
 
-def collect_sources(package_spec, architecture, runtime_inventory, output_root, fetch=download):
+def download_source(url):
+    # The lock and offline replay identify the archive by Alpine's recipe URL.
+    # Fetch the identical release asset from upstream GitHub on live builds.
+    if url == SOURCE_URL:
+        print(f'Fetching {SOURCE_URL} from {RELEASE_URL}', file=sys.stderr)
+        return download(RELEASE_URL)
+    return download(url)
+
+
+def collect_sources(package_spec, architecture, runtime_inventory, output_root, fetch=download_source):
     source_lock_bytes(package_spec)
     if architecture not in ARCHES:
         raise ValueError('Unsupported zlib architecture')
