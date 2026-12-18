@@ -1,0 +1,11 @@
+{
+  "architecture": "arm64",
+  "bundle_sha256": "765669ce7404ad78ae8d8319289f2fdc1dcdfea12196ec8b68e1f1dcc791aab0",
+  "origins": {
+    "3f6bd360ad92bb1900a51c9455946b4dffed85defb23238918189c1514b05ca2": "https://dl-cdn.alpinelinux.org/alpine/edge/main/aarch64/expat-2.11.0-r0.apk",
+    "d11f6b21c61b4274e182eb888883a8ba8acdbf820dcc7a6d82a7d9fc2fd2836d": "https://alpinelinux.org/keys/alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub",
+    "e92861972b07c848fbf7e2e5ed20ca872c00f3a87550d01a5f7820d4d02df526": "https://dl-cdn.alpinelinux.org/alpine/edge/main/aarch64/sqlite-libs-3.54.1-r0.apk",
+    "f2f93bbbb48ed88a697c96856e3928f63aea75638b2a68ba2fffdb5c03ca9fd5": "https://dl-cdn.alpinelinux.org/alpine/edge/main/aarch64/libexpat-2.11.0-r0.apk"
+  },
+  "release": "2.30.11"
+}
