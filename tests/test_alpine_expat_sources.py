@@ -12,6 +12,7 @@ import subprocess
 import tarfile
 import tempfile
 import unittest
+from urllib.error import HTTPError
 import zlib
 from unittest.mock import Mock, patch
 
@@ -37,6 +38,35 @@ def archive(entries, links=None):
 
 
 @unittest.skipUnless(shutil.which('openssl'), 'Alpine APK verification requires OpenSSL')
+class ArchivedDependencyTests(unittest.TestCase):
+    body = b'reviewed package'
+    record = {'url': 'https://example.org/package.apk', 'sha256': hashlib.sha256(body).hexdigest()}
+
+    def test_removed_inputs_use_commit_and_digest(self):
+        for code in (404, 410):
+            with self.subTest(code=code):
+                fetch = Mock(side_effect=[HTTPError(self.record['url'], code, 'gone', {}, None), self.body])
+                self.assertEqual(sources.signed_input(fetch, self.record, 'APK'), self.body)
+                self.assertRegex(sources.ARCHIVE_COMMIT, r'^[0-9a-f]{40}$')
+                self.assertEqual([call.args[0] for call in fetch.call_args_list], [
+                    self.record['url'],
+                    f"https://raw.githubusercontent.com/brspoon/keep/{sources.ARCHIVE_COMMIT}/sha256/{self.record['sha256']}",
+                ])
+
+    def test_archive_cannot_hide_vendor_errors_or_bad_bytes(self):
+        for first, error in [(b'changed', ValueError), (HTTPError('url', 403, 'denied', {}, None), HTTPError),
+                             (HTTPError('url', 503, 'unavailable', {}, None), HTTPError)]:
+            if isinstance(first, HTTPError):
+                self.addCleanup(first.close)
+            fetch = Mock(side_effect=[first, self.body])
+            with self.assertRaises(error):
+                sources.signed_input(fetch, self.record, 'APK')
+            fetch.assert_called_once_with(self.record['url'])
+        fetch = Mock(side_effect=[HTTPError('url', 404, 'gone', {}, None), b'changed'])
+        with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
+            sources.signed_input(fetch, self.record, 'APK')
+
+
 class AlpineExpatSourceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

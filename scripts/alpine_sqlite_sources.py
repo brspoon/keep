@@ -18,12 +18,12 @@ import re
 if __package__:
     from .alpine_expat_sources import (
         checked, download, empty_output, gzip_parts, read_member, retain, tar_entries,
-        verify_rsa, safe_name,
+        verify_rsa, safe_name, signed_input,
     )
 else:
     from alpine_expat_sources import (
         checked, download, empty_output, gzip_parts, read_member, retain, tar_entries,
-        verify_rsa, safe_name,
+        verify_rsa, safe_name, signed_input,
     )
 
 
@@ -241,10 +241,10 @@ def prepare(root, package_spec, architecture, fetch, records):
         raise ValueError('Unsupported sqlite architecture')
     retain(root, records, 'source-lock.json', lock, 'reviewed-source-lock:sqlite', 'reviewed-source-lock')
     signing = package_spec['signing_keys'][architecture]
-    key = checked(fetch(signing['url']), 'sha256', signing['sha256'], 'Alpine signing key')
+    key = signed_input(fetch, signing, 'Alpine signing key')
     retain(root, records, 'keys/' + signing['name'], key, signing['url'], 'alpine-signing-key')
     binary = package_spec['packages'][0]['binaries'][architecture]
-    body = checked(fetch(binary['url']), 'sha256', binary['sha256'], 'sqlite APK')
+    body = signed_input(fetch, binary, 'sqlite APK')
     metadata, identity = verify_apk(body, architecture, key)
     filename = 'sqlite-libs-' + VERSION + '.apk'
     retain(root, records, filename, body, binary['url'], 'signed-alpine-binary-evidence')

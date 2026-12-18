@@ -286,6 +286,21 @@ Pull-request checks remain read-only and receive no publication credentials.
 Keep copies needed for an investigation before the repository's log retention
 expires; logs do not replace corresponding-source delivery for a published image.
 
+## Archived Alpine packages
+
+Keep retains signed SQLite and Expat packages and their public keys on the
+[dependency archive branch](https://github.com/brspoon/keep/tree/brspoon/dependency-archive).
+The build and source collector try Alpine first. Only HTTP 404 or 410 selects
+the archived object at the pinned commit, by its reviewed SHA-256. A checksum
+or signature failure stops the build. Source manifests continue to identify
+the original vendor URL. Offline verification uses the bundled bytes.
+
+When updating these packages, verify both architectures with the package
+helpers, add the original files under `sha256/<digest>` with provenance and
+license notices, and advance `ARCHIVE_COMMIT` in `scripts/alpine_expat_sources.py`.
+Preserve earlier objects and history. Verify both downloads before merging
+the pin change. The archive branch is permanent and stays separate from main.
+
 ## Durable release assets and retention
 
 Confirmed manual publication restores the complete original source archive
