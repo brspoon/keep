@@ -22,6 +22,7 @@
   document.body.classList.add('alphabet-scroller-ready');
   document.documentElement.classList.add('alphabet-scroller-ready');
 
+  let enabled = true;
   let active = null, focusContext = null, indexHadFocus = false, scheduled = false, refreshScheduled = false;
   let renderedControl = null, renderedLetters = '';
   const offset = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--browse-offset')) || 80;
@@ -122,7 +123,7 @@
     const previous = active;
     if (focusContext && !shown(focusContext)) focusContext = null;
     active = chooseContext();
-    if (mobile.matches || !active || !needsIndex(active)) { hideIndex(previous); return; }
+    if (!enabled || mobile.matches || !active || !needsIndex(active)) { hideIndex(previous); return; }
     side.hidden = false;
     index.setAttribute('aria-label', `Title index in ${active.name}`);
     const focused = document.activeElement;
@@ -167,7 +168,12 @@
   window.addEventListener('scroll', schedule, {passive:true}); window.addEventListener('resize', schedule);
   window.visualViewport?.addEventListener('resize', schedule); window.visualViewport?.addEventListener('scroll', schedule);
   mobile.addEventListener?.('change', sync);
-  window.KeepAlphabet = {refresh};
+  window.KeepAlphabet = {refresh, setEnabled(value) {
+    enabled = value;
+    document.body.classList.toggle('alphabet-scroller-ready', enabled);
+    if (enabled) refresh();
+    else hideIndex(active);
+  }};
   document.getElementById('media-search')?.addEventListener('input', refresh);
   document.getElementById('search-clear')?.addEventListener('click', refresh);
   document.querySelectorAll('[data-keep-scope]').forEach(button => button.addEventListener('click', refresh));

@@ -3,6 +3,9 @@ from flask import Flask, jsonify, render_template, render_template_string, reque
 def get_client_ip():
     return request.remote_addr or "unknown"
 import requests
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from itertools import islice
 from urllib.parse import urlencode, urlsplit
 from onboarding import Onboarding, digest as bootstrap_digest
 from deployment_transport import cookie_policy, validate_origin
@@ -3345,6 +3348,30 @@ def leaving_membership():
     return matches
 
 
+def apply_leaving_estimate(result, settings, rule, plex_id, kind, threshold, arr_data):
+    history = leaving_forecast.watched_history(settings, plex_id, kind, threshold)
+    recent = max(history, key=lambda row: int(row.get('date') or 0), default=None)
+    if recent:
+        result['played'] = leaving_forecast.parse_date(recent.get('date'))
+        result['viewer'] = str(recent.get('friendly_name') or recent.get('user') or 'A viewer')[:80]
+    views = len({str(row.get('rating_key')) for row in history}) if kind == 'tv' else len(history)
+    values = {'views': views, 'last_viewed': result['played'],
+              'arr_added': arr_data.get('added') if arr_data else None}
+    if kind == 'tv':
+        response = requests.get(f"{settings('PLEX_SERVER_URL')}/library/metadata/{plex_id}/allLeaves",
+                                headers={**plex_headers(), 'Accept': 'application/xml',
+                                         'X-Plex-Token': settings('PLEX_ADMIN_TOKEN')},
+                                timeout=8, allow_redirects=False)
+        response.raise_for_status()
+        if len(response.content) > 4 * 1024 * 1024:
+            raise leaving_forecast.ForecastUnavailable('TV episode list is too large')
+        root = ET.fromstring(response.content)
+        dates = [int(node.get('addedAt')) for node in root.findall('Video')
+                 if node.get('addedAt') and node.get('addedAt').isdigit()]
+        values['last_episode_added'] = max(dates) if dates else None
+    result['forecast'] = leaving_forecast.estimate(rule, values)
+
+
 def title_forecast(details, source, item_id, collection_id=None, arr_data=None, membership_row=None):
     """All optional display data is recomputed for the authorized title request."""
     import leaving_forecast as forecast
@@ -3391,7 +3418,8 @@ def title_forecast(details, source, item_id, collection_id=None, arr_data=None, 
         rules = forecast.read_rules(connection_value, get_collections())
         plex_match = None
         if collection_id is None and arr_data is not None:
-            plex_match = forecast.find_plex_media(connection_value, rules, kind, external_id)
+            plex_match = forecast.find_plex_media(connection_value, rules, kind, external_id,
+                                                  tmdb_id=arr_data.get('tmdbId') if kind == 'tv' else None)
             if plex_match:
                 collection_id = plex_match[0]
         if collection_id is None:
@@ -3412,32 +3440,12 @@ def title_forecast(details, source, item_id, collection_id=None, arr_data=None, 
         if not plex_id:
             result['reason'] = "We couldn't match this title in Plex, so a Leaving estimate isn't available."
             return result
-        history = forecast.watched_history(connection_value, plex_id, kind, threshold)
-        recent = max(history, key=lambda row: int(row.get('date') or 0), default=None)
-        if recent:
-            result['played'] = forecast.parse_date(recent.get('date'))
-            result['viewer'] = str(recent.get('friendly_name') or recent.get('user') or 'A viewer')[:80]
-        views = len({str(row.get('rating_key')) for row in history}) if kind == 'tv' else len(history)
         service = 'radarr' if kind == 'movie' else 'sonarr'
         if arr_data is None:
             candidates = [row for row in media_services.list_media(service, connection_value)
                           if str(row.get('tmdbId' if kind == 'movie' else 'tvdbId') or '') == str(external_id)]
             arr_data = candidates[0] if len(candidates) == 1 else None
-        values = {'views': views, 'last_viewed': result['played'],
-                  'arr_added': arr_data.get('added') if arr_data else None}
-        if kind == 'tv':
-            response = requests.get(f"{connection_value('PLEX_SERVER_URL')}/library/metadata/{plex_id}/allLeaves",
-                                    headers={**plex_headers(), 'Accept': 'application/xml',
-                                             'X-Plex-Token': connection_value('PLEX_ADMIN_TOKEN')},
-                                    timeout=8, allow_redirects=False)
-            response.raise_for_status()
-            if len(response.content) > 4 * 1024 * 1024:
-                raise forecast.ForecastUnavailable('TV episode list is too large')
-            root = ET.fromstring(response.content)
-            dates = [int(node.get('addedAt')) for node in root.findall('Video')
-                     if node.get('addedAt') and node.get('addedAt').isdigit()]
-            values['last_episode_added'] = max(dates) if dates else None
-        result['forecast'] = forecast.estimate(rule, values)
+        apply_leaving_estimate(result, connection_value, rule, plex_id, kind, threshold, arr_data)
         if result['forecast']:
             result['forecast']['time_label'] = forecast.countdown_label(result['forecast']['days'])
         if result['forecast'] is None and result['state'] not in ('leaving', 'kept'):
@@ -3717,7 +3725,7 @@ def library_item_visible(service, item):
     return library_deletion_access(service, item, snapshot, identities)[0]
 
 
-def build_library_sections():
+def build_library_sections(*, forecast_inputs=None):
     cache = library_artwork_cache()
     allowed = granted_library_keys()
     all_libraries = media_libraries()
@@ -3726,6 +3734,8 @@ def build_library_sections():
         membership = leaving_membership()
     except (ValueError, requests.RequestException):
         membership = {}
+        if forecast_inputs is not None:
+            raise
     retention = {}
     with closing(attribution_db()) as db:
         schedules = {(row['collection_id'], row['media_id']): row['expires_at']
@@ -3763,6 +3773,11 @@ def build_library_sections():
             external_id = item.get('tmdbId' if service == 'radarr' else 'tvdbId')
             match = membership.get((kind, str(external_id))) if external_id else None
             badge = None
+            sort_time = None
+            if forecast_inputs is not None and external_id and (kind, str(external_id)) not in membership:
+                tmdb_id = item.get('tmdbId') if kind == 'tv' else None
+                forecast_inputs.append((service, item['id'], kind, str(external_id), item.get('added'),
+                                        tmdb_id if type(tmdb_id) in (str, int) else None))
             if match:
                 cid, row = match['collection_id'], match['row']
                 if match['state'] == 'leaving':
@@ -3773,11 +3788,14 @@ def build_library_sections():
                             retention[cid] = None
                     days = calculate_days_left(row.get('addDate'), retention[cid])
                     badge = {'state': 'leaving', 'days': days}
+                    if days is not None:
+                        sort_time = leaving_forecast.parse_date(row['addDate']).timestamp() + retention[cid] * 86400
                 else:
                     expiry = schedules.get((str(cid), str(row.get('mediaServerId'))))
                     date = leaving_forecast.parse_date(expiry) if expiry else None
                     days = max(0, math.ceil((date - datetime.now(timezone.utc)).total_seconds() / 86400)) if date else '∞'
                     badge = {'state': 'kept', 'days': days}
+                    sort_time = date.timestamp() if date else None
             grouped[library["library_key"]].append({
                 "id": item["id"], "title": item.get("title") or "Untitled",
                 "year": item.get("year") or "", "service": service,
@@ -3785,7 +3803,7 @@ def build_library_sections():
                 "size": human_size(stats.get("sizeOnDisk")),
                 "episode_count": stats.get("episodeFileCount") if service == "sonarr" else None,
                 "can_delete": can_delete,
-                "badge": badge,
+                "badge": badge, "sort_time": sort_time,
             })
         for library in service_libraries:
             items = sorted(grouped[library["library_key"]],
@@ -3797,6 +3815,112 @@ def build_library_sections():
         return name.replace(" Leaving Plex Soon", "").replace("TV Shows", "Shows").casefold()
     order = {label(name): index for index, name in enumerate(get_collections().values())}
     return sorted(sections, key=lambda section: (order.get(label(section["name"]), len(order)), label(section["name"])))
+
+
+# Only derived dates leave the worker. Never cache viewer names or playback rows.
+_forecast_lock = threading.Lock()
+_forecast_jobs = {}
+_forecast_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='library-sort')
+
+
+def library_estimates(inputs, settings, collections):
+    forecast = leaving_forecast
+    rules = forecast.read_rules(settings, collections)
+    thresholds = forecast.tautulli_thresholds(settings)
+    dates = {}
+    deadline = time.monotonic() + 120
+    for kind in sorted({row[2] for row in inputs}):
+        try:
+            index = forecast.plex_media_index(settings, rules, kind)
+        except (ValueError, requests.RequestException):
+            continue
+
+        def estimate(row):
+            service, item_id, _, external_id, added, tmdb_id = row
+            match = forecast.match_plex_media(index, external_id, tmdb_id)
+            if not match or time.monotonic() >= deadline:
+                return None
+            cid, plex_id = match
+            rule, threshold = rules[cid], thresholds[kind]
+            try:
+                if rule['watch_override'] is not None and int(rule['watch_override']) != threshold:
+                    return None
+                result = {'played': None}
+                apply_leaving_estimate(result, settings, rule, plex_id, kind, threshold, {'added': added})
+                if result['forecast']:
+                    return row, result['forecast']['eligible_at'].timestamp()
+            except (ValueError, TypeError, OverflowError, OSError, ET.ParseError):
+                return None
+
+        with ThreadPoolExecutor(max_workers=4) as workers:
+            rows = (row for row in inputs if row[2] == kind)
+            while batch := list(islice(rows, 16)):
+                for pair in workers.map(estimate, batch):
+                    if pair:
+                        dates[pair[0]] = pair[1]
+                if time.monotonic() >= deadline:
+                    return dates
+    return dates
+
+
+@app.get('/api/library/forecasts')
+def library_forecasts():
+    capabilities = user_capabilities()
+    libraries = granted_library_keys()
+    if not capabilities['delete_media'] or not libraries:
+        return '', 403
+    config = {key: connection_value(key) for key in (
+        'TAUTULLI_URL', 'TAUTULLI_API_KEY', 'MAINTAINERR_URL', 'PLEX_SERVER_URL', 'PLEX_ADMIN_TOKEN')}
+    collections = get_collections()
+    scope = (str(session['plex_user']['id']), tuple(sorted(libraries)), capabilities['delete_any'],
+             hashlib.sha256(repr((config, collections)).encode()).digest())
+
+    def reply(state, dates=None):
+        response = jsonify(state=state, dates=dates or {})
+        response.headers['Cache-Control'] = 'private, no-store'
+        return response
+
+    if not all(config.values()):
+        return reply('unavailable')
+    with _forecast_lock:
+        for key, (started, job) in list(_forecast_jobs.items()):
+            if job.done() and time.monotonic() - started > 300:
+                del _forecast_jobs[key]
+        cached = _forecast_jobs.get(scope)
+        if cached and not cached[1].done():
+            return reply('pending')
+
+    # Recheck current visibility before returning any cached dates, including Seerr restrictions.
+    inputs = []
+    try:
+        build_library_sections(forecast_inputs=inputs)
+    except (ValueError, requests.RequestException):
+        return reply('unavailable')
+    if not inputs:
+        return reply('ready')
+    with _forecast_lock:
+        cached = _forecast_jobs.get(scope)
+        if not cached:
+            if len(_forecast_jobs) >= 32:
+                oldest = next((key for key, (_, job) in _forecast_jobs.items() if job.done()), None)
+                if oldest is not None:
+                    del _forecast_jobs[oldest]
+            if sum(not job.done() for _, job in _forecast_jobs.values()) >= 3:
+                return reply('busy')
+            job = _forecast_pool.submit(library_estimates, inputs, config.get, collections)
+            _forecast_jobs[scope] = (time.monotonic(), job)
+            return reply('pending')
+        job = cached[1]
+    if not job.done():
+        return reply('pending')
+    if job.exception():
+        with _forecast_lock:
+            if _forecast_jobs.get(scope) == cached:
+                del _forecast_jobs[scope]
+        return reply('unavailable')
+    dates = job.result()
+    visible = {f'{row[0]}:{row[1]}': dates[row] for row in inputs if row in dates}
+    return reply('ready' if len(visible) == len(inputs) else 'partial', visible)
 
 
 @app.get("/library")

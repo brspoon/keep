@@ -120,17 +120,31 @@ def _positive_identifier(value):
     return str(int(value)) if value.isascii() and value.isdigit() and int(value) > 0 else None
 
 
-def find_plex_media(settings, groups, kind, external_id):
+def find_plex_media(settings, groups, kind, external_id, *, tmdb_id=None):
     """Require one provider-ID match across complete selected library inventories."""
     external_id = _positive_identifier(external_id)
     if kind not in ('movie', 'tv') or external_id is None:
         return None
+    return match_plex_media(plex_media_index(settings, groups, kind), external_id, tmdb_id)
+
+
+def match_plex_media(index, external_id, tmdb_id=None):
+    primary, fallback = index
+    key = _positive_identifier(external_id)
+    if key is None or key in primary:
+        # An ambiguous TVDB match must never be resolved by a secondary ID.
+        return primary.get(key)
+    return fallback.get(_positive_identifier(tmdb_id))
+
+
+def plex_media_index(settings, groups, kind):
+    '''Map unambiguous provider IDs after validating every inventory page.'''
     field = 'tmdb' if kind == 'movie' else 'tvdb'
     media_type = 'movie' if kind == 'movie' else 'show'
     deadline = time.monotonic() + PLEX_LOOKUP_SECONDS
     pages = 0
     libraries = {}
-    matches = []
+    matches, fallback = {}, {}
     for cid, group in groups.items():
         if group['kind'] != kind:
             continue
@@ -175,13 +189,25 @@ def find_plex_media(settings, groups, kind, external_id):
                     ids = providers.get(field, [])
                     if not isinstance(ids, list) or any(_positive_identifier(value) is None for value in ids):
                         raise ForecastUnavailable('Invalid Plex provider IDs')
-                    if external_id in {_positive_identifier(value) for value in ids}:
-                        library_matches.append(plex_id)
+                    for provider_id in {_positive_identifier(value) for value in ids}:
+                        library_matches.append((matches, provider_id, plex_id))
+                    if kind == 'tv':
+                        secondary = providers.get('tmdb', [])
+                        if not isinstance(secondary, list):
+                            raise ForecastUnavailable('Invalid Plex TMDB IDs')
+                        tmdb_ids = {_positive_identifier(value) for value in secondary}
+                        if None in tmdb_ids:
+                            raise ForecastUnavailable('Invalid Plex TMDB IDs')
+                        # Count every occurrence, even rows ineligible for fallback.
+                        for tmdb_id in tmdb_ids:
+                            candidate = plex_id if not ids and len(tmdb_ids) == 1 else None
+                            library_matches.append((fallback, tmdb_id, candidate))
                 offset += len(rows)
                 page += 1
             libraries[library_id] = library_matches
-        matches.extend((cid, plex_id) for plex_id in libraries[library_id])
-    return matches[0] if len(matches) == 1 else None
+        for target, provider_id, plex_id in libraries[library_id]:
+            target[provider_id] = (cid, plex_id) if plex_id and provider_id not in target else None
+    return matches, fallback
 
 
 def parse_group(group):

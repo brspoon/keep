@@ -25,11 +25,19 @@
 
   {% from 'shared_category_nav.html' import category_nav %}
   {{ category_nav(sections, 'library') }}
-  <div class="media-search" role="search"><div class="search-field keep-search-control">
+  <div class="media-search" role="search"><div class="library-toolbar"><div class="search-field keep-search-control">
     {% include 'shared_search_icon.html' %}
     <input id="media-search" class="keep-search-input" type="search" placeholder="Search your media libraries" aria-label="Search your media libraries" autocomplete="off" spellcheck="false">
     <button id="search-clear" class="search-clear keep-search-clear" type="button" aria-label="Clear search" hidden>{% include 'shared_search_clear_icon.html' %}</button>
-  </div><div id="search-status" class="search-status" aria-live="polite"></div></div>
+  </div>
+    <select id="library-sort" aria-label="Sort titles within each library" autocomplete="off">
+      <option value="title">Title A–Z</option>
+      <option value="soonest">Leaving soonest</option>
+      <option value="latest">Leaving latest</option>
+    </select>
+  </div>
+  <div id="library-sort-status" role="status"></div>
+  <div id="search-status" class="search-status" aria-live="polite"></div></div>
   <div id="search-empty" class="empty search-empty" hidden>No titles match your search. Try a different title or clear your search.</div>
   {% if library_errors %}<div class="library-error" role="alert">Could not load {{ library_errors|join(', ') }}. Deletion is unavailable for these libraries until the connection recovers. <a href="/library">Try again</a></div>{% endif %}
   {% if access_unavailable %}<div class="empty" role="status">Your requests can’t be verified right now, so no titles are shown. Try again shortly, or ask the owner for help. <a href="/library">Try again</a></div>{% endif %}
@@ -42,7 +50,7 @@
   {% for section in sections %}<section id="library-{{ loop.index }}" data-library-key="{{ section.library_key }}" data-alphabet-section>
     <div class="section-header"><h2>{{ section.name }}</h2><span class="count">{{ section['items']|length }}</span></div>
     {% if section['items'] %}<div class="grid">
-      {% for item in section['items'] %}<article class="card" data-title="{{ item.title }}" data-year="{{ item.year }}">
+      {% for item in section['items'] %}<article class="card" data-media-key="{{ item.service }}:{{ item.id }}" data-state="{{ item.badge.state if item.badge else '' }}" data-timestamp="{{ item.sort_time if item.sort_time is number else '' }}" data-title="{{ item.title }}" data-year="{{ item.year }}">
         <div class="poster-wrap"><button class="title-details-trigger" type="button" data-details-url="/api/title-details/{{ item.service }}/{{ item.id }}" aria-label="Details for {{ item.title }}" aria-haspopup="dialog"></button><span class="poster-placeholder" aria-hidden="true"><span>Artwork unavailable</span></span>
           <img class="poster" src="/library/artwork/{{ item.service }}/{{ item.id }}" alt="{{ item.title }}" loading="lazy" decoding="async" width="333" height="500" onerror="this.hidden=true;this.parentElement.classList.add('poster-unavailable')">
           {% if item.badge %}<span class="library-status-badge {{ item.badge.state }}">{{ item.badge.state|capitalize }}</span>{% if item.badge.days is not none %}<span class="days-left-badge{{ ' keep-policy-badge indefinite' if item.badge.days == '∞' else '' }}" aria-label="{{ 'Kept indefinitely' if item.badge.days == '∞' else item.badge.days ~ ' days ' ~ ('until possible removal' if item.badge.state == 'leaving' else 'until Keep expires') }}">{{ '∞' if item.badge.days == '∞' else item.badge.days ~ 'd' }}</span>{% endif %}{% endif %}
