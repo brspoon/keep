@@ -26,3 +26,20 @@
 @media(max-width:700px){.library-management-ui .page{padding:26px 16px 90px}.library-management-ui .hero{display:flex;align-items:center}.library-management-ui h1{font-size:28px}.library-management-ui .header-actions{margin-top:0}.library-warning{margin-bottom:18px}.section-nav{margin-left:-16px;margin-right:-16px;padding-left:16px;padding-right:16px;scroll-padding-inline:16px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}.title{font-size:14px}.delete-media-dialog{padding:24px 18px}}
 .library-status-badge{position:absolute;bottom:10px;left:50%;z-index:2;transform:translateX(-50%);width:max-content;max-width:calc(100% - 20px);padding:8px 10px;border:1px solid #ffffff30;border-radius:8px;background:#121318ed;color:#f6e1b9;font-size:12px;font-weight:650;line-height:1.4;text-align:center;box-shadow:0 4px 14px #0006}
 .library-management-ui .days-left-badge{position:absolute;top:10px;right:10px;z-index:2;display:flex;align-items:center;justify-content:center;min-width:48px;height:30px;padding:0 8px;border:1px solid #ffffff24;border-radius:8px;background:#121318e0;color:#fff;font-size:12px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;box-shadow:0 4px 14px #0006;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+
+.library-toolbar { display:flex; align-items:center; gap:12px; }
+.library-toolbar .search-field { flex:1 1 620px; min-width:0; }
+#library-sort {
+  flex:none; min-height:48px; padding:0 12px; border:1px solid var(--border);
+  border-radius:10px; background:var(--surface); color:var(--text);
+  font:inherit; font-size:14px; font-weight:600; cursor:pointer;
+}
+#library-sort:hover { background:var(--surface-hover); border-color:var(--border-hover); }
+#library-sort:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+#library-sort-status:not(:empty) { margin-top:8px; color:var(--muted); font-size:13px; }
+@media (max-width: 600px) {
+  .library-toolbar { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+  #library-sort { width:100%; }
+}
+.library-toolbar > .keep-select { flex:0 0 190px; }
+.library-toolbar .keep-select-trigger { min-height:48px; }

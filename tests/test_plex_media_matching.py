@@ -74,6 +74,22 @@ class PlexMediaMatchingTests(unittest.TestCase):
                          '/api/media-server/library/4/content')
         self.assertEqual(parse_qs(urlsplit(calls[0].args[0]).query)['type'], ['show'])
 
+    def test_show_tmdb_fallback_requires_unique_match_without_tvdb_conflicts(self):
+        for identities, expected in (
+            ([([], [99])], (3, '1')),
+            ([([22], [99])], None),
+            ([([], [99]), ([], [99])], None),
+            ([([], [99]), ([22], [99])], None),
+            ([([], [99]), ([31], [])], (3, '2')),
+            ([([], [99]), ([31], []), ([31], [])], None),
+            ([([], [99, 100])], None),
+        ):
+            rows = [{'id': i, 'type': 'show', 'providerIds': {'tvdb': tvdb, 'tmdb': tmdb}}
+                    for i, (tvdb, tmdb) in enumerate(identities, 1)]
+            with self.subTest(identities=identities), patch.object(forecast, '_get_json', return_value=page(rows)):
+                self.assertEqual(forecast.find_plex_media(
+                    settings, {3: group('4', 'tv')}, 'tv', 31, tmdb_id=99), expected)
+
     def test_other_provider_namespace_cannot_establish_match(self):
         row = {'id': '42', 'type': 'movie',
                'providerIds': {'tmdb': ['999'], 'tvdb': ['31']}}

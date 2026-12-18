@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.31.0 — 2026-12-18
+
+- Sort each section in Manage Library by Leaving soonest or Leaving latest. Titles already in Leaving come first, followed by titles that may qualify next. Switch back to Title A–Z to use the alphabet shortcuts.
+- Show Leaving estimates for more TV shows when Plex lacks a TVDB ID and a unique TMDB match is available.
+
 ## 2.30.11 — 2026-12-15
 
 - Allow more time for Radarr and Sonarr deletions on slow storage with `KEEP_DELETE_TIMEOUT` and `KEEP_DELETE_BUDGET`. The defaults remain 20 seconds per DELETE request and 60 seconds overall.

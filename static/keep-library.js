@@ -46,6 +46,85 @@
     applySearch();
   }
 
+  const sort = document.getElementById('library-sort');
+  if (sort) {
+    const message = document.getElementById('library-sort-status');
+    const original = new Map([...view.querySelectorAll('.card')].map((card, i) => [card, i]));
+    let dates = {}, loadedUntil = 0, activeRequest = null, notice = '';
+    function rank(card) {
+      const {state, timestamp, mediaKey} = card.dataset;
+      const time = timestamp ? Number(timestamp) : null;
+      if (state === 'leaving') return [0, time];
+      if (state === 'kept') return [time === null ? 3 : 2, time];
+      return Number.isFinite(dates[mediaKey]) ? [1, dates[mediaKey]] : [4, null];
+    }
+    function arrange() {
+      const alphabetical = sort.value === 'title';
+      const direction = sort.value === 'latest' ? -1 : 1;
+      for (const grid of view.querySelectorAll('.grid')) {
+        const cards = [...grid.querySelectorAll('.card')];
+        cards.sort((a, b) => {
+          const tie = original.get(a) - original.get(b);
+          if (alphabetical) return tie;
+          const [groupA, dateA] = rank(a), [groupB, dateB] = rank(b);
+          if (groupA !== groupB) return groupA - groupB;
+          if (dateA === null || dateB === null) return (dateA === null) - (dateB === null) || tie;
+          return direction * (dateA - dateB) || tie;
+        });
+        if (cards.every((card, i) => grid.children[i] === card)) continue;
+        const focused = grid.contains(document.activeElement) ? document.activeElement : null;
+        for (const card of cards) grid.append(card);
+        focused?.focus({preventScroll:true});
+      }
+      window.KeepAlphabet?.setEnabled(alphabetical);
+    }
+    async function updateSort() {
+      if (sort.value === 'title') {
+        activeRequest?.abort();
+        activeRequest = null;
+        message.textContent = '';
+        arrange();
+        return;
+      }
+      arrange();
+      if (Date.now() < loadedUntil) {
+        message.textContent = notice;
+        return;
+      }
+      if (activeRequest || !view.querySelector('.card[data-state=""]')) return;
+      const controller = new AbortController();
+      activeRequest = controller;
+      message.textContent = 'Loading Leaving estimates…';
+      try {
+        for (let attempt = 0; attempt < 75; attempt++) {
+          if (controller.signal.aborted) return;
+          const response = await fetch('/api/library/forecasts', {signal:controller.signal, cache:'no-store'});
+          if (!response.ok) throw new Error();
+          const result = await response.json();
+          if (controller.signal.aborted) return;
+          if (result.state === 'pending' || result.state === 'busy') {
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            continue;
+          }
+          if (!['ready', 'partial'].includes(result.state)) throw new Error();
+          dates = result.dates;
+          loadedUntil = Date.now() + 60000;
+          arrange();
+          notice = result.state === 'partial' ? 'Some Leaving estimates are unavailable.' : '';
+          message.textContent = notice;
+          return;
+        }
+        throw new Error();
+      } catch {
+        if (!controller.signal.aborted) message.textContent = 'Leaving estimates are unavailable. Select a date sort again to retry.';
+      } finally {
+        if (activeRequest === controller) activeRequest = null;
+      }
+    }
+    sort.addEventListener('change', updateSort);
+    window.addEventListener('pageshow', updateSort);
+  }
+
   function resetConfirmation() {
     clearTimeout(timer); armed = false;
     if (confirm) { confirm.textContent = 'Delete'; confirm.disabled = false; }
