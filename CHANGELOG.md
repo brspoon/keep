@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.33.0 — 2026-12-19
 
 - Load older entries in Activity and Recent deliveries without losing your place or changing filters.
 - Highlight missing collections and keep your Pushover choices when a save fails.
