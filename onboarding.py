@@ -121,9 +121,17 @@ class Onboarding:
             return (row[0], json.loads(row[1])) if row else None
 
     def cleanup(self):
+        # Most requests have nothing to purge. Avoid queuing behind writers
+        # just to visit a page or fetch an image.
+        now = time.time()
+        with self.db(write=False) as db:
+            if not db.execute("""SELECT 1 FROM plex_flows WHERE expires<=?
+                                 UNION ALL SELECT 1 FROM bootstrap WHERE expires<=?
+                                 LIMIT 1""", (now, now)).fetchone():
+                return
         with self.db() as db:
-            db.execute('DELETE FROM plex_flows WHERE expires<=?', (time.time(),))
-            db.execute('DELETE FROM bootstrap WHERE expires<=?', (time.time(),))
+            db.execute('DELETE FROM plex_flows WHERE expires<=?', (now,))
+            db.execute('DELETE FROM bootstrap WHERE expires<=?', (now,))
 
     def finish(self):
         with self.db(authority=True) as db:

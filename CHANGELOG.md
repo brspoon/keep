@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.31.1 — 2026-12-18
+
+- Speed up Manage Library by loading movie and show lists in parallel. Avoid waiting for database writes when there are no expired sign-in records to remove.
+
 ## 2.31.0 — 2026-12-18
 
 - Sort each section in Manage Library by Leaving soonest or Leaving latest. Titles already in Leaving come first, followed by titles that may qualify next. Switch back to Title A–Z to use the alphabet shortcuts.
