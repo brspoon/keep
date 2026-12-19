@@ -3152,8 +3152,15 @@ def home():
                 const counts = await response.json();
                 if (generation !== countsGeneration) return;
                 if (Number.isInteger(counts.leaving) && Number.isInteger(counts.kept)) {
-                    document.getElementById("leaving-total").textContent = counts.leaving;
-                    document.getElementById("kept-total").textContent = counts.kept;
+                    for (const key of ["leaving", "kept"]) {
+                        const total = document.getElementById(key + "-total");
+                        const value = String(counts[key]);
+                        if (!total || total.textContent === value) continue;
+                        total.textContent = value;
+                        if (window.matchMedia?.("(prefers-reduced-motion: no-preference)").matches) {
+                            total.animate?.([{opacity: .55}, {opacity: 1}], {duration: 180});
+                        }
+                    }
                 }
             } catch (error) {
                 // Keep the last known totals during a temporary network failure.

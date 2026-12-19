@@ -302,7 +302,41 @@ html .library-ui .media-view .card .remove-kept-button:not([data-confirming="tru
 .whats-new-done { border:0; background:var(--accent); color:#17120a; }
 .whats-new-error { margin:12px 0 0; color:#ffb4b7; font-size:13px; }
 #whats-new-dialog [hidden] { display:none!important; }
-dialog { max-height:calc(100dvh - 32px); overflow-y:auto; overscroll-behavior:contain; }
+/* Use the same inset for the scrollport and the pinned season footer. */
+dialog {
+  --dialog-inset:var(--space-7);
+  box-sizing:border-box; max-height:calc(100dvh - 32px); overflow-y:auto;
+  overscroll-behavior:contain; scroll-padding-block:var(--space-4);
+}
+dialog:is(.admin-create-dialog,.unsaved-dialog,.delete-media-dialog,.welcome-dialog) {
+  max-width:calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding:var(--dialog-inset); border-radius:var(--radius-dialog); box-shadow:var(--shadow-dialog);
+}
+dialog:is(.admin-create-dialog,.unsaved-dialog,.delete-media-dialog,.welcome-dialog)::backdrop {
+  backdrop-filter:blur(5px);
+}
+dialog.delete-media-dialog h2 { margin-right:0; padding-right:var(--target-size); }
+dialog .dialog-eyebrow { padding-right:var(--target-size); overflow-wrap:anywhere; }
+dialog :is(button, a, input, select, summary):focus-visible {
+  outline:2px solid var(--focus); outline-offset:2px;
+}
+dialog.season-dialog { scroll-padding-bottom:8rem; }
+dialog.season-dialog .season-footer {
+  bottom:calc(-1 * var(--dialog-inset)); z-index:1;
+  padding:var(--space-3) 0 var(--space-4);
+}
+@media(max-width:700px) {
+  dialog { --dialog-inset:var(--space-5); }
+  .unsaved-actions button { flex-basis:9rem; }
+}
+/* In landscape, reserve space for the content instead of pinning every action. */
+@media(max-height:480px) {
+  dialog.preferences-dialog[open] { display:block; overflow-y:auto; }
+  dialog.preferences-dialog .preferences-fields { overflow:visible; }
+  dialog.season-dialog { scroll-padding-bottom:var(--space-4); }
+  dialog.season-dialog .season-footer { position:static; padding-bottom:0; }
+}
 @media(max-width:700px) {
   .app-header { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--space-3); padding-bottom:0; }
   .app-brand { gap:12px; }
@@ -340,7 +374,7 @@ dialog { max-height:calc(100dvh - 32px); overflow-y:auto; overscroll-behavior:co
 /* Keep every dialog dismissal visible over artwork and dark surfaces. */
 :is(.title-details-dialog .details-close, .welcome-dialog .welcome-close, .delete-media-dialog .welcome-close, .admin-create-dialog .creation-close) {
   display:grid; place-items:center; box-sizing:border-box;
-  width:44px; height:44px; min-width:44px; min-height:44px; padding:0;
+  width:var(--target-size); height:var(--target-size); min-width:var(--target-size); min-height:var(--target-size); padding:0;
   border:1px solid var(--close-border); border-radius:12px;
   background:var(--close-background); color:var(--close-text); box-shadow:0 3px 14px var(--close-shadow);
   font-size:0; line-height:1; cursor:pointer;
@@ -357,5 +391,26 @@ dialog { max-height:calc(100dvh - 32px); overflow-y:auto; overscroll-behavior:co
   background:var(--close-hover); border-color:var(--border-hover);
 }
 :is(.title-details-dialog .details-close, .welcome-dialog .welcome-close, .delete-media-dialog .welcome-close, .admin-create-dialog .creation-close):focus-visible {
-  outline:3px solid var(--accent); outline-offset:3px;
+  outline:3px solid var(--focus); outline-offset:3px;
 }
+
+/* Slow navigation and requests get feedback without delaying a fast response. */
+.navigation-pending::before {
+  content:""; position:fixed; inset:0 0 auto; height:2px; z-index:9999;
+  pointer-events:none; background:var(--accent); animation:pending-reveal 1ms 250ms backwards;
+}
+@keyframes pending-reveal { from { opacity:0; } }
+.keep-duration-option[aria-busy="true"] > span:last-child {
+  box-sizing:border-box; width:16px; height:16px; flex:none; font-size:0;
+  border:2px solid currentColor; border-right-color:transparent; border-radius:50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .keep-duration-option[aria-busy="true"] > span:last-child { animation:keep-spin .8s linear infinite; }
+  .title-details-dialog .details-muted[role="status"] { animation:keep-pulse 1.4s ease-in-out .25s 3; }
+  @starting-style {
+    .media-view section:not([hidden]) .section-header { opacity:.7; }
+  }
+  .media-view .section-header { transition:opacity .14s ease-out; }
+}
+@keyframes keep-spin { to { transform:rotate(1turn); } }
+@keyframes keep-pulse { 50% { opacity:.7; } }

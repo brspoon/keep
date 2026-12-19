@@ -9,7 +9,7 @@ function fixture(fetcher = async () => ({ok:true,json:async()=>({})}), {duration
     return ({
     listeners:{}, disabled:false, isConnected:true, classList:{add:v=>classes.add(v),remove:v=>classes.delete(v),toggle:(v,on)=>on?classes.add(v):classes.delete(v),contains:v=>classes.has(v)},
     addEventListener(name, fn){this.listeners[name]=fn;},
-    setAttribute(name,value){attrs.set(name,value);},removeAttribute(name){attrs.delete(name);},
+    getAttribute(name){return attrs.get(name);},setAttribute(name,value){attrs.set(name,value);},removeAttribute(name){attrs.delete(name);},
     focus(){document.activeElement=this;}
   });};
   const heading=element(), close=element(), cancel=element(), error={hidden:true};
@@ -362,4 +362,22 @@ test('permission failures do not parse success metadata or remove a title and le
   assert.equal(manage.reloads(),0);
   assert.equal(manage.toast(),undefined);
   assert.equal(parsed,0);
+});
+
+test('offline Keep shows pending once and allows retry after failure', async()=>{
+  let reject, calls=0;
+  const f=fixture(()=>++calls===1 ? new Promise((_,fail)=>{reject=fail;}) : {ok:true,json:async()=>({})});
+  f.opener.listeners.click();
+  const pending=f.temporary.listeners.click();
+  assert.equal(f.temporary.getAttribute('aria-busy'),'true');
+  await f.indefinite.listeners.click();
+  assert.equal(calls,1);
+  reject(new TypeError('Offline'));
+  await pending;
+  assert.equal(f.temporary.getAttribute('aria-busy'),undefined);
+  assert.equal(f.error.hidden,false);
+  assert.equal(f.temporary.disabled,false);
+  await f.temporary.listeners.click();
+  assert.equal(f.card.removed,true);
+  assert.equal(f.counts(),1);
 });

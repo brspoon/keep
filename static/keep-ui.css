@@ -313,13 +313,20 @@ html.whats-new-open, html.whats-new-open body { overflow:hidden; overscroll-beha
 .library-ui .user-links { flex-wrap: wrap; }
 .welcome-dialog {
   box-sizing: border-box; width: min(540px, calc(100% - 32px));
-  max-height: calc(100dvh - 32px); margin: auto; padding: 32px;
-  border: 1px solid #454954; border-radius: 24px; color: var(--text);
+  max-height: calc(100dvh - var(--space-8)); margin: auto; padding: var(--space-7);
+  border: 1px solid #454954; border-radius: var(--radius-dialog); color: var(--text);
   background: #17191e; box-shadow: var(--shadow-dialog); overflow-y: auto; overscroll-behavior-y: contain;
 }
 .welcome-dialog::backdrop { background: #07090dc9; backdrop-filter: blur(5px); }
-.welcome-dialog[open] { animation: welcome-arrive 180ms ease-out; }
-@keyframes welcome-arrive { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] { animation: dialog-arrive var(--motion-dialog) var(--ease-out); }
+  dialog[open]::backdrop { animation: backdrop-arrive var(--motion-fast) ease-out; }
+}
+@keyframes dialog-arrive {
+  from { opacity: 0; transform: translateY(4px) scale(.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes backdrop-arrive { from { opacity: 0; } to { opacity: 1; } }
 .welcome-dialog .welcome-close { position: absolute; right: 16px; top: 16px; width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--muted); font-size: 28px; cursor: pointer; }
 .welcome-dialog > img { display: block; margin-bottom: 20px; }
 .library-ui .welcome-dialog h2 { font-size: var(--text-page); margin: 0; letter-spacing: -.7px; }
