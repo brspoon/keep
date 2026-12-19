@@ -31,6 +31,10 @@ EVENT_LABELS = {
     'UPDATE_AVAILABLE': 'Keep updates',
 }
 PUSH_LABELS = {**EVENT_LABELS, **notifications.KEEP_LABELS}
+COLLECTION_ERRORS = {
+    'keep': 'Select at least one collection to receive Keep activity notifications.',
+    'media': 'Select at least one collection to receive library activity notifications.',
+}
 PUSH_GROUPS = {
     'Library activity': {k: v for k, v in EVENT_LABELS.items() if k in notifications.MEDIA_EVENTS},
     'Keep activity': notifications.KEEP_LABELS,
@@ -232,7 +236,8 @@ class Routes:
                 'review_needed': state == 'review', 'can_retry': False, 'request_id': row['request_id'],
                 '_time': row['finished_at'] or row['reserved_at']}
 
-    def render_page(self, *, error=None, status=200, expanded_provider='', expanded_recipient='', new_recipient_email=''):
+    def render_page(self, *, error=None, status=200, expanded_provider='', expanded_recipient='', new_recipient_email='',
+                    push_draft=None, collection_error=None):
         denied = self._guard(owner=True)
         if denied:
             return denied
@@ -241,7 +246,10 @@ class Routes:
             context, profiles = self._recipients()
             tests = settings.test_views(actor)
             push = self.pushover_context()
-            context.update(push, push_groups=PUSH_GROUPS, include_own=notifications.INCLUDE_OWN,
+            context.update(push, push_form=push_draft or push['push_preferences'],
+                           collection_errors=COLLECTION_ERRORS, collection_error=collection_error,
+                           keep_events=notifications.KEEP_EVENTS, media_events=notifications.MEDIA_EVENTS,
+                           push_groups=PUSH_GROUPS, include_own=notifications.INCLUDE_OWN,
                            pushover_installation=settings.installation_view(), owner_push=push['push_preferences'],
                            email_installation=self._email_installation(settings, actor),
                            delivery_rows=self._delivery_rows(profiles, tests, actor))
@@ -389,6 +397,13 @@ class Routes:
                 collections = ({int(value) for value in form.getlist('pushover_collection_id')}
                                if enabled or 'pushover_collection_id' in form else previous['collections'])
                 events = set(form.getlist('pushover_event')) if enabled or 'pushover_event' in form else previous['events']
+                # Only redisplay non-secret fields. Never put submitted keys in HTML or session data.
+                result['push_draft'] = dict(enabled=enabled, events=events, collections=collections,
+                                            device=form.get('device', previous['device'])[:25])
+                if enabled and not collections and events & notifications.COLLECTION_EVENTS:
+                    group = 'keep' if events & notifications.KEEP_EVENTS else 'media'
+                    result['collection_error'] = result['error'] = COLLECTION_ERRORS[group]
+                    return result
                 settings.save_preferences(actor, enabled=enabled, collections=collections, events=events,
                     available_collections=self.adapter.collections(), key_mode=form.get('key_mode', 'keep'),
                     user_key=form.get('user_key', ''), device=form.get('device'), now=self.now())
@@ -417,7 +432,8 @@ class Routes:
             return result['response']
         if result['saved']:
             return self._redirect('Pushover delivery settings saved.', provider='pushover')
-        return self.render_page(error=result['error'], status=400, expanded_provider='pushover')
+        return self.render_page(error=result['error'], status=400, expanded_provider='pushover',
+                                push_draft=result.get('push_draft'), collection_error=result.get('collection_error'))
 
     def review(self):
         denied = self._guard(owner=True, csrf=True)

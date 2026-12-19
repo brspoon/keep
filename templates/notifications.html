@@ -83,7 +83,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <h3>Your notifications</h3>
       <p class="help">Pushover is available to the Keep owner.</p>
-      <label class="notification-choice"><input type="checkbox" name="receive_pushover" value="1" data-channel-toggle {% if owner_push.enabled %}checked{% endif %}>Receive Pushover notifications</label>
+      <label class="notification-choice"><input type="checkbox" name="receive_pushover" value="1" data-channel-toggle {% if push_form.enabled %}checked{% endif %}>Receive Pushover notifications</label>
       <div class="notification-secret" data-secret-control>
         <label for="notification-user-key-mode">User key</label>
         <select id="notification-user-key-mode" name="key_mode" data-secret-mode>
@@ -96,21 +96,25 @@
           <input id="notification-user-key" name="user_key" type="password" maxlength="30" autocomplete="new-password" spellcheck="false">
         </div>
       </div>
-      <div class="notification-field"><label for="notification-device">Device <span class="help">(optional)</span></label><input id="notification-device" name="device" value="{{ owner_push.device }}" maxlength="25" autocomplete="off" spellcheck="false"></div>
+      <div class="notification-field"><label for="notification-device">Device <span class="help">(optional)</span></label><input id="notification-device" name="device" value="{{ push_form.device }}" maxlength="25" autocomplete="off" spellcheck="false"></div>
       {% for group, choices in push_groups.items() %}
-      <fieldset class="notification-topics" data-channel-options {% if not owner_push.enabled %}disabled{% endif %}>
+      <fieldset class="notification-topics" data-channel-options {% if not push_form.enabled %}disabled{% endif %}>
         <legend>{{ group }}</legend>
         {% for event, label in choices.items() %}
-        <label class="subscription"><input type="checkbox" name="pushover_event" value="{{ event }}" {% if event in owner_push.events %}checked{% endif %}>{{ label }}</label>
+        <label class="subscription"><input type="checkbox" name="pushover_event" value="{{ event }}" {% if event in keep_events %}data-collection-event="keep" {% elif event in media_events %}data-collection-event="media" {% endif %}{% if event in push_form.events %}checked{% endif %}>{{ label }}</label>
         {% endfor %}
         {% if group == 'Keep activity' %}
-        <label class="subscription"><input type="checkbox" name="pushover_event" value="{{ include_own }}" {% if include_own in owner_push.events %}checked{% endif %}>Include my own Keep actions</label>
+        <label class="subscription"><input type="checkbox" name="pushover_event" value="{{ include_own }}" {% if include_own in push_form.events %}checked{% endif %}>Include my own Keep actions</label>
         {% endif %}
       </fieldset>
       {% endfor %}
-      <fieldset class="notification-topics" data-channel-options {% if not owner_push.enabled %}disabled{% endif %}>
+      <fieldset class="notification-topics" id="push-collections" data-channel-options
+                aria-describedby="push-collections-error" {% if collection_error %}aria-invalid="true"{% endif %}
+                {% if not push_form.enabled %}disabled{% endif %}>
         <legend>Collections</legend>
-        {% for collection_id, collection_name in collections.items() %}<label class="subscription"><input type="checkbox" name="pushover_collection_id" value="{{ collection_id }}" {% if collection_id in owner_push.collections %}checked{% endif %}>{{ collection_name.replace(' Leaving Plex Soon', '') }}</label>{% else %}<p class="help">No collections available.</p>{% endfor %}
+        <p id="push-collections-error" role="alert" data-keep="{{ collection_errors.keep }}"
+           data-media="{{ collection_errors.media }}" {% if not collection_error %}hidden{% endif %}>{{ collection_error or '' }}</p>
+        {% for collection_id, collection_name in collections.items() %}<label class="subscription"><input type="checkbox" name="pushover_collection_id" value="{{ collection_id }}" {% if collection_id in push_form.collections %}checked{% endif %}>{{ collection_name.replace(' Leaving Plex Soon', '') }}</label>{% else %}<p class="help">No collections available.</p>{% endfor %}
       </fieldset>
       <button class="notification-button save-button" data-save-state="pristine" type="submit">Save delivery settings</button>
     </form>

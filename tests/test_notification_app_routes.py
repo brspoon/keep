@@ -216,6 +216,27 @@ class NotificationAppRoutesTests(TestCase):
             self.settings().save_email_events(notification_settings.Actor('7', True, True),
                                               'owner@example.com', {'KEEP_ADDED'})
 
+    def test_missing_collections_preserves_push_choices_without_saving_or_echoing_keys(self):
+        self.install()
+        self.push()
+        before = self.query('SELECT * FROM pushover_preferences')
+        choices = ['KEEP_EXTENDED', notifications.INCLUDE_OWN, 'JOB_FAILED']
+        response = self.post('/settings/notifications/pushover/preferences',
+                             receive_pushover='1', pushover_event=choices, device='phone',
+                             key_mode='replace', user_key='Z' * 30)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('Select at least one collection to receive Keep activity notifications.', response.text)
+        self.assertIn('aria-invalid="true"', response.text)
+        self.assertNotIn('Z' * 30, response.text)
+        fields = next(f['fields'] for f in Forms(response.text).forms
+                      if f['attrs'].get('action') == '/settings/notifications/pushover/preferences')
+        self.assertEqual({f['value'] for f in fields if f.get('name') == 'pushover_event' and 'checked' in f},
+                         set(choices))
+        self.assertFalse(any('checked' in f for f in fields if f.get('name') == 'pushover_collection_id'))
+        self.assertIn('phone', [f.get('value') for f in fields if f.get('name') == 'device'])
+        self.assertEqual(before, self.query('SELECT * FROM pushover_preferences'))
+        self.assertEqual(self.select_keep_events(*choices).status_code, 303)
+
     def test_keep_succeeds_even_if_notification_queue_fails(self):
         self.install()
         self.push()

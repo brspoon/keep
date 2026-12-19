@@ -40,6 +40,11 @@
 .notifications-ui .notification-owner-preferences .notification-button { justify-self:start; }
 .notifications-ui .notification-topics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; min-width:0; margin:0; padding:0; border:0; }
 .notifications-ui .notification-topics legend { margin-bottom:8px; color:var(--muted); font-size:13px; font-weight:650; }
+.notifications-ui #push-collections[aria-invalid="true"] {
+  outline:2px solid var(--negative-border); outline-offset:5px; border-radius:8px;
+  background:var(--negative-surface);
+}
+.notifications-ui #push-collections-error { grid-column:1/-1; margin:0; color:var(--negative); font-size:13px; }
 .notifications-ui .notification-topics:disabled { opacity:.6; }
 .notification-secret, .notification-field { display:grid; gap:8px; min-width:0; }
 .notification-secret { margin:12px 0 16px; }

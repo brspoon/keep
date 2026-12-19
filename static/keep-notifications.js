@@ -13,6 +13,29 @@
     // Reveal invalid controls before the browser tries to focus them.
     provider.addEventListener('invalid', () => { provider.open = true; }, true);
   });
+  document.querySelectorAll('.notification-owner-preferences').forEach(form => {
+    const group = form.querySelector('#push-collections');
+    const error = group.querySelector('#push-collections-error');
+    const validate = () => {
+      const missing = form.querySelector('[data-channel-toggle]').checked &&
+        !group.querySelector('input:checked');
+      const kind = missing && (form.querySelector('[data-collection-event="keep"]:checked') ||
+        form.querySelector('[data-collection-event="media"]:checked'))?.dataset.collectionEvent;
+      error.hidden = !kind;
+      error.textContent = kind ? error.dataset[kind] : '';
+      if (kind) group.setAttribute('aria-invalid', 'true');
+      else group.removeAttribute('aria-invalid');
+      return !kind;
+    };
+    form.addEventListener('change', () => { if (!error.hidden) validate(); });
+    form.addEventListener('submit', event => {
+      if (validate()) return;
+      event.preventDefault();
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      group.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'center' });
+      group.querySelector('input')?.focus({ preventScroll: true });
+    }, true);
+  });
   document.querySelectorAll('.subscriptions').forEach(form => {
     const topics = [...form.querySelectorAll('input[name="collection_id"]')];
     const error = form.querySelector('.subscription-error');
