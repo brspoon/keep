@@ -49,6 +49,10 @@
   const sort = document.getElementById('library-sort');
   if (sort) {
     const message = document.getElementById('library-sort-status');
+    const guide = document.getElementById('library-sort-guide');
+    const retry = document.getElementById('library-sort-retry');
+    const loading = 'Loading Leaving estimates…';
+    const dateFormat = new Intl.DateTimeFormat(undefined, {month:'short', day:'numeric', year:'numeric'});
     const original = new Map([...view.querySelectorAll('.card')].map((card, i) => [card, i]));
     let dates = {}, loadedUntil = 0, activeRequest = null, notice = '';
     function rank(card) {
@@ -63,6 +67,13 @@
       const direction = sort.value === 'latest' ? -1 : 1;
       for (const grid of view.querySelectorAll('.grid')) {
         const cards = [...grid.querySelectorAll('.card')];
+        for (const card of cards) {
+          const label = card.querySelector('.library-estimate');
+          if (!label) continue;
+          const estimate = dates[card.dataset.mediaKey];
+          label.hidden = alphabetical || !Number.isFinite(estimate);
+          if (!label.hidden) label.textContent = `May qualify ${dateFormat.format(estimate * 1000)}`;
+        }
         cards.sort((a, b) => {
           const tie = original.get(a) - original.get(b);
           if (alphabetical) return tie;
@@ -80,6 +91,8 @@
     }
     function updateSort() {
       arrange();
+      guide.hidden = sort.value === 'title';
+      retry.hidden = true;
       message.textContent = '';
       if (sort.value === 'title') return;
       if (Date.now() < loadedUntil) {
@@ -87,7 +100,7 @@
         return;
       }
       if (!view.querySelector('.card[data-state=""]')) return;
-      message.textContent = 'Loading Leaving estimates…';
+      message.textContent = loading;
       return loadDates();
     }
 
@@ -96,7 +109,8 @@
       const controller = new AbortController();
       activeRequest = controller;
       try {
-        const deadline = Date.now() + 150000;
+        const started = Date.now();
+        const deadline = started + 150000;
         for (let attempt = 0; Date.now() < deadline; attempt++) {
           if (controller.signal.aborted) return;
           const response = await fetch('/api/library/forecasts', {signal:controller.signal, cache:'no-store'});
@@ -106,6 +120,9 @@
           if (result.state === 'pending' || result.state === 'busy') {
             // Check promptly while the user is waiting, then back off for long jobs.
             if (sort.value === 'title' && (result.state === 'busy' || document.hidden)) return;
+            if (sort.value !== 'title' && Date.now() - started >= 5000 && message.textContent === loading) {
+              message.textContent = 'Still checking estimates. You can browse while titles update.';
+            }
             const delay = result.state === 'busy' ? 2000 : Math.min(2000, 250 * (1 + Math.floor(attempt / 4)));
             await new Promise(resolve => setTimeout(resolve, delay));
             continue;
@@ -122,11 +139,19 @@
         }
         throw new Error();
       } catch {
-        if (!controller.signal.aborted && sort.value !== 'title') message.textContent = 'Leaving estimates are unavailable. Select a date sort again to retry.';
+        if (!controller.signal.aborted && sort.value !== 'title') {
+          message.textContent = 'Couldn’t load Leaving estimates.';
+          retry.hidden = false;
+        }
       } finally {
         if (activeRequest === controller) activeRequest = null;
       }
     }
+    retry.addEventListener('click', () => {
+      const trigger = sort.closest('.keep-select')?.querySelector('.keep-select-trigger') || sort;
+      trigger.focus({preventScroll:true});
+      return updateSort();
+    });
     sort.addEventListener('change', updateSort);
     window.addEventListener('pageshow', updateSort);
     window.addEventListener('pagehide', () => {

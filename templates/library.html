@@ -24,10 +24,11 @@
   <p class="library-warning"><strong>Choose carefully.</strong> Deleting a title permanently removes it and its files. This cannot be undone.</p>
 
   {% from 'shared_category_nav.html' import category_nav %}
+  <div class="browse-controls">
   {{ category_nav(sections, 'library') }}
   <div class="media-search" role="search"><div class="library-toolbar"><div class="search-field keep-search-control">
     {% include 'shared_search_icon.html' %}
-    <input id="media-search" class="keep-search-input" type="search" placeholder="Search your media libraries" aria-label="Search your media libraries" autocomplete="off" spellcheck="false">
+    <input id="media-search" class="keep-search-input" type="search" placeholder="Search by title or year" aria-label="Search your media libraries" autocomplete="off" spellcheck="false">
     <button id="search-clear" class="search-clear keep-search-clear" type="button" aria-label="Clear search" hidden>{% include 'shared_search_clear_icon.html' %}</button>
   </div>
     <select id="library-sort" aria-label="Sort titles within each library" autocomplete="off">
@@ -36,8 +37,11 @@
       <option value="latest">Leaving latest</option>
     </select>
   </div>
+  <p id="library-sort-guide" hidden>Leaving titles come first, then estimates, Keeps and undated titles. Dates sort within each group. A Keep expiry ends protection only.</p>
   <div id="library-sort-status" role="status"></div>
+  <button type="button" id="library-sort-retry" hidden>Retry estimates</button>
   <div id="search-status" class="search-status" aria-live="polite"></div></div>
+  </div>
   <div id="search-empty" class="empty search-empty" hidden>No titles match your search. Try a different title or clear your search.</div>
   {% if library_errors %}<div class="library-error" role="alert">Could not load {{ library_errors|join(', ') }}. Deletion is unavailable for these libraries until the connection recovers. <a href="/library">Try again</a></div>{% endif %}
   {% if access_unavailable %}<div class="empty" role="status">Your requests can’t be verified right now, so no titles are shown. Try again shortly, or ask the owner for help. <a href="/library">Try again</a></div>{% endif %}
@@ -56,13 +60,14 @@
           {% if item.badge %}<span class="library-status-badge {{ item.badge.state }}">{{ item.badge.state|capitalize }}</span>{% if item.badge.days is not none %}<span class="days-left-badge{{ ' keep-policy-badge indefinite' if item.badge.days == '∞' else '' }}" aria-label="{{ 'Kept indefinitely' if item.badge.days == '∞' else item.badge.days ~ ' days ' ~ ('until possible removal' if item.badge.state == 'leaving' else 'until Keep expires') }}">{{ '∞' if item.badge.days == '∞' else item.badge.days ~ 'd' }}</span>{% endif %}{% endif %}
         </div>
         <div class="card-body"><div class="title"><button class="title-details-name" type="button" data-details-url="/api/title-details/{{ item.service }}/{{ item.id }}" aria-haspopup="dialog">{{ item.title }}</button></div><div class="year">{{ item.year }}{% if item.episode_count is not none %} · {{ item.episode_count }} {{ 'episode' if item.episode_count == 1 else 'episodes' }}{% endif %} · {{ item.size }}</div>
+          {% if not item.badge %}<span class="library-estimate" hidden></span>{% endif %}
           {% if item.service == 'sonarr' and item.can_delete %}<button type="button" class="keep-button season-manage-button"
             data-item-id="{{ item.id }}" data-library-key="{{ item.library_key }}" data-title="{{ item.title }}"
-            aria-label="Manage seasons" aria-haspopup="dialog" aria-controls="season-dialog">Seasons</button>{% endif %}
+            aria-label="Manage seasons for {{ item.title }}" aria-haspopup="dialog" aria-controls="season-dialog">Seasons</button>{% endif %}
           {% if item.can_delete and (item.service != 'sonarr' or capabilities.delete_any) %}<button type="button" class="keep-button delete-media-button{{ ' delete-series-button' if item.service == 'sonarr' else '' }}"
             data-service="{{ item.service }}" data-item-id="{{ item.id }}" data-library-key="{{ item.library_key }}"
             data-library-name="{{ section.name }}" data-title="{{ item.title }}"
-            aria-haspopup="dialog" aria-controls="delete-media-dialog">{{ 'Delete series' if item.service == 'sonarr' else 'Delete' }}</button>{% endif %}
+            aria-label="{{ 'Delete series' if item.service == 'sonarr' else 'Delete' }} {{ item.title }}" aria-haspopup="dialog" aria-controls="delete-media-dialog">{{ 'Delete series' if item.service == 'sonarr' else 'Delete' }}</button>{% endif %}
         </div>
       </article>{% endfor %}
     </div>{% endif %}
