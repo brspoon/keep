@@ -26,6 +26,7 @@
 {% set comparison = about_snapshot.comparison if about_snapshot.status == 'success' and not about_snapshot.stale and about_snapshot.latest_version else 'unknown' %}
 {% set comparison_label = {'update_available':'Update available', 'up_to_date':'Up to date', 'ahead':'Ahead of latest stable'}.get(comparison, '') %}
 <p id="about-feedback" data-feedback-status="{{ feedback_status }}" class="about-feedback{% if feedback_error %} is-error{% endif %}" role="status" aria-live="polite" aria-atomic="true" {% if not feedback %}hidden{% endif %}>{{ feedback }}</p>
+<div class="settings-panels">
 <section class="about-panel" aria-labelledby="about-version-title">
   <div class="about-section-heading"><h2 id="about-version-title">Version</h2>
     {% if owner %}<form id="about-check-form" method="post" action="/settings/about/check" aria-busy="{{ 'true' if busy else 'false' }}">
@@ -42,7 +43,7 @@
   <button id="about-refresh" class="about-button secondary" type="button" hidden>Refresh status</button>
 </section>
 <section class="about-panel" aria-labelledby="about-releases-title">
-  <div class="about-section-heading"><h2 id="about-releases-title">Recent releases</h2></div>
+  <div class="about-section-heading"><h2 id="about-releases-title">Recent releases</h2><button id="whats-new-open" class="about-button secondary" type="button" aria-haspopup="dialog" aria-controls="whats-new-dialog" hidden>What’s new</button></div>
   <p id="about-releases-empty" class="about-empty" {% if about_snapshot.releases %}hidden{% endif %}>No releases checked yet.</p>
   <div id="about-releases" class="about-release-list">
     {% for release in about_snapshot.releases %}<article class="about-release">
@@ -62,6 +63,8 @@
   <p id="about-copy-feedback" class="about-copy-feedback" role="status" aria-live="polite" hidden></p>
   <details id="about-diagnostics-details"><summary>View diagnostics</summary><textarea id="about-diagnostics" aria-label="Keep diagnostics" rows="10" readonly spellcheck="false">{{ diagnostics }}</textarea></details>
 </section>
+</div>
+
 <dialog id="about-changelog" aria-labelledby="about-changelog-title">
   <div class="changelog-content">
     <h2 id="about-changelog-title">Changelog</h2>
@@ -74,4 +77,5 @@
 </dialog>
 <script type="application/json" id="about-snapshot">{{ about_snapshot|tojson }}</script>
 </main>
+{% include 'shared_whats_new.html' %}
 </body></html>

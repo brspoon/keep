@@ -1,4 +1,4 @@
-/* A desktop title index follows the current section without changing media order. */
+/* The desktop rail and mobile library pickers share visible title targets. */
 (() => {
   const letters = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
   const initial = title => {
@@ -25,7 +25,7 @@
   let enabled = true;
   let active = null, focusContext = null, indexHadFocus = false, scheduled = false, refreshScheduled = false;
   let renderedControl = null, renderedLetters = '';
-  const offset = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--browse-offset')) || 80;
+  const offset = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--browse-offset') || '80');
   const viewport = () => ({top:window.visualViewport?.offsetTop || 0, height:window.visualViewport?.height || window.innerHeight});
   const shown = control => !control.section.hidden && control.section.isConnected !== false && control.available.length;
   const needsIndex = control => {
@@ -75,6 +75,41 @@
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     window.scrollTo({top, behavior:reduced ? 'instant' : 'smooth'});
   };
+  // Keep each mobile picker with its sticky heading. Native selection opens
+  // the platform picker without overlaying another list on the poster grid.
+  const library = document.body.classList.contains('library-management-ui');
+  const syncPicker = control => {
+    const visible = enabled && mobile.matches && needsIndex(control);
+    if (!visible) {
+      if (control.picker && !control.picker.hidden) control.picker.hidden = true;
+      return;
+    }
+    if (!control.picker) {
+      const picker = document.createElement('select');
+      picker.className = 'alphabet-jump';
+      picker.dataset.keepSelect = 'native';
+      picker.setAttribute('aria-label', `Jump to a letter in ${control.name}`);
+      picker.addEventListener('change', () => {
+        const letter = picker.value;
+        picker.value = '';
+        if (enabled && mobile.matches && letter) jump(control, letter);
+      });
+      control.header.append(picker);
+      control.picker = picker;
+    }
+    if (control.picker.hidden) control.picker.hidden = false;
+    const signature = control.available.join('');
+    if (control.signature === signature) return;
+    control.signature = signature;
+    control.picker.replaceChildren(...['', ...control.available].map(letter => {
+      const option = document.createElement('option');
+      option.value = letter;
+      option.textContent = letter || 'A–Z';
+      option.disabled = !letter;
+      option.selected = !letter;
+      return option;
+    }));
+  };
   const buttons = letters.map(letter => {
     const button = document.createElement('button'); button.type = 'button';
     button.className = 'alphabet-side-letter'; button.dataset.letter = letter; button.textContent = letter;
@@ -120,6 +155,7 @@
   };
   const sync = () => {
     scheduled = false;
+    if (library) controls.forEach(syncPicker);
     const previous = active;
     if (focusContext && !shown(focusContext)) focusContext = null;
     active = chooseContext();
@@ -172,7 +208,10 @@
     enabled = value;
     document.body.classList.toggle('alphabet-scroller-ready', enabled);
     if (enabled) refresh();
-    else hideIndex(active);
+    else {
+      if (library) controls.forEach(syncPicker);
+      hideIndex(active);
+    }
   }};
   document.getElementById('media-search')?.addEventListener('input', refresh);
   document.getElementById('search-clear')?.addEventListener('click', refresh);

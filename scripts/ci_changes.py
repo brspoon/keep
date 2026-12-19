@@ -199,7 +199,47 @@ def report(plan, event, *, output=None, summary=None):
             stream.write('### CI validation plan\n\n' + message + '\n')
 
 
+def announcement(root, revision):
+    def read(path):
+        return git(root, 'show', revision + ':' + path).decode()
+
+    keys = re.findall(r"""^ANNOUNCEMENT_VERSION\s*=\s*["']([\w.-]+)["']\s*$""",
+                      read('app.py'), re.MULTILINE)
+    template = read('templates/shared_whats_new.html')
+    items = re.findall(r'<li\b[^>]*>(.*?)</li>', template, re.DOTALL)
+    copy = tuple(' '.join(item.split()) for item in items)
+    if len(keys) != 1 or not copy or not all(copy):
+        raise ValueError("What's New needs a unique announcement identifier and a summary.")
+    return keys[0], copy
+
+
+def check_announcement(root):
+    """Check the release tree even when VERSION changed in an earlier commit."""
+    version = git(root, 'show', 'HEAD:VERSION').decode().strip()
+    if not VERSION.fullmatch(version):
+        raise ValueError('Invalid release version')
+    if git(root, 'rev-parse', '--is-shallow-repository').strip() != b'false':
+        raise ValueError("Fetch complete history and tags to check What's New.")
+    tags = git(root, 'tag', '--merged', 'HEAD').decode().splitlines()
+    versions = {tuple(map(int, tag.split('.'))): tag for tag in tags if VERSION.fullmatch(tag)}
+    current = tuple(map(int, version.split('.')))
+    if current in versions:
+        return  # Work in progress on an already tagged version.
+    if not versions or max(versions) >= current:
+        raise ValueError("Cannot determine the preceding Keep release for What's New.")
+    previous = max(versions)
+    old_key, old_copy = announcement(root, 'refs/tags/' + versions[previous])
+    key, copy = announcement(root, 'HEAD')
+    if current[:2] != previous[:2]:
+        if key == old_key or copy == old_copy:
+            raise ValueError("Feature releases must update ANNOUNCEMENT_VERSION and the What's New list.")
+    elif key != old_key or copy != old_copy:
+        raise ValueError("Maintenance releases must preserve the previous What's New identifier and list.")
+
+
 def main():
+    if os.environ.get('GITHUB_REPOSITORY') == REPOSITORY:
+        check_announcement(Path.cwd())
     event = os.environ.get('GITHUB_EVENT_NAME', '')
     plan = classify(Path.cwd(), event, os.environ.get('CI_BASE_SHA', ''),
         os.environ.get('CI_HEAD_SHA', ''), os.environ.get('GITHUB_REPOSITORY', ''))

@@ -43,11 +43,13 @@ function fixture() {
 
 test('My Keeps hides sections and jump links with no personal keeps, then restores All Keeps', () => {
   const f = fixture(); f.scopeMine.listeners.click();
+  assert.equal(f.nav.hidden, true);
   assert.equal(f.movies.hidden, false); assert.equal(f.movies.count.textContent, 1);
   assert.equal(f.movies.cards[1].hidden, true);
   assert.equal(f.shows.hidden, true); assert.equal(f.links[1].hidden, true);
   assert.equal(f.scopeMine['aria-pressed'], 'true');
   f.scopeAll.listeners.click();
+  assert.equal(f.nav.hidden, false);
   assert.equal(f.shows.hidden, false); assert.equal(f.links[1].hidden, false);
   assert.equal(f.movies.count.textContent, 2); assert.equal(f.browseEmpty.hidden, true);
 });

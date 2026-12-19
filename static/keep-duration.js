@@ -25,7 +25,7 @@
     document.documentElement.classList.remove('keep-duration-open');
   }
 
-  async function submitNewKeep(opener, duration, title) {
+  async function submitNewKeep(opener, duration, title, onSaved) {
     const response = await fetch('/api/keep', {
       method: 'POST',
       headers: {
@@ -43,6 +43,8 @@
 
     const card = opener.closest('.card');
     const section = opener.closest('section');
+    opener.disabled = true;
+    onSaved?.();
     refreshCounts(true);
     showToast(duration === 'temporary' ? `${title} is protected for ${durationLabel(appliedDurationDays(result))}` : `${title} is kept indefinitely`);
     await (window.KeepUI?.finishMediaAction || ((item, button, updateLayout) => {
@@ -52,7 +54,7 @@
       const remaining = section.querySelectorAll('.card').length;
       count.textContent = remaining;
       applyMediaSearch();
-    }, 'Kept ✓', false);
+    }, 'Kept ✓', true);
   }
 
   document.querySelectorAll('.new-keep-button[data-direct-temporary="true"]').forEach(button => {
@@ -63,26 +65,26 @@
       armed = false;
       button.disabled = false;
       button.dataset.confirming = 'false';
-      button.textContent = 'KEEP';
+      button.textContent = 'Keep';
     };
     button.dataset.csrf = document.body.dataset.csrf || '';
     button.addEventListener('click', async () => {
       if (!armed) {
         armed = true;
         button.dataset.confirming = 'true';
-        button.textContent = `KEEP FOR ${durationLabel(keepDurationDays).toUpperCase()}?`;
+        button.textContent = `Keep for ${durationLabel(keepDurationDays)}?`;
         timer = setTimeout(reset, 4000);
         return;
       }
       clearTimeout(timer);
       button.disabled = true;
-      button.textContent = 'KEEPING…';
+      button.textContent = 'Keeping…';
       const title = button.closest('.card').querySelector('.title').textContent.trim();
       try {
         await submitNewKeep(button, 'temporary', title);
       } catch (requestError) {
         reset();
-        window.showToast?.('Couldn’t protect this title. Please try again.');
+        window.showToast?.('Couldn’t protect this title. Please try again.', true);
       }
     });
     button.addEventListener('blur', () => { if (armed && !button.disabled) reset(); });
@@ -128,13 +130,17 @@
         choices.forEach(button => { button.disabled = true; });
         cancel.disabled = true;
         close.disabled = true;
+        choice.setAttribute('aria-busy', 'true');
         const duration = choice.dataset.duration;
         try {
           const actionButton = opener;
-          await submitNewKeep(actionButton, duration, title);
-          opener = null;
-          keepDialog.close();
+          await submitNewKeep(actionButton, duration, title, () => {
+            choice.removeAttribute('aria-busy');
+            opener = null;
+            keepDialog.close();
+          });
         } catch (requestError) {
+          choice.removeAttribute('aria-busy');
           resetDialog();
           error.hidden = false;
           choices[0].focus({ preventScroll: true });
@@ -152,6 +158,7 @@
     });
     trapFocus(keepDialog, () => [close, ...choices, cancel], () => submitting);
     keepDialog.addEventListener('close', () => {
+      if (keepDialog.open) return;
       unlockPage();
       if (opener?.isConnected) opener.focus({ preventScroll: true });
     });
@@ -219,6 +226,7 @@
         choices.forEach(button => { button.disabled = true; });
         cancel.disabled = true;
         close.disabled = true;
+        choice.setAttribute('aria-busy', 'true');
         const duration = choice.dataset.duration;
         const actionButton = opener;
         const original = actionButton.textContent;
@@ -253,6 +261,8 @@
           configureDialog();
           error.hidden = false;
           (choices.find(button => !button.disabled) || cancel).focus({ preventScroll: true });
+        } finally {
+          choice.removeAttribute('aria-busy');
         }
       });
     });

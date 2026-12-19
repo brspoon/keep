@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.34.0 — 2026-12-19
+
+- Switch between Leaving, Kept, and Library from the header. On phones, use the A–Z picker to jump through long libraries.
+- Choose Keep or Manage Keep from title details when your account has access.
+- Preview light and dark themes in Preferences. Review permissions in a two-column layout on larger screens.
+- Clear outdated Leaving estimates if a refresh fails and offer a retry.
+- Reopen What’s New from FAQ or Admin → About. Dismiss it once per account for each new announcement.
+
 ## 2.33.0 — 2026-12-19
 
 - Load older entries in Activity and Recent deliveries without losing your place or changing filters.

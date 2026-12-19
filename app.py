@@ -129,8 +129,7 @@ def release_context():
                        granted_libraries=granted_library_keys(), csrf_token=get_csrf_token(),
                        keep_duration_days=temporary_keep_days(),
                        announcement_version=ANNOUNCEMENT_VERSION,
-                       show_announcement=bool(profile and request.path != '/help'
-                                              and not announcement_seen(profile['plex_id'])))
+                       announcement_unread=bool(profile and not announcement_seen(profile['plex_id'])))
     return context
 
 
@@ -1375,7 +1374,7 @@ def render_auth_page(
         <meta name="apple-mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-title" content="Keep">
         {% include 'shared_brand_head.html' %}
-        <title>{{ title }} · Keep</title>
+        <title>{{ 'Sign in' if title == 'Keep' else title }} · Keep</title>
         <style>
           :root {
             --background: #090a0d;
@@ -1506,7 +1505,7 @@ def render_auth_page(
           .local-form input:focus { outline:2px solid rgba(245,166,35,.3); border-color:var(--accent); }
           .local-button { width:100%; min-height:46px; margin-top:3px; border:1px solid var(--border);
             border-radius:11px; background:rgba(255,255,255,.055); color:var(--text);
-            font:800 13px/1 inherit; cursor:pointer; }
+            font-family:inherit; font-weight:650; font-size:14px; cursor:pointer; }
           .forgot-link { margin-top:1px; text-align:right; }
           .forgot-link a,.back-link { color:var(--accent); font-size:12px; font-weight:700;
             text-decoration:none; }
@@ -1548,7 +1547,7 @@ def render_auth_page(
           <form method="post" action="/auth/plex"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="plex-button" type="submit">{{ button_label }}</button></form>
           {% else %}<a class="plex-button" href="{{ button_url }}">{{ button_label }}</a>{% endif %}
           {% if local_login %}
-          <div class="divider">OR HOUSEHOLD SIGN-IN</div>
+          <div class="divider">Household sign-in</div>
           <form class="local-form" method="post" action="/auth/local">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <label>Email address<input type="email" name="email" autocomplete="username" required></label>
@@ -1748,7 +1747,7 @@ def render_local_setup_page(profile=None, token="", error=None, complete=False):
     <script src="/static/keep-theme.js?v={{ app_version }}"></script>
     <meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f5a623">
     <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Keep">
-    {% include 'shared_brand_head.html' %}<title>Set password · Keep</title>
+    {% include 'shared_brand_head.html' %}<title>{{ 'Password saved' if complete else 'Set password' if profile else 'Link unavailable' }} · Keep</title>
     <style>
       :root{--bg:#090a0d;--surface:rgba(27,29,35,.84);--border:rgba(255,255,255,.09);
         --text:#f5f6f7;--muted:#969ba6;--accent:#f5a623}
@@ -1764,7 +1763,7 @@ def render_local_setup_page(profile=None, token="", error=None, complete=False):
       input{width:100%;margin-top:6px;padding:13px;border:1px solid var(--border);border-radius:10px;
         background:#121318;color:var(--text);font:inherit} input:focus{outline:2px solid rgba(245,166,35,.3);border-color:var(--accent)}
       button,.button{min-height:47px;display:flex;align-items:center;justify-content:center;border:0;border-radius:11px;
-        background:var(--accent);color:#17120a;font:800 13px/1 inherit;text-decoration:none;cursor:pointer}
+        background:var(--accent);color:#17120a;font-family:inherit; font-weight:650; font-size:14px;text-decoration:none;cursor:pointer}
       .error{margin-bottom:16px;padding:11px;border:1px solid rgba(255,118,118,.3);border-radius:10px;
         color:#ffb0b0;background:rgba(255,118,118,.08);font-size:12px}
     </style>
@@ -2858,11 +2857,9 @@ def home():
     <a class="skip-link" href="#main-content">Skip to content</a>
     <main class="page" id="main-content" tabindex="-1">
         {% include 'shared_header.html' %}
-        <div class="browse-controls">
-
+        <div class="browse-controls"{% if not collections %} hidden{% endif %}>
         {% from 'shared_category_nav.html' import category_nav %}
         {{ category_nav(collections, 'collection') }}
-        </div>
 
         <div class="media-search" role="search">
             {% if is_kept_view %}
@@ -2874,12 +2871,13 @@ def home():
             <div class="search-field keep-search-control">
                 {% include 'shared_search_icon.html' %}
                 <input id="media-search" class="keep-search-input" type="search"
-                    placeholder="Search {{ 'kept' if is_kept_view else 'leaving' }} movies and shows"
+                    placeholder="Search by title or year"
                     aria-label="Search {{ 'kept' if is_kept_view else 'leaving' }} movies and shows"
                     autocomplete="off" spellcheck="false">
                 <button id="search-clear" class="search-clear keep-search-clear" type="button" aria-label="Clear search" hidden>{% include 'shared_search_clear_icon.html' %}</button>
             </div>
             <div id="search-status" class="search-status" aria-live="polite"></div>
+        </div>
         </div>
         <div id="search-empty" class="empty search-empty" hidden>
             No movies or shows match your search.
@@ -2889,7 +2887,7 @@ def home():
         {% set empty_hidden = collections|length > 0 %}
         {% include 'shared_browse_empty.html' %}
 
-        <div class="media-view active">
+        <div class="media-view active"{% if compact_collections %} data-compact{% endif %}>
             {% for collection in collections %}
             <section id="collection-{{ collection.id }}" data-alphabet-section>
                 <div class="section-header">
@@ -2922,29 +2920,23 @@ def home():
                             {% endif %}
 
                             {% if is_kept_view %}
-                            <div class="keeper-badge">
-                                {% if item.keeper %}
-                                Kept by {{ item.keeper.display_name }}
-                                {% else %}
-                                Keeper not recorded
-                                {% endif %}
-                            </div>
                             {% if item.keep_is_temporary %}
                             <div class="days-left-badge keep-policy-badge"
-                                 aria-label="{{ item.keep_days_left }} days remaining. Expires {{ item.keep_expiry_label }}."
+                                 aria-label="{{ item.keep_days_left }} {{ 'day' if item.keep_days_left == 1 else 'days' }} remaining. Expires {{ item.keep_expiry_label }}."
                                  title="Expires {{ item.keep_expiry_label }}">
-                                {{ item.keep_days_left }}d
+                                {{ item.keep_days_left }} {{ 'day' if item.keep_days_left == 1 else 'days' }}
                             </div>
                             {% else %}
                             <div class="days-left-badge keep-policy-badge indefinite"
-                                 aria-label="Kept indefinitely" title="Kept indefinitely">
+                                 role="img" aria-label="Kept indefinitely" title="Kept indefinitely">
                                 <span aria-hidden="true">∞</span>
                             </div>
                             {% endif %}
                             {% endif %}
                             {% if not is_kept_view and item.days_left is not none %}
-                            <div class="days-left-badge" aria-label="{{ item.days_left }} days remaining">
-                                {{ item.days_left }}d
+                            <div class="days-left-badge"{% if item.days_left <= 3 %} data-urgent{% endif %}
+                                 aria-label="{{ item.days_left }} {{ 'day' if item.days_left == 1 else 'days' }} remaining">
+                                {{ item.days_left }} {{ 'day' if item.days_left == 1 else 'days' }}
                             </div>
                             {% endif %}
                         </div>
@@ -2954,6 +2946,9 @@ def home():
                             <div class="year">{{ item.mediaData.year or "" }}</div>
 
                             {% if is_kept_view %}
+                            <div class="keeper-credit">
+                                {% if item.keeper %}Kept by {{ item.keeper.display_name }}{% else %}Keeper not recorded{% endif %}
+                            </div>
                             {% if item.can_manage %}
                             <div class="keep-policy-actions">
                                 <button type="button" class="keep-manage-button"
@@ -2966,7 +2961,7 @@ def home():
                                         data-can-extend="{{ 'true' if item.keep_can_extend else 'false' }}"
                                         data-extension-available-label="{{ item.keep_extension_available_label }}"
                                         aria-haspopup="dialog" aria-controls="manage-keep-dialog">
-                                    MANAGE KEEP
+                                    Manage Keep
                                 </button>
                             </div>
                             {% endif %}
@@ -2977,7 +2972,7 @@ def home():
                                 data-media-id="{{ item.mediaServerId }}"
                                 data-collection-id="{{ collection.id }}"
                             >
-                                REMOVE FROM KEPT
+                                Remove from Kept
                             </button>
                             {% endif %}
                             {% else %}
@@ -2991,7 +2986,7 @@ def home():
                                 aria-controls="keep-duration-dialog"
                                 {% endif %}
                             >
-                                KEEP
+                                Keep
                             </button>
                             {% endif %}
                         </div>
@@ -3106,7 +3101,7 @@ def home():
                 if (count) count.textContent = filtering ? sectionMatches : cards.length;
                 totalMatches += sectionMatches;
             });
-            if (sectionNav) sectionNav.hidden = sectionLinks.every((link) => link.hidden);
+            if (sectionNav) sectionNav.hidden = sectionLinks.filter((link) => !link.hidden).length < 2;
             searchEmpty.hidden = !query || totalMatches > 0;
             browseEmpty.hidden = Boolean(query) || totalMatches > 0;
             browseEmptyTitle.textContent = myKeeps ? "Your favorites are waiting" : browseEmpty.dataset.title;
@@ -3156,8 +3151,15 @@ def home():
                 const counts = await response.json();
                 if (generation !== countsGeneration) return;
                 if (Number.isInteger(counts.leaving) && Number.isInteger(counts.kept)) {
-                    document.getElementById("leaving-total").textContent = counts.leaving;
-                    document.getElementById("kept-total").textContent = counts.kept;
+                    for (const key of ["leaving", "kept"]) {
+                        const total = document.getElementById(key + "-total");
+                        const value = String(counts[key]);
+                        if (!total || total.textContent === value) continue;
+                        total.textContent = value;
+                        if (window.matchMedia?.("(prefers-reduced-motion: no-preference)").matches) {
+                            total.animate?.([{opacity: .55}, {opacity: 1}], {duration: 180});
+                        }
+                    }
                 }
             } catch (error) {
                 // Keep the last known totals during a temporary network failure.
@@ -3190,12 +3192,12 @@ def home():
 
                 if (button.dataset.confirming !== "true") {
                     button.dataset.confirming = "true";
-                    button.textContent = "REMOVE FOR SURE?";
+                    button.textContent = "Remove for sure?";
 
                     clearTimeout(confirmTimer);
                     confirmTimer = setTimeout(() => {
                         button.dataset.confirming = "false";
-                        button.textContent = "REMOVE FROM KEPT";
+                        button.textContent = "Remove from Kept";
                     }, 4000);
 
                     return;
@@ -3205,7 +3207,7 @@ def home():
 
                 const restoreFocus = document.activeElement === button;
                 button.disabled = true;
-                button.textContent = "REMOVING...";
+                button.textContent = "Removing…";
 
                 try {
                     const response = await fetch("/api/remove-kept", {
@@ -3242,7 +3244,7 @@ def home():
                 } catch (error) {
                     button.dataset.confirming = "false";
                     button.disabled = false;
-                    button.textContent = "REMOVE FROM KEPT";
+                    button.textContent = "Remove from Kept";
                     showToast("Could not remove this item from Kept. Please try again.", true);
                 }
             });
@@ -3253,6 +3255,7 @@ def home():
 </html>
         """,
         collections=collections,
+        compact_collections=len(collections) > 1 and sum(len(group['items']) for group in collections) <= 4,
         total_items=total_items,
         total_kept=total_kept,
         is_kept_view=is_kept_view,
@@ -3316,7 +3319,7 @@ def current_account_session():
 
 
 # Change this only for a meaningful user-facing announcement, not every app version.
-ANNOUNCEMENT_VERSION = "title-status-2.16.0"
+ANNOUNCEMENT_VERSION = "browsing-refresh"
 
 
 def announcement_seen(user_id):
@@ -4487,7 +4490,7 @@ def email_preferences_page():
   .choice input{width:auto;margin:0;accent-color:var(--accent)}.topics{display:grid;grid-template-columns:1fr 1fr;gap:10px;
     margin:0;padding:0;border:0;transition:opacity .18s ease}.topics:disabled{opacity:.42}.topics:disabled .choice{cursor:not-allowed}
   button,.back{min-height:46px;display:flex;align-items:center;justify-content:center;border:0;border-radius:11px;
-    font:800 13px/1 inherit;text-decoration:none;cursor:pointer}button{margin-top:5px;background:var(--accent);color:#17120a}
+    font-family:inherit; font-weight:650; font-size:14px;text-decoration:none;cursor:pointer}button{margin-top:5px;background:var(--accent);color:#17120a}
   button:disabled{opacity:.45;cursor:not-allowed}
   .back{margin-top:10px;border:1px solid var(--border);background:rgba(255,255,255,.04);color:var(--text)}
   @media(max-width:520px){main{padding:26px 20px}.topics{grid-template-columns:1fr}}
@@ -5525,7 +5528,7 @@ def render_settings_section(section, *, error=None, expanded_recipient='', new_r
         .permission small { display:block; color:var(--muted); font-size:10px; font-weight:600; }
         button { min-height:43px; padding:0 16px; border:0; border-radius:10px; cursor:pointer;
             background:linear-gradient(180deg,var(--accent-hover),var(--accent)); color:#17120a;
-            font:800 13px/1 inherit; }
+            font-family:inherit; font-weight:650; font-size:14px; }
         .secondary { border:1px solid var(--border); background:rgba(255,255,255,.05); color:var(--text); }
         .danger { border:1px solid rgba(255,118,118,.28); background:rgba(255,118,118,.08); color:#ffaaaa; }
         .recipient-row { display:grid; grid-template-columns:minmax(180px,1fr) minmax(360px,2fr) auto;
@@ -5623,11 +5626,11 @@ def render_settings_section(section, *, error=None, expanded_recipient='', new_r
         {% for user in users %}
         {% set user_name = user.display_name or user.plex_username or "Local user" %}
         <article class="user-card">
-                        <button type="button" class="admin-card-header" data-user-toggle aria-expanded="false" aria-controls="user-editor-{{ user.plex_id }}" aria-label="Edit {{ user_name }}">
+            <button type="button" class="admin-card-header" data-user-toggle aria-expanded="false" aria-controls="user-editor-{{ user.plex_id }}" aria-label="Edit {{ user_name }}" aria-describedby="user-address-{{ user.plex_id }} user-status-{{ user.plex_id }}">
             <span class="identity">
-                <span>Account <span class="source source-{{ user.auth_type }}">{{ user.auth_type }}</span>{% if user.is_owner %}<span class="source source-owner"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m12 3 8 3v6c0 4-5 7-8 9-3-2-8-5-8-9V6l8-3Z" stroke="currentColor" stroke-width="1.7"/><path d="m8 12 3 3 5-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Owner</span>{% endif %}<br><strong>{{ user_name }}</strong></span>
-                <span>Email<br><strong><!--email_off-->{{ user.email or "Not provided" }}<!--/email_off--></strong><br>
-                    <span class="status {{ user.access_tone }}">{{ user.access_label }}</span></span>
+                <span class="user-account"><strong>{{ user_name }}</strong><span class="source source-{{ user.auth_type }}">{{ user.auth_type }}</span>{% if user.is_owner %}<span class="source source-owner"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m12 3 8 3v6c0 4-5 7-8 9-3-2-8-5-8-9V6l8-3Z" stroke="currentColor" stroke-width="1.7"/><path d="m8 12 3 3 5-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Owner</span>{% endif %}</span>
+                <span id="user-address-{{ user.plex_id }}"><!--email_off-->{{ user.email or "Not provided" }}<!--/email_off--></span>
+                <span id="user-status-{{ user.plex_id }}" class="status {{ user.access_tone }}">{{ user.access_label }}</span>
             </span>
             <span class="visually-hidden" data-edit-label>Edit</span>{% include "admin_chevron.html" %}</button>
             <div class="user-editor" id="user-editor-{{ user.plex_id }}" hidden>

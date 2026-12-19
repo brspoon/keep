@@ -6,9 +6,15 @@
   };
   const controls = document.querySelector('.browse-controls') || document.querySelector('.section-nav');
   const resize = () => {
-    if (controls) document.documentElement.style.setProperty('--browse-offset', `${controls.getBoundingClientRect().height}px`);
+    if (!controls) return;
+    const height = controls.getBoundingClientRect().height;
+    // Long toolbars must leave enough space to read and operate the grid.
+    const scrollAway = height > window.innerHeight / 4;
+    controls.toggleAttribute('data-scroll-away', scrollAway);
+    document.documentElement.style.setProperty('--browse-offset', `${scrollAway ? 0 : height}px`);
   };
   resize();
+  window.addEventListener('resize', resize);
   if (controls && window.ResizeObserver) new ResizeObserver(resize).observe(controls);
   const key = `keep-view:${location.pathname}`;
   const search = document.getElementById('media-search');
@@ -26,7 +32,7 @@
   });
   window.addEventListener('pageshow', event => {
     reset();
-    if (!search || event.persisted) return;
+    if (!search || controls?.hidden || event.persisted) return;
     try {
       const state = JSON.parse(sessionStorage.getItem(key) || 'null');
       if (!state) return;

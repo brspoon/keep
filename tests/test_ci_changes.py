@@ -94,6 +94,43 @@ class GitClassificationTests(unittest.TestCase):
         self.run_git('commit', '--quiet', '--message=Test change')
         return self.run_git('rev-parse', 'HEAD')
 
+    def tag_announcement(self):
+        self.write('app.py', 'ANNOUNCEMENT_VERSION = "previous"\n')
+        self.write('templates/shared_whats_new.html', '<ul><li>Previous feature</li></ul>')
+        self.commit()
+        self.run_git('tag', '2.21.3')
+
+    def test_feature_requires_new_summary_and_identifier(self):
+        self.tag_announcement()
+        self.write('app.py', 'ANNOUNCEMENT_VERSION = "new"\n')
+        self.commit()
+        changes.check_announcement(self.root)
+        self.write('VERSION', '2.22.0')
+        self.commit()
+        with self.assertRaisesRegex(ValueError, 'Feature releases'):
+            changes.check_announcement(self.root)
+        self.write('templates/shared_whats_new.html', '<ul><li>New feature</li></ul>')
+        self.commit()
+        changes.check_announcement(self.root)
+        self.write('app.py', 'ANNOUNCEMENT_VERSION = "previous"\n')
+        self.commit()
+        with self.assertRaisesRegex(ValueError, 'Feature releases'):
+            changes.check_announcement(self.root)
+
+    def test_patch_keeps_previous_announcement(self):
+        self.tag_announcement()
+        self.write('VERSION', '2.21.4')
+        self.commit()
+        changes.check_announcement(self.root)
+        self.write('templates/shared_whats_new.html', '<ul><li>Different summary</li></ul>')
+        self.commit()
+        with self.assertRaisesRegex(ValueError, 'Maintenance releases'):
+            changes.check_announcement(self.root)
+
+    def test_missing_release_history_fails_closed(self):
+        with self.assertRaisesRegex(ValueError, 'preceding Keep release'):
+            changes.check_announcement(self.root)
+
     def plan(self, *, published=True, event='push', base=None, head=None, repository=changes.REPOSITORY):
         def lookup(version):
             self.lookups.append(version)

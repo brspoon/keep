@@ -20,6 +20,7 @@
 {% include 'shared_admin_tabs.html' %}
 {% if error %}<p class="general-feedback is-error" id="general-error" role="alert">{{ error }}</p>
 {% elif notice %}<p id="settings-saved-notice" hidden>{{ notice }}</p>{% endif %}
+<div class="settings-panels">
 <section class="general-panel" aria-labelledby="keep-duration-heading">
   <h2 id="keep-duration-heading">Keep duration</h2>
   <p>Choose how long a temporary Keep protects a title.</p>
@@ -36,6 +37,8 @@
   </form>
 </section>
 {% include 'plex_defaults_general.html' %}
+
+</div>
 </main>
 {% include 'shared_whats_new.html' %}
 </body></html>

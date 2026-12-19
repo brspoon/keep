@@ -74,6 +74,23 @@ class BrowseCollectionsTests(unittest.TestCase):
                                  [str(self.cid)])
                 self.assertRegex(page, r'id="browse-empty"[^>]* hidden')
 
+    def test_small_collections_keep_distinct_headings_and_flag_only_near_departures(self):
+        for size in (2, 3):
+            groups = [
+                {'id': str(index), 'name': name, 'items': [
+                    {**self.item, 'days_left': days, 'image_path': ''}
+                    for days in (1, 4, None)[:size]]}
+                for index, name in enumerate(('Documentaries', 'Concerts'), 1)]
+            with patch.object(keep, 'get_collection_media', return_value={'items': []}), \
+                 patch.object(keep, 'build_review_collections', return_value=groups), \
+                 patch.object(keep, 'get_collection_exclusions', return_value={'items': []}):
+                page = self.client.get('/').get_data(as_text=True)
+            self.assertEqual('data-compact' in page, size == 2)
+            self.assertEqual(page.count('data-urgent'), 2)
+            self.assertEqual(page.count('aria-label="1 day remaining"'), 2)
+            self.assertIn('Documentaries', page)
+            self.assertIn('Concerts', page)
+
     def test_empty_browse_pages_render_one_page_note_and_no_collections(self):
         for path, note in (('/', 'The coast is clear'), ('/kept', 'Nothing kept just yet')):
             with self.subTest(path=path):

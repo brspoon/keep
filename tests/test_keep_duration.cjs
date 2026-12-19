@@ -9,7 +9,7 @@ function fixture(fetcher = async () => ({ok:true,json:async()=>({})}), {duration
     return ({
     listeners:{}, disabled:false, isConnected:true, classList:{add:v=>classes.add(v),remove:v=>classes.delete(v),toggle:(v,on)=>on?classes.add(v):classes.delete(v),contains:v=>classes.has(v)},
     addEventListener(name, fn){this.listeners[name]=fn;},
-    setAttribute(name,value){attrs.set(name,value);},removeAttribute(name){attrs.delete(name);},
+    getAttribute(name){return attrs.get(name);},setAttribute(name,value){attrs.set(name,value);},removeAttribute(name){attrs.delete(name);},
     focus(){document.activeElement=this;}
   });};
   const heading=element(), close=element(), cancel=element(), error={hidden:true};
@@ -21,7 +21,7 @@ function fixture(fetcher = async () => ({ok:true,json:async()=>({})}), {duration
   const card={removed:false,querySelector:s=>s==='.title'?title:null,remove(){this.removed=true;}};
   const section={querySelector:s=>s==='.count'?count:grid,querySelectorAll:()=>card.removed?[]:[card]};
   const opener=Object.assign(element(),{
-    dataset:{mediaId:'42',collectionId:'1'},textContent:'KEEP',
+    dataset:{mediaId:'42',collectionId:'1'},textContent:'Keep',
     closest:s=>s==='.card'?card:section
   });
   const dialog=Object.assign(element(),{
@@ -89,7 +89,7 @@ function directFixture({durationDays,fetcher=async()=>({ok:true,json:async()=>({
   const title={textContent:'A Very Good Movie'};
   const card={removed:false,querySelector:s=>s==='.title'?title:null,remove(){this.removed=true;}};
   const section={querySelector:s=>s==='.count'?count:{},querySelectorAll:()=>card.removed?[]:[card]};
-  const opener={listeners:{},disabled:false,textContent:'KEEP',dataset:{
+  const opener={listeners:{},disabled:false,textContent:'Keep',dataset:{
       mediaId:'42',collectionId:'1',directTemporary:'true'
     },addEventListener(name,fn){this.listeners[name]=fn;},
     closest:s=>s==='.card'?card:section};
@@ -108,7 +108,7 @@ test('30-day-only users confirm inline without opening a dialog', async()=>{
   const f=directFixture();
   await f.opener.listeners.click();
   assert.equal(f.request(),undefined);
-  assert.equal(f.opener.textContent,'KEEP FOR 30 DAYS?');
+  assert.equal(f.opener.textContent,'Keep for 30 days?');
   assert.equal(f.opener.dataset.confirming,'true');
   await f.opener.listeners.click();
   const [url,options]=f.request();
@@ -134,7 +134,7 @@ function manageFixture({temporary=true, canExtend=true, durationDays, fetcher=as
   const indefiniteChoice=Object.assign(element(),{dataset:{duration:'indefinite'},querySelector:()=>indefiniteDetail});
   const title={textContent:'A Very Good Movie'};
   const card={querySelector:s=>s==='.title'?title:null};
-  const opener=Object.assign(element(),{textContent:'MANAGE KEEP',dataset:{
+  const opener=Object.assign(element(),{textContent:'Manage Keep',dataset:{
     mediaId:'42',collectionId:'1',isTemporary:String(temporary),daysLeft:temporary?'18':'',
     expiryLabel:temporary?'September 28, 2026':'',nextTemporaryLabel:temporary?'October 28, 2026':'October 10, 2026',
     canExtend:String(canExtend),extensionAvailableLabel:canExtend?'':'September 28, 2026'
@@ -218,7 +218,7 @@ for (const days of [7,365,1]) {
     const label=`${days} ${days===1?'day':'days'}`;
     const direct=directFixture({durationDays:days});
     await direct.opener.listeners.click();
-    assert.equal(direct.opener.textContent,`KEEP FOR ${label.toUpperCase()}?`);
+    assert.equal(direct.opener.textContent,`Keep for ${label}?`);
     assert.equal(direct.request(),undefined);
     await direct.opener.listeners.click();
     assert.equal(direct.toast(),`A Very Good Movie is protected for ${label}`);
@@ -258,7 +258,7 @@ test('all temporary success messages use the applied server duration when the pa
 
   const direct=directFixture({durationDays:365,fetcher});
   await direct.opener.listeners.click();
-  assert.equal(direct.opener.textContent,'KEEP FOR 365 DAYS?');
+  assert.equal(direct.opener.textContent,'Keep for 365 days?');
   await direct.opener.listeners.click();
   assert.equal(direct.toast(),'A Very Good Movie is protected for 1 day');
 
@@ -305,9 +305,9 @@ test('invalid page policy values retain the 30-day fallback',async()=>{
   for (const durationDays of ['',0,366,1.5,'not-a-number',null]) {
     const direct=directFixture({durationDays});
     await direct.opener.listeners.click();
-    assert.equal(direct.opener.textContent,'KEEP FOR 30 DAYS?');
+    assert.equal(direct.opener.textContent,'Keep for 30 days?');
     direct.opener.listeners.blur();
-    assert.equal(direct.opener.textContent,'KEEP');
+    assert.equal(direct.opener.textContent,'Keep');
     const manage=manageFixture({durationDays});
     manage.opener.listeners.click();
     assert.equal(manage.temporaryTitle.textContent,'Extend by 30 days');
@@ -350,7 +350,7 @@ test('permission failures do not parse success metadata or remove a title and le
   await direct.opener.listeners.click();
   await direct.opener.listeners.click();
   assert.equal(direct.card.removed,false);
-  assert.equal(direct.opener.textContent,'KEEP');
+  assert.equal(direct.opener.textContent,'Keep');
   assert.equal(direct.opener.disabled,false);
   const manage=manageFixture({durationDays:7,fetcher});
   manage.opener.listeners.click();
@@ -358,8 +358,26 @@ test('permission failures do not parse success metadata or remove a title and le
   assert.equal(manage.dialog.open,true);
   assert.equal(manage.error.hidden,false);
   assert.equal(manage.temporaryChoice.disabled,false);
-  assert.equal(manage.opener.textContent,'MANAGE KEEP');
+  assert.equal(manage.opener.textContent,'Manage Keep');
   assert.equal(manage.reloads(),0);
   assert.equal(manage.toast(),undefined);
   assert.equal(parsed,0);
+});
+
+test('offline Keep shows pending once and allows retry after failure', async()=>{
+  let reject, calls=0;
+  const f=fixture(()=>++calls===1 ? new Promise((_,fail)=>{reject=fail;}) : {ok:true,json:async()=>({})});
+  f.opener.listeners.click();
+  const pending=f.temporary.listeners.click();
+  assert.equal(f.temporary.getAttribute('aria-busy'),'true');
+  await f.indefinite.listeners.click();
+  assert.equal(calls,1);
+  reject(new TypeError('Offline'));
+  await pending;
+  assert.equal(f.temporary.getAttribute('aria-busy'),undefined);
+  assert.equal(f.error.hidden,false);
+  assert.equal(f.temporary.disabled,false);
+  await f.temporary.listeners.click();
+  assert.equal(f.card.removed,true);
+  assert.equal(f.counts(),1);
 });

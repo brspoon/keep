@@ -78,7 +78,7 @@
     error.textContent = message;
     if (!content.querySelector('form')) {
       const retry = document.createElement('button');
-      retry.type = 'button'; retry.textContent = 'Try again';
+      retry.type = 'button'; retry.className = 'dialog-retry'; retry.textContent = 'Try again';
       retry.addEventListener('click', () => { dialog.close(); trigger.click(); });
       error.append(retry);
     }

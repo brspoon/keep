@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 
-function fixture(groups, {mobile=false,reduced=true,observerAvailable=true,moveLosesFocus=false,
+function fixture(groups, {management=false,mobile=false,reduced=true,observerAvailable=true,moveLosesFocus=false,
   viewportHeight=800,viewportOffset=0,scrollY=250,headerTop=40,headerHeight=128,safeBottom=0}={}) {
   let document,window,nextFrame=0,offset='120px';
   const frames=new Map(),observers=[],resizeObservers=[],scrolls=[];
@@ -78,6 +78,7 @@ function fixture(groups, {mobile=false,reduced=true,observerAvailable=true,moveL
   document.querySelectorAll=selector=>[...(body.matches(selector)?[body]:[]),...body.querySelectorAll(selector)];
   document.querySelector=selector=>document.querySelectorAll(selector)[0]||null;document.getElementById=id=>document.querySelector('#'+id);
   const pageHeader=new Element('header','app-header');pageHeader.docTop=headerTop;pageHeader.rect.height=headerHeight;
+  if(management) body.classList.add("library-management-ui");
   body.append(pageHeader,view);
   const sections=groups.map((group,index)=>{
     const section=new Element('section'),header=new Element('div','section-header'),title=new Element('h2','',group.name),grid=new Element('div','grid');
@@ -273,4 +274,34 @@ test('removing the focused index collection leaves focus on an available heading
 test('hiding an unfocused desktop index does not steal focus from search',()=>{
   const f=fixture(movies());f.flush();f.search.focus();f.sections[0].rect.height=450;f.search.fire('input');f.flush();
   assert.equal(f.side().hidden,true);assert.equal(f.document.activeElement,f.search);
+});
+test('mobile library picker uses the visible initials for its own section',()=>{
+  const f=fixture([...movies(),{name:'Shows',titles:['1984','Alpha','Beta']}],{management:true,mobile:true});
+  const [moviesPicker,showsPicker]=f.document.querySelectorAll('.alphabet-jump');
+  assert.equal(moviesPicker.getAttribute('aria-label'),'Jump to a letter in Movies');
+  assert.equal(showsPicker.tagName,'SELECT');
+  assert.deepEqual(showsPicker.children.map(option=>option.value),['','#','A','B']);
+  showsPicker.value='A';showsPicker.fire('change');f.flush();
+  assert.equal(f.document.activeElement,f.sections[1].cards[1]);
+  assert.equal(showsPicker.value,'');
+  assert.equal(f.scrolls[0].behavior,'instant');
+  f.sections[0].cards[0].hidden=true;f.sections[0].cards[2].hidden=true;f.search.fire('input');
+  assert.deepEqual(moviesPicker.children.map(option=>option.value),['','A','Z']);
+  moviesPicker.value='A';moviesPicker.fire('change');
+  assert.equal(f.document.activeElement,f.sections[0].cards[1]);
+  f.sections[0].cards[3].hidden=true;f.search.fire('input');
+  assert.equal(moviesPicker.hidden,true);
+});
+test('mobile letter selection is limited to long alphabetical management sections',()=>{
+  for(const opts of [{mobile:true},{management:true}])
+    assert.equal(fixture(movies(),opts).document.querySelector('.alphabet-jump'),null);
+  const f=fixture([...movies(),{name:'Short',titles:['A','B'],height:400}],{management:true,mobile:true});
+  assert.equal(f.document.querySelectorAll('.alphabet-jump').length,1);
+  const picker=f.document.querySelector('.alphabet-jump');
+  f.window.KeepAlphabet.setEnabled(false);
+  assert.equal(picker.hidden,true);
+  picker.value='Z';picker.fire('change');assert.equal(f.scrolls.length,0);
+  f.window.KeepAlphabet.setEnabled(true);assert.equal(picker.hidden,false);
+  f.setMobile(false);assert.equal(picker.hidden,true);assert.equal(f.side().hidden,false);
+  f.setMobile(true);assert.equal(picker.hidden,false);assert.equal(f.side().hidden,true);
 });

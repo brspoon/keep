@@ -1,6 +1,26 @@
-/* One read-only dialog shared by every browsing view. */
+/* One title dialog shared by every browsing view. */
 (() => {
   let dialog, content, opener, controller, generation = 0;
+  let nextAction = null;
+
+  function addKeepAction(card) {
+    // Only delegate to the control rendered for this viewer and collection.
+    const action = card?.querySelector('.new-keep-button, .keep-manage-button');
+    if (!action?.isConnected || action.disabled || action.hidden) return;
+    const footer = document.createElement('div');
+    footer.className = 'details-actions';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = action.textContent.trim();
+    if (action.getAttribute('aria-haspopup') === 'dialog') button.setAttribute('aria-haspopup', 'dialog');
+    button.addEventListener('click', () => {
+      nextAction = action;
+      dialog.close();
+    });
+    footer.append(button);
+    content.append(footer);
+  }
+
   function create() {
     dialog = document.createElement('dialog');
     dialog.className = 'title-details-dialog';
@@ -26,9 +46,20 @@
       if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
     }});
     dialog.addEventListener('close', () => {
+      // close events are queued. Ignore a prior close after a rapid reopen.
+      if (dialog.open) return;
       generation++; controller?.abort();
       document.documentElement.classList.remove('title-details-open');
-      opener?.focus({preventScroll:true});
+      const action = nextAction;
+      nextAction = null;
+      if (action?.isConnected && !action.disabled && !action.hidden) {
+        // Let the existing dialog own focus and cancellation. For a temporary-only
+        // account the second confirmation happens on the card itself.
+        action.focus();
+        if (action.dataset.confirming !== 'true') action.click();
+      } else {
+        opener?.focus({preventScroll:true});
+      }
     });
   }
   async function markup(url, signal) {
@@ -52,7 +83,7 @@
       status.setAttribute('role', 'alert');
       status.textContent = 'Keep status and watch history are currently unavailable.';
       const retry = document.createElement('button'); retry.type = 'button';
-      retry.className = 'details-retry details-status-retry'; retry.textContent = 'Try again';
+      retry.className = 'dialog-retry details-status-retry'; retry.textContent = 'Try again';
       retry.addEventListener('click', () => {
         retry.disabled = true;
         status.setAttribute('role', 'status'); status.textContent = 'Checking Keep status and watch history…';
@@ -91,6 +122,7 @@
       const restoreHeadingFocus = document.activeElement === heading;
       content.innerHTML = html;
       if (image) content.prepend(image);
+      addKeepAction(card);
       if (restoreHeadingFocus) content.querySelector('h2')?.focus({preventScroll:true});
       const live = content.querySelector('[data-status-url]');
       if (live) loadStatus(live, token, signal);
@@ -98,7 +130,7 @@
       if (token !== generation || error.name === 'AbortError' || !dialog.open) return;
       status.textContent = 'Could not load this title. It may have moved, or the service may be unavailable.';
       status.setAttribute('role', 'alert');
-      const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'details-retry details-status-retry';
+      const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'dialog-retry details-status-retry';
       retry.textContent = 'Try again'; retry.addEventListener('click', () => load(button)); copy.append(retry);
     }
   }
@@ -107,7 +139,9 @@
     if (!button) return;
     event.preventDefault();
     if (!dialog) create();
+    nextAction = null;
     opener = button;
+    dialog.scrollTop = 0;
     if (!dialog.open) dialog.showModal();
     document.documentElement.classList.add('title-details-open');
     load(button);

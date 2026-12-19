@@ -626,7 +626,7 @@ class KeepTests(unittest.TestCase):
         keep.record_keeper(self.cid, '42', {'id': 7, 'username': 'Alice'})
         page = self.client.get('/kept').get_data(as_text=True)
         self.assertRegex(page, r'aria-label="30 days remaining\. Expires [A-Z][a-z]+ \d{1,2}, \d{4}\."')
-        self.assertIn('30d', page)
+        self.assertRegex(page, r'class="days-left-badge keep-policy-badge"[^>]*>\s*30 days\s*</div>')
         self.assertIn('class="keep-manage-button"', page)
         self.assertNotIn('class="keep-duration-status"', page)
         self.assertNotIn('class="keep-secondary-button', page)
@@ -648,12 +648,12 @@ class KeepTests(unittest.TestCase):
             self.assertIn(f'data-keep-duration-days="{days}"', configured)
             self.assertIn(f'Keep for {label}', configured)
             self.assertIn(f'Extend by {label}', configured)
-            self.assertIn('30d', configured)
+            self.assertRegex(configured, r'class="days-left-badge keep-policy-badge"[^>]*>\s*30 days\s*</div>')
 
         with closing(keep.attribution_db()) as db, db:
             db.execute('UPDATE keep_schedules SET expires_at=NULL')
         page = self.client.get('/kept').get_data(as_text=True)
-        self.assertIn('aria-label="Kept indefinitely"', page)
+        self.assertIn('role="img" aria-label="Kept indefinitely"', page)
         self.assertIn('<span aria-hidden="true">∞</span>', page)
         self.assertIn('data-is-temporary="false"', page)
 

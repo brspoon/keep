@@ -88,8 +88,8 @@ class HelpFaqTests(unittest.TestCase):
             self.assertIn('data-auto-open="true"', announcement)
             self.assertIn('Explore FAQ', announcement)
             self.assertNotIn('Why titles appear in Leaving', announcement)
-            self.assertIn('When Keep can verify playback and rule data', announcement)
-            self.assertIn('when the required inputs are available', announcement)
+            self.assertIn('Preview light and dark themes', announcement)
+            self.assertIn('Review Keep duration and Plex user defaults', announcement)
 
     def test_faq_and_announcement_follow_current_permissions(self):
         with closing(keep.attribution_db()) as db, db:
@@ -97,6 +97,8 @@ class HelpFaqTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             session['plex_user'] = {'id': 8, 'username': 'Basic'}
         basic = self.client.get('/help').get_data(as_text=True)
+        self.assertIn('id="whats-new-open"', basic)
+        self.assertNotIn('Review Keep duration and Plex user defaults', basic)
         self.assertNotIn('API access', basic)
         self.assertNotIn('id="api"', basic)
         self.assertNotIn('data-faq-topic="api"', basic)
@@ -130,7 +132,7 @@ class HelpFaqTests(unittest.TestCase):
         self.assertIn('<h2 id="keeps-heading">Keeps</h2>', basic)
         self.assertIn('<h2 id="library-account-heading">Library &amp; account</h2>', basic)
         self.assertNotIn('id="admin-connections"', basic)
-        self.assertNotIn('Manage Library shows status and time left', self.client.get('/').get_data(as_text=True))
+        self.assertNotIn('Jump to a letter in Manage Library', self.client.get('/').get_data(as_text=True))
         with closing(keep.attribution_db()) as db, db:
             db.execute("UPDATE user_profiles SET can_keep_indefinitely=1, can_remove_any=1 WHERE plex_id='8'")
         expanded = self.client.get('/help').get_data(as_text=True)
@@ -142,7 +144,7 @@ class HelpFaqTests(unittest.TestCase):
             restricted = self.client.get('/help').get_data(as_text=True)
             self.assertIn('requested only by you', restricted)
             self.assertIn('What can I remove from Manage Library?', restricted)
-            self.assertIn('Manage Library shows status and time left', self.client.get('/').get_data(as_text=True))
+            self.assertIn('Jump to a letter in Manage Library', self.client.get('/').get_data(as_text=True))
 
     def test_local_nonowner_cannot_see_owner_faq_topics_even_with_library_permissions(self):
         with closing(keep.attribution_db()) as db, db:
@@ -179,6 +181,19 @@ class HelpFaqTests(unittest.TestCase):
             self.assertIn('data-auto-open="true"', self.client.get('/').get_data(as_text=True))
             self.assertEqual(self.mark_seen(version='old-release').status_code, 409)
         self.assertEqual(self.seen(), keep.ANNOUNCEMENT_VERSION)
+
+    def test_replay_is_available_without_granting_admin_access(self):
+        for path in ('/settings/about', '/settings/jobs', '/settings/api-keys', '/settings/api-reference', '/help'):
+            page = self.client.get(path).get_data(as_text=True)
+            self.assertEqual(page.count('id="whats-new-dialog"'), 1, path)
+            self.assertIn('data-unread="true"', page)
+            self.assertIn('data-auto-open="false"' if path == '/help' else 'data-auto-open="true"', page)
+        self.mark_seen()
+        for path in ('/settings/about', '/help'):
+            page = self.client.get(path).get_data(as_text=True)
+            self.assertIn('id="whats-new-open"', page)
+            self.assertIn('data-unread="false"', page)
+            self.assertIn('data-auto-open="false"', page)
 
     def test_csrf_and_invalid_versions_cannot_mark_seen(self):
         self.assertEqual(self.mark_seen(csrf='wrong').status_code, 403)

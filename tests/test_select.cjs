@@ -48,6 +48,7 @@ test('enhancement retains enabled native form value and displays text safely',()
   assert.equal(f.select.disabled,false); assert.equal(f.select.value,'1'); assert.equal(f.select.tabIndex,-1);
   f.fire(f.trigger,'click');
   assert.equal(f.list.children[0].textContent,'<img src=x onerror=alert(1)>');
+  assert.equal(f.document.activeElement,f.trigger);
   assert.equal(f.trigger.attrs['aria-expanded'],'true');
   assert.equal(f.trigger.attrs['aria-controls'],f.list.id);
   assert.equal(f.panel.style.width,'240px'); assert.equal(f.panel.style.left,'127px');

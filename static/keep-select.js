@@ -167,7 +167,9 @@
       trigger.setAttribute('aria-expanded', 'true');
       position();
       mark(items[select.selectedIndex] && eligible(items[select.selectedIndex]) ? select.selectedIndex : items.findIndex(eligible));
-      if (!search.hidden) search.focus();
+      // WebKit can open a button with the pointer without moving keyboard focus.
+      if (search.hidden) trigger.focus({preventScroll:true});
+      else search.focus();
     }
     function move(direction, edge) {
       const indices = items.map((item, i) => eligible(item) ? i : -1).filter(i => i >= 0);

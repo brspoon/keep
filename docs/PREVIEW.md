@@ -1,6 +1,6 @@
 # Preview
 
-Explore Keep's main features in these screenshots from a live installation. Titles, libraries, and available controls depend on the owner's configuration and your permissions. See [features, accounts, and permissions](FEATURES.md) for how these features work, or return to the [project README](../README.md).
+These screenshots show real movies and TV series with sample accounts, viewing activity, and removal dates. Poster artwork comes from [TMDB](https://www.themoviedb.org/) and belongs to its respective owners. Titles, libraries, and available controls depend on the owner's configuration and your permissions. See [features, accounts, and permissions](FEATURES.md) for how these features work, or return to the [project README](../README.md).
 
 ## Sign in — dark mode
 
@@ -16,6 +16,10 @@ Browse titles scheduled to leave Plex, search your selected collections, and cho
 
 ![Keep's Leaving page in dark mode, with collection shortcuts, search, movie posters, removal countdowns, and Keep buttons.](screenshots/leaving.png)
 
+### TV shows
+
+![The Shows collection with American Horror Story, Breaking Bad, Game of Thrones, Stranger Things, and The Last of Us.](screenshots/leaving-shows.png)
+
 ### Light mode
 
 The same Leaving view in light mode shows how Keep's appearance changes while keeping the familiar browsing and protection controls.
@@ -30,9 +34,9 @@ Browse the same Leaving collections on your phone, with search, removal countdow
 
 ## Title details — dark mode
 
-A title's details bring together its runtime, synopsis, Keep status, and available request history. When enough information is available, Keep can also estimate when it may qualify for Leaving if nothing changes.
+When available, choose **Keep** or **Manage Keep** from the title dialog. A title's details bring together its runtime, synopsis, Keep status, and available request history. When enough information is available, Keep can also estimate when it may qualify for Leaving if nothing changes.
 
-![Keep's title-details dialog in dark mode, showing the #SKYKING poster, runtime, Not kept status, estimated future Leaving eligibility, synopsis, and request history.](screenshots/title-details.png)
+![Keep's title-details dialog in dark mode, showing Back to the Future Part II, its runtime, Leaving status, synopsis, and request history.](screenshots/title-details.png)
 
 ## Choose protection
 
@@ -52,11 +56,11 @@ See protected titles, who kept them, and how long their Keeps last. Switch betwe
 
 ![Keep's Kept page in dark mode, with keeper names, protection countdowns, All Keeps and My Keeps filters, and controls to manage or remove a Keep.](screenshots/kept.png)
 
-## My Keeps when empty — light mode
+## Kept when empty — light mode
 
-If you haven't kept any titles yet, **My Keeps** shows a note pointing you back to Leaving. Empty collections and their shortcuts stay hidden so the page focuses on what you can do next.
+When there are no protected titles, **Kept** points you back to Leaving.
 
-![Keep's empty My Keeps page in light mode, with the My Keeps filter selected, the Keep icon, and a note suggesting finding a favorite in Leaving.](screenshots/kept-empty-light.png)
+![The empty Kept page in light mode with the Keep icon and a reminder to find a favorite in Leaving.](screenshots/kept-empty-light.png)
 
 ## Manage Library — light mode
 
