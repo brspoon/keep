@@ -29,7 +29,8 @@
       "SQLITE_SECURE_DELETE",
       "SQLITE_SOUNDEX",
       "SQLITE_USE_URI",
-      "SQLITE_MAX_VARIABLE_NUMBER=250000"
+      "SQLITE_MAX_VARIABLE_NUMBER=250000",
+      "SQLITE_MAX_MMAP_SIZE=0x7fff0000"
     ],
     "directory": "/opt/keep-sqlite-build",
     "environment": {
@@ -49,7 +50,7 @@
     ]
   },
   "build_script": "scripts/build_patched_sqlite.py",
-  "build_script_sha256": "54281333463a1609c676f28fd920c175868f48070003ffa26c49b41904d63918",
+  "build_script_sha256": "466c1827ad614bcd88abc6cedf9a15a769c83462bcfe6d9831b3cf95ebe2c6c5",
   "build_tools": {
     "installation": "build-only-offline-apk",
     "packages": {

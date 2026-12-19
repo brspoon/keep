@@ -68,7 +68,9 @@ DEFINITIONS = ('SQLITE_THREADSAFE=1', 'SQLITE_DEFAULT_AUTOVACUUM=0', 'SQLITE_DEF
     'SQLITE_ENABLE_GEOPOLY', 'SQLITE_ENABLE_MATH_FUNCTIONS', 'SQLITE_ENABLE_PERCENTILE',
     'SQLITE_ENABLE_PREUPDATE_HOOK', 'SQLITE_ENABLE_RTREE', 'SQLITE_ENABLE_SESSION',
     'SQLITE_ENABLE_UNLOCK_NOTIFY', 'SQLITE_SECURE_DELETE', 'SQLITE_SOUNDEX',
-    'SQLITE_USE_URI', 'SQLITE_MAX_VARIABLE_NUMBER=250000')
+    'SQLITE_USE_URI', 'SQLITE_MAX_VARIABLE_NUMBER=250000',
+    # Preserve Keep's previous ceiling on 64-bit builds after SQLite 3.55 raised it.
+    'SQLITE_MAX_MMAP_SIZE=0x7fff0000')
 REQUIRED_COMPILE_OPTIONS = (
     'ATOMIC_INTRINSICS=1', 'COMPILER=gcc-15.2.0', 'DEFAULT_AUTOVACUUM', 'DEFAULT_CACHE_SIZE=-2000',
     'DEFAULT_FILE_FORMAT=4', 'DEFAULT_JOURNAL_SIZE_LIMIT=-1', 'DEFAULT_MMAP_SIZE=0', 'DEFAULT_PAGE_SIZE=4096',
@@ -423,7 +425,7 @@ def runtime_features(library):
     try:
         limits = {name: loaded.sqlite3_limit(connection, number, -1)
                   for name, number in (('schema', 13), ('trigger_steps', 14))}
-        require(limits == REQUIRED_LIMIT_DEFAULTS, 'SQLite upstream 3.54 limit defaults differ')
+        require(limits == REQUIRED_LIMIT_DEFAULTS, 'SQLite upstream 3.55 limit defaults differ')
     finally:
         require(loaded.sqlite3_close(connection) == 0, 'SQLite compatibility database did not close')
     return {'version': UPSTREAM_VERSION, 'source_id': SOURCE_ID, 'compile_options': sorted(options),
