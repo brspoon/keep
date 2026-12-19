@@ -31,6 +31,10 @@ EVENT_LABELS = {
     'UPDATE_AVAILABLE': 'Keep updates',
 }
 PUSH_LABELS = {**EVENT_LABELS, **notifications.KEEP_LABELS}
+COLLECTION_ERRORS = {
+    'keep': 'Select at least one collection to receive Keep activity notifications.',
+    'media': 'Select at least one collection to receive library activity notifications.',
+}
 PUSH_GROUPS = {
     'Library activity': {k: v for k, v in EVENT_LABELS.items() if k in notifications.MEDIA_EVENTS},
     'Keep activity': notifications.KEEP_LABELS,
@@ -168,8 +172,6 @@ class Routes:
         reviews = [self._test_row(row, actor.user_id) for row in tests
                    if row['kind'] == 'notification' and (row['state'] == 'review' or
                        row['state'] == 'reserved' and self.now() - row['reserved_at'] > pushover.REQUEST_BUDGET + 30)]
-        for row in reviews:
-            row.pop('_time', None)
         return {'push_preferences': view, 'event_labels': EVENT_LABELS, 'test_reviews': reviews}
 
     def _recipients(self):
@@ -200,11 +202,18 @@ class Routes:
         return {'recipients': recipients, 'pending': pending, 'held': held, 'due_text': due_text,
                 'active_recipients': sum(bool(row['enabled']) for row in recipients)}, profiles
 
-    def _delivery_rows(self, profiles, tests, actor):
+    def _delivery_rows(self, profiles, actor):
         names = {row['plex_id']: row['display_name'] or row['full_name'] or row['plex_username'] or 'Keep user'
                  for row in profiles}
         rows = []
-        for row in self._core().snapshot(limit=100):
+        records, cursor = self._core().history(actor.user_id, request.args.get('before'))
+        for row in records:
+            if row['test']:
+                test = self._test_row(dict(id=row['batch_id'], kind=row['provider'], state=row['state'],
+                                           request_id=row['request_id'], reserved_at=row['last_attempt'],
+                                           finished_at=row['accepted_at']), actor.user_id)
+                rows.append(test)
+                continue
             label, tone = STATE_LABELS.get(row['state'], STATE_LABELS['review'])
             destination = ('Legacy email delivery' if row['destination_id'] == 'legacy-held' else
                            names.get(row['destination_id'], 'Former user') if row['provider'] == 'pushover' else row['destination_id'])
@@ -214,12 +223,8 @@ class Routes:
                          'event_label': PUSH_LABELS.get(row['event_kind'], 'Leaving summary'),
                          'review_needed': row['state'] in ('review', 'rejected'),
                          'can_retry': row['destination_id'] != 'legacy-held',
-                         'request_id': row['request_id'], '_time': row['accepted_at'] or row['last_attempt'] or 0})
-        rows.extend(self._test_row(row, actor.user_id) for row in tests if row['kind'] in ('email', 'notification'))
-        rows.sort(key=lambda row: row['_time'], reverse=True)
-        for row in rows:
-            row.pop('_time', None)
-        return rows[:100]
+                         'request_id': row['request_id']})
+        return rows, cursor
 
     def _test_row(self, row, user_id):
         state = row['state']
@@ -229,22 +234,30 @@ class Routes:
         return {'batch_id': 'test:' + row['id'], 'provider': 'email' if row['kind'] == 'email' else 'pushover',
                 'destination_id': user_id, 'destination': 'Your account', 'label': label, 'tone': tone,
                 'when': self._when(row['finished_at'] or row['reserved_at']), 'event_label': 'Test notification',
-                'review_needed': state == 'review', 'can_retry': False, 'request_id': row['request_id'],
-                '_time': row['finished_at'] or row['reserved_at']}
+                'review_needed': state == 'review', 'can_retry': False, 'request_id': row['request_id']}
 
-    def render_page(self, *, error=None, status=200, expanded_provider='', expanded_recipient='', new_recipient_email=''):
+    def render_page(self, *, error=None, status=200, expanded_provider='', expanded_recipient='', new_recipient_email='',
+                    push_draft=None, collection_error=None):
         denied = self._guard(owner=True)
         if denied:
             return denied
         try:
             settings, actor = self._settings(), self.adapter.actor()
             context, profiles = self._recipients()
-            tests = settings.test_views(actor)
+            try:
+                rows, cursor = self._delivery_rows(profiles, actor)
+            except ValueError:
+                return self._response('Invalid delivery history position.', 400)
+            context.update(delivery_rows=rows, delivery_cursor=cursor, csrf_token=self.adapter.csrf_token())
+            if request.method == 'GET' and request.headers.get('X-Keep-History') == 'deliveries':
+                return self._response(render_template('delivery_history.html', **context))
             push = self.pushover_context()
-            context.update(push, push_groups=PUSH_GROUPS, include_own=notifications.INCLUDE_OWN,
+            context.update(push, push_form=push_draft or push['push_preferences'],
+                           collection_errors=COLLECTION_ERRORS, collection_error=collection_error,
+                           keep_events=notifications.KEEP_EVENTS, media_events=notifications.MEDIA_EVENTS,
+                           push_groups=PUSH_GROUPS, include_own=notifications.INCLUDE_OWN,
                            pushover_installation=settings.installation_view(), owner_push=push['push_preferences'],
-                           email_installation=self._email_installation(settings, actor),
-                           delivery_rows=self._delivery_rows(profiles, tests, actor))
+                           email_installation=self._email_installation(settings, actor))
         except PermissionError:
             return self._response(ACCESS_ERROR, 403)
         except (sqlite3.Error, OSError, ValueError):
@@ -389,6 +402,13 @@ class Routes:
                 collections = ({int(value) for value in form.getlist('pushover_collection_id')}
                                if enabled or 'pushover_collection_id' in form else previous['collections'])
                 events = set(form.getlist('pushover_event')) if enabled or 'pushover_event' in form else previous['events']
+                # Only redisplay non-secret fields. Never put submitted keys in HTML or session data.
+                result['push_draft'] = dict(enabled=enabled, events=events, collections=collections,
+                                            device=form.get('device', previous['device'])[:25])
+                if enabled and not collections and events & notifications.COLLECTION_EVENTS:
+                    group = 'keep' if events & notifications.KEEP_EVENTS else 'media'
+                    result['collection_error'] = result['error'] = COLLECTION_ERRORS[group]
+                    return result
                 settings.save_preferences(actor, enabled=enabled, collections=collections, events=events,
                     available_collections=self.adapter.collections(), key_mode=form.get('key_mode', 'keep'),
                     user_key=form.get('user_key', ''), device=form.get('device'), now=self.now())
@@ -417,7 +437,8 @@ class Routes:
             return result['response']
         if result['saved']:
             return self._redirect('Pushover delivery settings saved.', provider='pushover')
-        return self.render_page(error=result['error'], status=400, expanded_provider='pushover')
+        return self.render_page(error=result['error'], status=400, expanded_provider='pushover',
+                                push_draft=result.get('push_draft'), collection_error=result.get('collection_error'))
 
     def review(self):
         denied = self._guard(owner=True, csrf=True)
@@ -436,7 +457,7 @@ class Routes:
         try:
             if batch.startswith('test:'):
                 test_id, actor, settings = batch[5:], self.adapter.actor(), self._settings(initialize=True)
-                view = next((row for row in settings.test_views(actor) if row['id'] == test_id), None)
+                view = next((row for row in settings.test_views(actor, test_id=test_id) if row['id'] == test_id), None)
                 if (not TEST_ID.fullmatch(test_id) or destination != actor.user_id or not view or action != 'discard'
                         or view['kind'] != ('email' if provider == 'email' else 'notification')):
                     return self.render_page(error='That test delivery is unavailable for review.', status=404)

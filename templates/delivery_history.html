@@ -1,0 +1,24 @@
+<div data-history="deliveries">
+  {% for delivery in delivery_rows %}
+  <article class="notification-delivery">
+    <div class="notification-delivery-main"><div class="notification-delivery-title"><strong>{{ delivery.event_label }}</strong><span class="notification-delivery-state status-badge" data-status="{{ {'success':'ok', 'warning':'warn', 'error':'error'}.get(delivery.tone, 'neutral') }}">{{ 'Delivery needs review' if delivery.review_needed else delivery.label }}</span></div>
+      <p>{{ 'Pushover' if delivery.provider == 'pushover' else 'Email' }} · {{ delivery.destination }}</p><time>{{ delivery.when }}</time>
+    </div>
+    {% if delivery.review_needed %}
+    <form class="notification-review" method="post" action="/settings/notifications/review" data-delivery-review>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="batch_id" value="{{ delivery.batch_id }}">
+      <input type="hidden" name="provider" value="{{ delivery.provider }}">
+      <input type="hidden" name="destination_id" value="{{ delivery.destination_id }}">
+      <input type="hidden" name="request_id" value="{{ delivery.request_id }}">
+      {% if delivery.can_retry %}<label class="notification-review-confirm"><input type="checkbox" name="confirm_duplicate" value="1" data-review-confirm>Resending may deliver a duplicate.</label>{% endif %}
+      <div class="notification-actions"><button class="notification-button secondary" name="action" value="discard" type="submit">Discard</button>{% if delivery.can_retry %}<button class="notification-button secondary" name="action" value="retry" type="submit" data-review-retry>Resend</button>{% endif %}</div>
+      <p class="notification-review-error" role="alert" hidden>Confirm the possible duplicate before resending.</p>
+    </form>
+    {% endif %}
+  </article>
+  {% else %}<p class="help">No deliveries yet.</p>{% endfor %}
+  {% if delivery_cursor %}
+  <div class="history-more"><a class="notification-button secondary" data-older href="/settings/notifications?before={{ delivery_cursor|urlencode }}#recent-deliveries">Load older deliveries</a></div>
+  {% endif %}
+</div>

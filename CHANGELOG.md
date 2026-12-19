@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.33.0 — 2026-12-19
+
+- Load older entries in Activity and Recent deliveries without losing your place or changing filters.
+- Highlight missing collections and keep your Pushover choices when a save fails.
+- Read changelogs in About and open the license and third-party notices on GitHub.
+
 ## 2.32.0 — 2026-12-19
 
 - Choose Pushover alerts for new Keeps, removals, extensions and indefinite Keeps. See who made each change and optionally include your own actions.

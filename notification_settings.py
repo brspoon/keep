@@ -503,7 +503,7 @@ class Settings:
                     state='reserved' AND kind IN ('notification','email') AND reserved_at<?)""",
                 (now, test_id, actor.user_id, now - pushover.REQUEST_BUDGET - 30)).rowcount)
 
-    def test_views(self, actor):
+    def test_views(self, actor, *, test_id=None):
         try:
             token_scope = self._credential_scope(self._effective('PUSHOVER_APP_TOKEN'))
         except ValueError:
@@ -516,7 +516,8 @@ class Settings:
             email = self._email_test_address(db, profile)
             email_generation = self.email_generation(self._email_id(email)) if email else None
             rows = db.execute('''SELECT id,kind,reserved_at,finished_at,state,error_code,request_id,credential_scope,destination_generation
-                FROM notification_test_attempts WHERE user_id=? ORDER BY reserved_at DESC LIMIT 10''', (actor.user_id,)).fetchall()
+                FROM notification_test_attempts WHERE user_id=? AND (? IS NULL OR id=?)
+                ORDER BY reserved_at DESC LIMIT 10''', (actor.user_id, test_id, test_id)).fetchall()
         return [{**{key: row[key] for key in ('id','kind','reserved_at','finished_at','state','error_code','request_id')},
                  'current': (row['destination_generation'] == email_generation if row['kind'] == 'email' else
                              bool(preference and row['credential_scope'] == token_scope and row['destination_generation'] == preference[0])),

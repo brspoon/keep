@@ -821,6 +821,46 @@ class Store:
         self._settle(batch_id, now)
         return bool(changed)
 
+    def history(self, user_id, before=None):
+        """Merge owner tests and dispatches by creation time with stable ties."""
+        with closing(self._connect(read_only=True)) as db:
+            tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            queries = []
+            params = {}
+            if 'notification_dispatches' in tables:
+                queries.append("""SELECT d.created_at AS stamp, 0 AS test, d.rowid AS seq,
+                    d.batch_id, d.provider, d.destination_id, d.state, d.request_id,
+                    d.last_attempt, d.accepted_at, e.kind AS event_kind
+                    FROM notification_dispatches d LEFT JOIN notification_operational_events e
+                    ON e.batch_id=d.batch_id""")
+            if 'notification_test_attempts' in tables:
+                queries.append("""SELECT reserved_at AS stamp, 1 AS test, rowid AS seq,
+                    id AS batch_id, kind AS provider, user_id AS destination_id, state, request_id,
+                    reserved_at AS last_attempt, finished_at AS accepted_at, NULL AS event_kind
+                    FROM notification_test_attempts WHERE user_id=:actor AND kind IN ('notification','email')""")
+                params['actor'] = user_id
+            if not queries:
+                return [], None
+            query = 'SELECT * FROM (' + ' UNION ALL '.join(queries) + ')'
+            if before:
+                if len(before) > 60:
+                    raise ValueError('Invalid history cursor')
+                stamp, test, seq = before.split(':')
+                if not math.isfinite(float(stamp)) or test not in ('0', '1') or not 0 < int(seq) < 2**63:
+                    raise ValueError('Invalid history cursor')
+                params.update(stamp=float(stamp), test=int(test), seq=int(seq))
+                query += ' WHERE (stamp,test,seq) < (:stamp,:test,:seq)'
+            rows = [dict(row) for row in db.execute(query + ' ORDER BY stamp DESC,test DESC,seq DESC LIMIT 26', params)]
+        cursor = None
+        if len(rows) > 25:
+            rows.pop()
+            last = rows[-1]
+            cursor = f"{last['stamp']}:{last['test']}:{last['seq']}"
+        for row in rows:
+            if not isinstance(row['request_id'], str) or not REQUEST_ID.fullmatch(row['request_id']):
+                row['request_id'] = None
+        return rows, cursor
+
     def snapshot(self, *, batch_id=None, limit=100):
         """Read-only safe status; credentials/messages/raw provider errors excluded."""
         if type(limit) is not int or not 1 <= limit <= 500:

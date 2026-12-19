@@ -77,7 +77,7 @@
   });
   document.addEventListener('click', event => {
     const link = event.target.closest('a[href]');
-    if (link && prompt && !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && !link.target && !link.hasAttribute('download') && link.getAttribute('aria-haspopup') !== 'dialog') {
+    if (link && prompt && !link.hasAttribute('data-older') && !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && !link.target && !link.hasAttribute('download') && link.getAttribute('aria-haspopup') !== 'dialog') {
       const destination = new URL(link.href, location.href);
       if (destination.href.split('#')[0] !== location.href.split('#')[0] && changedForms().length) {
         event.preventDefault(); event.stopImmediatePropagation();

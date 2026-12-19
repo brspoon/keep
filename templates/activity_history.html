@@ -1,0 +1,11 @@
+        <div class="activity-list" data-history="activity">
+        {% for activity in activities %}
+            <div class="activity-row"><span class="activity-when">{{ activity.when }}</span>
+                <span class="activity-actor">{{ activity.actor_name }}</span>
+                <span>{{ activity.description }}</span></div>
+        {% else %}<div class="empty">No activity has been recorded yet.</div>{% endfor %}
+
+        {% if more_activity %}
+        <div class="history-more"><a class="notification-button secondary" data-older href="/settings/activity?filter={{ activity_filter }}&amp;before={{ activities[-1].id }}">Load older activity</a></div>
+        {% endif %}
+        </div>
