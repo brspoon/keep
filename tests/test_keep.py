@@ -653,7 +653,7 @@ class KeepTests(unittest.TestCase):
         with closing(keep.attribution_db()) as db, db:
             db.execute('UPDATE keep_schedules SET expires_at=NULL')
         page = self.client.get('/kept').get_data(as_text=True)
-        self.assertIn('aria-label="Kept indefinitely"', page)
+        self.assertIn('role="img" aria-label="Kept indefinitely"', page)
         self.assertIn('<span aria-hidden="true">∞</span>', page)
         self.assertIn('data-is-temporary="false"', page)
 

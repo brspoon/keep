@@ -2929,7 +2929,7 @@ def home():
                             </div>
                             {% else %}
                             <div class="days-left-badge keep-policy-badge indefinite"
-                                 aria-label="Kept indefinitely" title="Kept indefinitely">
+                                 role="img" aria-label="Kept indefinitely" title="Kept indefinitely">
                                 <span aria-hidden="true">∞</span>
                             </div>
                             {% endif %}
