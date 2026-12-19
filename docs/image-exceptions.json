@@ -71,7 +71,7 @@
     "scripts/dhi_openssl_packages.py": "abbcf9b45d7fac1cab18eee1c93092e30bf0989135ef134a8b9a82e7231937a1",
     "scripts/check_vendor_openssl_sources.py": "62c60d679ac29c0c3cd91cbbb22175cbdca0b915742aa58d08ad3691d4b06b1d",
     "docs/openssl-vendor-source-candidate.json": "0e7f2b1281da53da6375442b2e2e53e0bb09f7551cca493cb918ea0bfbcabc92",
-    "docs/licenses/os/manifest.json": "9e1a327d9d19c5bf666357a022159386ca44f664287ec7dc61b40cb948968cfd"
+    "docs/licenses/os/manifest.json": "dc513dcb5af4473407613a0bf1cb9ad151059fe6df90e077db410fde720e46da"
   },
   "exceptions": {
     "CVE-2025-15367": {
