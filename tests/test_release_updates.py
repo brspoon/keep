@@ -216,6 +216,8 @@ class ReleaseUpdateTests(unittest.TestCase):
         self.session.get.side_effect = [Response(status=304), Response(status=304)]
         self.assertEqual(self.store.check(now=160, force=True)['status'], 'success')
         self.assertEqual(self.session.get.call_args_list[0].kwargs['headers']['If-None-Match'], '"latest"')
+        self.assertEqual(self.store.snapshot('2.10.0', now=160)['releases'][0]['notes'],
+                         'Unrendered remote markdown')
         self.assertEqual(self.session.get.call_args_list[1].kwargs['headers']['If-None-Match'], '"recent"')
         self.assertEqual(self.store.snapshot('2.10.0', now=160)['comparison'], 'up_to_date')
         with sqlite3.connect(self.path) as db:

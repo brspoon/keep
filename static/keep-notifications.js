@@ -69,7 +69,7 @@
     window.addEventListener('pageshow', sync);
     sync();
   });
-  document.querySelectorAll('[data-delivery-review]').forEach(form => {
+  const bindReview = form => {
     const confirm = form.querySelector('[data-review-confirm]');
     const retry = form.querySelector('[data-review-retry]');
     const error = form.querySelector('.notification-review-error');
@@ -83,6 +83,45 @@
       confirm.focus({ preventScroll: true });
     });
     window.addEventListener('pageshow', () => { error.hidden = true; });
+  };
+  document.querySelectorAll('[data-delivery-review]').forEach(bindReview);
+  document.querySelectorAll('[data-history]').forEach(list => {
+    let loading = false;
+    list.addEventListener('click', async event => {
+      const link = event.target.closest('a[data-older]');
+      if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      if (loading) return;
+      loading = true;
+      const label = link.textContent;
+      link.textContent = 'Loading…';
+      link.setAttribute('aria-disabled', 'true');
+      try {
+        const response = await fetch(link.href, {
+          headers: { 'X-Keep-History': list.dataset.history }, redirect: 'error', cache: 'no-store'
+        });
+        if (!response.ok) throw new Error();
+        const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const next = doc.querySelector('[data-history]');
+        if (!next || next.dataset.history !== list.dataset.history) throw new Error();
+        const first = next.firstElementChild;
+        next.querySelectorAll('[data-delivery-review]').forEach(bindReview);
+        const focus = document.activeElement === link;
+        link.parentElement.replaceWith(...next.children);
+        if (focus && first) {
+          first.tabIndex = -1;
+          first.focus({ preventScroll: true });
+        }
+      } catch {
+        link.textContent = label;
+        link.removeAttribute('aria-disabled');
+        const message = 'Could not load older entries. Please try again.';
+        if (window.showToast) window.showToast(message, 'error');
+        else link.textContent = message;
+      } finally {
+        loading = false;
+      }
+    });
   });
   document.querySelectorAll('[data-notification-test]').forEach(form => {
     const button = form.querySelector('button[type="submit"]');

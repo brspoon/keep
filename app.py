@@ -5311,10 +5311,9 @@ def render_settings_section(section, *, error=None, expanded_recipient='', new_r
     activity_filter = request.args.get("filter", "all")
     if activity_filter not in activity_filters:
         activity_filter = "all"
-    try:
-        activity_page = max(1, int(request.args.get("page", "1")))
-    except ValueError:
-        activity_page = 1
+    before = request.args.get("before", type=int)
+    if before is not None and not 0 < before < 2**63:
+        before = None
     activity_page_size = 50
     activity_where = activity_filters[activity_filter][1]
     with closing(attribution_db()) as db:
@@ -5359,15 +5358,12 @@ def render_settings_section(section, *, error=None, expanded_recipient='', new_r
                     search_names.extend(aliases)
             recipient["names"] = list(names.values())
             recipient["search_text"] = " ".join([recipient["email"], *search_names])
-        activity_count = db.execute(
-            f"SELECT COUNT(*) FROM activity_log {activity_where}"
-        ).fetchone()[0]
-        activity_pages = max(1, (activity_count + activity_page_size - 1) // activity_page_size)
-        activity_page = min(activity_page, activity_pages)
-        activities = [dict(row) for row in db.execute(f"""SELECT occurred_at, actor_id, actor_name,
-            action, description FROM activity_log {activity_where}
-            ORDER BY id DESC LIMIT ? OFFSET ?""",
-            (activity_page_size, (activity_page - 1) * activity_page_size))]
+        condition = activity_where.removeprefix("WHERE ") or "1"
+        activities = [dict(row) for row in db.execute(f"""SELECT id, occurred_at, actor_id, actor_name,
+            action, description FROM activity_log WHERE ({condition}) AND id < ?
+            ORDER BY id DESC LIMIT ?""", (before or 2**63 - 1, activity_page_size + 1))]
+        more_activity = len(activities) > activity_page_size
+        activities = activities[:activity_page_size]
         # Older API-key events recorded only an opaque ID and a different alias.
         # Improve their presentation without changing the original audit rows.
         verbs = {'api-key-create': 'Created', 'api-key-revoke': 'Revoked',
@@ -5421,6 +5417,9 @@ def render_settings_section(section, *, error=None, expanded_recipient='', new_r
             user['can_delete_media'] = bool(user['can_delete_media'] or library_state['automatic'])
     for activity in activities:
         activity["when"] = relative_timestamp(activity["occurred_at"])
+    if section == 'activity' and request.headers.get('X-Keep-History') == 'activity':
+        return render_template('activity_history.html', activities=activities, activity_filter=activity_filter,
+                               more_activity=more_activity), 200, {'Cache-Control': 'no-store'}
     due_text = "No email pending"
     if newest:
         seconds = max(0, int(newest + DIGEST_QUIET_SECONDS - time.time()))
@@ -5559,14 +5558,11 @@ def render_settings_section(section, *, error=None, expanded_recipient='', new_r
         .activity-row:first-child { border-top:0; }
         .activity-when,.activity-actor { color:var(--muted); }
         .activity-filters { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
-        .activity-filters a,.pager a,.pager span { padding:8px 11px; border:1px solid var(--border);
+        .activity-filters a { padding:8px 11px; border:1px solid var(--border);
             border-radius:9px; color:var(--muted); background:var(--surface-2);
             text-decoration:none; font-size:11px; font-weight:750; }
         .activity-filters a.active { border-color:rgba(245,166,35,.45); color:#ffc45f;
             background:rgba(245,166,35,.1); }
-        .pager { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:18px; }
-        .pager span { border-color:transparent; background:transparent; }
-        .pager .disabled { opacity:.38; pointer-events:none; }
         .add-form { display:grid; grid-template-columns:1fr auto; gap:12px; margin-top:16px; }
         .add-form input { margin:0; }
         .account-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
@@ -5796,18 +5792,7 @@ def render_settings_section(section, *, error=None, expanded_recipient='', new_r
                 <a href="/settings/activity?filter={{ filter_key }}" class="{% if activity_filter == filter_key %}active{% endif %}">{{ filter_data[0] }}</a>
             {% endfor %}
             </div></div></div>
-        <div class="activity-list">
-        {% for activity in activities %}
-            <div class="activity-row"><span class="activity-when">{{ activity.when }}</span>
-                <span class="activity-actor">{{ activity.actor_name }}</span>
-                <span>{{ activity.description }}</span></div>
-        {% else %}<div class="empty">No activity has been recorded yet.</div>{% endfor %}
-        </div>
-        <div class="pager">
-            {% if activity_page > 1 %}<a href="/settings/activity?filter={{ activity_filter }}&amp;page={{ activity_page - 1 }}">Previous</a>{% else %}<a class="disabled" aria-disabled="true">Previous</a>{% endif %}
-            <span>Page {{ activity_page }} of {{ activity_pages }}</span>
-            {% if activity_page < activity_pages %}<a href="/settings/activity?filter={{ activity_filter }}&amp;page={{ activity_page + 1 }}">Next</a>{% else %}<a class="disabled" aria-disabled="true">Next</a>{% endif %}
-        </div>
+        {% include 'activity_history.html' %}
     </section>
     {% endif %}
     <script>
@@ -5848,7 +5833,7 @@ def render_settings_section(section, *, error=None, expanded_recipient='', new_r
                                           "activity": "Activity"}[section],
         users=users, recipients=recipients, activities=activities,
         activity_filters=activity_filters, activity_filter=activity_filter,
-        activity_page=activity_page, activity_pages=activity_pages,
+        more_activity=more_activity,
         collections=get_collections(), active_recipients=sum(r["enabled"] for r in recipients),
         pending=pending, held=held, due_text=due_text, notice=notice,
         settings_error=settings_error, settings_error_email=settings_error_email,

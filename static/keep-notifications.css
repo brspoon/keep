@@ -138,3 +138,12 @@
 @media(prefers-reduced-motion:reduce) {
   :is(.preferences-ui,.preferences-dialog) .notification-preferences .topics { transition:none; }
 }
+
+.history-more { display:flex; justify-content:center; margin-top:18px; }
+.history-more a[data-older] {
+  display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:10px 16px;
+  border:1px solid var(--border); border-radius:10px; background:var(--surface-2);
+  font-size:14px; font-weight:600; color:var(--text); text-decoration:none;
+}
+.history-more a[data-older]:is(:hover,:focus-visible) { background:var(--surface-hover); border-color:var(--border-hover); }
+.history-more a[aria-disabled] { opacity:.65; cursor:wait; }

@@ -171,6 +171,36 @@ class NotificationRoutesTests(unittest.TestCase):
                 (batch_id,provider,destination_id,generation,state,created_at,last_attempt,error_code)
                 VALUES (?,?,?,'generation',?,100,110,'email_uncertain')''', (batch, provider, destination, state))
 
+    def test_history_loads_older_deliveries_with_tied_dates(self):
+        for index in range(29):
+            self.held_delivery(batch=f'row-{index}', destination=f'user{index}@example.test')
+        first = self.client.get('/settings/notifications')
+        self.assertEqual(first.text.count('class="notification-delivery"'), 25)
+        self.assertIn('Load older deliveries', first.text)
+        cursor = first.text.split('/settings/notifications?before=')[1].split('#')[0]
+        self.held_delivery(batch='new', destination='new@example.test')
+        second = self.client.get('/settings/notifications?before=' + cursor,
+                                 headers={'X-Keep-History': 'deliveries'})
+        self.assertEqual(second.text.count('class="notification-delivery"'), 4)
+        self.assertNotIn('Load older deliveries', second.text)
+        self.assertIn('user0@example.test', second.text)
+        self.assertNotIn('new@example.test', second.text)
+        self.assertNotIn('user4@example.test', second.text)
+        self.assertIn('data-delivery-review', second.text)
+
+    def test_history_includes_older_owner_tests_but_no_other_users_or_credentials(self):
+        with sqlite3.connect(self.path) as db:
+            db.executemany("""INSERT INTO notification_test_attempts
+                (id,user_id,kind,credential_scope,destination_generation,reserved_at,state)
+                VALUES (?,?,'notification','sensitive-value','generation',100,'review')""",
+                [(f'{i:032x}', 'owner') for i in range(27)] + [('f' * 32, 'viewer')])
+        first, cursor = self.core.history('owner')
+        second, end = self.core.history('owner', cursor)
+        self.assertEqual((len(first), len(second), end), (25, 2, None))
+        self.assertEqual({r['batch_id'] for r in first + second}, {f'{i:032x}' for i in range(27)})
+        self.assertNotIn('sensitive-value', str(first + second))
+        self.assertEqual(self.client.get('/settings/notifications?before=invalid').status_code, 400)
+
     def test_owner_page_and_preferences_reads_do_not_send_or_write_storage(self):
         self.install()
         self.push_preferences()

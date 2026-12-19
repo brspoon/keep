@@ -827,12 +827,20 @@ class SettingsTests(unittest.TestCase):
             db.execute("""INSERT INTO activity_log(actor_id, actor_name, action, description)
                 VALUES ('7', 'Owner', 'recipient-added', 'Added email recipient')""")
         first = self.client.get('/settings/activity?filter=keeps').get_data(as_text=True)
-        self.assertIn('Page 1 of 2', first)
-        self.assertIn('filter=keeps&amp;page=2', first)
+        self.assertIn('Load older activity', first)
+        self.assertIn('filter=keeps&amp;before=', first)
         self.assertNotIn('Added email recipient', first)
-        second = self.client.get('/settings/activity?filter=keeps&page=2').get_data(as_text=True)
-        self.assertIn('Page 2 of 2', second)
-        self.assertIn('filter=keeps&amp;page=1', second)
+        self.assertEqual(first.count('class="activity-row"'), 50)
+        cursor = first.split('filter=keeps&amp;before=')[1].split('"')[0]
+        with closing(keep.attribution_db()) as db, db:
+            db.execute("INSERT INTO activity_log(action,description) VALUES ('keep-added','New Keep')")
+        second = self.client.get('/settings/activity?filter=keeps&before=' + cursor,
+                                 headers={'X-Keep-History': 'activity'}).get_data(as_text=True)
+        self.assertEqual(second.count('class="activity-row"'), 5)
+        self.assertIn('Kept title 0', second)
+        self.assertNotIn('Kept title 5', second)
+        self.assertNotIn('Load older activity', second)
+        self.assertNotIn('New Keep', second)
 
     def test_mobile_activity_options_are_filter_keys_and_unknown_filters_use_all(self):
         class FilterOptions(HTMLParser):
