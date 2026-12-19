@@ -28,12 +28,19 @@ html.alphabet-scroller-ready { scroll-padding-top:var(--browse-offset,80px); }
   outline:2px solid var(--focus,var(--accent)); outline-offset:2px;
 }
 .library-ui .alphabet-side-letter:focus-visible { outline-offset:-2px; }
+.library-management-ui .alphabet-jump { display:none; }
 @media(min-width:701px) {
   .library-ui.alphabet-scroller-ready .media-view { padding-right:calc(52px + env(safe-area-inset-right)); }
   .library-ui.alphabet-scroller-ready .back-to-top { right:max(64px,calc(env(safe-area-inset-right) + 56px)); }
 }
 @media(max-width:700px) {
   .library-ui .alphabet-side-navigation { display:none; }
+  .library-management-ui .section-header h2 { min-width:0; overflow-wrap:anywhere; }
+  .library-management-ui .alphabet-jump:not([hidden]) {
+    display:block; flex:none; margin-left:auto; width:5em; min-height:var(--target-size);
+    padding:0 var(--space-2); font-size:var(--text-body); font-weight:600;
+    border:1px solid var(--border); color:var(--text); background-color:var(--surface);
+  }
 }
 @media(prefers-reduced-motion:reduce) {
   .library-ui .alphabet-side-navigation { scroll-behavior:auto; }
