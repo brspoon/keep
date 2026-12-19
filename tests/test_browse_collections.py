@@ -1,5 +1,6 @@
 import copy
 import re
+import threading
 import unittest
 from html.parser import HTMLParser
 from unittest.mock import patch
@@ -131,6 +132,38 @@ class BrowseCollectionsTests(unittest.TestCase):
                  patch.object(keep, 'get_collection_delete_after_days', return_value=30):
                 self.assertEqual([item['mediaServerId'] for item in build()[0]['items']],
                                  ['3', '4', '2', '1'])
+
+    def test_library_overlaps_inventory_and_membership_without_sharing_session(self):
+        libraries = [{'service': service, 'library_key': service, 'name': service}
+                     for service in ('radarr', 'sonarr')]
+        ready = threading.Barrier(3, timeout=3)
+
+        def inventory(service, settings):
+            self.assertEqual(settings('RADARR_URL'), 'http://snapshot')
+            ready.wait()
+            if service == 'sonarr':
+                raise ValueError('offline')
+            return []
+
+        def membership():
+            ready.wait()
+            return {}
+
+        with (
+            keep.app.test_request_context('/library'),
+            patch.object(keep, 'media_libraries', return_value=libraries),
+            patch.object(keep, 'granted_library_keys', return_value={'radarr', 'sonarr'}),
+            patch.object(keep, 'user_capabilities', return_value={'delete_any': True}),
+            patch.object(keep, 'library_artwork_cache'),
+            patch.object(keep, 'leaving_membership', side_effect=membership),
+            patch.object(keep.media_services, 'list_media', side_effect=inventory),
+        ):
+            token = keep._settings_snapshot.set({'RADARR_URL': 'http://snapshot'})
+            try:
+                sections = keep.build_library_sections()
+            finally:
+                keep._settings_snapshot.reset(token)
+        self.assertEqual([bool(section['error']) for section in sections], [False, True])
 
     def test_manage_library_only_renders_sections_and_links_with_items(self):
         item = {'id': 1, 'title': 'Alpha', 'year': 2026, 'service': 'radarr',

@@ -18,6 +18,23 @@ class BootstrapTests(unittest.TestCase):
         self.path = self.directory.name + '/test.sqlite3'
         self.store = Onboarding(self.path)
 
+    def test_cleanup_only_requests_a_writer_for_expired_records(self):
+        self.store.issue()
+        self.store.put_flow('browser', 'login', {})
+        with patch.object(self.store, 'db', wraps=self.store.db) as connections:
+            self.store.cleanup()
+            connections.assert_called_once_with(write=False)
+        with self.store.db() as db:
+            db.execute('UPDATE plex_flows SET expires=0')
+        self.store.cleanup()
+        with self.store.db() as db:
+            self.assertIsNone(db.execute('SELECT 1 FROM plex_flows').fetchone())
+            self.assertIsNotNone(db.execute('SELECT 1 FROM bootstrap').fetchone())
+            db.execute('UPDATE bootstrap SET expires=0')
+        self.store.cleanup()
+        with self.store.db(write=False) as db:
+            self.assertIsNone(db.execute('SELECT 1 FROM bootstrap').fetchone())
+
     def test_code_is_hashed_rotated_and_single_use(self):
         old = self.store.issue()
         code = self.store.issue()

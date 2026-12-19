@@ -3730,21 +3730,36 @@ def build_library_sections(*, forecast_inputs=None):
     allowed = granted_library_keys()
     all_libraries = media_libraries()
     capabilities = user_capabilities()
-    try:
-        membership = leaving_membership()
-    except (ValueError, requests.RequestException):
-        membership = {}
-        if forecast_inputs is not None:
-            raise
+    libraries = [library for library in all_libraries if library["library_key"] in allowed]
+    by_service = {}
+    for library in libraries:
+        by_service.setdefault(library["service"], []).append(library)
+
+    # Fetch only granted services. Workers share the connection snapshot,
+    # never the Flask session, request cache or database connections.
+    settings = _settings_snapshot.get()
+
+    def load_inventory(service):
+        token = _settings_snapshot.set(settings)
+        try:
+            return media_services.list_media(service, connection_value)
+        finally:
+            _settings_snapshot.reset(token)
+
+    with ThreadPoolExecutor(max_workers=2, thread_name_prefix='library-inventory') as pool:
+        inventories = {service: pool.submit(load_inventory, service) for service in by_service}
+        try:
+            membership = leaving_membership()
+        except (ValueError, requests.RequestException):
+            membership = {}
+            if forecast_inputs is not None:
+                raise
+
     retention = {}
     with closing(attribution_db()) as db:
         schedules = {(row['collection_id'], row['media_id']): row['expires_at']
                      for row in db.execute('SELECT collection_id, media_id, expires_at FROM keep_schedules')}
     unrestricted = capabilities['delete_any']
-    libraries = [library for library in all_libraries if library["library_key"] in allowed]
-    by_service = {}
-    for library in libraries:
-        by_service.setdefault(library["service"], []).append(library)
     sections = []
     snapshot, identities = None, None
     if not unrestricted:
@@ -3753,7 +3768,7 @@ def build_library_sections(*, forecast_inputs=None):
         identities = store.identities(connection_value, snapshot, seerr_profiles())
     for service, service_libraries in by_service.items():
         try:
-            inventory = media_services.list_media(service, connection_value)
+            inventory = inventories[service].result()
             cache.remember_inventory(artwork_cache.namespace(service, connection_value), inventory)
             error = ""
         except (ValueError, requests.RequestException):
