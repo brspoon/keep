@@ -86,6 +86,12 @@ App updates and restarts are performed on the Docker host. If you previously
 enrolled a maintenance helper, read the [retirement guide](docs/MAINTENANCE.md)
 before upgrading.
 
+## Support Keep
+
+If Keep has saved something on your watchlist, you can support its development on GitHub.
+
+[![Buy me a coffee](docs/branding/coffee.svg)](https://github.com/sponsors/brspoon?frequency=one-time)
+
 ## Guides
 
 - [Features and access](docs/FEATURES.md) — understand sign-in, permissions, Keep protection, library cleanup, and integrations.
