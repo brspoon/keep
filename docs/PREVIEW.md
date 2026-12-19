@@ -52,17 +52,17 @@ See protected titles, who kept them, and how long their Keeps last. Switch betwe
 
 ![Keep's Kept page in dark mode, with keeper names, protection countdowns, All Keeps and My Keeps filters, and controls to manage or remove a Keep.](screenshots/kept.png)
 
-## My Keeps when empty — light mode
+## Kept when empty — light mode
 
-If you haven't kept any titles yet, **My Keeps** shows a note pointing you back to Leaving. Empty collections and their shortcuts stay hidden so the page focuses on what you can do next.
+When there are no protected titles, **Kept** points you back to Leaving.
 
-![Keep's empty My Keeps page in light mode, with the My Keeps filter selected, the Keep icon, and a note suggesting finding a favorite in Leaving.](screenshots/kept-empty-light.png)
+![The empty Kept page in light mode with the Keep icon and a reminder to find a favorite in Leaving.](screenshots/kept-empty-light.png)
 
-## Manage Library — light mode
+## Manage Library — dark mode
 
 Review downloaded titles and their file sizes, search across your granted libraries, and choose what you no longer want. Deletion permanently removes media files and requires confirmation; your permissions determine which titles and actions are available.
 
-![Keep's Manage Library page in light mode, with library shortcuts, search, movie file sizes, and Delete buttons.](screenshots/manage-library.png)
+![Keep's Manage Library page in dark mode, with library shortcuts, search, movie file sizes, and Delete buttons.](screenshots/manage-library.png)
 
 ## Manage seasons — dark mode
 
@@ -74,4 +74,4 @@ Choose downloaded seasons individually, compare their episode counts and file si
 
 Review the selected season before permanently removing its files. Confirming deletion also turns off automatic downloads for that season; the series and other seasons remain. Confirm with **Delete 1 season**, or choose **Back to seasons** to change your selection.
 
-![Keep's season-deletion confirmation in dark mode, reviewing one selected season, explaining permanent file removal, and offering Delete 1 season or Back to seasons.](screenshots/confirm-season-deletion.png)
+![Keep's season-deletion confirmation in dark mode, reviewing Season 3 of Atlas, explaining permanent file removal, and offering Delete 1 season or Back to seasons.](screenshots/confirm-season-deletion.png)
