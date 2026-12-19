@@ -129,8 +129,7 @@ def release_context():
                        granted_libraries=granted_library_keys(), csrf_token=get_csrf_token(),
                        keep_duration_days=temporary_keep_days(),
                        announcement_version=ANNOUNCEMENT_VERSION,
-                       show_announcement=bool(profile and request.path != '/help'
-                                              and not announcement_seen(profile['plex_id'])))
+                       announcement_unread=bool(profile and not announcement_seen(profile['plex_id'])))
     return context
 
 
@@ -3320,7 +3319,7 @@ def current_account_session():
 
 
 # Change this only for a meaningful user-facing announcement, not every app version.
-ANNOUNCEMENT_VERSION = "title-status-2.16.0"
+ANNOUNCEMENT_VERSION = "browsing-refresh"
 
 
 def announcement_seen(user_id):

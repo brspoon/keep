@@ -67,3 +67,7 @@
   .faq-question>summary { min-height:54px; }
   .faq-answer { padding-right:10px; }
 }
+
+.faq-title { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.faq-title button { padding:10px 16px; min-height:44px; font:inherit; font-size:14px; font-weight:600; background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:var(--radius-control); cursor:pointer; }
+.faq-title button:hover { background:var(--surface-hover); }

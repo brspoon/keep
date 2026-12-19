@@ -43,7 +43,7 @@
   <button id="about-refresh" class="about-button secondary" type="button" hidden>Refresh status</button>
 </section>
 <section class="about-panel" aria-labelledby="about-releases-title">
-  <div class="about-section-heading"><h2 id="about-releases-title">Recent releases</h2></div>
+  <div class="about-section-heading"><h2 id="about-releases-title">Recent releases</h2><button id="whats-new-open" class="about-button secondary" type="button" aria-haspopup="dialog" aria-controls="whats-new-dialog" hidden>What’s new</button></div>
   <p id="about-releases-empty" class="about-empty" {% if about_snapshot.releases %}hidden{% endif %}>No releases checked yet.</p>
   <div id="about-releases" class="about-release-list">
     {% for release in about_snapshot.releases %}<article class="about-release">
@@ -77,4 +77,5 @@
 </dialog>
 <script type="application/json" id="about-snapshot">{{ about_snapshot|tojson }}</script>
 </main>
+{% include 'shared_whats_new.html' %}
 </body></html>
