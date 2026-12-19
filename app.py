@@ -691,10 +691,42 @@ def log_activity(action, description, actor=None):
     actor_id, actor_name = activity_actor(actor)
     try:
         with closing(attribution_db()) as db, db:
-            db.execute("""INSERT INTO activity_log(actor_id, actor_name, action, description)
-                VALUES (?, ?, ?, ?)""", (actor_id, actor_name, action, description))
+            return db.execute("""INSERT INTO activity_log(actor_id, actor_name, action, description)
+                VALUES (?, ?, ?, ?)""", (actor_id, actor_name, action, description)).lastrowid
     except sqlite3.Error:
         app.logger.error("Could not record activity %s", action)
+
+
+def queue_keep_action(activity_id, kind, collection_id, item, title, days=None):
+    """Snapshot successful user actions only for an opted-in owner."""
+    if not activity_id:
+        return
+    try:
+        settings = notification_settings_store()
+        if not settings.installation_view()['ready']:
+            return
+        collections = get_collections()
+        actor_id, _ = activity_actor()
+        payload = dict(actor_id=actor_id, owner_id=str(owner_id()), collection_id=collection_id)
+        targets = settings.destinations(available_collections=collections)
+        if not any(notifications.Store.allows_keep(t, kind, payload) for t in targets):
+            return
+        with closing(attribution_db()) as db:
+            profile = db.execute("SELECT display_name, plex_username, auth_type FROM user_profiles WHERE plex_id=?",
+                                 (actor_id,)).fetchone()
+        actor = profile['display_name'] if profile else None
+        if not actor and profile and profile['auth_type'] == 'plex':
+            actor = profile['plex_username']
+        label = ' '.join(str(title).split())[:160]
+        year = (item.get('mediaData') or {}).get('year')
+        if type(year) is int and 1800 <= year <= 9999:
+            label += f' ({year})'
+        payload.update(actor=' '.join((actor or 'Keep user').split())[:60], title=label,
+                       collection=' '.join(collections[collection_id].split())[:100], days=days)
+        notification_store().queue_keep(activity_id, kind, payload)
+    except Exception:
+        # A notification failure must never turn a completed Keep into a failed request.
+        app.logger.error('Could not queue Keep activity notification')
 
 
 def relative_timestamp(value):
@@ -891,7 +923,7 @@ def record_keeper(collection_id, media_id, user, duration="temporary", now=None,
     remember_plex_user(user)
     with closing(attribution_db()) as db, db:
         db.execute("BEGIN IMMEDIATE")
-        db.execute("""
+        attribution = db.execute("""
             INSERT INTO keep_attribution (collection_id, media_id, user_id, username)
             VALUES (?, ?, ?, ?)
             ON CONFLICT(collection_id, media_id) DO NOTHING
@@ -905,6 +937,7 @@ def record_keeper(collection_id, media_id, user, duration="temporary", now=None,
                 expires_at=excluded.expires_at, extension_available_at=NULL
         """, (str(collection_id), str(media_id),
               temporary_keep_expiry(now, days=days) if duration == "temporary" else None))
+        return bool(attribution.rowcount)
 
 
 def can_manage_keep(collection_id, media_id, user=None):
@@ -6168,8 +6201,9 @@ def remove_kept():
                        (str(collection_id), media_id))
 
         title = (exclusion.get("mediaData") or {}).get("title") or f"Plex item {media_id}"
-        log_activity("keep-removed", f"Removed {title} from Kept in {get_collections()[collection_id]}")
+        activity_id = log_activity("keep-removed", f"Removed {title} from Kept in {get_collections()[collection_id]}")
 
+        queue_keep_action(activity_id, 'KEEP_REMOVED', collection_id, exclusion, title)
         return jsonify({"status": "removed"})
     except requests.RequestException:
         return jsonify({"error": "Keep could not remove this title. Please try again."}), 502
@@ -6233,16 +6267,22 @@ def update_keep():
                     (str(collection_id), media_id, expires_at, extension_available_at))
         else:
             with closing(attribution_db()) as db, db:
-                db.execute("""INSERT INTO keep_schedules
+                changed = db.execute("""INSERT INTO keep_schedules
                     (collection_id, media_id, expires_at, extension_available_at)
                     VALUES (?, ?, NULL, NULL)
                     ON CONFLICT(collection_id, media_id) DO UPDATE SET
-                        expires_at=NULL, extension_available_at=NULL""",
-                    (str(collection_id), media_id))
+                        expires_at=NULL, extension_available_at=NULL
+                    WHERE keep_schedules.expires_at IS NOT NULL""",
+                    (str(collection_id), media_id)).rowcount
 
         title = (exclusion.get("mediaData") or {}).get("title") or f"Plex item {media_id}"
         action = "Extended" if duration == "temporary" else "Made indefinite"
-        log_activity("keep-updated", f"{action} keep for {title} in {get_collections()[collection_id]}")
+        activity_id = log_activity("keep-updated", f"{action} keep for {title} in {get_collections()[collection_id]}")
+        if duration == 'temporary':
+            kind = 'KEEP_EXTENDED' if existing and existing['expires_at'] else 'KEEP_ADDED'
+            queue_keep_action(activity_id, kind, collection_id, exclusion, title, keep_days)
+        elif changed:
+            queue_keep_action(activity_id, 'KEEP_INDEFINITE', collection_id, exclusion, title)
         return jsonify({"status": "updated", "duration": duration, "expiresAt": expires_at,
                         "extensionAvailableAt": extension_available_at, "durationDays": keep_days})
     except requests.RequestException:
@@ -6319,7 +6359,7 @@ def keep():
     change_maintainerr_exclusion(media_id, collection_id, 0)
 
     keep_days = temporary_keep_days() if duration == 'temporary' else None
-    record_keeper(collection_id, media_id, session["plex_user"], duration=duration, days=keep_days)
+    created = record_keeper(collection_id, media_id, session["plex_user"], duration=duration, days=keep_days)
     cancel_queued_notifications(collection_id, media_id)
 
     # Remove only this title's collection membership. A full rule execution
@@ -6333,8 +6373,11 @@ def keep():
 
     title = (media_item.get("mediaData") or {}).get("title") or f"Plex item {media_id}"
     duration_label = f"for {keep_days} {'day' if keep_days == 1 else 'days'}" if duration == "temporary" else "indefinitely"
-    log_activity("keep-added", f"Kept {title} {duration_label} from {get_collections()[collection_id]}")
+    activity_id = log_activity("keep-added", f"Kept {title} {duration_label} from {get_collections()[collection_id]}")
 
+    if created:
+        kind = 'KEEP_ADDED' if duration == 'temporary' else 'KEEP_INDEFINITE'
+        queue_keep_action(activity_id, kind, collection_id, media_item, title, keep_days)
     return {"status": "protected", "duration": duration, "durationDays": keep_days}, 200
 
 # Webhook events are durably queued; only the dedicated worker sends mail.

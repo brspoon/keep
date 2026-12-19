@@ -21,6 +21,17 @@ MEDIA_EVENTS = frozenset((ADDED, REMINDER))
 OPERATIONAL_EVENTS = frozenset(('CONNECTION_FAILED', 'CONNECTION_RESTORED',
                                 'JOB_FAILED', 'JOB_RESTORED', 'UPDATE_AVAILABLE'))
 EVENTS = MEDIA_EVENTS | OPERATIONAL_EVENTS
+KEEP_LABELS = {
+    'KEEP_ADDED': 'Item kept',
+    'KEEP_REMOVED': 'Item removed from Kept',
+    'KEEP_EXTENDED': 'Keep extended',
+    'KEEP_INDEFINITE': 'Item kept indefinitely',
+}
+KEEP_EVENTS = frozenset(KEEP_LABELS)
+INCLUDE_OWN = 'INCLUDE_OWN_KEEPS'
+PUSH_EVENTS = EVENTS | KEEP_EVENTS
+PUSH_OPTIONS = PUSH_EVENTS | {INCLUDE_OWN}
+COLLECTION_EVENTS = MEDIA_EVENTS | KEEP_EVENTS
 CONNECTIONS = frozenset(('plex', 'maintainerr', 'radarr', 'sonarr', 'seerr', 'tautulli', 'email', 'pushover'))
 STABLE_VERSION = re.compile(r'(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\Z')
 PROVIDERS = frozenset(('email', 'pushover'))
@@ -71,7 +82,7 @@ def _targets(values, enabled):
                 or type(target.after_queue_id) is not int or target.after_queue_id < 0
                 or not isinstance(target.collections, frozenset)
                 or any(type(cid) is not int or cid <= 0 for cid in target.collections)
-                or not isinstance(target.events, frozenset) or not target.events <= EVENTS
+                or not isinstance(target.events, frozenset) or not target.events <= (PUSH_OPTIONS if target.provider == 'pushover' else EVENTS)
                 or type(target.owner_verified) is not bool):
             raise ValueError('Invalid notification destination')
         key = (target.provider, target.id)
@@ -401,6 +412,12 @@ class Store:
             key = json.dumps((kind, entity, scope, episode, state), separators=(',', ':'))
             return self._queue_event(db, key, event_kind, {'entity': entity, 'episode': episode}, now)
 
+    def queue_keep(self, activity_id, kind, payload):
+        if kind not in KEEP_EVENTS or type(activity_id) is not int or activity_id <= 0:
+            raise ValueError('Invalid Keep activity')
+        with closing(self._connect()) as db, db:
+            return self._queue_event(db, f'keep:{activity_id}', kind, payload, time.time())
+
     def observe_update(self, version, *, now=None):
         if not isinstance(version, str) or not STABLE_VERSION.fullmatch(version):
             raise ValueError('Invalid notification release version')
@@ -408,10 +425,24 @@ class Store:
         with closing(self._connect()) as db, db:
             return self._queue_event(db, 'update:' + version, 'UPDATE_AVAILABLE', {'version': version}, now)
 
+    @staticmethod
+    def allows_keep(target, kind, payload):
+        return (target.provider == 'pushover' and target.owner_verified and kind in target.events
+                and payload.get('owner_id') == target.id
+                and payload.get('collection_id') in target.collections
+                and bool(payload.get('actor_id'))
+                and (payload['actor_id'] != target.id or INCLUDE_OWN in target.events))
+
     @classmethod
     def _owner_eligible(cls, db, event, target):
         if not target.owner_verified or event['kind'] not in target.events:
             return False
+        if event['kind'] in KEEP_EVENTS:
+            try:
+                if not cls.allows_keep(target, event['kind'], json.loads(event['payload_json'])):
+                    return False
+            except (ValueError, TypeError, AttributeError):
+                return False
         if event['kind'] in ('JOB_FAILED', 'JOB_RESTORED') and not cls._job_event_active(db, event, target):
             return False
         epoch = db.execute('''SELECT after_event_id FROM notification_destination_epochs
@@ -617,9 +648,12 @@ class Store:
     @staticmethod
     def _event_value(row):
         payload = json.loads(row['payload_json'])
-        if not isinstance(payload, dict) or row['kind'] not in OPERATIONAL_EVENTS:
+        if not isinstance(payload, dict) or row['kind'] not in OPERATIONAL_EVENTS | KEEP_EVENTS:
             raise ValueError('Invalid recorded operational event')
-        if row['kind'] == 'UPDATE_AVAILABLE':
+        if row['kind'] in KEEP_EVENTS:
+            fields = {key: payload[key] for key in
+                      ('actor', 'actor_id', 'owner_id', 'collection_id', 'collection', 'title', 'days')}
+        elif row['kind'] == 'UPDATE_AVAILABLE':
             version = payload.get('version')
             if not isinstance(version, str) or not STABLE_VERSION.fullmatch(version):
                 raise ValueError('Invalid recorded operational release')
@@ -655,6 +689,10 @@ class Store:
                     continue
                 event = self._event_value({'id': row['event_id'], 'kind': row['kind'],
                     'payload_json': row['payload_json'], 'created_at': row['event_created']})
+                if event['kind'] in KEEP_EVENTS and not self.allows_keep(target, event['kind'], event):
+                    self._cancel(row)
+                    report['cancelled'] += 1
+                    continue
                 message = callbacks.render_event(target, event)
                 refreshed = _targets(callbacks.destinations(), frozenset(callbacks.enabled_providers()) & PROVIDERS).get((target.provider, target.id))
                 if refreshed != target:
@@ -799,7 +837,7 @@ class Store:
                 FROM notification_dispatches d LEFT JOIN notification_operational_events e ON e.batch_id=d.batch_id
                 WHERE (? IS NULL OR d.batch_id=?) ORDER BY d.created_at DESC,d.provider,d.destination_id LIMIT ?''', (batch_id, batch_id, limit)).fetchall()
         return [{**dict(row), 'state': row['state'] if row['state'] in STATES else 'review',
-                 'event_kind': row['event_kind'] if row['event_kind'] in OPERATIONAL_EVENTS else 'MEDIA_DIGEST',
+                 'event_kind': row['event_kind'] if row['event_kind'] in OPERATIONAL_EVENTS | KEEP_EVENTS else 'MEDIA_DIGEST',
                  'error_code': row['error_code'] if row['error_code'] in SAFE_CODES else None,
                  'request_id': row['request_id'] if isinstance(row['request_id'], str) and REQUEST_ID.fullmatch(row['request_id']) else None}
                 for row in rows]

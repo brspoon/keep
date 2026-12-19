@@ -195,7 +195,19 @@ class Runtime:
 
     def render_event(self, target, event):
         kind = event['kind']
-        if kind == 'UPDATE_AVAILABLE':
+        if kind in notifications.KEEP_EVENTS:
+            if not notifications.Store.allows_keep(target, kind, event):
+                raise ValueError('Keep notification preferences changed')
+            actor, title, days = event['actor'], event['title'], event['days']
+            duration = f"{days} {'day' if days == 1 else 'days'}"
+            subject = 'Keep: ' + notifications.KEEP_LABELS[kind]
+            text = {
+                'KEEP_ADDED': f'{actor} kept {title} for {duration}.',
+                'KEEP_EXTENDED': f'{actor} extended the Keep for {title} by {duration}.',
+                'KEEP_REMOVED': f'{actor} removed {title} from Kept.',
+                'KEEP_INDEFINITE': f'{actor} kept {title} indefinitely.',
+            }[kind] + '\n' + event['collection']
+        elif kind == 'UPDATE_AVAILABLE':
             version = event.get('version')
             if not isinstance(version, str) or not notifications.STABLE_VERSION.fullmatch(version):
                 raise ValueError('Invalid recorded release')

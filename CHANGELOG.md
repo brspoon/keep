@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.32.0 — 2026-12-19
+
+- Choose Pushover alerts for new Keeps, removals, extensions and indefinite Keeps. See who made each change and optionally include your own actions.
+
 ## 2.31.3 — 2026-12-19
 
 - Speed up sorting by Leaving soonest or Leaving latest. Manage Library now prepares estimates in the background as you browse.

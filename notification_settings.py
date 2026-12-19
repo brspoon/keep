@@ -230,7 +230,7 @@ class Settings:
         try:
             raw_collections = json.loads(row['collections_json'])
             collections = {cid for cid in raw_collections if type(cid) is int and cid > 0} & set(available_collections)
-            events = set(json.loads(row['events_json'])) & notifications.EVENTS
+            events = set(json.loads(row['events_json'])) & notifications.PUSH_OPTIONS
         except (ValueError, TypeError, RecursionError):
             collections, events = set(), set()
         return {'enabled': bool(row['enabled']), 'configured': bool(row['user_key']),
@@ -241,7 +241,7 @@ class Settings:
             _, owner = self._actor(db, actor)
             row = db.execute('SELECT * FROM pushover_preferences WHERE user_id=?', (actor.user_id,)).fetchone() if self._has_table(db, 'pushover_preferences') else None
         view = self._preferences(row, available_collections)
-        view['events'] &= notifications.EVENTS if owner else notifications.MEDIA_EVENTS
+        view['events'] &= notifications.PUSH_OPTIONS if owner else notifications.MEDIA_EVENTS
         installation = self.installation_view()
         return {**view, 'owner_events_available': owner, 'provider_available': installation['ready'],
                 'configuration_error': installation['configuration_error'] if owner else ''}
@@ -251,8 +251,10 @@ class Settings:
         if type(enabled) is not bool or key_mode not in ('keep', 'replace', 'clear'):
             raise ValueError('Invalid Pushover preferences')
         selected, event_set = frozenset(collections), frozenset(events)
+        missing_topics = (not (event_set & notifications.PUSH_EVENTS)
+                          or (event_set & notifications.COLLECTION_EVENTS and not selected))
         if (len(selected) > 200 or any(type(cid) is not int or not 1 <= cid <= 999999999 for cid in selected)
-                or not selected <= set(available_collections) or not event_set <= notifications.EVENTS):
+                or not selected <= set(available_collections) or not event_set <= notifications.PUSH_OPTIONS):
             raise ValueError('Invalid notification collection or event preference')
         if not isinstance(user_key, str) or key_mode == 'replace' and user_key and not pushover.KEY.fullmatch(user_key):
             raise ValueError('Enter a valid Pushover user key')
@@ -268,7 +270,7 @@ class Settings:
         elif key_mode == 'replace' and user_key:
             key = user_key
         chosen_device = device if device is not None else previous['device'] if previous else ''
-        if enabled and (not key or not event_set or event_set & notifications.MEDIA_EVENTS and not selected):
+        if enabled and (not key or missing_topics):
             raise ValueError('Choose a user key, events and relevant collections or turn off Pushover.')
         provider_generation = self.synchronize(now=now)
         with closing(self._connect()) as db, db:
@@ -288,7 +290,7 @@ class Settings:
             elif key_mode == 'replace' and user_key:
                 key = user_key
             chosen_device = device if device is not None else previous['device'] if previous else ''
-            if enabled and (not key or not event_set or event_set & notifications.MEDIA_EVENTS and not selected):
+            if enabled and (not key or missing_topics):
                 raise ValueError('Choose a user key, events and relevant collections or turn off Pushover.')
             changed = (not previous or key != previous['user_key'] or chosen_device != previous['device']
                        or enabled and not previous['enabled'] or previous['provider_generation'] != provider_generation)
@@ -314,7 +316,7 @@ class Settings:
                  and profile.get('plex_access') == 'active')
         if not owner:
             return None
-        events = frozenset(view['events']) & notifications.EVENTS
+        events = frozenset(view['events']) & notifications.PUSH_OPTIONS
         return notifications.Destination('pushover', row['user_id'], row['generation'],
             frozenset(view['collections']), events, row['after_queue_id'], row['provider_generation'], owner)
 

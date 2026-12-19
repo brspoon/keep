@@ -153,6 +153,105 @@ class NotificationAppRoutesTests(TestCase):
             enabled=True, key_mode='replace', user_key='B' * 30, collections={self.cid},
             events=notifications.MEDIA_EVENTS, available_collections=keep.get_collections(), now=200)
 
+    def select_keep_events(self, *events):
+        return self.post('/settings/notifications/pushover/preferences',
+                         receive_pushover='1', pushover_event=list(events),
+                         pushover_collection_id=str(self.cid), key_mode='keep')
+
+    def test_keep_push_preferences_and_delivery(self):
+        self.install()
+        self.push()
+        page = self.client.get('/settings/notifications').get_data(as_text=True)
+        self.assertIn('Include my own Keep actions', page)
+        for event in notifications.KEEP_EVENTS | {notifications.INCLUDE_OWN}:
+            self.assertIn(f'value="{event}"', page)
+            self.assertNotIn(f'value="{event}" checked', page)
+        self.select_keep_events(*notifications.KEEP_EVENTS)
+        with closing(keep.attribution_db()) as db, db:
+            db.execute("UPDATE user_profiles SET display_name='Alex W' WHERE plex_id='7'")
+        item = self.item
+        test_keep.set_keep_duration_days(60)
+        with patch.object(keep, 'get_collection_media', return_value={'items': [item]}), \
+                patch.object(keep, 'get_collection_exclusions', return_value={'items': [item]}), \
+                patch.object(keep, 'change_maintainerr_exclusion'):
+            def action(path, **fields):
+                return self.client.post('/api/' + path, json=dict(collectionId=self.cid, **fields),
+                                        headers={'X-CSRF-Token': 'test-csrf'}).status_code
+            self.assertEqual(action('keep', mediaId='42'), 200)
+            self.assertEqual(self.query('SELECT kind FROM notification_operational_events'), [])
+            self.select_keep_events(*notifications.KEEP_EVENTS, notifications.INCLUDE_OWN)
+            self.assertEqual(action('update-keep', mediaId='42', duration='temporary'), 200)
+            self.assertEqual(action('update-keep', mediaId='42', duration='temporary'), 409)
+            for _ in range(2):
+                self.assertEqual(action('update-keep', mediaId='42', duration='indefinite'), 200)
+            self.assertEqual(action('remove-kept', exclusionId=91), 200)
+            self.assertEqual(action('keep', mediaId='42'), 200)
+            self.assertEqual(action('keep', mediaId='42'), 200)
+        self.push_send.assert_not_called()
+        for _ in range(2):
+            keep.notification_runtime().process_operational()
+        self.assertEqual([c.kwargs['title'] for c in self.push_send.call_args_list],
+                         ['Keep: Keep extended', 'Keep: Item kept indefinitely',
+                          'Keep: Item removed from Kept', 'Keep: Item kept'])
+        messages = [c.args[2] for c in self.push_send.call_args_list]
+        for message in messages:
+            self.assertIn('Alex W', message)
+            self.assertIn('Test Movie (2026)', message)
+            self.assertIn(keep.get_collections()[self.cid], message)
+        self.assertIn('by 60 days', messages[0])
+        self.assertIn('for 60 days', messages[-1])
+        self.email_send.assert_not_called()
+
+        self.assertEqual({r['event_kind'] for r in keep.notification_store().snapshot()},
+                         notifications.KEEP_EVENTS)
+
+    def test_keep_filter_alone_or_missing_collection_cannot_enable_push(self):
+        self.install()
+        self.push()
+        self.assertEqual(self.select_keep_events(notifications.INCLUDE_OWN).status_code, 400)
+        response = self.post('/settings/notifications/pushover/preferences',
+                             receive_pushover='1', pushover_event='KEEP_ADDED', key_mode='keep')
+        self.assertEqual(response.status_code, 400)
+        with self.assertRaises(ValueError):
+            self.settings().save_email_events(notification_settings.Actor('7', True, True),
+                                              'owner@example.com', {'KEEP_ADDED'})
+
+    def test_keep_succeeds_even_if_notification_queue_fails(self):
+        self.install()
+        self.push()
+        self.select_keep_events('KEEP_INDEFINITE', notifications.INCLUDE_OWN)
+        with patch.object(keep, 'get_collection_media', return_value={'items': [self.item]}), \
+                patch.object(keep, 'change_maintainerr_exclusion'), \
+                patch.object(notifications.Store, 'queue_keep', side_effect=sqlite3.Error) as enqueue, \
+                self.assertLogs(keep.app.logger, level='ERROR'):
+            response = self.client.post('/api/keep', json=dict(collectionId=self.cid, mediaId='42',
+                                                               duration='indefinite'),
+                                        headers={'X-CSRF-Token': 'test-csrf'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.query("SELECT expires_at FROM keep_schedules WHERE media_id='42'"), [(None,)])
+        enqueue.assert_called_once()
+        self.assertEqual(enqueue.call_args.args[1], 'KEEP_INDEFINITE')
+        self.push_send.assert_not_called()
+
+    def test_keep_actor_collection_and_opt_out(self):
+        self.install()
+        self.push()
+        self.select_keep_events('KEEP_INDEFINITE')
+        with closing(keep.attribution_db()) as db, db:
+            db.execute("UPDATE user_profiles SET display_name='Sam J' WHERE plex_id='local-test'")
+        with keep.app.test_request_context('/'):
+            keep.session['plex_user'] = {'id': 'local-test', 'username': 'private@example.test'}
+            for cid in keep.get_collections():
+                keep.queue_keep_action(cid, 'KEEP_INDEFINITE', cid, self.item, 'Toy')
+            keep.queue_keep_action(self.cid, 'KEEP_INDEFINITE', self.cid, self.item, 'Toy')
+            keep.queue_keep_action(50, 'KEEP_REMOVED', self.cid, self.item, 'Toy')
+        rows = self.query('SELECT payload_json FROM notification_operational_events')
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(json.loads(rows[0][0])['actor'], 'Sam J')
+        self.select_keep_events('KEEP_ADDED')
+        keep.notification_runtime().process_operational()
+        self.push_send.assert_not_called()
+
     def test_owner_and_viewer_preferences_show_only_appearance_and_email(self):
         self.install()
         self.push()
