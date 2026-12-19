@@ -1,6 +1,6 @@
 {
   "base": "sha256:b945ad65f9dcea58d20d119a7a7d650517cb9d27ad26031ac5a6d3ceeaa972f7",
-  "approval": "Zero Docker Hub and Scout findings remain the default requirement. The November 10, 2026 review of the immutable Keep 2.30.5 evidence and current upstream status found all five exact scopes below still needed: the three listed Python findings, the Alpine 3.24 musl 1.2.6-r3 Scout finding, and the exact SQLite command-line-shell component review. With explicit user approval, these exact scopes continue through November 18, 2026 UTC inclusive. The prior SQLite CVE-2026-119376 library scope and Scout 3.53.4-r0 SQLite shell scope are retired; if they recur they block. CVE-2026-12345 and CVE-2026-87910 remain retired. Candidate scans in 42406395894 found only these exact findings on both architectures; the scanner-policy gate failed pending this review and downstream source-archive gates did not run. The reviewed signed SQLite package contains only the library payload, and runtime plus all-layer evidence showed no shell, with documented detector limitations. Complete source archives and every functional/security/native/provenance/license gate remain mandatory. Changed candidates still require exact-commit main validation, original-byte promotion revalidation and completed unfiltered Docker Hub analysis for both exact native digests. Keep the socket correction, HTTP framing patches, cleanup descriptor guard, hardened SQLite library and all existing protections. Raw reports and truthful counts remain visible. No other package, version, severity, finding, PURL, matcher identity or threshold is accepted. No automatic future renewal is permitted. The November 12 hashlib review additionally permits only CVE-2026-119170 at High for the exact Python 3.14.10-r1 vendor implementation with mandatory signed-module and native property-boundary proof. No runtime overlay or FIPS certification is claimed; at the November 12 review the existing five scopes and deadlines were unchanged. The five November 10 OpenSSL findings are conditionally classified only for the exact independently built upstream backports with mandatory native and corresponding-source proof; unchanged APK metadata and truthful hosted counts remain visible. The November 30, 2026 review confirms the current Keep 2.30.8 evidence still requires the same eleven exact scopes. The signed DHI OpenSSL 3.5.9-r3 overlay diagnostic (run 45550250555) completed on amd64 and arm64, but unfiltered Scout reported four vulnerabilities, so it does not qualify as a clean replacement. With explicit user approval, these eleven exact scopes continue through December 9, 2026 UTC inclusive. All existing identity restrictions, evidence requirements and retirement conditions remain mandatory. No automatic renewal. December 4 branch review: source bundles for the signed Docker OpenSSL 3.5.10-r2 candidate passed on amd64 and arm64 in run 47364264940. The prior OpenSSL Scout exceptions and Grype backport reviews are retired. Remaining finding identities and deadlines are unchanged. December 4: record the Windows-only Grype CPE match for the verified Linux runtime and recognize Scout 1.30 native architecture qualifiers for the existing musl scope. Existing deadlines are unchanged. After both native qualification jobs passed at 36a6b8d (run 47386047745), the maintainer approved extending the twelve remaining exact review scopes through December 16, 2026 UTC inclusive. Finding identities and required evidence are unchanged. Python 3.14.11-r0 candidate: diagnostic 49445034527 cleared CVE-2026-119170 and CVE-2026-124249 on both architectures. Require complete native qualification for the remaining exact matches. No deadline extension. December 15, 2026 review of both native reports in run 49452966447 extends the ten remaining exact scopes through December 23, 2026 UTC inclusive. All evidence requirements and retirement conditions still apply. No automatic renewal.",
+  "approval": "Zero Docker Hub and Scout findings remain the default requirement. The November 10, 2026 review of the immutable Keep 2.30.5 evidence and current upstream status found all five exact scopes below still needed: the three listed Python findings, the Alpine 3.24 musl 1.2.6-r3 Scout finding, and the exact SQLite command-line-shell component review. With explicit user approval, these exact scopes continue through November 18, 2026 UTC inclusive. The prior SQLite CVE-2026-119376 library scope and Scout 3.53.4-r0 SQLite shell scope are retired; if they recur they block. CVE-2026-12345 and CVE-2026-87910 remain retired. Candidate scans in 42406395894 found only these exact findings on both architectures; the scanner-policy gate failed pending this review and downstream source-archive gates did not run. The reviewed signed SQLite package contains only the library payload, and runtime plus all-layer evidence showed no shell, with documented detector limitations. Complete source archives and every functional/security/native/provenance/license gate remain mandatory. Changed candidates still require exact-commit main validation, original-byte promotion revalidation and completed unfiltered Docker Hub analysis for both exact native digests. Keep the socket correction, HTTP framing patches, cleanup descriptor guard, hardened SQLite library and all existing protections. Raw reports and truthful counts remain visible. No other package, version, severity, finding, PURL, matcher identity or threshold is accepted. No automatic future renewal is permitted. The November 12 hashlib review additionally permits only CVE-2026-119170 at High for the exact Python 3.14.10-r1 vendor implementation with mandatory signed-module and native property-boundary proof. No runtime overlay or FIPS certification is claimed; at the November 12 review the existing five scopes and deadlines were unchanged. The five November 10 OpenSSL findings are conditionally classified only for the exact independently built upstream backports with mandatory native and corresponding-source proof; unchanged APK metadata and truthful hosted counts remain visible. The November 30, 2026 review confirms the current Keep 2.30.8 evidence still requires the same eleven exact scopes. The signed DHI OpenSSL 3.5.9-r3 overlay diagnostic (run 45550250555) completed on amd64 and arm64, but unfiltered Scout reported four vulnerabilities, so it does not qualify as a clean replacement. With explicit user approval, these eleven exact scopes continue through December 9, 2026 UTC inclusive. All existing identity restrictions, evidence requirements and retirement conditions remain mandatory. No automatic renewal. December 4 branch review: source bundles for the signed Docker OpenSSL 3.5.10-r2 candidate passed on amd64 and arm64 in run 47364264940. The prior OpenSSL Scout exceptions and Grype backport reviews are retired. Remaining finding identities and deadlines are unchanged. December 4: record the Windows-only Grype CPE match for the verified Linux runtime and recognize Scout 1.30 native architecture qualifiers for the existing musl scope. Existing deadlines are unchanged. After both native qualification jobs passed at 36a6b8d (run 47386047745), the maintainer approved extending the twelve remaining exact review scopes through December 16, 2026 UTC inclusive. Finding identities and required evidence are unchanged. Python 3.14.11-r0 candidate: diagnostic 49445034527 cleared CVE-2026-119170 and CVE-2026-124249 on both architectures. Require complete native qualification for the remaining exact matches. No deadline extension. December 15, 2026 review of both native reports in run 49452966447 extends the ten remaining exact scopes through December 23, 2026 UTC inclusive. All evidence requirements and retirement conditions still apply. No automatic renewal. The SQLite 3.55.0 upgrade retires the prior Grype CVE-2026-119586 component review. Any recurrence blocks publication.",
   "reviewed_sources": {
     "Dockerfile": "3db38f40b993cc4debd3ef15c60898caa152d3c9b4f91bf97d39f477d1606762",
     "scripts/inspect_candidate.py": "ab5532fd7e443f0c7b4b76cd942639ecdde136123906b7f9190e554f5d90120a",
@@ -8,15 +8,15 @@
     "scripts/python_security_patches.json": "f6d2bf743c3376ff3e49c643775ee183a786c4d55d5e3a98ccaea27ccdbf82a8",
     "scripts/patch_python_runtime.py": "7e04ab28f407cd4e78b21b31b357c9d93b39fafe1aabd988145673ff34034ac1",
     "scripts/python_security_checks.py": "6238d76408139eb7af727b77368374ccb05d3cec98759d9c6072e09828465df4",
-    "scripts/alpine_expat_sources.py": "96c2b6af21a4734b662b6a7af251269d261a2942747c81e69bd63d6470a068de",
-    "scripts/runtime_dependency_checks.py": "6b25bf125774cf8b80c2a6b8d36a973d6fc46333f4805be182cd6dca1682f31f",
-    "docs/os-package-sources.json": "e492bdd265f861dc5905ae9c2b1d46d42c60475016f5998129a5cbffa2ff129e",
+    "scripts/alpine_expat_sources.py": "23abafe9ed977468b6ac744354f2380538ebb8b5837d5a9a3147541605fad140",
+    "scripts/runtime_dependency_checks.py": "41aebc9768accd3c001431b2f4db98a935d4f08e616822dd251c0fa2494ff30d",
+    "docs/os-package-sources.json": "88f6a4d794afe7b4fe75c68d1c989758c008ff32a18e49be3a8ef93e18304942",
     ".dockerignore": "68164043764ee06cd043e295306a1b7937c1890ccfab5c88662cc93900b65ba9",
     "scripts/review_image.py": "09adc56f7e7491ecab1a286070b81836a0106c64c250bbbf54363a7053e50e55",
     "scripts/alpine_zlib_sources.py": "48e4efea36608b7aa471de7124ec27ef89b4b8388e20004d554ecb2efe3a138d",
     "scripts/dhi_python_packages.py": "0ebd0cea9d44d98193c5d8d86e04627a87dcb6de1a51b75d6d6ee2aac0468977",
     "scripts/install_runtime_packages.py": "ce09171fbe7710fafd46a9a10d4cc56b5ed259e11e4afbd651d56a3895ac150d",
-    "scripts/build_distribution_bundle.py": "8b565c2175223b3523d46ba0343d34c000b94a9c3ca93e478cab070988a8dc40",
+    "scripts/build_distribution_bundle.py": "d714c76a5f4657ecdabbf2cf71fd84ecd87d95483da33eb02eed006f5fb11aa2",
     "scripts/collect_package_sources.py": "9c6a2e7ec5b39dc2d7e73fd7b79b1dd4bbea8f9952a96a4f8d4804c3e24c275a",
     "scripts/package_source_notices.py": "1ce1894419ee67a0742dc0659cd93fb8acda26f78ddb766c58fede2a3cab3807",
     "docs/base-python-sources.json": "b8abcdccd4ba86f509cd1dee0d170b7473e0c9b2dc3b173bcd76546cd12439ad",
@@ -41,7 +41,7 @@
     "scripts/expat_security_patches.json": "c416dd1b862bfdd5c9f4ed24df340e4c0965602519d3647cbe9883cc67c8aaa0",
     "scripts/expat_security_checks.py": "293e15b76deb820aacc27a33f7d3f9c08f3f2669882a90b6c6e2a65aa30b786d",
     "docs/expat-build.json": "147773a6b9e4a278176d82db183b297d732a7dbc1916604d2f0576d11321bdae",
-    "scripts/image_distribution.py": "91ff1562124a78c9a3085f530f1017f8e5273da0c8d1cd46e2c22fe675d05628",
+    "scripts/image_distribution.py": "b71fe09af7d8b8625356b946c279f4a11d0d11956bf2122b8c681b9b502167fc",
     ".github/workflows/runtime-base-review.yml": "6c0e8e014327caaa7f9d590b4e29a8f4054a2160e92cdfa0f326a0ececd25694",
     "scripts/fortify_header_sources.py": "931dee2acb84af6bb7f18f5eb0bd8e46c931c954d6e96e3e1a27ae8cb44b66e0",
     "scripts/dhi_cpp_packages.py": "3563bab213c2e8d24ccf362d51e58ff1275ec09cce383c10148185b9b87c7cfb",
@@ -56,11 +56,11 @@
     "docs/python-socket-build.json": "7f01c992bfeec188b98ae23e18da5f818116b7f652cfbacc0e5e1cf91398b30a",
     "scripts/security-fixtures/distrusted.zip": "8a9874e20b8583e80e9d7d6c82ea566c22d50458a93bfef6400d70dde132a053",
     "docs/source-archive-fixtures.json": "78704b3e2a2e16e4f166985b3fbae236b32b8078fb2f96ab019883b791ba08b4",
-    "scripts/build_patched_sqlite.py": "b939a1b8df71e664e6f0fba766f6dd7b50a22fcc5a6a3a1fd8e818ecabbeab2d",
-    "scripts/sqlite_security_patches.json": "0309b5f618067978d0ef0c648d1e97ee83ea55ea4c543b42135927403cabd8a3",
+    "scripts/build_patched_sqlite.py": "097e589c8091c46f28ca0ca275b07afd0b34236f58d1d7447c9da07d04f1214e",
+    "scripts/sqlite_security_patches.json": "e2dbe88232966f8b3a2db1715209e91bbb2b5376e33c46e583a879721d45bafa",
     "scripts/sqlite_security_checks.py": "beb0a8c5bcd873b5139e45144fe16adcb19d9d607c63a03e08c05572fb125085",
-    "docs/sqlite-build.json": "94fb54b6d7015d3ba652e2e1de205161e04d20f7091fa4b0292e5a593e9ccd92",
-    "scripts/alpine_sqlite_sources.py": "14262ebd40392c92f56f8571e6e4084c6fd54073ce6da056ad516603129bbc8e",
+    "docs/sqlite-build.json": "673648f2dcd5d656d268042b91937382edea909c9fadc3763fd0c9e294a40777",
+    "scripts/alpine_sqlite_sources.py": "dc670810d6fa0fbb24f2fd7388934bc987d6bcb2d478676c74e56915ce282618",
     "scripts/hashlib_security_checks.py": "f1792656ccca3aeb84825dc454f64a8dfe97feed7cac91d96af55d4f9b284c25",
     "docs/openssl-build.json": "a251085d5ca0431ef09c8c56509dce6787effd9ccc90d8120471d7c373cddea8",
     "scripts/openssl_build_tools.py": "cb9af504166f17799475d79e71ca89d449a78d87682d3fcd78faa463db26de26",
@@ -146,7 +146,7 @@
       "status": "fixed_false_positive",
       "source_bindings": {
         "scripts/alpine_musl_sources.py": "e3a501923494451f49ccb5284644ad46d96eb8b33ebd0c1a45f4ce777e1e55b2",
-        "scripts/runtime_dependency_checks.py": "6b25bf125774cf8b80c2a6b8d36a973d6fc46333f4805be182cd6dca1682f31f"
+        "scripts/runtime_dependency_checks.py": "41aebc9768accd3c001431b2f4db98a935d4f08e616822dd251c0fa2494ff30d"
       },
       "evidence": "Alpine stable v3.24 secdb identifies 1.2.6-r3 as fixed; edge separately uses r6. Immutable aports commit 8f79d39391b46d6dbf1800fb68b8212a21d5ee2e and patch SHA256 0cf0090ab433e8f9ed08ae03a0c93aff557c1d3e347260f62a61a10281f5333b carry upstream fix 7813e9119eb5fe681b6750b8a033a0490bca0941. Exact signed APKs, loaded default-libc hashes, benign regex and compatibility probes, complete matching-source archives and notices passed on native amd64 and arm64 in qualification 39728273258 at 3437692f4473856e875187cd05a55d129e915219. That run remained failed solely at Scout acceptance and cannot qualify publication. Original Scout 1.27.0 reports incorrectly apply the edge r6 threshold to stable r3. The correction report and original evidence are public at https://github.com/docker/scout-cli/issues/248. Every changed candidate must pass fresh complete qualification and exact-main validation; this scoped policy does not accept missing evidence. Fresh October 23 review reverified the four exact signed Alpine musl/musl-utils APKs, unchanged stable r3 and edge r6 official feeds, immutable recipe and complete patch equivalence to upstream. Qualification https://github.com/brspoon/keep/actions/runs/40017413915 at 996b45565161ad9d71dfcade9956ebfaeff2711d passed both native architectures, including default loaded-libc hashes 095b047c631447e4fa50401fa7ffce01f678587040d65ba18c574981dc630de5 (amd64) and 53282acc2be8a08a9fdcf880334bf35bbfd0a13862b7f3616be3919fcda11793 (arm64), all bounded musl controls, complete unsuppressed scans and source/license notice preparation. Scout still reports only this exact musl scope; Grype contains only the two unchanged approved Python scopes. Final rebuilt source-archive and installed-notice verification, exact-main validation and original-byte promotion revalidation remain mandatory. Fresh October 28 joint review: complete qualification https://github.com/brspoon/keep/actions/runs/40725395019 attempt 1 at 37b0b63b034e4685bf45a1a2636ed0b72246a3bf passed both native architectures, all ten runtime groups without skips, application/install/recovery, signed provenance, source acquisition, full archive member verification and matching-source/license gates. Hash-verified original reports contain precisely two approved Grype Python findings and one exact Scout musl finding, without ignored matches or suppressions. Existing guards and exact scopes remain required; source inspection and version announcements do not qualify replacements.",
       "review": {
@@ -306,40 +306,5 @@
       }
     }
   },
-  "grype_component_reviews": {
-    "CVE-2026-119586": {
-      "status": "not_affected",
-      "justification": "vulnerable_code_not_present",
-      "component": "sqlite-command-line-shell",
-      "severity": "High",
-      "type": "apk",
-      "package": "sqlite-libs",
-      "version": "3.54.1-r0",
-      "namespace": "nvd:cpe",
-      "matcher": "apk-matcher",
-      "cpe": "cpe:2.3:a:sqlite:sqlite:3.54.1:*:*:*:*:*:*:*",
-      "cpe_version_constraint": "<= 3.54.1 (unknown)",
-      "purl_by_arch": {
-        "amd64": "pkg:apk/alpine/sqlite-libs@3.54.1-r0?arch=x86_64&distro=alpine-3.24&upstream=sqlite",
-        "arm64": "pkg:apk/alpine/sqlite-libs@3.54.1-r0?arch=aarch64&distro=alpine-3.24&upstream=sqlite"
-      },
-      "evidence": "The original Grype result is an NVD CPE match for sqlite 3.54.1-r0, reported against Alpine sqlite-libs APK metadata at /lib/apk/db/installed. The advisory concerns command injection in the SQLite command-line shell's .recover output, not the shared library. The signed sqlite-libs 3.54.1-r0 payload contains only libsqlite3.so.0 and libsqlite3.so.3.54.1. Exact-config runtime and all-layer inventories inspect all image layers, APK metadata, executable paths and shell markers; the candidate run found no shell on either architecture (amd64: 29 layers, 4,403 files, 201 ELF files; arm64: 29 layers, 4,402 files, 201 ELF files). The detector documents limitations for arbitrary renamed, rebuilt, packed, compressed or encoded shell code; this review is limited to the exact package, finding identity, image configuration and supplied proof. Fresh full native and hosted gates remain required.",
-      "source_bindings": {
-        "docs/os-package-sources.json": "e492bdd265f861dc5905ae9c2b1d46d42c60475016f5998129a5cbffa2ff129e",
-        "docs/sqlite-build.json": "94fb54b6d7015d3ba652e2e1de205161e04d20f7091fa4b0292e5a593e9ccd92",
-        "scripts/build_patched_sqlite.py": "b939a1b8df71e664e6f0fba766f6dd7b50a22fcc5a6a3a1fd8e818ecabbeab2d",
-        "scripts/collect_package_sources.py": "9c6a2e7ec5b39dc2d7e73fd7b79b1dd4bbea8f9952a96a4f8d4804c3e24c275a",
-        "scripts/image_distribution.py": "91ff1562124a78c9a3085f530f1017f8e5273da0c8d1cd46e2c22fe675d05628",
-        "scripts/review_image.py": "09adc56f7e7491ecab1a286070b81836a0106c64c250bbbf54363a7053e50e55",
-        "scripts/sqlite_security_checks.py": "beb0a8c5bcd873b5139e45144fe16adcb19d9d607c63a03e08c05572fb125085",
-        "scripts/sqlite_security_patches.json": "0309b5f618067978d0ef0c648d1e97ee83ea55ea4c543b42135927403cabd8a3"
-      },
-      "review": {
-        "reviewed_on": "2026-11-30",
-        "deadline": "2026-12-23",
-        "approval": "Retain only the exact High sqlite-libs 3.54.1-r0 Grype NVD CPE match with independent proof that the command-line shell is absent at runtime and across every layer of the exact scanned image configuration. Keep the raw finding visible. December 15 review extends this scope through December 23, 2026 UTC inclusive.",
-        "remove_when": "Retire this component review when the exact finding disappears from complete unsuppressed scans after a verified upstream/package/matcher correction, or if the image shell status is no longer proven absent. Require all source, provenance, native and hosted-analysis gates."
-      }
-    }
-  }
+  "grype_component_reviews": {}
 }

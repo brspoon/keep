@@ -24,7 +24,7 @@ Keep runs as UID 10001 on a digest-pinned Docker Hardened Python base. The
 runtime uses Docker's signed Python `3.14.11-r0`, OpenSSL `3.5.10-r2` and CA
 bundle `20261020-r0`, along with Alpine musl `1.2.6-r3` and zlib `1.4-r0`.
 The Expat and SQLite builds use signed Alpine inputs `2.11.0-r0` and
-`3.54.1-r0`. The build verifies packages offline and removes installation tools.
+`3.55.0-r0`. The build verifies packages offline and removes installation tools.
 
 Python 3.14.11 already rejects embedded null bytes in `getaddrinfo`
 (`CVE-2026-116566`). Keep rebuilds the compiled `_socket` extension from
@@ -1002,14 +1002,20 @@ is included in this candidate.
 
 ## Signed SQLite package candidate
 
-The candidate installs the exact Alpine `sqlite-libs 3.54.1-r0` package before
-applying Keep's existing hardened SQLite 3.54.1 build. APK metadata comes from
+The candidate installs the exact Alpine `sqlite-libs 3.55.0-r0` package before
+applying Keep's existing hardened SQLite 3.55.0 build. APK metadata comes from
 that signed installation. The vendor APK signature covers its input library;
 it does not cover Keep's rebuilt output. Both native builds check the signed
 vendor library's exported API, compile options, source ID, threading and limit
 defaults before checking the hardened replacement.
 
-Vendor and replacement now share `/usr/lib/libsqlite3.so.3.54.1`. Installation
+Alpine's 64-bit SQLite 3.55.0 raises the maximum memory mapping size to
+64 GiB. Keep explicitly retains the previous ceiling of 0x7fff0000 bytes.
+Both builds default to zero mapped bytes. Native verification compares each
+library with its exact compile options. The previous Grype component review
+for CVE-2026-119586 has been removed from active policy.
+
+Vendor and replacement now share `/usr/lib/libsqlite3.so.3.55.0`. Installation
 authenticates the original bytes and exact SONAME family, atomically replaces
 the canonical file, and verifies the final hash without deleting that file.
 Original DHI SQLite package/source evidence remains retained for earlier layers.

@@ -38,7 +38,7 @@ BENIGN_EXAMPLES = {
 }
 # The CLI's help text and recover callback are separate from libsqlite3 and
 # Python's sqlite3 module. Match combinations in ELF payloads, not source/docs.
-# Upstream 3.54.1: src/shell.c.in recoverSqlCb(), do_meta_command() and help text;
+# Upstream 3.55.0: src/shell.c.in recoverSqlCb(), do_meta_command() and help text;
 # ext/recover/sqlite3recover.c recoverSqlCallback(). These are known signatures,
 # not a proof against an arbitrary rebuilt/encoded/packed C command shell.
 SQLITE_CLI_MARKERS = (b'.recover', b'.shell', b'.system', b'SQLite version ',
@@ -371,9 +371,9 @@ def validate_sqlite_cli_review(inventory, layers, arch, *, root=Path('.'), image
             and type(whole.get('elf_files_scanned')) is int
             and 0 < whole['elf_files_scanned'] <= whole['files_scanned'],
             'Incomplete SQLite component layer coverage')
-    expected = {'name': 'sqlite-libs', 'version': '3.54.1-r0', 'origin': 'sqlite',
-                'provides': ['so:libsqlite3.so.0=3.54.1'],
-                'payloads': ['usr/lib/libsqlite3.so.0', 'usr/lib/libsqlite3.so.3.54.1']}
+    expected = {'name': 'sqlite-libs', 'version': '3.55.0-r0', 'origin': 'sqlite',
+                'provides': ['so:libsqlite3.so.0=3.55.0'],
+                'payloads': ['usr/lib/libsqlite3.so.0', 'usr/lib/libsqlite3.so.3.55.0']}
     metadata = runtime.get('apk_metadata')
     require(isinstance(metadata, dict) and metadata.get('path') == '/lib/apk/db/installed'
             and isinstance(metadata.get('sha256'), str)
@@ -390,7 +390,7 @@ def validate_sqlite_cli_review(inventory, layers, arch, *, root=Path('.'), image
     installed = [row for row in inventory.get('os_packages', []) if row.get('origin') == 'sqlite']
     lock = json.loads((Path(root) / 'docs/os-package-sources.json').read_bytes())
     origins = [row for row in lock.get('origins', []) if row.get('origin') == 'sqlite']
-    require(len(origins) == 1 and origins[0].get('version') == '3.54.1-r0'
+    require(len(origins) == 1 and origins[0].get('version') == '3.55.0-r0'
             and len(origins[0].get('packages', [])) == 1,
             'SQLite vendor-input source identity differs')
     vendor = origins[0]['packages'][0]
@@ -496,7 +496,7 @@ def socket_replacement_inventory(app=Path('/app')):
             'library': {'path': str(path), 'sha256': digest(path.read_bytes())}}
 
 
-def sqlite_replacement_inventory(app=Path('/app'), library=Path('/usr/lib/libsqlite3.so.3.54.1')):
+def sqlite_replacement_inventory(app=Path('/app'), library=Path('/usr/lib/libsqlite3.so.3.55.0')):
     """Inventory actual overlay bytes, separately from signed vendor inputs."""
     paths = [app / 'SQLITE_BUILD.json', app / 'SQLITE_PATCHED_SECURITY.json']
     if not any(path.exists() or path.is_symlink() for path in paths):

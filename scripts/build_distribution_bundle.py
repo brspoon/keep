@@ -275,7 +275,7 @@ def check_runtime_notices(root, inventory, os_lock, arch, *, vendor_openssl=None
         if 'socket_replacement' in inventory:
             expected['python-socket-overlay'] = '3.14.11'
     if 'sqlite_replacement' in inventory:
-        expected['sqlite-overlay'] = '3.54.1'
+        expected['sqlite-overlay'] = '3.55.0'
     if 'openssl_replacement' in inventory:
         expected['openssl-overlay'] = '3.5.9'
     if vendor_openssl is not None:

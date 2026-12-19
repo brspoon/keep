@@ -779,7 +779,7 @@ class LoadedSQLiteIdentityTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name).resolve()
-        self.library = self.root / 'libsqlite3.so.3.54.1'
+        self.library = self.root / 'libsqlite3.so.3.55.0'
         self.library.write_bytes(b'reviewed SQLite native library fixture')
         self.alias = self.root / 'libsqlite3.so.0'
         self.alias.symlink_to(self.library.name)
@@ -901,7 +901,7 @@ class RuntimeReportTests(unittest.TestCase):
             {'version': '1.2.6-r3', 'libraries': {'musl': library('ld-musl-aarch64.so.1')},
              'aliases': musl['aliases'], 'probes': dict(checks.MUSL_PROBES),
              'source_manifest_sha256': 'a' * 64, 'install_manifest_sha256': 'b' * 64},
-            {'version': '3.54.1', 'source_id': valid['sqlite_source_id'],
+            {'version': '3.55.0', 'source_id': valid['sqlite_source_id'],
              'compile_options': valid['sqlite_compile_options'],
              'limit_defaults': valid['sqlite_limit_defaults'],
              'libraries': {'sqlite': valid['loaded_libraries']['sqlite']},
@@ -923,7 +923,7 @@ class RuntimeReportTests(unittest.TestCase):
         self.assertEqual(report, {
             'schema': 9, 'arch': 'arm64', 'success': True, 'tests': 5, 'failures': 0,
             'errors': [], 'versions': {'expat': '2.11.0', 'openssl': '3.5.9', 'python': '3.14.11',
-                                      'musl': '1.2.6-r3', 'sqlite': '3.54.1'},
+                                      'musl': '1.2.6-r3', 'sqlite': '3.55.0'},
             'loaded_libraries': {**expat['libraries'], **openssl['libraries'], **python['libraries'],
                                  **musl['libraries'], **sqlite['libraries']},
             'expat_source_manifest_sha256': 'c' * 64,
@@ -964,7 +964,7 @@ class RuntimeReportTests(unittest.TestCase):
         self.assertEqual(report['failures'], 1)
         self.assertEqual(report['errors'], [{'check': 'expat', 'message': 'wrong binding'}])
         self.assertEqual(report['versions'], {'openssl': '3.5.9', 'python': '3.14.11', 'musl': '1.2.6-r3',
-                                            'sqlite': '3.54.1'})
+                                            'sqlite': '3.55.0'})
         ssl_check.assert_called_once()
         python_check.assert_called_once()
         musl_check.assert_called_once()
@@ -1269,7 +1269,7 @@ class SystemSQLiteQualificationTests(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, environment, clear=True))
 
     def test_system_sqlite_mode_checks_the_library_without_requiring_venv_packages(self):
-        result = {'version': '3.54.1', 'libraries': {'sqlite': {'sha256': 'a' * 64}}}
+        result = {'version': '3.55.0', 'libraries': {'sqlite': {'sha256': 'a' * 64}}}
         output = io.StringIO()
         with patch.object(checks, 'architecture', return_value='amd64'), \
              patch.object(checks, 'check_sqlite', return_value=result) as sqlite, \
