@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.31.2 — 2026-12-18
+
+- Add an optional “Buy me a coffee” link under Admin → About for one-time contributions through GitHub Sponsors.
+
 ## 2.31.1 — 2026-12-18
 
 - Speed up Manage Library by loading movie and show lists in parallel. Avoid waiting for database writes when there are no expired sign-in records to remove.
