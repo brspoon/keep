@@ -14,6 +14,7 @@ import re
 import subprocess
 import tarfile
 import tempfile
+import urllib.error
 import urllib.request
 import zlib
 
@@ -65,6 +66,26 @@ def download(url):
     if len(body) > DOWNLOAD_LIMIT:
         raise ValueError('Expat download exceeds size limit')
     return body
+
+
+# The archive stores original bytes by digest. Trust remains with the reviewed
+# source lock and Alpine signatures. Never consult a moving branch at build time.
+ARCHIVE_COMMIT = '1cdbc06f5de709b2735f77310e6e6e4d805891ad'
+
+
+def signed_input(fetch, record, label):
+    digest = record['sha256']
+    if not re.fullmatch(r'[0-9a-f]{64}', digest):
+        raise ValueError('Invalid archived dependency digest')
+    try:
+        body = fetch(record['url'])
+    except urllib.error.HTTPError as error:
+        if error.code not in (404, 410):
+            raise
+        error.close()
+        archive = f'https://raw.githubusercontent.com/brspoon/keep/{ARCHIVE_COMMIT}/sha256/{digest}'
+        body = fetch(archive)
+    return checked(body, 'sha256', digest, label)
 
 
 def checked(body, algorithm, expected, label):
@@ -297,13 +318,13 @@ def prepare(root, package_spec, architecture, fetch, records):
         raise ValueError('Unsupported Expat architecture')
     retain(root, records, 'source-lock.json', lock, 'reviewed-source-lock:expat', 'reviewed-source-lock')
     signing = package_spec['signing_keys'][architecture]
-    key = checked(fetch(signing['url']), 'sha256', signing['sha256'], 'Alpine signing key')
+    key = signed_input(fetch, signing, 'Alpine signing key')
     retain(root, records, 'keys/' + signing['name'], key, signing['url'], 'alpine-signing-key')
     packages = []
     for package in package_spec['packages']:
         name = package['name']
         binary = package['binaries'][architecture]
-        body = checked(fetch(binary['url']), 'sha256', binary['sha256'], name + ' APK')
+        body = signed_input(fetch, binary, name + ' APK')
         metadata, identity = verify_apk(body, name, architecture, key)
         filename = name + '-' + VERSION + '.apk'
         retain(root, records, filename, body, binary['url'], 'signed-alpine-binary-evidence')
