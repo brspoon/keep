@@ -1,5 +1,24 @@
 # Release policy
 
+## What's New
+
+For a major or minor release, write a short summary of the most useful changes
+in `templates/shared_whats_new.html`. Keep entries specific to each user's
+permissions. Set `ANNOUNCEMENT_VERSION` in `app.py` to a fresh identifier for
+that summary. Keep shows it until the user dismisses it. Check automatic opening,
+dismissal, and reopening from About as the owner. Verify that household users
+can reopen the same announcement from FAQ without accessing admin pages.
+
+For a maintenance patch, keep the same identifier and summary. Describe fixes
+in the changelog. Users who already dismissed the announcement stay undisturbed.
+
+Before opening the release PR, commit the version and summary changes and run
+`python -c "from scripts.ci_changes import check_announcement; check_announcement('.')"`
+with complete history and release tags. The same check runs in CI against the
+latest merged stable version tag. Work on an already tagged version can proceed
+before the version bump. Changes to the dialog layout alone do not count as a
+new summary.
+
 ## Validation and publication
 
 Every pull request receives read-only Python, JavaScript and Windows installer
