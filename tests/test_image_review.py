@@ -348,7 +348,7 @@ class ImageReviewTests(unittest.TestCase):
 
 
 CURRENT_FINDINGS = {'CVE-2025-15367': 'Medium', 'CVE-2026-103995': 'Low',
-                    'CVE-2026-116566': 'Medium'}
+                    'CVE-2026-116566': 'Medium', 'CVE-2026-147483': 'Medium'}
 
 
 class CurrentImageReviewTests(unittest.TestCase):
@@ -378,7 +378,8 @@ class CurrentImageReviewTests(unittest.TestCase):
                                         ('severity', 'type', 'package', 'version', 'status'))
                           for finding, rule in self.policy['exceptions'].items()}, expected)
         for finding, rule in self.policy['exceptions'].items():
-            reviewed_on = ('2026-12-04' if finding == review_image.WINDOWS_TARFILE_FINDING
+            reviewed_on = ('2026-12-19' if finding == 'CVE-2026-147483'
+                           else '2026-12-04' if finding == review_image.WINDOWS_TARFILE_FINDING
                            else '2026-11-30')
             self.assertEqual(rule['review']['reviewed_on'], reviewed_on)
             self.assertEqual(rule['review']['deadline'], '2026-12-23')
@@ -434,7 +435,7 @@ class CurrentImageReviewTests(unittest.TestCase):
         for arch in DIRECT:
             result = self.result(arch, datetime.date(2026, 11, 25))
             self.assertEqual([entry['id'] for entry in result['accepted_fixed']],
-                             ['CVE-2025-15367', 'CVE-2026-116566'])
+                             ['CVE-2025-15367', 'CVE-2026-116566', 'CVE-2026-147483'])
             self.assertEqual(result['blocked'][0]['reason'], 'exception_mismatch')
 
     def test_renewal_does_not_accept_unknown_or_broaden_package_and_severity_matches(self):
@@ -456,7 +457,7 @@ class CurrentImageReviewTests(unittest.TestCase):
                     self.assertEqual(len(result['blocked']), 1)
                     self.assertEqual(result['blocked'][0]['reason'], reason)
                     self.assertEqual([entry['id'] for entry in result['accepted_fixed']],
-                                     ['CVE-2026-103995', 'CVE-2026-116566'])
+                                     ['CVE-2026-103995', 'CVE-2026-116566', 'CVE-2026-147483'])
 
     def test_unused_expired_renewals_do_not_block_clean_scans(self):
         self.report['matches'] = []

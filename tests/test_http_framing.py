@@ -111,7 +111,8 @@ class HttpFramingTests(unittest.TestCase):
         http = [p for p in patches if p['path'] == 'http/client.py']
         self.assertEqual([p['commit'] for p in http if p.get('source_kind', 'upstream') == 'upstream'], [
             '2eb2af805c156ca52b316bb4ced5e0ab3971d0ae',
-            '9f52b443c002cccfb54bda0706a9276b6b4a109d'])
+            '9f52b443c002cccfb54bda0706a9276b6b4a109d',
+            '03cc8bb1ea4d62d069124cebba437e2c7145021c'])
         self.assertEqual(http[-1]['source_id'], 'keep-http-framing-bounds-v1')
         self.assertIsNone(http[-1]['commit'])
         self.assertEqual(json.loads((ROOT / 'scripts/urllib3_security_patches.json').read_text())[0]['commit'],

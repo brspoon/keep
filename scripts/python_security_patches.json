@@ -28,6 +28,16 @@
     ]
   },
   {
+    "path": "http/client.py",
+    "commit": "03cc8bb1ea4d62d069124cebba437e2c7145021c",
+    "hunks": [
+      {
+        "before": "        # NOTE: RFC 2616, S4.4, #3 says we ignore this if tr_enc is \"chunked\"\n        self.length = None\n        length = self.headers.get(\"content-length\")\n        if length is not None:\n            # RFC 9112, section 5.1: optional whitespace (SP / HTAB) around\n            # the field value is not part of the value.\n            length = length.strip(' \\t')\n        if length and not self.chunked and _is_legal_content_length(length):\n",
+        "after": "        lengths_csv = \",\".join(self.headers.get_all(\"content-length\", ()))\n        # RFC 9112, section 5.1: optional whitespace (SP / HTAB) around\n        # the field value is not part of the value.\n        lengths = [v.strip(' \\t') for v in lengths_csv.split(\",\")]\n        length = lengths.pop() if lengths else \"\"\n        if self.chunked:\n            # NOTE: RFC 2616, S4.4, #3 says we ignore this if tr_enc is \"chunked\"\n            self.length = None\n        elif not all(v == length for v in lengths):\n            # RFC 9112, section 6.3: An invalid Content-Length is an\n            # unrecoverable error unless it's a comma-separated list of all\n            # the same value.\n            raise HTTPException(f\"got conflicting Content-Length values\")\n        elif _is_legal_content_length(length):\n"
+      }
+    ]
+  },
+  {
     "path": "stringprep.py",
     "commit": "1e54caa096678a38afcabecabb1ff72400dd6bae",
     "hunks": [
@@ -156,8 +166,8 @@
         "after": "        line = line.rstrip(b' \\t\\r\\n')\n"
       },
       {
-        "before": "        if length and not self.chunked and _is_legal_content_length(length):\n            self.length = int(length)\n",
-        "after": "        if length and not self.chunked and _is_legal_content_length(length):\n            try:\n                self.length = int(length)\n            except ValueError:\n                # Preserve unknown-length handling at the decimal conversion limit.\n                self.length = None\n"
+        "before": "        elif _is_legal_content_length(length):\n            self.length = int(length)\n",
+        "after": "        elif _is_legal_content_length(length):\n            try:\n                self.length = int(length)\n            except ValueError:\n                # Preserve unknown-length handling at the decimal conversion limit.\n                self.length = None\n"
       }
     ]
   },
