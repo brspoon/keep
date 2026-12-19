@@ -82,7 +82,7 @@ html[data-appearance="light"] :is(.details-genres,.details-muted,.details-facts,
 html[data-appearance="light"] :is(.details-history,.details-season-disclosure,.details-seasons li) {
   border-color:var(--border);
 }
-html[data-appearance="light"] :is(.details-timeline,.details-retry,.empty,
+html[data-appearance="light"] :is(.details-timeline,.dialog-retry,.empty,
   .preferences-dialog .notice,.preferences-dialog .error,.faq-empty) {
   background:var(--surface-2); color:var(--text); border-color:var(--border);
 }

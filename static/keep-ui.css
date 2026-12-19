@@ -447,3 +447,6 @@ html.preferences-open, html.preferences-open body { overflow: hidden; }
 .private-link-ui button { min-height:44px; padding:10px 16px; border:0; border-radius:10px; cursor:pointer; }
 .private-link-ui #copy-setup-status { min-height:1.6em; }
 .private-link-ui .back { padding:10px 16px; border-radius:10px; text-decoration:none; }
+
+.dialog-retry{padding:12px 20px;justify-self:start;border:1px solid #555;border-radius:10px;background:#262930;color:white;cursor:pointer}
+.preferences-dialog .dialog-retry { display:block; margin-top:12px; }

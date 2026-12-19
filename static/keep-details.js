@@ -83,7 +83,7 @@
       status.setAttribute('role', 'alert');
       status.textContent = 'Keep status and watch history are currently unavailable.';
       const retry = document.createElement('button'); retry.type = 'button';
-      retry.className = 'details-retry details-status-retry'; retry.textContent = 'Try again';
+      retry.className = 'dialog-retry details-status-retry'; retry.textContent = 'Try again';
       retry.addEventListener('click', () => {
         retry.disabled = true;
         status.setAttribute('role', 'status'); status.textContent = 'Checking Keep status and watch history…';
@@ -130,7 +130,7 @@
       if (token !== generation || error.name === 'AbortError' || !dialog.open) return;
       status.textContent = 'Could not load this title. It may have moved, or the service may be unavailable.';
       status.setAttribute('role', 'alert');
-      const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'details-retry details-status-retry';
+      const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'dialog-retry details-status-retry';
       retry.textContent = 'Try again'; retry.addEventListener('click', () => load(button)); copy.append(retry);
     }
   }
