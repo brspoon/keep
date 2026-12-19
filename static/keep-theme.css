@@ -34,7 +34,6 @@ html[data-appearance="light"] :is(.auth-ui .login-card,.setup-ui main,.preferenc
   box-shadow:0 12px 34px #25324817;
 }
 html[data-appearance="light"] :is(.library-ui .view-switcher,.library-ui .count,
-  .admin-ui .admin-nav,
   .admin-ui .user-card.is-editing .user-editor) {
   background:var(--surface-2); color:var(--text); border-color:var(--border);
 }
@@ -59,14 +58,12 @@ html[data-appearance="light"] :is(.appearance-choices .choice:has(:checked),
   .security-choices .check-choice:has(:checked)) {
   background:var(--accent-soft); border-color:var(--accent);
 }
-html[data-appearance="light"] :is(.admin-ui .admin-nav a.active,
-  .preferences-dialog .save-button,.preferences-ui button:not(.secondary),
+html[data-appearance="light"] :is(.preferences-dialog .save-button,.preferences-ui button:not(.secondary),
   .library-ui .keep-button,.library-ui .remove-kept-button,.library-ui .removal-info-button,
   .admin-add-button) {
   color:var(--on-accent);
 }
-html[data-appearance="light"] :is(.admin-ui .admin-nav a.active,
-  .preferences-dialog .save-button,.library-ui .keep-button,.admin-add-button) {
+html[data-appearance="light"] :is(.preferences-dialog .save-button,.library-ui .keep-button,.admin-add-button) {
   background:var(--accent);
 }
 html[data-appearance="light"] :is(.library-ui .remove-kept-button,.library-ui .removal-info-button) {

@@ -3,8 +3,13 @@
   if (!document.body.classList.contains('admin-ui')) return;
   const navigation = document.querySelector('.admin-nav');
   const currentTab = navigation?.querySelector('[aria-current="page"]');
-  if (currentTab && navigation.scrollWidth > navigation.clientWidth) {
-    navigation.scrollLeft = currentTab.offsetLeft - navigation.offsetLeft - (navigation.clientWidth - currentTab.offsetWidth) / 2;
+  if (currentTab) {
+    const centerTab = () => {
+      if (navigation.scrollWidth <= navigation.clientWidth) return;
+      navigation.scrollLeft = currentTab.offsetLeft - navigation.offsetLeft - (navigation.clientWidth - currentTab.offsetWidth) / 2;
+    };
+    centerTab();
+    if (window.ResizeObserver) new ResizeObserver(centerTab).observe(navigation);
   }
   const creation = document.querySelector('.creation-panel');
   const search = document.querySelector('.admin-list-search');

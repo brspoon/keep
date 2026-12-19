@@ -5529,7 +5529,7 @@ def render_settings_section(section, *, error=None, expanded_recipient='', new_r
         .permission small { display:block; color:var(--muted); font-size:10px; font-weight:600; }
         button { min-height:43px; padding:0 16px; border:0; border-radius:10px; cursor:pointer;
             background:linear-gradient(180deg,var(--accent-hover),var(--accent)); color:#17120a;
-            font:800 13px/1 inherit; }
+            font-family:inherit; font-weight:650; font-size:14px; }
         .secondary { border:1px solid var(--border); background:rgba(255,255,255,.05); color:var(--text); }
         .danger { border:1px solid rgba(255,118,118,.28); background:rgba(255,118,118,.08); color:#ffaaaa; }
         .recipient-row { display:grid; grid-template-columns:minmax(180px,1fr) minmax(360px,2fr) auto;
@@ -5627,11 +5627,11 @@ def render_settings_section(section, *, error=None, expanded_recipient='', new_r
         {% for user in users %}
         {% set user_name = user.display_name or user.plex_username or "Local user" %}
         <article class="user-card">
-                        <button type="button" class="admin-card-header" data-user-toggle aria-expanded="false" aria-controls="user-editor-{{ user.plex_id }}" aria-label="Edit {{ user_name }}">
+            <button type="button" class="admin-card-header" data-user-toggle aria-expanded="false" aria-controls="user-editor-{{ user.plex_id }}" aria-label="Edit {{ user_name }}" aria-describedby="user-address-{{ user.plex_id }} user-status-{{ user.plex_id }}">
             <span class="identity">
-                <span>Account <span class="source source-{{ user.auth_type }}">{{ user.auth_type }}</span>{% if user.is_owner %}<span class="source source-owner"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m12 3 8 3v6c0 4-5 7-8 9-3-2-8-5-8-9V6l8-3Z" stroke="currentColor" stroke-width="1.7"/><path d="m8 12 3 3 5-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Owner</span>{% endif %}<br><strong>{{ user_name }}</strong></span>
-                <span>Email<br><strong><!--email_off-->{{ user.email or "Not provided" }}<!--/email_off--></strong><br>
-                    <span class="status {{ user.access_tone }}">{{ user.access_label }}</span></span>
+                <span class="user-account"><strong>{{ user_name }}</strong><span class="source source-{{ user.auth_type }}">{{ user.auth_type }}</span>{% if user.is_owner %}<span class="source source-owner"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m12 3 8 3v6c0 4-5 7-8 9-3-2-8-5-8-9V6l8-3Z" stroke="currentColor" stroke-width="1.7"/><path d="m8 12 3 3 5-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Owner</span>{% endif %}</span>
+                <span id="user-address-{{ user.plex_id }}"><!--email_off-->{{ user.email or "Not provided" }}<!--/email_off--></span>
+                <span id="user-status-{{ user.plex_id }}" class="status {{ user.access_tone }}">{{ user.access_label }}</span>
             </span>
             <span class="visually-hidden" data-edit-label>Edit</span>{% include "admin_chevron.html" %}</button>
             <div class="user-editor" id="user-editor-{{ user.plex_id }}" hidden>

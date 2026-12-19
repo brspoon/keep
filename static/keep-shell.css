@@ -414,3 +414,25 @@ dialog.season-dialog .season-footer {
 }
 @keyframes keep-spin { to { transform:rotate(1turn); } }
 @keyframes keep-pulse { 50% { opacity:.7; } }
+
+/* Keep names and access states easy to scan across the user list. */
+.admin-ui [data-user-toggle] .identity {
+  min-width:0; margin:0; align-items:center; overflow-wrap:anywhere;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.55fr);
+  gap:6px 20px; font-size:var(--text-label); line-height:1.5;
+}
+.admin-ui .user-account { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.admin-ui .user-account .source, .admin-ui [data-user-toggle] .status { margin:0; }
+.admin-ui [data-user-toggle] .status { justify-self:end; text-align:right; }
+.admin-ui .user-editor .account-meta { overflow-wrap:anywhere; }
+.admin-ui .user-editor .permissions { min-width:0; }
+.admin-ui .user-editor .permission small { font-size:var(--text-caption); line-height:1.45; }
+.admin-ui .user-editor .user-save-row { border-top:1px solid var(--border); padding-top:16px; }
+@media(max-width:900px) {
+  .admin-ui [data-user-toggle] .identity { grid-template-columns:minmax(0,1fr); }
+  .admin-ui [data-user-toggle] .status { justify-self:start; text-align:left; }
+}
+@media(max-width:520px) {
+  .admin-ui .user-editor .account-actions { display:grid; width:100%; }
+  .admin-ui .user-editor .user-save-row button { width:100%; min-height:var(--target-size); }
+}
