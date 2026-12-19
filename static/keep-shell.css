@@ -262,7 +262,8 @@ html .library-ui .media-view .card .remove-kept-button:not([data-confirming="tru
 .admin-ui .user-editor[hidden] { display:none; }
 .admin-ui .permissions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; padding:16px; background:transparent; }
 .admin-ui .permissions > .permission { grid-column:auto; margin:0; height:100%; align-items:flex-start; }
-.admin-ui .permissions > .permission:last-of-type { grid-column:1 / -1; }
+.admin-ui .permissions > .permission span { min-width:0; overflow-wrap:anywhere; }
+.admin-ui .permissions > .help { grid-column:1 / -1; }
 .admin-ui .library-permissions { grid-column:1 / -1; grid-template-columns:repeat(2,minmax(0,1fr)); margin:4px 0 0; padding-top:14px; gap:8px; }
 .admin-ui .library-permissions .permission { grid-column:auto; margin:0; }
 .admin-ui .permission small { line-height:1.5; font-weight:400; }
