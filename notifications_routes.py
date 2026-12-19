@@ -30,6 +30,12 @@ EVENT_LABELS = {
     'JOB_RESTORED': 'Job recovery',
     'UPDATE_AVAILABLE': 'Keep updates',
 }
+PUSH_LABELS = {**EVENT_LABELS, **notifications.KEEP_LABELS}
+PUSH_GROUPS = {
+    'Library activity': {k: v for k, v in EVENT_LABELS.items() if k in notifications.MEDIA_EVENTS},
+    'Keep activity': notifications.KEEP_LABELS,
+    'System': {k: v for k, v in EVENT_LABELS.items() if k in notifications.OPERATIONAL_EVENTS},
+}
 NOTICES = {
     'recipient': 'Recipient settings saved.',
     'subscriptions': 'Email collection preferences saved.',
@@ -205,7 +211,7 @@ class Routes:
             rows.append({'batch_id': row['batch_id'], 'provider': row['provider'],
                          'destination_id': row['destination_id'], 'destination': destination,
                          'label': label, 'tone': tone, 'when': self._when(row['accepted_at'] or row['last_attempt']),
-                         'event_label': EVENT_LABELS.get(row['event_kind'], 'Leaving summary'),
+                         'event_label': PUSH_LABELS.get(row['event_kind'], 'Leaving summary'),
                          'review_needed': row['state'] in ('review', 'rejected'),
                          'can_retry': row['destination_id'] != 'legacy-held',
                          'request_id': row['request_id'], '_time': row['accepted_at'] or row['last_attempt'] or 0})
@@ -235,7 +241,8 @@ class Routes:
             context, profiles = self._recipients()
             tests = settings.test_views(actor)
             push = self.pushover_context()
-            context.update(push, pushover_installation=settings.installation_view(), owner_push=push['push_preferences'],
+            context.update(push, push_groups=PUSH_GROUPS, include_own=notifications.INCLUDE_OWN,
+                           pushover_installation=settings.installation_view(), owner_push=push['push_preferences'],
                            email_installation=self._email_installation(settings, actor),
                            delivery_rows=self._delivery_rows(profiles, tests, actor))
         except PermissionError:

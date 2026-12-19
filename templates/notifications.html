@@ -97,10 +97,17 @@
         </div>
       </div>
       <div class="notification-field"><label for="notification-device">Device <span class="help">(optional)</span></label><input id="notification-device" name="device" value="{{ owner_push.device }}" maxlength="25" autocomplete="off" spellcheck="false"></div>
+      {% for group, choices in push_groups.items() %}
       <fieldset class="notification-topics" data-channel-options {% if not owner_push.enabled %}disabled{% endif %}>
-        <legend>Events</legend>
-        {% for event, label in event_labels.items() %}<label class="subscription"><input type="checkbox" name="pushover_event" value="{{ event }}" {% if event in owner_push.events %}checked{% endif %}>{{ label }}</label>{% endfor %}
+        <legend>{{ group }}</legend>
+        {% for event, label in choices.items() %}
+        <label class="subscription"><input type="checkbox" name="pushover_event" value="{{ event }}" {% if event in owner_push.events %}checked{% endif %}>{{ label }}</label>
+        {% endfor %}
+        {% if group == 'Keep activity' %}
+        <label class="subscription"><input type="checkbox" name="pushover_event" value="{{ include_own }}" {% if include_own in owner_push.events %}checked{% endif %}>Include my own Keep actions</label>
+        {% endif %}
       </fieldset>
+      {% endfor %}
       <fieldset class="notification-topics" data-channel-options {% if not owner_push.enabled %}disabled{% endif %}>
         <legend>Collections</legend>
         {% for collection_id, collection_name in collections.items() %}<label class="subscription"><input type="checkbox" name="pushover_collection_id" value="{{ collection_id }}" {% if collection_id in owner_push.collections %}checked{% endif %}>{{ collection_name.replace(' Leaving Plex Soon', '') }}</label>{% else %}<p class="help">No collections available.</p>{% endfor %}
