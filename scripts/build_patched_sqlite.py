@@ -86,6 +86,11 @@ REQUIRED_COMPILE_OPTIONS = (
     'MAX_SCHEMA=10000000', 'MAX_SQL_LENGTH=1000000000', 'MAX_TRIGGER_DEPTH=1000', 'MAX_VARIABLE_NUMBER=250000',
     'MAX_VDBE_OP=250000000', 'MAX_WORKER_THREADS=8', 'MUTEX_PTHREADS', 'SECURE_DELETE',
     'SOUNDEX', 'SYSTEM_MALLOC', 'TEMP_STORE=1', 'THREADSAFE=1', 'USE_URI')
+# Alpine uses SQLite 3.55's 64-bit ceiling. Keep pins its smaller ceiling.
+VENDOR_COMPILE_OPTIONS = tuple(
+    'MAX_MMAP_SIZE=0x1000000000' if option == 'MAX_MMAP_SIZE=0x7fff0000' else option
+    for option in REQUIRED_COMPILE_OPTIONS
+)
 ENVIRONMENT = {
     'PATH': '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
     'CC': '/usr/bin/gcc', 'LC_ALL': 'C', 'TZ': 'UTC', 'SOURCE_DATE_EPOCH': SOURCE_DATE_EPOCH,
@@ -413,8 +418,9 @@ def runtime_features(library):
         if value is None: break
         options.append(value.decode('ascii'))
     else: raise ValueError('Unbounded SQLite compile options')
-    require(sorted(options) == list(REQUIRED_COMPILE_OPTIONS) and len(options) == len(set(options))
-            and loaded.sqlite3_threadsafe() == 1, 'SQLite compiled features, threading or limits differ from vendor baseline: ' + json.dumps(options))
+    expected = VENDOR_COMPILE_OPTIONS if library == Path(VENDOR_LIBRARY) else REQUIRED_COMPILE_OPTIONS
+    require(sorted(options) == list(expected) and len(options) == len(set(options))
+            and loaded.sqlite3_threadsafe() == 1, 'SQLite compiled features, threading or limits differ from expected baseline for ' + str(library) + ': ' + json.dumps(options))
     loaded.sqlite3_open.argtypes = [ctypes.c_char_p, ctypes.POINTER(ctypes.c_void_p)]
     loaded.sqlite3_open.restype = ctypes.c_int
     loaded.sqlite3_close.argtypes = [ctypes.c_void_p]; loaded.sqlite3_close.restype = ctypes.c_int
