@@ -39,3 +39,17 @@
 .details-state-badge{display:inline-flex;align-items:center;min-height:30px;padding:5px 10px;border:1px solid #ffffff30;border-radius:8px;background:#121318ed;color:#f6e1b9;font-size:12px;font-weight:650;line-height:1.4;box-shadow:0 4px 14px #0006}
 .details-timeline{margin:12px 0;padding:11px 13px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);font-size:13px;line-height:1.5}
 .details-played{margin:10px 0;color:var(--muted);font-size:13px;line-height:1.5}
+.title-details-dialog .details-actions {
+  grid-column:1 / -1; position:sticky; bottom:0; z-index:1;
+  display:flex; justify-content:flex-end; padding:16px 32px;
+  border-top:1px solid var(--border); background:var(--surface);
+}
+.title-details-dialog .details-actions button {
+  min-height:44px; min-width:140px; padding:10px 20px; cursor:pointer;
+  background:var(--accent); color:var(--on-accent); border:0; border-radius:10px;
+}
+.title-details-dialog .details-actions button:hover { background:var(--accent-hover); }
+@media(max-width:700px) {
+  .title-details-dialog .details-actions { padding:12px 24px max(12px,env(safe-area-inset-bottom)); }
+  .title-details-dialog .details-actions button { width:100%; }
+}

@@ -116,3 +116,53 @@ test('season disclosure participates in the modal keyboard loop',async()=>{
   dialog.listeners.keydown({key:'Tab',shiftKey:false,preventDefault(){}});
   assert.equal(close.focused,true);
 });
+
+function detailsWithAction(label, options={}) {
+  const action={textContent:label, isConnected:true, dataset:{}, clicks:0,
+    getAttribute:()=> 'dialog', focus(){this.focused=true;}, click(){this.clicks++;}, ...options};
+  const card={querySelector(selector) {
+    if (selector==='.new-keep-button, .keep-manage-button') return action;
+    return null;
+  }};
+  const f=fixture(async()=>({ok:true,text:async()=>'<h2>Title</h2>'}), card);
+  f.click();
+  return {f,action};
+}
+
+test('details delegate only after closing and leave cancellation to the existing Keep dialog',async()=>{
+  for (const label of ['Keep','Manage Keep']) {
+    const {f,action}=detailsWithAction(label);
+    await tick();
+    const button=f.content.children.at(-1).children[0];
+    assert.equal(button.textContent,label);
+    assert.equal(button.attrs['aria-haspopup'],'dialog');
+    assert.equal(action.clicks,0);
+    button.listeners.click();
+    assert.equal(f.dialog.open,false);
+    assert.equal(action.focused,true);
+    assert.equal(action.clicks,1);
+    assert.equal(f.opener.focused,undefined);
+    f.click();await tick();f.dialog.close();
+    assert.equal(action.clicks,1);
+    assert.equal(f.opener.focused,true);
+  }
+});
+
+test('details never trigger an already armed direct confirmation or a removed action',async()=>{
+  for (const options of [{dataset:{confirming:'true'}},{isConnected:false},{disabled:true}]) {
+    const {f,action}=detailsWithAction('Keep');
+    await tick();
+    Object.assign(action,options);
+    f.content.children.at(-1).children[0].listeners.click();
+    assert.equal(action.clicks,0);
+    assert.equal(action.focused || f.opener.focused,true);
+  }
+});
+
+test('unavailable card actions are omitted from details',async()=>{
+  for (const options of [{disabled:true},{hidden:true},{isConnected:false}]) {
+    const {f}=detailsWithAction('Keep',options);
+    await tick();
+    assert.equal(f.content.children.length,0);
+  }
+});
