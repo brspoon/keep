@@ -1,0 +1,15 @@
+{
+  "files": [
+    {
+      "url": "https://musl.libc.org/releases/musl-1.2.6.tar.gz",
+      "sha256": "d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a"
+    },
+    {
+      "url": "https://musl.libc.org/releases/musl-1.2.6.tar.gz.asc",
+      "sha256": "8a696228404cd4bae6379cf7538fc5d18c133b0ada54a41c1c6cef31d3c22ab6"
+    }
+  ],
+  "source_sha512": "1adad96eddb3a2eb0cacb3e363b0046568925fcdd75cf8b0503f2139df1f693d64730779ca0ce8131b7624ab2d37f4247bb1d3393c523de6e30d2b1d7732555c",
+  "copyright_sha256": "b870108ec5e7790e9f9919064f1b9421d62d5f9b0e6c230c6adf7ea2da62e97b",
+  "verification": "Matched existing Keep source and detached signature digests. No additional OpenPGP verification claimed."
+}
