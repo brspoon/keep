@@ -54,7 +54,7 @@
 <section class="about-panel" aria-labelledby="about-resources-title">
   <div class="about-section-heading"><h2 id="about-resources-title">Project</h2></div>
   <nav class="about-resources" aria-label="Keep resources">
-    {% for label, path in [('GitHub', 'https://github.com/brspoon/keep'), ('Documentation', 'https://github.com/brspoon/keep/blob/main/docs/README.md'), ('Update guide', 'https://github.com/brspoon/keep/blob/main/docs/MIGRATION.md#upgrade-an-installation'), ('Report an issue', 'https://github.com/brspoon/keep/issues'), ('License', '/settings/about/notices/license'), ('Third-party notices', '/settings/about/notices/third-party')] %}<a class="about-link secondary" href="{{ path }}" target="_blank" rel="noopener noreferrer">{{ label }}<span class="visually-hidden"> (opens a new tab)</span></a>{% endfor %}
+    {% for label, path in [('GitHub', 'https://github.com/brspoon/keep'), ('Documentation', 'https://github.com/brspoon/keep/blob/main/docs/README.md'), ('Update guide', 'https://github.com/brspoon/keep/blob/main/docs/MIGRATION.md#upgrade-an-installation'), ('Report an issue', 'https://github.com/brspoon/keep/issues'), ('License', '/settings/about/notices/license'), ('Third-party notices', '/settings/about/notices/third-party'), ('☕ Buy me a coffee', 'https://github.com/sponsors/brspoon?frequency=one-time')] %}<a class="about-link secondary" href="{{ path }}" target="_blank" rel="noopener noreferrer">{{ label }}<span class="visually-hidden"> (opens a new tab)</span></a>{% endfor %}
   </nav>
 </section>
 <section class="about-panel" aria-labelledby="about-diagnostics-title">

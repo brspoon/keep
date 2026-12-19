@@ -1,6 +1,6 @@
 ![Keep — Keep what you love. Give Plex viewers a say in what stays.](https://raw.githubusercontent.com/brspoon/keep/refs/heads/main/docs/branding/repository-banner.png)
 
-[Website and screenshots](https://brspoon.github.io/keep/)
+[Website and screenshots](https://brspoon.github.io/keep/) · [☕ Buy me a coffee](https://github.com/sponsors/brspoon?frequency=one-time)
 
 # Keep
 
