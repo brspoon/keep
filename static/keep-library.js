@@ -78,51 +78,67 @@
       }
       window.KeepAlphabet?.setEnabled(alphabetical);
     }
-    async function updateSort() {
-      if (sort.value === 'title') {
-        activeRequest?.abort();
-        activeRequest = null;
-        message.textContent = '';
-        arrange();
-        return;
-      }
+    function updateSort() {
       arrange();
+      message.textContent = '';
+      if (sort.value === 'title') return;
       if (Date.now() < loadedUntil) {
         message.textContent = notice;
         return;
       }
-      if (activeRequest || !view.querySelector('.card[data-state=""]')) return;
+      if (!view.querySelector('.card[data-state=""]')) return;
+      message.textContent = 'Loading Leaving estimates…';
+      return loadDates();
+    }
+
+    async function loadDates() {
+      if (activeRequest) return;
       const controller = new AbortController();
       activeRequest = controller;
-      message.textContent = 'Loading Leaving estimates…';
       try {
-        for (let attempt = 0; attempt < 75; attempt++) {
+        const deadline = Date.now() + 150000;
+        for (let attempt = 0; Date.now() < deadline; attempt++) {
           if (controller.signal.aborted) return;
           const response = await fetch('/api/library/forecasts', {signal:controller.signal, cache:'no-store'});
           if (!response.ok) throw new Error();
           const result = await response.json();
           if (controller.signal.aborted) return;
           if (result.state === 'pending' || result.state === 'busy') {
-            await new Promise(resolve => setTimeout(resolve, 2000));
+            // Check promptly while the user is waiting, then back off for long jobs.
+            if (sort.value === 'title' && (result.state === 'busy' || document.hidden)) return;
+            const delay = result.state === 'busy' ? 2000 : Math.min(2000, 250 * (1 + Math.floor(attempt / 4)));
+            await new Promise(resolve => setTimeout(resolve, delay));
             continue;
           }
           if (!['ready', 'partial'].includes(result.state)) throw new Error();
           dates = result.dates;
           loadedUntil = Date.now() + 60000;
-          arrange();
           notice = result.state === 'partial' ? 'Some Leaving estimates are unavailable.' : '';
-          message.textContent = notice;
+          if (sort.value !== 'title') {
+            arrange();
+            message.textContent = notice;
+          }
           return;
         }
         throw new Error();
       } catch {
-        if (!controller.signal.aborted) message.textContent = 'Leaving estimates are unavailable. Select a date sort again to retry.';
+        if (!controller.signal.aborted && sort.value !== 'title') message.textContent = 'Leaving estimates are unavailable. Select a date sort again to retry.';
       } finally {
         if (activeRequest === controller) activeRequest = null;
       }
     }
     sort.addEventListener('change', updateSort);
     window.addEventListener('pageshow', updateSort);
+    window.addEventListener('pagehide', () => {
+      activeRequest?.abort();
+      activeRequest = null;
+    });
+    // Let the grid paint before starting optional work. A sort can take over
+    // an in-flight lookup without launching a second job or moving titles early.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!document.hidden && sort.value === 'title' && Date.now() >= loadedUntil &&
+          view.querySelector('.card[data-state=""]')) loadDates();
+    }));
   }
 
   function resetConfirmation() {

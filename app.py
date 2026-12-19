@@ -3838,10 +3838,8 @@ _forecast_jobs = {}
 _forecast_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='library-sort')
 
 
-def library_estimates(inputs, settings, collections):
+def library_estimates(inputs, settings, rules, thresholds):
     forecast = leaving_forecast
-    rules = forecast.read_rules(settings, collections)
-    thresholds = forecast.tautulli_thresholds(settings)
     dates = {}
     deadline = time.monotonic() + 120
     for kind in sorted({row[2] for row in inputs}):
@@ -3898,7 +3896,7 @@ def library_forecasts():
     if not all(config.values()):
         return reply('unavailable')
     with _forecast_lock:
-        for key, (started, job) in list(_forecast_jobs.items()):
+        for key, (started, job, _) in list(_forecast_jobs.items()):
             if job.done() and time.monotonic() - started > 300:
                 del _forecast_jobs[key]
         cached = _forecast_jobs.get(scope)
@@ -3909,25 +3907,31 @@ def library_forecasts():
     inputs = []
     try:
         build_library_sections(forecast_inputs=inputs)
+        if not inputs:
+            return reply('ready')
+        rules = leaving_forecast.read_rules(config.get, collections)
+        thresholds = leaving_forecast.tautulli_thresholds(config.get)
     except (ValueError, requests.RequestException):
         return reply('unavailable')
-    if not inputs:
-        return reply('ready')
+    # Reuse the expensive per-title history only for the same visible inventory
+    # and policy. Playback changes still expire at the five-minute limit.
+    fingerprint = hashlib.sha256(json.dumps(
+        [sorted(inputs, key=lambda row: row[:2]), rules, thresholds], sort_keys=True).encode()).digest()
     with _forecast_lock:
         cached = _forecast_jobs.get(scope)
-        if not cached:
-            if len(_forecast_jobs) >= 32:
-                oldest = next((key for key, (_, job) in _forecast_jobs.items() if job.done()), None)
+        if cached and not cached[1].done():
+            return reply('pending')
+        if not cached or cached[2] != fingerprint:
+            if not cached and len(_forecast_jobs) >= 32:
+                oldest = next((key for key, (_, job, _) in _forecast_jobs.items() if job.done()), None)
                 if oldest is not None:
                     del _forecast_jobs[oldest]
-            if sum(not job.done() for _, job in _forecast_jobs.values()) >= 3:
+            if sum(not job.done() for _, job, _ in _forecast_jobs.values()) >= 3:
                 return reply('busy')
-            job = _forecast_pool.submit(library_estimates, inputs, config.get, collections)
-            _forecast_jobs[scope] = (time.monotonic(), job)
+            job = _forecast_pool.submit(library_estimates, inputs, config.get, rules, thresholds)
+            _forecast_jobs[scope] = (time.monotonic(), job, fingerprint)
             return reply('pending')
         job = cached[1]
-    if not job.done():
-        return reply('pending')
     if job.exception():
         with _forecast_lock:
             if _forecast_jobs.get(scope) == cached:

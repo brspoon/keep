@@ -101,3 +101,49 @@ test('unexpected HTML failure stays readable and never removes a card',async()=>
   assert.equal(f.error.textContent,'Could not confirm deletion. Reload the library to check its current state.');
   assert.equal(f.confirm.disabled,false);
 });
+
+function sortFixture(results) {
+  const frames=[], timers=[], events={}, message={textContent:''};
+  const sort={value:'title',addEventListener(name,fn){events[name]=fn;}};
+  const cards=['a','b'].map(mediaKey=>({dataset:{mediaKey,state:''}}));
+  const grid={children:cards,querySelectorAll:()=>cards,contains:()=>false,
+    append(card){cards.splice(cards.indexOf(card),1);cards.push(card);}};
+  const view={querySelectorAll:s=>s==='.grid'?[grid]:cards,querySelector:()=>cards[0]};
+  const document={getElementById:id=>({'library-sort':sort,'library-sort-status':message}[id]),
+    querySelector:s=>s==='.media-view'?view:null,querySelectorAll:()=>[]};
+  let calls=0;
+  vm.runInNewContext(fs.readFileSync('static/keep-library.js','utf8'),{document,AbortController,
+    window:{addEventListener(name,fn){events[name]=fn;}},
+    requestAnimationFrame:fn=>frames.push(fn),setTimeout:(fn,ms)=>timers.push({fn,ms}),
+    fetch:async()=>({ok:true,json:()=>results[calls++]})});
+  return {message,timers,events,calls:()=>calls,paint:()=>frames.shift()(),
+    order:()=>cards.map(c=>c.dataset.mediaKey).join(''),
+    choose(value){sort.value=value;return events.change();}};
+}
+
+const ready={state:'ready',dates:{a:20,b:10}};
+const flush=()=>new Promise(resolve=>setImmediate(resolve));
+
+test('date sorting warms after paint without moving titles or announcing loading',async()=>{
+  const f=sortFixture([ready]);
+  f.paint();assert.equal(f.calls(),0);f.paint();await flush();
+  assert.equal(f.order(),'ab');assert.equal(f.message.textContent,'');
+  f.choose('soonest');assert.equal(f.order(),'ba');
+  f.choose('latest');assert.equal(f.order(),'ab');assert.equal(f.calls(),1);
+});
+
+test('first click shares pending lookup and returning to title prevents a late reorder',async()=>{
+  const f=sortFixture([{state:'pending'},ready]);
+  f.paint();f.paint();await flush();
+  f.choose('soonest');assert.match(f.message.textContent,/Loading/);
+  assert.equal(f.calls(),1);assert.equal(f.timers[0].ms,250);
+  f.choose('title');f.timers.shift().fn();await flush();
+  assert.equal(f.order(),'ab');assert.equal(f.message.textContent,'');
+  f.choose('soonest');assert.equal(f.order(),'ba');assert.equal(f.calls(),2);
+});
+
+test('a failed background lookup stays quiet and a manual sort retries',async()=>{
+  const f=sortFixture([{state:'unavailable'},ready]);
+  f.paint();f.paint();await flush();assert.equal(f.message.textContent,'');
+  await f.choose('soonest');assert.equal(f.order(),'ba');assert.equal(f.calls(),2);
+});

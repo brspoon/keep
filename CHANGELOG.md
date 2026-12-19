@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.31.3 — 2026-12-19
+
+- Speed up sorting by Leaving soonest or Leaving latest. Manage Library now prepares estimates in the background as you browse.
+
 ## 2.31.2 — 2026-12-18
 
 - Add an optional “Buy me a coffee” link under Admin → About for one-time contributions through GitHub Sponsors.
