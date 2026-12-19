@@ -1375,7 +1375,7 @@ def render_auth_page(
         <meta name="apple-mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-title" content="Keep">
         {% include 'shared_brand_head.html' %}
-        <title>{{ title }} · Keep</title>
+        <title>{{ 'Sign in' if title == 'Keep' else title }} · Keep</title>
         <style>
           :root {
             --background: #090a0d;
@@ -1506,7 +1506,7 @@ def render_auth_page(
           .local-form input:focus { outline:2px solid rgba(245,166,35,.3); border-color:var(--accent); }
           .local-button { width:100%; min-height:46px; margin-top:3px; border:1px solid var(--border);
             border-radius:11px; background:rgba(255,255,255,.055); color:var(--text);
-            font:800 13px/1 inherit; cursor:pointer; }
+            font-family:inherit; font-weight:650; font-size:14px; cursor:pointer; }
           .forgot-link { margin-top:1px; text-align:right; }
           .forgot-link a,.back-link { color:var(--accent); font-size:12px; font-weight:700;
             text-decoration:none; }
@@ -1548,7 +1548,7 @@ def render_auth_page(
           <form method="post" action="/auth/plex"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="plex-button" type="submit">{{ button_label }}</button></form>
           {% else %}<a class="plex-button" href="{{ button_url }}">{{ button_label }}</a>{% endif %}
           {% if local_login %}
-          <div class="divider">OR HOUSEHOLD SIGN-IN</div>
+          <div class="divider">Household sign-in</div>
           <form class="local-form" method="post" action="/auth/local">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <label>Email address<input type="email" name="email" autocomplete="username" required></label>
@@ -1748,7 +1748,7 @@ def render_local_setup_page(profile=None, token="", error=None, complete=False):
     <script src="/static/keep-theme.js?v={{ app_version }}"></script>
     <meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f5a623">
     <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Keep">
-    {% include 'shared_brand_head.html' %}<title>Set password · Keep</title>
+    {% include 'shared_brand_head.html' %}<title>{{ 'Password saved' if complete else 'Set password' if profile else 'Link unavailable' }} · Keep</title>
     <style>
       :root{--bg:#090a0d;--surface:rgba(27,29,35,.84);--border:rgba(255,255,255,.09);
         --text:#f5f6f7;--muted:#969ba6;--accent:#f5a623}
@@ -1764,7 +1764,7 @@ def render_local_setup_page(profile=None, token="", error=None, complete=False):
       input{width:100%;margin-top:6px;padding:13px;border:1px solid var(--border);border-radius:10px;
         background:#121318;color:var(--text);font:inherit} input:focus{outline:2px solid rgba(245,166,35,.3);border-color:var(--accent)}
       button,.button{min-height:47px;display:flex;align-items:center;justify-content:center;border:0;border-radius:11px;
-        background:var(--accent);color:#17120a;font:800 13px/1 inherit;text-decoration:none;cursor:pointer}
+        background:var(--accent);color:#17120a;font-family:inherit; font-weight:650; font-size:14px;text-decoration:none;cursor:pointer}
       .error{margin-bottom:16px;padding:11px;border:1px solid rgba(255,118,118,.3);border-radius:10px;
         color:#ffb0b0;background:rgba(255,118,118,.08);font-size:12px}
     </style>
@@ -4491,7 +4491,7 @@ def email_preferences_page():
   .choice input{width:auto;margin:0;accent-color:var(--accent)}.topics{display:grid;grid-template-columns:1fr 1fr;gap:10px;
     margin:0;padding:0;border:0;transition:opacity .18s ease}.topics:disabled{opacity:.42}.topics:disabled .choice{cursor:not-allowed}
   button,.back{min-height:46px;display:flex;align-items:center;justify-content:center;border:0;border-radius:11px;
-    font:800 13px/1 inherit;text-decoration:none;cursor:pointer}button{margin-top:5px;background:var(--accent);color:#17120a}
+    font-family:inherit; font-weight:650; font-size:14px;text-decoration:none;cursor:pointer}button{margin-top:5px;background:var(--accent);color:#17120a}
   button:disabled{opacity:.45;cursor:not-allowed}
   .back{margin-top:10px;border:1px solid var(--border);background:rgba(255,255,255,.04);color:var(--text)}
   @media(max-width:520px){main{padding:26px 20px}.topics{grid-template-columns:1fr}}

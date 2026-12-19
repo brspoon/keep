@@ -31,3 +31,11 @@
   .setup-status > div { grid-template-columns: 90px minmax(0,1fr); gap: 12px; }
   .onboarding-ui .setup-link { width: 100%; }
 }
+.onboarding-ui fieldset { min-inline-size:0; margin:0; padding:12px; }
+.onboarding-ui .collection-choice { display:flex; gap:12px; align-items:center; min-height:48px; cursor:pointer; }
+.onboarding-ui .collection-choice:has(:checked) { border-color:var(--accent); background:var(--accent-soft); }
+.onboarding-ui .collection-choice span { min-width:0; overflow-wrap:anywhere; }
+.onboarding-ui #bootstrap-code { min-height:48px; width:100%; font-size:16px; }
+@media(max-width:420px) {
+  .setup-status > div { grid-template-columns:minmax(0,1fr); gap:5px; }
+}
