@@ -15,7 +15,7 @@ When it's time to make room, **Manage Library** lets people with the owner's per
 Sort each library by title or choose **Leaving soonest** or **Leaving latest**. Titles already in Leaving come first, followed by titles that may qualify under the current rules, temporary Keeps, indefinite Keeps, and titles without an estimate. Dates reverse within each group. A Keep expiration ends protection and does not guarantee removal.
 
 - **See what's leaving.** Browse selected Maintainerr collections and the time remaining before possible removal.
-- **Keep your watch plans.** Protect titles temporarily, manage your Keeps, and see who kept each title.
+- **Keep your watch plans.** Open title details to start or manage a Keep when available. See who kept each title and when protection expires.
 - **Make space together.** Give trusted users controlled access to library cleanup through Radarr and Sonarr.
 - **Follow Keep activity.** Owners can choose Pushover alerts for temporary Keeps, removals, extensions and indefinite Keeps in selected collections under Admin → Notifications. Each alert names the person who made the change. All four start off. Select **Include my own Keep actions** to receive your own alerts too.
 - **Stay informed.** Optional email and Pushover notifications, plus watch history, help people decide what to keep.
@@ -64,13 +64,13 @@ After installing the prerequisites, run one command for your system on the compu
 **Linux / macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.33.0/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.34.0/install.sh | sh
 ```
 
 **Windows — PowerShell**
 
 ```powershell
-irm https://raw.githubusercontent.com/brspoon/keep/2.33.0/install.ps1 | iex
+irm https://raw.githubusercontent.com/brspoon/keep/2.34.0/install.ps1 | iex
 ```
 
 The installer downloads the release files into a `keep` folder in your home directory, creates private configuration and secrets, pulls the prebuilt image, and starts the web app and background worker. Once both services are healthy, it prints a local setup address and a temporary owner setup code.

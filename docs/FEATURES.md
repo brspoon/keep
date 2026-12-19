@@ -14,7 +14,7 @@ Keep periodically rechecks Plex server access. Non-owner Plex accounts need curr
 
 **Leaving** shows titles in the Maintainerr collections selected by the owner. Countdown badges show the time before possible removal. A title's details can show its current status, request history, and watch information when the relevant integrations and data are available.
 
-Choose **Keep** to protect a title from scheduled removal. A temporary Keep lasts 30 days by default. The owner can choose **1–365 days** under **Admin → General**. New temporary Keeps, extensions, and changes from indefinite to temporary protection use the current duration. Saving a different duration does not change existing expiry dates or extension availability.
+Choose **Keep** to protect a title from scheduled removal. You can also start a Keep or manage an existing one from title details when the same action is available on the card. A temporary Keep lasts 30 days by default. The owner can choose **1–365 days** under **Admin → General**. New temporary Keeps, extensions, and changes from indefinite to temporary protection use the current duration. Saving a different duration does not change existing expiry dates or extension availability.
 
 On **Kept**, see who protected each title, when protection expires, and use **Manage Keep** to extend it when available. The owner can grant indefinite protection and permission to manage other people's Keeps.
 
@@ -26,7 +26,7 @@ On desktop, use the side index to jump to a title in a long collection. It follo
 
 Manage Library uses Radarr and Sonarr to show downloaded media, file sizes, and available cleanup actions. The owner must grant deletion capability and access to specific libraries before a viewer can use it.
 
-The desktop side index follows the library you are browsing. Search narrows both the titles and available letters.
+When sorting by title, use the side index on desktop or the **A–Z** picker on phones to jump through a long library. Search narrows the available letters. Sorting by date hides the index and picker.
 
 - **Requester-restricted access:** viewers can delete movies or downloaded TV seasons requested exclusively by their verified Seerr account. Shared, ambiguous, stale, or unavailable request history does not establish deletion rights. Local accounts need an explicit owner-managed Seerr link.
 - **Delete any title:** this separate permission allows deletion of other titles within granted libraries, including whole series, without relying on Seerr request ownership. Restricted season access does not grant whole-series deletion rights.
@@ -86,6 +86,8 @@ Seerr requester names use the linked user's display name, falling back to their
 Plex username. Custom names and existing access choices are preserved.
 
 **Admin → Jobs** shows each job's schedule, next run, and latest result. **Run now** queues an available job to run shortly. **Edit** changes the frequency of Plex account access checks, Leaving reminders, Seerr request history refreshes, and service connection checks. Lifecycle tasks such as temporary Keep expiry, reminder reconciliation, and cleanup keep their fixed schedules. Running notification delivery still respects recipient preferences and the quiet period; it does not resend completed deliveries.
+
+**What’s New** opens when Keep has a new feature announcement for your account. Once you dismiss it, that choice carries across devices. Maintenance updates keep the same announcement. Reopen it from **FAQ** or, as the owner, from **Admin → About**.
 
 **Admin → About** shows the installed version, the latest published stable release, recent releases, and project links. Keep checks for updates every six hours; **Check for updates** queues a check through the background worker. Failed or stale checks keep the last known release visible and do not claim Keep is up to date. **Copy diagnostics** includes versions, platform, worker status, and whether connections are configured, without credentials, server addresses, or account details.
 

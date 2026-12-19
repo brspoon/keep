@@ -1,6 +1,6 @@
 # Preview
 
-Explore Keep's main features in these screenshots from a live installation. Titles, libraries, and available controls depend on the owner's configuration and your permissions. See [features, accounts, and permissions](FEATURES.md) for how these features work, or return to the [project README](../README.md).
+These screenshots use sample accounts and fictional titles. Titles, libraries, and available controls depend on the owner's configuration and your permissions. See [features, accounts, and permissions](FEATURES.md) for how these features work, or return to the [project README](../README.md).
 
 ## Sign in — dark mode
 
@@ -30,9 +30,9 @@ Browse the same Leaving collections on your phone, with search, removal countdow
 
 ## Title details — dark mode
 
-A title's details bring together its runtime, synopsis, Keep status, and available request history. When enough information is available, Keep can also estimate when it may qualify for Leaving if nothing changes.
+When available, choose **Keep** or **Manage Keep** from the title dialog. A title's details bring together its runtime, synopsis, Keep status, and available request history. When enough information is available, Keep can also estimate when it may qualify for Leaving if nothing changes.
 
-![Keep's title-details dialog in dark mode, showing the #SKYKING poster, runtime, Not kept status, estimated future Leaving eligibility, synopsis, and request history.](screenshots/title-details.png)
+![Keep's title-details dialog in dark mode, showing Afterlight, its runtime, Leaving status, synopsis, and request history.](screenshots/title-details.png)
 
 ## Choose protection
 
@@ -74,4 +74,4 @@ Choose downloaded seasons individually, compare their episode counts and file si
 
 Review the selected season before permanently removing its files. Confirming deletion also turns off automatic downloads for that season; the series and other seasons remain. Confirm with **Delete 1 season**, or choose **Back to seasons** to change your selection.
 
-![Keep's season-deletion confirmation in dark mode, reviewing Season 3 of American Horror Story, explaining permanent file removal, and offering Delete 1 season or Back to seasons.](screenshots/confirm-season-deletion.png)
+![Keep's season-deletion confirmation in dark mode, reviewing one selected season, explaining permanent file removal, and offering Delete 1 season or Back to seasons.](screenshots/confirm-season-deletion.png)
