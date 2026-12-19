@@ -11,11 +11,11 @@ function fixture(navigationType = 'navigate', controlsHeight = null) {
   const link = {href:'https://keep.example/kept', target:'', hasAttribute:()=>false,
     getAttribute:()=>null, setAttribute:name=>attributes.add(name), removeAttribute:name=>attributes.delete(name)};
   const styles={};
-  const controls=controlsHeight===null?null:{getBoundingClientRect:()=>({height:controlsHeight})};
+  const controls=controlsHeight===null?null:{toggleAttribute(){},getBoundingClientRect:()=>({height:controlsHeight})};
   const document = {documentElement:{classList:{add:x=>classes.add(x),remove:x=>classes.delete(x)},style:{setProperty:(name,value)=>{styles[name]=value;}}},
     querySelector:selector=>selector==='.browse-controls'?controls:null, querySelectorAll:()=>[link], getElementById:()=>search,
     addEventListener:(name,handler)=>handlers[name]=handler};
-  const window = {performance:{getEntriesByType:()=>[{type:navigationType}]},scrollY:123, addEventListener:(name,handler)=>handlers[name]=handler,
+  const window = {innerHeight:800,performance:{getEntriesByType:()=>[{type:navigationType}]},scrollY:123, addEventListener:(name,handler)=>handlers[name]=handler,
     scrollTo:(x,y)=>{restored=y;}};
   const location = {origin:'https://keep.example',href:'https://keep.example/',pathname:'/',hash:''};
   vm.runInNewContext(fs.readFileSync('static/keep-navigation.js','utf8'), {document,window,location,URL,
@@ -38,4 +38,9 @@ test('ordinary page navigation starts at the top despite a saved position',()=>{
 });
 test('sticky section headers start at the bottom of the measured browse controls without a transparent gap',()=>{
   const f=fixture('navigate',64);assert.equal(f.styles['--browse-offset'],'64px');
+});
+
+test('oversized toolbars scroll away without reserving space above headings',()=>{
+  const f=fixture('navigate',230);
+  assert.equal(f.styles['--browse-offset'],'0px');
 });

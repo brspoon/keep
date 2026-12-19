@@ -63,20 +63,20 @@
       armed = false;
       button.disabled = false;
       button.dataset.confirming = 'false';
-      button.textContent = 'KEEP';
+      button.textContent = 'Keep';
     };
     button.dataset.csrf = document.body.dataset.csrf || '';
     button.addEventListener('click', async () => {
       if (!armed) {
         armed = true;
         button.dataset.confirming = 'true';
-        button.textContent = `KEEP FOR ${durationLabel(keepDurationDays).toUpperCase()}?`;
+        button.textContent = `Keep for ${durationLabel(keepDurationDays)}?`;
         timer = setTimeout(reset, 4000);
         return;
       }
       clearTimeout(timer);
       button.disabled = true;
-      button.textContent = 'KEEPING…';
+      button.textContent = 'Keeping…';
       const title = button.closest('.card').querySelector('.title').textContent.trim();
       try {
         await submitNewKeep(button, 'temporary', title);

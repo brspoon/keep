@@ -2858,11 +2858,9 @@ def home():
     <a class="skip-link" href="#main-content">Skip to content</a>
     <main class="page" id="main-content" tabindex="-1">
         {% include 'shared_header.html' %}
-        <div class="browse-controls">
-
+        <div class="browse-controls"{% if not collections %} hidden{% endif %}>
         {% from 'shared_category_nav.html' import category_nav %}
         {{ category_nav(collections, 'collection') }}
-        </div>
 
         <div class="media-search" role="search">
             {% if is_kept_view %}
@@ -2874,12 +2872,13 @@ def home():
             <div class="search-field keep-search-control">
                 {% include 'shared_search_icon.html' %}
                 <input id="media-search" class="keep-search-input" type="search"
-                    placeholder="Search {{ 'kept' if is_kept_view else 'leaving' }} movies and shows"
+                    placeholder="Search by title or year"
                     aria-label="Search {{ 'kept' if is_kept_view else 'leaving' }} movies and shows"
                     autocomplete="off" spellcheck="false">
                 <button id="search-clear" class="search-clear keep-search-clear" type="button" aria-label="Clear search" hidden>{% include 'shared_search_clear_icon.html' %}</button>
             </div>
             <div id="search-status" class="search-status" aria-live="polite"></div>
+        </div>
         </div>
         <div id="search-empty" class="empty search-empty" hidden>
             No movies or shows match your search.
@@ -2889,7 +2888,7 @@ def home():
         {% set empty_hidden = collections|length > 0 %}
         {% include 'shared_browse_empty.html' %}
 
-        <div class="media-view active">
+        <div class="media-view active"{% if compact_collections %} data-compact{% endif %}>
             {% for collection in collections %}
             <section id="collection-{{ collection.id }}" data-alphabet-section>
                 <div class="section-header">
@@ -2922,18 +2921,11 @@ def home():
                             {% endif %}
 
                             {% if is_kept_view %}
-                            <div class="keeper-badge">
-                                {% if item.keeper %}
-                                Kept by {{ item.keeper.display_name }}
-                                {% else %}
-                                Keeper not recorded
-                                {% endif %}
-                            </div>
                             {% if item.keep_is_temporary %}
                             <div class="days-left-badge keep-policy-badge"
-                                 aria-label="{{ item.keep_days_left }} days remaining. Expires {{ item.keep_expiry_label }}."
+                                 aria-label="{{ item.keep_days_left }} {{ 'day' if item.keep_days_left == 1 else 'days' }} remaining. Expires {{ item.keep_expiry_label }}."
                                  title="Expires {{ item.keep_expiry_label }}">
-                                {{ item.keep_days_left }}d
+                                {{ item.keep_days_left }} {{ 'day' if item.keep_days_left == 1 else 'days' }}
                             </div>
                             {% else %}
                             <div class="days-left-badge keep-policy-badge indefinite"
@@ -2943,8 +2935,9 @@ def home():
                             {% endif %}
                             {% endif %}
                             {% if not is_kept_view and item.days_left is not none %}
-                            <div class="days-left-badge" aria-label="{{ item.days_left }} days remaining">
-                                {{ item.days_left }}d
+                            <div class="days-left-badge"{% if item.days_left <= 3 %} data-urgent{% endif %}
+                                 aria-label="{{ item.days_left }} {{ 'day' if item.days_left == 1 else 'days' }} remaining">
+                                {{ item.days_left }} {{ 'day' if item.days_left == 1 else 'days' }}
                             </div>
                             {% endif %}
                         </div>
@@ -2954,6 +2947,9 @@ def home():
                             <div class="year">{{ item.mediaData.year or "" }}</div>
 
                             {% if is_kept_view %}
+                            <div class="keeper-credit">
+                                {% if item.keeper %}Kept by {{ item.keeper.display_name }}{% else %}Keeper not recorded{% endif %}
+                            </div>
                             {% if item.can_manage %}
                             <div class="keep-policy-actions">
                                 <button type="button" class="keep-manage-button"
@@ -2966,7 +2962,7 @@ def home():
                                         data-can-extend="{{ 'true' if item.keep_can_extend else 'false' }}"
                                         data-extension-available-label="{{ item.keep_extension_available_label }}"
                                         aria-haspopup="dialog" aria-controls="manage-keep-dialog">
-                                    MANAGE KEEP
+                                    Manage Keep
                                 </button>
                             </div>
                             {% endif %}
@@ -2977,7 +2973,7 @@ def home():
                                 data-media-id="{{ item.mediaServerId }}"
                                 data-collection-id="{{ collection.id }}"
                             >
-                                REMOVE FROM KEPT
+                                Remove from Kept
                             </button>
                             {% endif %}
                             {% else %}
@@ -2991,7 +2987,7 @@ def home():
                                 aria-controls="keep-duration-dialog"
                                 {% endif %}
                             >
-                                KEEP
+                                Keep
                             </button>
                             {% endif %}
                         </div>
@@ -3106,7 +3102,7 @@ def home():
                 if (count) count.textContent = filtering ? sectionMatches : cards.length;
                 totalMatches += sectionMatches;
             });
-            if (sectionNav) sectionNav.hidden = sectionLinks.every((link) => link.hidden);
+            if (sectionNav) sectionNav.hidden = sectionLinks.filter((link) => !link.hidden).length < 2;
             searchEmpty.hidden = !query || totalMatches > 0;
             browseEmpty.hidden = Boolean(query) || totalMatches > 0;
             browseEmptyTitle.textContent = myKeeps ? "Your favorites are waiting" : browseEmpty.dataset.title;
@@ -3190,12 +3186,12 @@ def home():
 
                 if (button.dataset.confirming !== "true") {
                     button.dataset.confirming = "true";
-                    button.textContent = "REMOVE FOR SURE?";
+                    button.textContent = "Remove for sure?";
 
                     clearTimeout(confirmTimer);
                     confirmTimer = setTimeout(() => {
                         button.dataset.confirming = "false";
-                        button.textContent = "REMOVE FROM KEPT";
+                        button.textContent = "Remove from Kept";
                     }, 4000);
 
                     return;
@@ -3205,7 +3201,7 @@ def home():
 
                 const restoreFocus = document.activeElement === button;
                 button.disabled = true;
-                button.textContent = "REMOVING...";
+                button.textContent = "Removing…";
 
                 try {
                     const response = await fetch("/api/remove-kept", {
@@ -3242,7 +3238,7 @@ def home():
                 } catch (error) {
                     button.dataset.confirming = "false";
                     button.disabled = false;
-                    button.textContent = "REMOVE FROM KEPT";
+                    button.textContent = "Remove from Kept";
                     showToast("Could not remove this item from Kept. Please try again.", true);
                 }
             });
@@ -3253,6 +3249,7 @@ def home():
 </html>
         """,
         collections=collections,
+        compact_collections=len(collections) > 1 and sum(len(group['items']) for group in collections) <= 4,
         total_items=total_items,
         total_kept=total_kept,
         is_kept_view=is_kept_view,

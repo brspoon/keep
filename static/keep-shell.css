@@ -166,13 +166,86 @@ button:disabled { cursor:default; }
 .app-header .user-links a:hover, .app-header .user-links button:hover { background:var(--surface-hover); }
 .app-header .user-links [aria-current="page"] { background:#efb34f0c; border-color:transparent; }
 .library-ui .section-nav, .library-ui .browse-controls .section-nav { display:flex; flex-wrap:wrap; gap:8px; padding:10px 0; margin:0 0 20px; overflow:visible; background:var(--background); }
-.library-ui .browse-controls { padding:0; margin-bottom:0; }
+/* Search stays beside collection shortcuts while the available width allows it. */
+.library-ui .browse-controls {
+  display:flex; flex-wrap:wrap; align-items:flex-start; gap:var(--space-3) var(--space-6);
+  padding:var(--space-2) 0; margin-bottom:var(--space-3);
+}
+.library-ui .browse-controls[data-scroll-away] { position:relative; }
+.library-ui .browse-controls .section-nav { margin:0; padding:0; min-width:0; }
+.library-ui .browse-controls .section-nav a { overflow-wrap:anywhere; }
+.library-ui .browse-controls .section-nav:not(:has(a:not([hidden]) ~ a:not([hidden]))) { display:none; }
+.library-ui .browse-controls .media-search { flex:1 1 320px; min-width:0; margin:0; }
+.library-ui .browse-controls .search-status:empty { display:none; }
+.library-ui .browse-controls .keep-scope-option { min-height:var(--target-size); font-size:var(--text-caption); }
+.library-ui .browse-controls .search-field { flex:1 1 260px; }
+.library-management-ui .browse-controls .media-search { flex-basis:520px; }
+.library-management-ui .page-heading { margin-bottom:var(--space-2); }
+.library-management-ui .library-warning { margin-bottom:var(--space-3); }
+.library-ui .media-view .section-header { margin-bottom:var(--space-3); }
+.library-ui .section-header h2 { min-width:0; overflow-wrap:anywhere; }
+.library-ui .section-header .count { flex:none; }
+/* Keep independent collection anchors, names and title order on small shelves. */
+@media (min-width:940px) {
+  .library-ui .media-view[data-compact] {
+    display:grid; grid-template-columns:repeat(auto-fill,minmax(242px,1fr));
+    gap:var(--space-6);
+  }
+  .library-ui .media-view[data-compact] section { display:flex; flex-direction:column; min-width:0; padding:0; margin:0; }
+  .library-ui .media-view[data-compact] section:has(.card:nth-child(2)) { --columns:2; grid-column:span 2; }
+  .library-ui .media-view[data-compact] section:has(.card:nth-child(3)) { --columns:3; grid-column:span 3; }
+  .library-ui .media-view[data-compact] .grid { flex:1; grid-template-columns:repeat(var(--columns,1),minmax(0,1fr)); }
+  .library-ui .media-view[data-compact] .section-header h2 { font-size:18px; }
+}
+@media (max-width:700px) {
+  .library-ui .media-view .card :is(.keep-manage-button,.remove-kept-button) { padding-inline:2px; font-size:var(--text-caption); }
+  .library-ui .browse-controls { gap:var(--space-2); padding:0; margin-bottom:var(--space-4); }
+  .library-ui .browse-controls .section-nav { width:100%; }
+  .library-ui .browse-controls .keep-scope-filter { width:100%; margin-bottom:var(--space-2); }
+  .library-ui .browse-controls .keep-scope-option { flex:1; }
+}
 .library-ui .section-nav a { display:inline-flex; align-items:center; justify-content:center; flex:0 1 auto; min-height:44px; padding:9px 15px; border:1px solid var(--border); border-radius:10px; background:var(--surface-2); color:var(--muted); font-size:13px; font-weight:600; line-height:1.35; text-decoration:none; transition:color 160ms ease, border-color 160ms ease, background 160ms ease; }
 .library-ui .section-nav a:hover { color:var(--text); border-color:var(--border-hover); background:var(--surface-hover); transform:none; }
 .library-ui .section-header { justify-content:flex-start; gap:12px; }
 .library-ui .section-header .count { font-size:12px; padding:3px 9px; }
 .library-ui .card { transition:transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease; }
-.library-ui .card-body { gap:0; }
+/* Keep actions on the same baseline even when titles wrap. */
+.library-ui .media-view .card { border-radius:var(--radius-panel); min-width:0; }
+.library-ui .media-view .card-body { gap:0; padding:var(--space-3); }
+.library-ui .card .title-details-name {
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+  overflow-wrap:anywhere; width:100%; min-height:0;
+}
+.library-ui .media-view .card .title { margin:0; min-height:1.4em; flex:none; }
+.library-ui .media-view .card .year {
+  margin:var(--space-1) 0 var(--space-3); font-size:var(--text-caption); font-variant-numeric:tabular-nums;
+}
+.library-ui .keeper-credit {
+  color:var(--muted); font-size:var(--text-caption); overflow-wrap:anywhere;
+  margin:calc(-1 * var(--space-2)) 0 var(--space-3);
+}
+.library-ui .card .keep-policy-actions { margin:auto 0 0; }
+.library-ui .card .new-keep-button,
+.library-ui .card .keeper-credit + .remove-kept-button { margin-top:auto; }
+.library-ui .card-body .season-manage-button + .delete-media-button { margin-top:var(--space-1); }
+.library-ui .card :is(.new-keep-button,.keep-manage-button,.remove-kept-button) {
+  min-height:var(--target-size); border-radius:var(--radius-control); font-size:var(--text-label);
+  font-weight:650; letter-spacing:0; white-space:normal;
+}
+html .library-ui .media-view .card .remove-kept-button:not([data-confirming="true"]):not(:disabled) {
+  background:transparent; color:var(--muted); font-size:var(--text-caption); font-weight:600;
+}
+html .library-ui .media-view .card .remove-kept-button:not([data-confirming="true"]):not(:disabled):is(:hover,:focus-visible) {
+  color:var(--negative); background:var(--negative-surface);
+}
+.library-ui .media-view .poster-wrap { overflow:hidden; }
+.library-ui .media-view .days-left-badge { padding:0 var(--space-2); font-variant-numeric:tabular-nums; }
+.library-ui .media-view .days-left-badge[data-urgent] { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .library-ui .media-view .card:hover { transform:translateY(-2px); border-color:var(--border-hover); }
+  .library-ui .media-view .poster { transition:transform var(--motion-fast) var(--ease-out); }
+  .library-ui .media-view .card:hover .poster { transform:scale(1.02); }
+}
 .library-ui .card-body :is(.delete-media-button, .season-manage-button) { color:#17120a; }
 .library-ui .season-manage-button + .delete-series-button { margin-top:8px; }
 .library-ui .browse-empty { display:grid; justify-items:center; gap:12px; padding:clamp(32px,6vw,64px) 24px; text-align:center; }
