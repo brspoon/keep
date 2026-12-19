@@ -43,7 +43,6 @@
 .library-toolbar > .keep-select { flex:0 0 190px; }
 .library-toolbar .keep-select-trigger { min-height:48px; }
 
-#library-sort-guide { margin:12px 0 0; max-width:80ch; font-size:13px; color:var(--muted); }
 #library-sort-retry { margin-top:6px; min-height:44px; padding:8px 14px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--text); cursor:pointer; }
 #library-sort-retry:hover { background:var(--surface-hover); }
 .library-estimate { margin-bottom:12px; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; }

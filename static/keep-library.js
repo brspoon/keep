@@ -49,7 +49,6 @@
   const sort = document.getElementById('library-sort');
   if (sort) {
     const message = document.getElementById('library-sort-status');
-    const guide = document.getElementById('library-sort-guide');
     const retry = document.getElementById('library-sort-retry');
     const loading = 'Loading Leaving estimates…';
     const dateFormat = new Intl.DateTimeFormat(undefined, {month:'short', day:'numeric', year:'numeric'});
@@ -91,7 +90,6 @@
     }
     function updateSort() {
       arrange();
-      guide.hidden = sort.value === 'title';
       retry.hidden = true;
       message.textContent = '';
       if (sort.value === 'title') return;

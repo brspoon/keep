@@ -104,21 +104,21 @@ test('unexpected HTML failure stays readable and never removes a card',async()=>
 
 function sortFixture(results) {
   const frames=[], timers=[], events={}, message={textContent:''};
-  const guide={hidden:true}, retry={hidden:true,addEventListener(name,fn){this[name]=fn;}};
+  const retry={hidden:true,addEventListener(name,fn){this[name]=fn;}};
   const sort={value:'title',closest:()=>null,focus(){this.focused=true;},addEventListener(name,fn){events[name]=fn;}};
   const cards=['a','b'].map(mediaKey=>({dataset:{mediaKey,state:''},label:{hidden:true}}));
   for (const card of cards) card.querySelector=()=>card.label;
   const grid={children:cards,querySelectorAll:()=>cards,contains:()=>false,
     append(card){cards.splice(cards.indexOf(card),1);cards.push(card);}};
   const view={querySelectorAll:s=>s==='.grid'?[grid]:cards,querySelector:()=>cards[0]};
-  const document={getElementById:id=>({'library-sort':sort,'library-sort-status':message,'library-sort-guide':guide,'library-sort-retry':retry}[id]),
+  const document={getElementById:id=>({'library-sort':sort,'library-sort-status':message,'library-sort-retry':retry}[id]),
     querySelector:s=>s==='.media-view'?view:null,querySelectorAll:()=>[]};
   let calls=0;
   vm.runInNewContext(fs.readFileSync('static/keep-library.js','utf8'),{document,AbortController,
     window:{addEventListener(name,fn){events[name]=fn;}},
     requestAnimationFrame:fn=>frames.push(fn),setTimeout:(fn,ms)=>timers.push({fn,ms}),
     fetch:async()=>({ok:true,json:()=>results[calls++]})});
-  return {message,guide,retry,sort,cards,timers,events,calls:()=>calls,paint:()=>frames.shift()(),
+  return {message,retry,sort,cards,timers,events,calls:()=>calls,paint:()=>frames.shift()(),
     order:()=>cards.map(c=>c.dataset.mediaKey).join(''),
     choose(value){sort.value=value;return events.change();}};
 }
@@ -154,7 +154,6 @@ test('failed date sort can retry without changing the selection or losing focus'
   const f=sortFixture([{state:'unavailable'},ready]);
   await f.choose('soonest');
   assert.equal(f.retry.hidden,false);
-  assert.equal(f.guide.hidden,false);
   await f.retry.click();
   assert.equal(f.calls(),2);
   assert.equal(f.retry.hidden,true);
@@ -163,15 +162,13 @@ test('failed date sort can retry without changing the selection or losing focus'
   assert.equal(f.order(),'ba');
   assert.match(f.cards[0].label.textContent,/May qualify/);
   f.choose('title');
-  assert.equal(f.guide.hidden,true);
   assert.ok(f.cards.every(card=>card.label.hidden));
 });
 
-test('returning to alphabetical order hides retry and the date guide',async()=>{
+test('returning to alphabetical order hides retry',async()=>{
   const f=sortFixture([{state:'unavailable'}]);
   await f.choose('latest');
   f.choose('title');
   assert.equal(f.retry.hidden,true);
-  assert.equal(f.guide.hidden,true);
   assert.equal(f.message.textContent,'');
 });
