@@ -5,7 +5,7 @@
     "Dockerfile": "3db38f40b993cc4debd3ef15c60898caa152d3c9b4f91bf97d39f477d1606762",
     "scripts/inspect_candidate.py": "ab5532fd7e443f0c7b4b76cd942639ecdde136123906b7f9190e554f5d90120a",
     "requirements.txt": "601cdb57645d6a96ab6f6a7e6acf12485b66f00c3a22d506377d48867239da91",
-    "scripts/python_security_patches.json": "f6d2bf743c3376ff3e49c643775ee183a786c4d55d5e3a98ccaea27ccdbf82a8",
+    "scripts/python_security_patches.json": "8e7da07e2577ebabe4291a64d68f098b7025cde0e5faae87f7baede606768693",
     "scripts/patch_python_runtime.py": "7e04ab28f407cd4e78b21b31b357c9d93b39fafe1aabd988145673ff34034ac1",
     "scripts/python_security_checks.py": "6238d76408139eb7af727b77368374ccb05d3cec98759d9c6072e09828465df4",
     "scripts/alpine_expat_sources.py": "23abafe9ed977468b6ac744354f2380538ebb8b5837d5a9a3147541605fad140",
@@ -48,8 +48,8 @@
     "scripts/expat_build_tools.py": "648f9c4be04ffa54e13d3dc0d382f8c6f019b76619ac14163486581b7370b9fa",
     "scripts/patch_urllib3_runtime.py": "105fbf36d7ce3f20cd8a15c850db983e22c4406f7eba693dad300cf985ced789",
     "scripts/urllib3_security_patches.json": "399e8e24ab1a00bfbbf87ad99b9b2da473e23594bbc8985d2b1b9ef9c89786c6",
-    "scripts/http_framing_checks.py": "374bdd83cf8263f98aab13ee2fc4075252d298597b65e9be17a0f8164e9fb69d",
-    "scripts/http_framing_sources.json": "efb4764f8263a7aab888ffc00b663be2826e84418f8e973d3ee4a1a481d482b7",
+    "scripts/http_framing_checks.py": "3d7ebd0b07fb5c3da470d50cc8c22b5f7db96225e14ad143c95279c79b778356",
+    "scripts/http_framing_sources.json": "c69b59233f785ba94b0cbb71d2fd48b95bcd5b13384f3e9f089f8bef558c5e2e",
     "scripts/build_patched_socket.py": "3e6823a086d026cbd542e7694f9dd8813397eef0ab75a9a28929bf0b2fd2e3dc",
     "scripts/python_socket_patches.json": "6d43a9427dfb0b156c9fb48bf4900a65c7e8dcee862d758fad292745bde02a8b",
     "scripts/socket_security_checks.py": "9b40b1ca6390090bbc4f6f0b9ff3c327dec6be7775778d0e849fe878ba836429",
@@ -129,6 +129,20 @@
         "deadline": "2026-12-23",
         "approval": "Limit CVE-2026-107784 to the exact Python 3.14.11-r0 candidate match in diagnostic 49445034527. Require native runtime, source, license, provenance and hosted analysis checks. No automatic renewal. December 15 review extends this scope through December 23, 2026 UTC inclusive.",
         "remove_when": "A fresh unsuppressed Grype scan no longer reports the Windows-only match."
+      }
+    },
+    "CVE-2026-147483": {
+      "severity": "Medium",
+      "type": "apk",
+      "package": "python-3.14",
+      "version": "3.14.11-r0",
+      "status": "fixed",
+      "evidence": "CPython 03cc8bb1ea4d62d069124cebba437e2c7145021c backported to http.client. Verify the pinned parser hash and native conflicting, identical and chunked Content-Length controls on both architectures.",
+      "review": {
+        "approval": "Only the exact Grype CVE-2026-147483 match for python-3.14 3.14.11-r0 with verified runtime evidence. No automatic renewal.",
+        "deadline": "2026-12-23",
+        "reviewed_on": "2026-12-19",
+        "remove_when": "Remove once an updated runtime or corrected matcher clears both unsuppressed native scans while retaining response framing tests and all provenance checks."
       }
     }
   },

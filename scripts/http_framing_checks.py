@@ -36,6 +36,18 @@ def requests_response(raw):
 
 def check_framing(case, client=http.client):
     """Use real parsers and Requests iteration, with synthetic in-memory I/O."""
+    for fields in (b'5, 6', b'5\r\nContent-Length: 6', b'5, 5\r\nContent-Length: 6'):
+        with case.subTest(fields=fields), case.assertRaisesRegex(
+                client.HTTPException, 'conflicting Content-Length'):
+            response(b'Content-Length: ' + fields, client=client)
+    for fields in (b'5, \t5 ', b'5\r\nContent-Length: 5'):
+        raw, _ = response(b'Content-Length: ' + fields, b'HELLO!', client=client)
+        case.assertEqual(raw.length, 5)
+        case.assertEqual(raw.read(), b'HELLO')
+    raw, _ = response(b'Transfer-Encoding: chunked\r\nContent-Length: 5, 6',
+                      b'2\r\nOK\r\n0\r\n\r\n', client=client)
+    case.assertTrue(raw.chunked)
+    case.assertEqual(raw.read(), b'OK')
     bad_lengths = ('+5', '5_0', '-5', '5 0', '\xb2', '5\x85', '5\xa0', '5\v', '5\f', '1' * 5000)
     for value in bad_lengths:
         with case.subTest(length=value):

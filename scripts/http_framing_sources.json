@@ -1,10 +1,11 @@
 {
   "http.client": {
     "before_sha256": "922e97c46c5aa11c8e740b04fa6067a70387e990515f2eede82f9ba4463b8efd",
-    "after_sha256": "4d11293827a2945804a70aff08410a0af8664e12df39f3da6c8b3fe1b73b47dd",
+    "after_sha256": "147ce9f685a34cd8c1fde60ad1c7f2b6f15f4996d115a99944340a397dbae155",
     "commits": [
       "2eb2af805c156ca52b316bb4ced5e0ab3971d0ae",
-      "9f52b443c002cccfb54bda0706a9276b6b4a109d"
+      "9f52b443c002cccfb54bda0706a9276b6b4a109d",
+      "03cc8bb1ea4d62d069124cebba437e2c7145021c"
     ],
     "origin": "DHI python-3.14 3.14.11-r0, both native architectures",
     "keep_local_correction": "keep-http-framing-bounds-v1"

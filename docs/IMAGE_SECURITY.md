@@ -1,5 +1,16 @@
 # Image security
 
+## Keep 2.31.3
+
+Keep backports [CPython’s response framing fix](https://github.com/python/cpython/commit/03cc8bb1ea4d62d069124cebba437e2c7145021c)
+for CVE-2026-147483. Both native builds check the loaded parser hash and
+exercise conflicting and identical Content-Length fields, comma-separated
+values, chunked responses and the decimal conversion limit.
+
+The Grype review covers only the Medium APK finding for `python-3.14`
+`3.14.11-r0` through December 23, 2026 UTC. Retire it when both native
+scans clear the finding. Scout and hosted analysis requirements still apply.
+
 ## Keep 2.30.11
 
 The [2.30.11 release](https://github.com/brspoon/keep/releases/tag/2.30.11)

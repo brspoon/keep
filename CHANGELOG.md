@@ -3,6 +3,7 @@
 ## 2.31.3 — 2026-12-19
 
 - Speed up sorting by Leaving soonest or Leaving latest. Manage Library now prepares estimates in the background as you browse.
+- Update Python’s HTTP client to reject conflicting Content-Length values in responses.
 
 ## 2.31.2 — 2026-12-18
 
