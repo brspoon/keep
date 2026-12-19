@@ -1,6 +1,6 @@
 # Preview
 
-These screenshots use sample accounts and fictional titles. Titles, libraries, and available controls depend on the owner's configuration and your permissions. See [features, accounts, and permissions](FEATURES.md) for how these features work, or return to the [project README](../README.md).
+These screenshots show real movies and TV series with sample accounts, viewing activity, and removal dates. Poster artwork comes from [TMDB](https://www.themoviedb.org/) and belongs to its respective owners. Titles, libraries, and available controls depend on the owner's configuration and your permissions. See [features, accounts, and permissions](FEATURES.md) for how these features work, or return to the [project README](../README.md).
 
 ## Sign in — dark mode
 
@@ -15,6 +15,10 @@ Browse titles scheduled to leave Plex, search your selected collections, and cho
 ### Dark mode
 
 ![Keep's Leaving page in dark mode, with collection shortcuts, search, movie posters, removal countdowns, and Keep buttons.](screenshots/leaving.png)
+
+### TV shows
+
+![The Shows collection with American Horror Story, Breaking Bad, Game of Thrones, Stranger Things, and The Last of Us.](screenshots/leaving-shows.png)
 
 ### Light mode
 
@@ -32,7 +36,7 @@ Browse the same Leaving collections on your phone, with search, removal countdow
 
 When available, choose **Keep** or **Manage Keep** from the title dialog. A title's details bring together its runtime, synopsis, Keep status, and available request history. When enough information is available, Keep can also estimate when it may qualify for Leaving if nothing changes.
 
-![Keep's title-details dialog in dark mode, showing Afterlight, its runtime, Leaving status, synopsis, and request history.](screenshots/title-details.png)
+![Keep's title-details dialog in dark mode, showing Back to the Future Part II, its runtime, Leaving status, synopsis, and request history.](screenshots/title-details.png)
 
 ## Choose protection
 
@@ -58,11 +62,11 @@ When there are no protected titles, **Kept** points you back to Leaving.
 
 ![The empty Kept page in light mode with the Keep icon and a reminder to find a favorite in Leaving.](screenshots/kept-empty-light.png)
 
-## Manage Library — dark mode
+## Manage Library — light mode
 
 Review downloaded titles and their file sizes, search across your granted libraries, and choose what you no longer want. Deletion permanently removes media files and requires confirmation; your permissions determine which titles and actions are available.
 
-![Keep's Manage Library page in dark mode, with library shortcuts, search, movie file sizes, and Delete buttons.](screenshots/manage-library.png)
+![Keep's Manage Library page in light mode, with library shortcuts, search, movie file sizes, and Delete buttons.](screenshots/manage-library.png)
 
 ## Manage seasons — dark mode
 
@@ -74,4 +78,4 @@ Choose downloaded seasons individually, compare their episode counts and file si
 
 Review the selected season before permanently removing its files. Confirming deletion also turns off automatic downloads for that season; the series and other seasons remain. Confirm with **Delete 1 season**, or choose **Back to seasons** to change your selection.
 
-![Keep's season-deletion confirmation in dark mode, reviewing Season 3 of Atlas, explaining permanent file removal, and offering Delete 1 season or Back to seasons.](screenshots/confirm-season-deletion.png)
+![Keep's season-deletion confirmation in dark mode, reviewing Season 3 of American Horror Story, explaining permanent file removal, and offering Delete 1 season or Back to seasons.](screenshots/confirm-season-deletion.png)
