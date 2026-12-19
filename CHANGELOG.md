@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.32.0 — 2026-12-19
 
 - Choose Pushover alerts for new Keeps, removals, extensions and indefinite Keeps. See who made each change and optionally include your own actions.
 
