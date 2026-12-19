@@ -1,3 +1,4 @@
+from concurrent.futures import Future
 import copy
 import re
 import threading
@@ -164,6 +165,49 @@ class BrowseCollectionsTests(unittest.TestCase):
             finally:
                 keep._settings_snapshot.reset(token)
         self.assertEqual([bool(section['error']) for section in sections], [False, True])
+
+    def test_forecasts_reuse_only_current_visible_inputs_and_rules(self):
+        rows = [('radarr', 1, 'movie', '10', '2026-01-01', None)]
+        rules = {1: {'sections': [['views', 0]]}}
+        thresholds = {'movie': 85}
+        jobs = {}
+        dates = Future()
+
+        def inventory(forecast_inputs):
+            forecast_inputs.extend(rows)
+
+        with (
+            keep.app.test_request_context('/api/library/forecasts'),
+            patch.object(keep, '_forecast_jobs', jobs),
+            patch.object(keep._forecast_pool, 'submit', return_value=dates) as submit,
+            patch.object(keep, 'user_capabilities', return_value={'delete_media': True, 'delete_any': True}),
+            patch.object(keep, 'granted_library_keys', return_value={'radarr:1'}) as grants,
+            patch.object(keep, 'connection_value', return_value='configured'),
+            patch.object(keep, 'get_collections', return_value={1: 'Movies'}),
+            patch.object(keep, 'build_library_sections', side_effect=inventory) as build,
+            patch.object(keep.leaving_forecast, 'read_rules', return_value=rules),
+            patch.object(keep.leaving_forecast, 'tautulli_thresholds', return_value=thresholds),
+        ):
+            keep.session['plex_user'] = {'id': 7}
+            get = keep.library_forecasts
+            self.assertEqual(get().json['state'], 'pending')
+            self.assertEqual(get().json['state'], 'pending')
+            self.assertEqual(build.call_count, 1)
+            dates.set_result({rows[0]: 100})
+            self.assertEqual(get().json['dates'], {'radarr:1': 100})
+            self.assertEqual(submit.call_count, 1)
+            thresholds['movie'] = 90
+            self.assertEqual(get().json['state'], 'pending')
+            rules[1]['sections'] = []
+            self.assertEqual(get().json['state'], 'pending')
+            rows[0] = ('radarr', 2, 'movie', '20', '2026-02-01', None)
+            self.assertEqual(get().json['state'], 'pending')
+            self.assertEqual(get().json['dates'], {})
+            keep.session['plex_user'] = {'id': 8}
+            self.assertEqual(get().json['state'], 'pending')
+            grants.return_value = set()
+            self.assertEqual(get(), ('', 403))
+            self.assertEqual(submit.call_count, 5)
 
     def test_manage_library_only_renders_sections_and_links_with_items(self):
         item = {'id': 1, 'title': 'Alpha', 'year': 2026, 'service': 'radarr',
