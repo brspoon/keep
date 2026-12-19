@@ -17,7 +17,7 @@
     "scripts/dhi_python_packages.py": "0ebd0cea9d44d98193c5d8d86e04627a87dcb6de1a51b75d6d6ee2aac0468977",
     "scripts/install_runtime_packages.py": "ce09171fbe7710fafd46a9a10d4cc56b5ed259e11e4afbd651d56a3895ac150d",
     "scripts/build_distribution_bundle.py": "d714c76a5f4657ecdabbf2cf71fd84ecd87d95483da33eb02eed006f5fb11aa2",
-    "scripts/collect_package_sources.py": "9c6a2e7ec5b39dc2d7e73fd7b79b1dd4bbea8f9952a96a4f8d4804c3e24c275a",
+    "scripts/collect_package_sources.py": "62fea103986e3bf93bca2b85a6c93e6e45265342a78fdfc530562ee4a0795ebf",
     "scripts/package_source_notices.py": "1ce1894419ee67a0742dc0659cd93fb8acda26f78ddb766c58fede2a3cab3807",
     "docs/base-python-sources.json": "b8abcdccd4ba86f509cd1dee0d170b7473e0c9b2dc3b173bcd76546cd12439ad",
     "scripts/publish_release.py": "dee91c93a08d8dba96d61ea2fa22e37f195cea3685a0c5bc78e8f339ecfe10ae",
@@ -71,7 +71,8 @@
     "scripts/dhi_openssl_packages.py": "abbcf9b45d7fac1cab18eee1c93092e30bf0989135ef134a8b9a82e7231937a1",
     "scripts/check_vendor_openssl_sources.py": "62c60d679ac29c0c3cd91cbbb22175cbdca0b915742aa58d08ad3691d4b06b1d",
     "docs/openssl-vendor-source-candidate.json": "0e7f2b1281da53da6375442b2e2e53e0bb09f7551cca493cb918ea0bfbcabc92",
-    "docs/licenses/os/manifest.json": "dc513dcb5af4473407613a0bf1cb9ad151059fe6df90e077db410fde720e46da"
+    "docs/licenses/os/manifest.json": "dc513dcb5af4473407613a0bf1cb9ad151059fe6df90e077db410fde720e46da",
+    "scripts/source_download.py": "38ba60f8da614e4c1b884fe38bff9f356fbb8c4333f368949d4bf35b366f30e6"
   },
   "exceptions": {
     "CVE-2025-15367": {

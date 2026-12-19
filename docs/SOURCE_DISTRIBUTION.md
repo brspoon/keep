@@ -301,6 +301,12 @@ license notices, and advance `ARCHIVE_COMMIT` in `scripts/alpine_expat_sources.p
 Preserve earlier objects and history. Verify both downloads before merging
 the pin change. The archive branch is permanent and stays separate from main.
 
+For musl 1.2.6, both base and replacement source collection can recover the
+upstream tarball and detached signature from the pinned dependency archive
+after a transient transport failure. Only the two exact upstream URLs qualify.
+HTTP errors, certificate failures and incorrect bytes fail closed. The archive
+copy must match the existing source or signature digest.
+
 ## Durable release assets and retention
 
 Confirmed manual publication restores the complete original source archive
