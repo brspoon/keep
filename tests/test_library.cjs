@@ -102,7 +102,7 @@ test('unexpected HTML failure stays readable and never removes a card',async()=>
   assert.equal(f.confirm.disabled,false);
 });
 
-function sortFixture(results) {
+function sortFixture(results, now = Date.now) {
   const frames=[], timers=[], events={}, message={textContent:''};
   const retry={hidden:true,addEventListener(name,fn){this[name]=fn;}};
   const sort={value:'title',closest:()=>null,focus(){this.focused=true;},addEventListener(name,fn){events[name]=fn;}};
@@ -114,7 +114,7 @@ function sortFixture(results) {
   const document={getElementById:id=>({'library-sort':sort,'library-sort-status':message,'library-sort-retry':retry}[id]),
     querySelector:s=>s==='.media-view'?view:null,querySelectorAll:()=>[]};
   let calls=0;
-  vm.runInNewContext(fs.readFileSync('static/keep-library.js','utf8'),{document,AbortController,
+  vm.runInNewContext(fs.readFileSync('static/keep-library.js','utf8'),{document,AbortController,Date:{now},
     window:{addEventListener(name,fn){events[name]=fn;}},
     requestAnimationFrame:fn=>frames.push(fn),setTimeout:(fn,ms)=>timers.push({fn,ms}),
     fetch:async()=>({ok:true,json:()=>results[calls++]})});
@@ -162,6 +162,19 @@ test('failed date sort can retry without changing the selection or losing focus'
   assert.equal(f.order(),'ba');
   assert.match(f.cards[0].label.textContent,/May qualify/);
   f.choose('title');
+  assert.ok(f.cards.every(card=>card.label.hidden));
+});
+
+test('a failed refresh leaves expired estimates out of the labels and sort order',async()=>{
+  let now=1000;
+  const f=sortFixture([ready,{state:'unavailable'}],()=>now);
+  await f.choose('soonest');
+  assert.equal(f.order(),'ba');
+  assert.ok(f.cards.every(card=>!card.label.hidden));
+  now+=60000;
+  await f.events.pageshow();
+  assert.equal(f.retry.hidden,false);
+  assert.equal(f.order(),'ab');
   assert.ok(f.cards.every(card=>card.label.hidden));
 });
 

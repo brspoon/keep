@@ -89,11 +89,13 @@
       window.KeepAlphabet?.setEnabled(alphabetical);
     }
     function updateSort() {
+      const fresh = Date.now() < loadedUntil;
+      if (!fresh) dates = {};
       arrange();
       retry.hidden = true;
       message.textContent = '';
       if (sort.value === 'title') return;
-      if (Date.now() < loadedUntil) {
+      if (fresh) {
         message.textContent = notice;
         return;
       }
