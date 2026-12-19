@@ -43,16 +43,21 @@ class SharedNavigationTests(unittest.TestCase):
                          [f'/static/keep-pull-refresh.css?v={keep.APP_VERSION}'])
         self.assertNotIn('id="pull-refresh"', page)
 
-    def assert_menu_groups(self, page, *, library=False, owner=False):
-        menu = re.search(r'<div class="user-links".*?</div>', page, re.S).group()
-        self.assertEqual(menu.count('<hr class="account-menu-divider">'), 1)
-        browse, account = menu.split('<hr class="account-menu-divider">')
+    def assert_navigation(self, page, path, *, library=False, owner=False):
+        self.assertEqual(page.count('class="header-views"'), 1)
+        views = re.search(r'<nav class="header-views".*?</nav>', page, re.S).group()
+        paths = ['/', '/kept'] + (['/library'] if library else [])
+        self.assertEqual(re.findall(r'href="([^"]+)"', views), paths)
+        self.assertEqual(re.findall(r'href="([^"]+)"[^>]*aria-current="page"', views),
+                         [path] if path in paths else [])
+        for counter in ('leaving-total', 'kept-total'):
+            self.assertEqual(views.count(f'id="{counter}"'), int(path in ('/', '/kept')))
+        account = re.search(r'<div class="user-links".*?</div>', page, re.S).group()
         labels = lambda section: re.findall(r'>([^<>]+)</a>', section)
-        self.assertEqual(labels(browse), ['Leaving', 'Kept'] + (['Manage Library'] if library else []))
         self.assertEqual(labels(account), ['Preferences'] + (['Admin'] if owner else []) + ['FAQ', 'Logout'])
         if owner:
             self.assertRegex(account, r'href="/settings/general"[^>]*>Admin</a>')
-        self.assertNotIn('/settings/api-', menu)
+        self.assertNotIn('/settings/api-', account)
         self.assertIn('id="preferences-open"', account)
         self.assertIn('aria-haspopup="dialog" aria-controls="preferences-dialog">Preferences', account)
 
@@ -64,18 +69,18 @@ class SharedNavigationTests(unittest.TestCase):
              patch.object(keep, 'granted_library_keys', return_value=['radarr:1']):
             for path in ('/', '/kept', '/library', '/help', '/settings/general', '/settings/users', '/settings/notifications',
                          '/settings/connections', '/settings/activity', '/settings/jobs',
-                         '/settings/api-keys', '/settings/api-reference', '/preferences'):
+                         '/settings/api-keys', '/settings/api-reference', '/settings/about', '/preferences'):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200, path)
                 page = response.get_data(as_text=True)
                 self.assertEqual(page.count('id="account-menu"'), 1, path)
-                if path not in ('/settings/jobs', '/settings/api-keys', '/settings/api-reference'):
+                if path not in ('/settings/jobs', '/settings/api-keys', '/settings/api-reference', '/settings/about'):
                     self.assertEqual(page.count('id="whats-new-dialog"'), 1, path)
                 self.assertEqual(page.count('id="preferences-dialog"'), 1, path)
                 self.assertIn('aria-haspopup="dialog" aria-controls="preferences-dialog">Preferences', page)
                 self.assertEqual(page.count('/static/keep-preferences.js?'), 1, path)
                 with self.subTest(path=path):
-                    self.assert_menu_groups(page, library=True, owner=True)
+                    self.assert_navigation(page, path, library=True, owner=True)
                     self.assert_refresh_assets(page)
                     assets = BrandAssets()
                     assets.feed(page)
@@ -138,7 +143,7 @@ class SharedNavigationTests(unittest.TestCase):
                     with patch.object(keep, 'granted_library_keys', return_value=grants):
                         response = self.client.get('/help')
                     self.assertEqual(response.status_code, 200)
-                    self.assert_menu_groups(response.get_data(as_text=True), library=bool(can_delete and grants))
+                    self.assert_navigation(response.get_data(as_text=True), '/help', library=bool(can_delete and grants))
 
     def test_creation_forms_precede_lists(self):
         for path, creation, listing in (('/settings/users', 'Add local user', '<article class="user-card">'),

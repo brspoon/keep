@@ -3,16 +3,13 @@
     <img src="/static/keep-icon.svg?v={{ app_version }}" alt="" width="64" height="64">
     <span><span class="app-name">Keep</span><span class="app-tagline">Keep what you love.</span></span>
   </a>
-  {% if request.path in ('/', '/kept') %}{% include 'shared_browse_tabs.html' %}{% endif %}
+  {% include 'shared_browse_tabs.html' %}
   <div class="user-menu" id="account-menu">
     <button type="button" class="account-toggle" aria-label="Account menu" aria-expanded="false" aria-controls="account-links">
       <span class="user-avatar{% if not plex_user.thumb %} fallback{% endif %}">{% if plex_user.thumb %}<img src="{{ plex_user.thumb }}" alt="">{% else %}{{ plex_user.username[:1]|upper }}{% endif %}</span>
       <svg class="account-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
     <div class="user-links" id="account-links" hidden>
-      {% for href, label in [('/', 'Leaving'), ('/kept', 'Kept')] %}<a class="logout-link" href="{{ href }}" {% if request.path == href %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
-      {% if capabilities.delete_media and granted_libraries %}<a class="logout-link" href="/library" {% if request.path == '/library' %}aria-current="page"{% endif %}>Manage Library</a>{% endif %}
-      <hr class="account-menu-divider">
       <a class="logout-link" id="preferences-open" href="/preferences" aria-haspopup="dialog" aria-controls="preferences-dialog">Preferences</a>
       {% if owner %}<a class="logout-link" href="/settings/general" {% if request.path.startswith('/settings/') %}aria-current="page"{% endif %}>Admin</a>{% endif %}
       <a class="logout-link" href="/help" {% if request.path == '/help' %}aria-current="page"{% endif %}>FAQ</a>
