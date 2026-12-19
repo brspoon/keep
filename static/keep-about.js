@@ -80,10 +80,17 @@
     const node = document.createElement('span'); node.className = 'about-badge status-badge';
     node.setAttribute('data-status', status); node.textContent = label; return node;
   };
+  const changelog = byId('about-changelog');
+  if (changelog) {
+    byId('about-changelog-close').addEventListener('click', () => changelog.close());
+    changelog.addEventListener('click', event => {
+      if (event.target === changelog) changelog.close();
+    });
+  }
   const renderReleases = () => {
     const releases = Array.isArray(snapshot.releases) ? snapshot.releases.slice(0, 5).filter(release =>
       release && releaseUrl(release.tag) && release.version === release.tag.replace(/^v/, '')) : [];
-    const signature = JSON.stringify([releases.map(({version, tag, published_at}) => ({version, tag, published_at})),
+    const signature = JSON.stringify([releases.map(({version, tag, published_at, notes}) => ({version, tag, published_at, notes})),
       snapshot.installed_version, snapshot.latest_tag, snapshot.stale]);
     const empty = byId('about-releases-empty'); if (empty) empty.hidden = releases.length > 0;
     if (signature === releasesSignature) return;
@@ -99,7 +106,20 @@
       const link = document.createElement('a'); link.className = 'about-link secondary';
       link.href = releaseUrl(release.tag); link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'View changelog';
       const context = document.createElement('span'); context.className = 'visually-hidden';
-      context.textContent = ` for ${release.version} (opens a new tab)`; link.append(context);
+      context.textContent = ` for ${release.version}`; link.append(context);
+      if (changelog?.showModal) {
+        link.setAttribute('aria-haspopup', 'dialog');
+        link.addEventListener('click', event => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          text(byId('about-changelog-title'), `Keep ${release.version}`);
+          const notes = byId('about-changelog-notes');
+          text(notes, release.notes || 'Release notes are unavailable locally. View this release on GitHub.');
+          byId('about-changelog-github').href = releaseUrl(release.tag);
+          changelog.showModal();
+          notes.scrollTop = 0;
+        });
+      }
       main.append(title, published); row.append(main, link); return row;
     });
     byId('about-releases')?.replaceChildren(...rows);

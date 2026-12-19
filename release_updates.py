@@ -84,7 +84,11 @@ def _release(payload):
     if not release_version or not published or name is not None and not isinstance(name, str):
         raise ReleaseCheckError('invalid_response')
     name = ' '.join((name or '').split())[:200] or 'Version ' + release_version
-    return {'version': release_version, 'tag': tag, 'name': name, 'published_at': published,
+    body = payload.get('body')
+    notes = body.strip() if isinstance(body, str) else ''
+    if len(notes) > 12000:
+        notes = notes[:12000] + '…'
+    return {'notes': notes, 'version': release_version, 'tag': tag, 'name': name, 'published_at': published,
             'url': REPOSITORY_URL + '/releases/tag/' + tag}
 
 
@@ -92,7 +96,7 @@ def _cached_release(payload):
     if not isinstance(payload, dict):
         raise ReleaseCheckError('invalid_cache')
     try:
-        result = _release({'tag_name': payload.get('tag'), 'name': payload.get('name'),
+        result = _release({'tag_name': payload.get('tag'), 'body': payload.get('notes'), 'name': payload.get('name'),
                            'published_at': payload.get('published_at'), 'draft': False, 'prerelease': False})
     except ReleaseCheckError:
         raise ReleaseCheckError('invalid_cache') from None
@@ -316,10 +320,10 @@ class Store:
             latest_cached, recent_cached = _cache(row)
         except ReleaseCheckError:
             latest_cached, recent_cached = None, None
-        latest_source = ({'tag_name': latest_cached['tag'], 'name': latest_cached['name'],
+        latest_source = ({'body': latest_cached['notes'], 'tag_name': latest_cached['tag'], 'name': latest_cached['name'],
                           'published_at': latest_cached['published_at'], 'draft': False, 'prerelease': False}
                          if latest_cached else None)
-        recent_source = ([{'tag_name': item['tag'], 'name': item['name'], 'published_at': item['published_at'],
+        recent_source = ([{'body': item['notes'], 'tag_name': item['tag'], 'name': item['name'], 'published_at': item['published_at'],
                            'draft': False, 'prerelease': False} for item in recent_cached]
                          if row['last_success'] is not None and recent_cached is not None else None)
         failure = None
@@ -329,7 +333,7 @@ class Store:
                 session.trust_env = False
                 latest_payload, latest_etag = _fetch(session, LATEST_URL, row['latest_etag'], latest_source, deadline, now)
                 latest = _release(latest_payload)
-                recent_payload, recent_etag = _fetch(session, RECENT_URL, row['recent_etag'], recent_source, deadline, now)
+                recent_payload, recent_etag = _fetch(session, RECENT_URL, row['recent_etag'] if all(r['body'] for r in recent_source or []) else None, recent_source, deadline, now)
                 if not isinstance(recent_payload, list) or len(recent_payload) > 10:
                     raise ReleaseCheckError('invalid_response')
                 recent, seen = [], set()

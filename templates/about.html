@@ -54,7 +54,7 @@
 <section class="about-panel" aria-labelledby="about-resources-title">
   <div class="about-section-heading"><h2 id="about-resources-title">Project</h2></div>
   <nav class="about-resources" aria-label="Keep resources">
-    {% for label, path in [('GitHub', 'https://github.com/brspoon/keep'), ('Documentation', 'https://github.com/brspoon/keep/blob/main/docs/README.md'), ('Update guide', 'https://github.com/brspoon/keep/blob/main/docs/MIGRATION.md#upgrade-an-installation'), ('Report an issue', 'https://github.com/brspoon/keep/issues'), ('License', '/settings/about/notices/license'), ('Third-party notices', '/settings/about/notices/third-party'), ('☕ Buy me a coffee', 'https://github.com/sponsors/brspoon?frequency=one-time')] %}<a class="about-link secondary" href="{{ path }}" target="_blank" rel="noopener noreferrer">{{ label }}<span class="visually-hidden"> (opens a new tab)</span></a>{% endfor %}
+    {% for label, path in [('GitHub', 'https://github.com/brspoon/keep'), ('Documentation', 'https://github.com/brspoon/keep/blob/main/docs/README.md'), ('Update guide', 'https://github.com/brspoon/keep/blob/main/docs/MIGRATION.md#upgrade-an-installation'), ('Report an issue', 'https://github.com/brspoon/keep/issues'), ('License', 'https://github.com/brspoon/keep/blob/main/LICENSE'), ('Third-party notices', 'https://github.com/brspoon/keep/blob/main/THIRD_PARTY.md'), ('☕ Buy me a coffee', 'https://github.com/sponsors/brspoon?frequency=one-time')] %}<a class="about-link secondary" href="{{ path }}" target="_blank" rel="noopener noreferrer">{{ label }}<span class="visually-hidden"> (opens a new tab)</span></a>{% endfor %}
   </nav>
 </section>
 <section class="about-panel" aria-labelledby="about-diagnostics-title">
@@ -62,6 +62,16 @@
   <p id="about-copy-feedback" class="about-copy-feedback" role="status" aria-live="polite" hidden></p>
   <details id="about-diagnostics-details"><summary>View diagnostics</summary><textarea id="about-diagnostics" aria-label="Keep diagnostics" rows="10" readonly spellcheck="false">{{ diagnostics }}</textarea></details>
 </section>
+<dialog id="about-changelog" aria-labelledby="about-changelog-title">
+  <div class="changelog-content">
+    <h2 id="about-changelog-title">Changelog</h2>
+    <div id="about-changelog-notes" tabindex="0"></div>
+    <div class="changelog-actions">
+      <button id="about-changelog-close" type="button" class="about-button secondary" autofocus>Close</button>
+      <a id="about-changelog-github" class="about-link" target="_blank" rel="noopener noreferrer">View on GitHub</a>
+    </div>
+  </div>
+</dialog>
 <script type="application/json" id="about-snapshot">{{ about_snapshot|tojson }}</script>
 </main>
 </body></html>

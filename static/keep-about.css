@@ -37,3 +37,14 @@
   .about-ui .about-release-main { flex:1 1 150px; }
   .about-ui .about-section-heading h2 { font-size:18px; }
 }
+
+.about-ui #about-changelog {
+  box-sizing:border-box; width:min(38rem,calc(100% - 32px)); margin:auto; padding:0;
+  color:var(--text); background:var(--surface); border:1px solid var(--border); border-radius:16px;
+}
+.about-ui #about-changelog::backdrop { background:rgb(0 0 0 / 55%); backdrop-filter:blur(5px); }
+.about-ui .changelog-content { display:flex; flex-direction:column; gap:20px; padding:clamp(16px,4vw,24px); max-height:75dvh; }
+.about-ui .changelog-content h2 { margin:0; font-size:20px; }
+.about-ui #about-changelog-notes { overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.6; }
+.about-ui .changelog-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px; }
+.about-ui:has(#about-changelog[open]) { overflow:hidden; }

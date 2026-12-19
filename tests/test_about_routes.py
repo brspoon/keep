@@ -60,6 +60,9 @@ class AboutRoutesTests(TestCase):
         self.assertIn('https://github.com/brspoon/keep/blob/main/docs/MIGRATION.md#upgrade-an-installation',page)
         self.assertIn('href="https://github.com/sponsors/brspoon?frequency=one-time" target="_blank" rel="noopener noreferrer">☕ Buy me a coffee', page)
         self.assertIn('Recent releases',page)
+        self.assertIn('<dialog id="about-changelog"', page)
+        for name in ('LICENSE', 'THIRD_PARTY.md'):
+            self.assertIn('https://github.com/brspoon/keep/blob/main/' + name, page)
         self.assertIn('Copy diagnostics',page)
         for removed in ('maintenance-install','maintenance-restart','keep-maintenance.js',
                         'keep-maintenance.css','maintenance-snapshot','Install update'):

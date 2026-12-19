@@ -90,7 +90,7 @@ class ReleaseUpdateTests(unittest.TestCase):
         self.assertEqual(snapshot['releases'][0]['url'], 'https://github.com/brspoon/keep/releases/tag/2.10.0')
         self.assertNotIn('outside.example', str(snapshot))
         self.assertNotIn('private@example.test', str(snapshot))
-        self.assertNotIn('Unrendered', str(snapshot))
+        self.assertEqual(snapshot['releases'][0]['notes'], 'Unrendered remote markdown')
         self.assertFalse(self.session.trust_env)
         self.assertEqual([call.args[0] for call in self.session.get.call_args_list],
                          [updates.LATEST_URL, updates.RECENT_URL])
