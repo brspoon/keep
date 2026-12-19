@@ -27,25 +27,25 @@ else:
     )
 
 
-VERSION = '3.54.1-r0'
-UPSTREAM_VERSION = '3.54.1'
-UPSTREAM_COMMIT = '57520227c95396ce39ba6ecaac8d475b78dd3964'
-AMALGAMATION_SHA256 = '0c657666d819f261cc4007526ad57e1669de9949df7a8ea847aa284a2bf0ee52'
-BUILD_COMMIT = 'f8081b25590214e2695a4faa77c7892bd902a4e8'
+VERSION = '3.55.0-r0'
+UPSTREAM_VERSION = '3.55.0'
+UPSTREAM_COMMIT = '65ceee7c97b1ec3db2c2e76a78f3c254abc1d473'
+AMALGAMATION_SHA256 = 'd16663a4682aed21b2e595c68d94758b94c1efba655636093cf18f12b4c1df5a'
+BUILD_COMMIT = '2a17a7ad24d892cd4af0fd9f061d4b558cd49a45'
 APORTS_URL = ('https://gitlab.alpinelinux.org/api/v4/projects/alpine%2Faports/'
               f'repository/archive.tar.gz?sha={BUILD_COMMIT}')
 APORTS_PREFIX = f'aports-{BUILD_COMMIT}-{BUILD_COMMIT}'
-APORTS_SHA256 = '63d1d80979d1f5d427ce463a77c922417fb28c49c4e9cbdd2b8e921e4a9dbc2d'
+APORTS_SHA256 = '3b40d3937207c0c63d47e4bceb8e9b53e168b28b6f76e28cda16653e7d3f73a2'
 APKBUILD_URL = ('https://gitlab.alpinelinux.org/api/v4/projects/alpine%2Faports/'
                 f'repository/files/main%2Fsqlite%2FAPKBUILD/raw?ref={BUILD_COMMIT}')
-APKBUILD_SHA256 = 'de648fc75c4ec249f958c9cf557793ab35a5a9e90b7d8758a3ec654f483117bd'
-SOURCE_URL = 'https://www.sqlite.org/2026/sqlite-autoconf-3540100.tar.gz'
-SOURCE_SHA256 = '926ef8d3eab93fbf6e06011901273eec076b25594a4e1cdadd50c987f4f6d64e'
-SOURCE_SHA512 = '3df4348f54f5cd0554eec6d91e1d08a70535b7b78f497b2c6f24910b5087f6ef70483c9e35fa388bd8f38483cb8d1cb84e98ccdd58b9f525a10e0cf48c8c6742'
-PREFERRED_SOURCE_URL = 'https://www.sqlite.org/2026/sqlite-src-3540100.zip'
-PREFERRED_SOURCE_SHA256 = '387e7f6cad4797b17848c07d453dc6606917bb356a6cfe5a3abafd38c240c71b'
-PREFERRED_SOURCE_SHA512 = '1c728b93da228d2c135096a5896728934d7d3eda4bdaa2dd05bb02812691ed56c8a4a9181b3b00215f5849d5cd8a191a7cbbc132f11b1fa2ebb6f8abaa92c677'
-LICENSE_SHA256 = 'ee6af51062b30d532991face5164136ae6f84e265ecf8abe89dc69dac45ca1e7'
+APKBUILD_SHA256 = '3f65408eda3d485cdd0f673aecda1a04634791cbc09e9e39206a125dcd73f391'
+SOURCE_URL = 'https://www.sqlite.org/2026/sqlite-autoconf-3550000.tar.gz'
+SOURCE_SHA256 = '1d9c4569215c99f8e8e1c4a8aa405a89105de45bb1ce010a6bfba9dfa74049e8'
+SOURCE_SHA512 = '442141e24bd3b0eac045c876faaefede5033b2e8517aaf3bc66e57cf0b391c3688c891dd27756040a738892d759500a5f2effca45ed84c768ca0f768d4249867'
+PREFERRED_SOURCE_URL = 'https://www.sqlite.org/2026/sqlite-src-3550000.zip'
+PREFERRED_SOURCE_SHA256 = '253298b330bb5c78035db3334610b7aad3f03f92f6079a667ab22d58e3c91a8f'
+PREFERRED_SOURCE_SHA512 = 'baa5202363cce1f38c90f9671487191c173e95e3dd0bcf2dacb5238cf1bc031d1846d9ad6a80f368dddbd06bf61ee7f409e284cd63fdc368d402a27145f50bf9'
+LICENSE_SHA256 = 'c9053892d578840a196d588ff68baa9bc0f5240eb215fb9cf91cd6b0b3209305'
 ARCHES = {'amd64': 'x86_64', 'arm64': 'aarch64'}
 KEYS = {
     'amd64': {'name': 'alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub',
@@ -54,19 +54,19 @@ KEYS = {
               'sha256': 'd11f6b21c61b4274e182eb888883a8ba8acdbf820dcc7a6d82a7d9fc2fd2836d'},
 }
 BINARY_SHA256 = {
-    'amd64': '5dfd76936e795efd988d6bad4949b8d20c410d6dc9dd256da884111f668f3915',
-    'arm64': 'e92861972b07c848fbf7e2e5ed20ca872c00f3a87550d01a5f7820d4d02df526',
+    'amd64': 'fe362008f747976163fef057d47ae5560836abb8c4baa742f7447b3053f496d3',
+    'arm64': '47956ca05a5c48405bfc65f12f7354ccc13e2eebc0410c350cc92ffc10fd1ba1',
 }
 LIBRARY_SHA256 = {
-    'amd64': '2a0a9f55c43f4f1d1f6021a951ca02653690264352e7a0ff4d80fbe85da3ecca',
-    'arm64': 'a7229e8dffcdc7a1c3768dec0eb3452376e056dc0ffe6c3cc2d7c491a54ae9cf',
+    'amd64': '877575858425df7d113db08c2b77f1c953904e7d4b7d91e2b4c7fde453050d3c',
+    'arm64': '4a82aafa072bbab560af8320b255ec479c80153b56d245f480c3485b684b8062',
 }
 PKGINFO_SHA256 = {
-    'amd64': 'c1f41c33d7d1e2c1a38da92dc56ac64bbdd3c23cb1e247943a6562fd1ae24c73',
-    'arm64': '0786980e2fb06011bf8b8cdcc5e7af46a8c48a5b5a3c2a7ce2fbe4a8c14e9f4a',
+    'amd64': 'd91e7f18949a0b727cb5e137842a16c4d29e544c37c6fd1dcfc7aa70f80239ba',
+    'arm64': '2c9b86550b42af71069ab95852222649042fd58fed435a17ca2d119e7d75474b',
 }
 ROOT = Path(__file__).resolve().parents[1]
-LIBRARY_PATH = 'usr/lib/libsqlite3.so.3.54.1'
+LIBRARY_PATH = 'usr/lib/libsqlite3.so.3.55.0'
 ALIAS_PATH = 'usr/lib/libsqlite3.so.0'
 
 
@@ -81,7 +81,7 @@ def reviewed_spec(root=None):
                    'amalgamation_sha256': AMALGAMATION_SHA256},
         'preferred_source': {'url': PREFERRED_SOURCE_URL, 'sha256': PREFERRED_SOURCE_SHA256,
                              'sha512': PREFERRED_SOURCE_SHA512,
-                             'license_path': 'sqlite-src-3540100/LICENSE.md',
+                             'license_path': 'sqlite-src-3550000/LICENSE.md',
                              'license_sha256': LICENSE_SHA256},
         'upstream_release': {'commit': UPSTREAM_COMMIT, 'version': UPSTREAM_VERSION},
         'signing_keys': {arch: {**key, 'url': 'https://alpinelinux.org/keys/' + key['name']}
@@ -125,7 +125,7 @@ def package_identity(metadata, architecture, payload_hash):
         raise ValueError('sqlite APK package identity, license or payload hash mismatch')
     for field, values in (
             ('depend', {'so:libc.musl-' + ARCHES[architecture] + '.so.1'}),
-            ('provides', {'so:libsqlite3.so.0=3.54.1'})):
+            ('provides', {'so:libsqlite3.so.0=3.55.0'})):
         actual = fields.get(field, [])
         if len(actual) != len(values) or set(actual) != values:
             raise ValueError('sqlite APK dependency or SONAME provision mismatch')
@@ -156,7 +156,7 @@ def verify_apk(body, architecture, key):
         raise ValueError('sqlite APK library parents must be directories')
     library, alias = payload[LIBRARY_PATH], payload[ALIAS_PATH]['member']
     if (library['body'] is None or not alias.issym()
-            or alias.linkname != 'libsqlite3.so.3.54.1'):
+            or alias.linkname != 'libsqlite3.so.3.55.0'):
         raise ValueError('sqlite APK canonical library or SONAME alias mismatch')
     checked(library['body'], 'sha256', LIBRARY_SHA256[architecture], 'sqlite runtime library')
     return metadata, {**identity, 'apk_sha256': hashlib.sha256(body).hexdigest(),
@@ -175,7 +175,7 @@ def recipe_identity(body):
                    '\thttps://www.sqlite.org/2026/sqlite-src-$_ver.zip\n\t"')
     if text.count(declaration) != 1 or len(re.findall(r'^source=', text, re.M)) != 1:
         raise ValueError('SQLite APKBUILD source declaration mismatch')
-    sums = SOURCE_SHA512 + '  sqlite-autoconf-3540100.tar.gz\n' + PREFERRED_SOURCE_SHA512 + '  sqlite-src-3540100.zip'
+    sums = SOURCE_SHA512 + '  sqlite-autoconf-3550000.tar.gz\n' + PREFERRED_SOURCE_SHA512 + '  sqlite-src-3550000.zip'
     if re.findall(r'^sha512sums="\n([^"\n]+\n[^"\n]+)\n"$', text, re.M) != [sums]:
         raise ValueError('SQLite APKBUILD source checksum mismatch')
 
@@ -188,7 +188,7 @@ def amalgamation(body):
             total += member.size
             if count > 250000 or total > 512 * 1024 * 1024:
                 raise ValueError('SQLite source archive exceeds inventory limit')
-            if member.name == 'sqlite-autoconf-3540100/sqlite3.c':
+            if member.name == 'sqlite-autoconf-3550000/sqlite3.c':
                 if not member.isfile() or not 0 < member.size <= 16 * 1024 * 1024:
                     raise ValueError('SQLite amalgamation must be a bounded regular file')
                 matches.append(member)
@@ -203,7 +203,7 @@ def preferred_license(body):
         names = archive.namelist()
         if len(names) != len(set(names)) or len(names) > 20000:
             raise ValueError('Ambiguous SQLite preferred source archive')
-        row = archive.getinfo('sqlite-src-3540100/LICENSE.md')
+        row = archive.getinfo('sqlite-src-3550000/LICENSE.md')
         if (row.is_dir() or stat.S_ISLNK(row.external_attr >> 16)
                 or row.flag_bits & 1 or not 0 < row.file_size <= 128 * 1024):
             raise ValueError('Invalid SQLite full notice')
@@ -281,13 +281,13 @@ def collect_sources(package_spec, architecture, runtime_inventory, output_root, 
     source = checked(fetch(SOURCE_URL), 'sha256', SOURCE_SHA256, 'sqlite source')
     checked(source, 'sha512', SOURCE_SHA512, 'sqlite recipe source')
     amalgamation(source)
-    retain(root, records, 'sqlite-autoconf-3540100.tar.gz', source, SOURCE_URL, 'upstream-source')
+    retain(root, records, 'sqlite-autoconf-3550000.tar.gz', source, SOURCE_URL, 'upstream-source')
     preferred = checked(fetch(PREFERRED_SOURCE_URL), 'sha256', PREFERRED_SOURCE_SHA256,
                         'SQLite preferred source')
     checked(preferred, 'sha512', PREFERRED_SOURCE_SHA512, 'SQLite recipe preferred source')
-    retain(root, records, 'sqlite-src-3540100.zip', preferred, PREFERRED_SOURCE_URL, 'upstream-source')
+    retain(root, records, 'sqlite-src-3550000.zip', preferred, PREFERRED_SOURCE_URL, 'upstream-source')
     retain(root, records, 'SQLite-LICENSE.md', preferred_license(preferred), PREFERRED_SOURCE_URL,
-           'upstream-notice', 'sqlite-src-3540100/LICENSE.md')
+           'upstream-notice', 'sqlite-src-3550000/LICENSE.md')
     retain(root, records, 'runtime-sqlite-identity.json',
            (json.dumps({'os_packages': rows}, indent=2) + '\n').encode(),
            'verified-candidate-runtime:/lib/apk/db/installed', 'runtime-package-build-identity')

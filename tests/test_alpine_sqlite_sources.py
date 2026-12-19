@@ -67,10 +67,10 @@ class AlpineSQLiteSourceTests(unittest.TestCase):
         self.stack.enter_context(patch.object(sources, 'PKGINFO_SHA256', metadata_hashes))
         self.stack.enter_context(patch.object(sources, 'LIBRARY_SHA256', libraries))
         self.license_body = b'Complete sqlite copyright, license terms and disclaimer'
-        upstream = archive([('sqlite-autoconf-3540100/sqlite3.c', b'ordinary preferred source')])
+        upstream = archive([('sqlite-autoconf-3550000/sqlite3.c', b'ordinary preferred source')])
         preferred = io.BytesIO()
         with zipfile.ZipFile(preferred, 'w') as package:
-            package.writestr('sqlite-src-3540100/LICENSE.md', self.license_body)
+            package.writestr('sqlite-src-3550000/LICENSE.md', self.license_body)
         self.preferred = preferred.getvalue()
         self.stack.enter_context(patch.object(sources, 'SOURCE_SHA256', hashlib.sha256(upstream).hexdigest()))
         self.stack.enter_context(patch.object(sources, 'SOURCE_SHA512', hashlib.sha512(upstream).hexdigest()))
@@ -87,9 +87,9 @@ class AlpineSQLiteSourceTests(unittest.TestCase):
 
     @staticmethod
     def url(arch):
-        return f'https://dl-cdn.alpinelinux.org/alpine/edge/main/{sources.ARCHES[arch]}/sqlite-libs-3.54.1-r0.apk'
+        return f'https://dl-cdn.alpinelinux.org/alpine/edge/main/{sources.ARCHES[arch]}/sqlite-libs-3.55.0-r0.apk'
 
-    def apk(self, arch, *, changes=None, library=None, alias='libsqlite3.so.3.54.1', signer=None,
+    def apk(self, arch, *, changes=None, library=None, alias='libsqlite3.so.3.55.0', signer=None,
             dependencies=None, provides=None, extra_payload=(), control_extra=(),
             duplicate_field=None, payload_override=None):
         library = library if library is not None else ('ordinary test library ' + arch).encode()
@@ -103,7 +103,7 @@ class AlpineSQLiteSourceTests(unittest.TestCase):
                   'datahash': hashlib.sha256(data).hexdigest()}
         fields.update(changes or {})
         dependencies = dependencies if dependencies is not None else ['so:libc.musl-' + native + '.so.1']
-        provides = provides if provides is not None else ['so:libsqlite3.so.0=3.54.1']
+        provides = provides if provides is not None else ['so:libsqlite3.so.0=3.55.0']
         metadata = (''.join(key + ' = ' + value + '\n' for key, value in fields.items())
                     + ''.join('depend = ' + value + '\n' for value in dependencies)
                     + ''.join('provides = ' + value + '\n' for value in provides)
@@ -117,11 +117,11 @@ class AlpineSQLiteSourceTests(unittest.TestCase):
         return signed + control + data, metadata
 
     def make_recipe(self):
-        return ('pkgname=sqlite\npkgver=3.54.1\npkgrel=0\nlicense="blessing"\n'
+        return ('pkgname=sqlite\npkgver=3.55.0\npkgrel=0\nlicense="blessing"\n'
                 'source="https://www.sqlite.org/2026/sqlite-autoconf-$_ver.tar.gz\n'
                 '\thttps://www.sqlite.org/2026/sqlite-src-$_ver.zip\n\t"\n'
-                f'sha512sums="\n{sources.SOURCE_SHA512}  sqlite-autoconf-3540100.tar.gz\n'
-                f'{sources.PREFERRED_SOURCE_SHA512}  sqlite-src-3540100.zip\n"\n').encode()
+                f'sha512sums="\n{sources.SOURCE_SHA512}  sqlite-autoconf-3550000.tar.gz\n'
+                f'{sources.PREFERRED_SOURCE_SHA512}  sqlite-src-3550000.zip\n"\n').encode()
 
     def make_recipes(self, recipe=None):
         prefix = sources.APORTS_PREFIX + '/main/sqlite/'
@@ -174,8 +174,8 @@ class AlpineSQLiteSourceTests(unittest.TestCase):
             with self.subTest(arch=arch), tempfile.TemporaryDirectory() as directory:
                 result = sources.prepare_packages(self.package_spec, arch, directory, fetch=fetch)
                 self.assertEqual(set(fetched), {self.url(arch), self.package_spec['signing_keys'][arch]['url']})
-                self.assertEqual(result['package_version'], '3.54.1-r0')
-                self.assertEqual(result['version'], '3.54.1')
+                self.assertEqual(result['package_version'], '3.55.0-r0')
+                self.assertEqual(result['version'], '3.55.0')
                 self.assertEqual(result['library']['sha256'], sources.LIBRARY_SHA256[arch])
                 self.assertEqual((Path(directory) / 'source-lock.json').read_bytes(), sources.source_lock_bytes(self.package_spec))
 
@@ -257,7 +257,7 @@ class AlpineSQLiteSourceTests(unittest.TestCase):
 
     def test_signed_unreviewed_dependencies_and_provisions_are_rejected(self):
         for kwargs in ({'dependencies': []}, {'dependencies': ['so:libc.musl-x86_64.so.1', 'other']},
-                       {'provides': ['so:libz.so.2=3.54.1']}, {'provides': ['so:libsqlite3.so.0=3.54.1'] * 2}):
+                       {'provides': ['so:libz.so.2=3.55.0']}, {'provides': ['so:libsqlite3.so.0=3.55.0'] * 2}):
             self.replace_apk(**kwargs)
             with self.subTest(kwargs=kwargs), tempfile.TemporaryDirectory() as directory, self.assertRaisesRegex(ValueError, 'dependency|SONAME'):
                 self.collect(directory)
@@ -288,7 +288,7 @@ class AlpineSQLiteSourceTests(unittest.TestCase):
 
     def test_library_parent_symlinks_are_rejected(self):
         payload = archive([(sources.LIBRARY_PATH, b'ordinary test library amd64')],
-                          {sources.ALIAS_PATH: 'libsqlite3.so.3.54.1', 'usr': '/other'},
+                          {sources.ALIAS_PATH: 'libsqlite3.so.3.55.0', 'usr': '/other'},
                           directories=('usr/lib',))
         self.replace_apk(payload_override=payload)
         with tempfile.TemporaryDirectory() as directory, self.assertRaisesRegex(ValueError, 'parents must be directories'):
@@ -331,7 +331,7 @@ class AlpineSQLiteSourceTests(unittest.TestCase):
             self.bodies[url] = original
 
     def test_integrated_fix_hash_is_independent_of_outer_source_hash(self):
-        changed = archive([('sqlite-autoconf-3540100/sqlite3.c', b'changed preferred source')])
+        changed = archive([('sqlite-autoconf-3550000/sqlite3.c', b'changed preferred source')])
         with patch.object(sources, 'SOURCE_SHA256', hashlib.sha256(changed).hexdigest()), \
                 patch.object(sources, 'SOURCE_SHA512', hashlib.sha512(changed).hexdigest()):
             recipe = self.make_recipe()
@@ -383,7 +383,7 @@ class AlpineSQLiteSourceTests(unittest.TestCase):
             self.assertFalse(result['provider_oci_binding'])
 
     def test_amalgamation_requires_one_bounded_regular_member(self):
-        name = 'sqlite-autoconf-3540100/sqlite3.c'
+        name = 'sqlite-autoconf-3550000/sqlite3.c'
         for body in (archive([(name, b'ordinary preferred source')] * 2),
                      archive([], links={name: 'elsewhere'}), archive([('other', b'ordinary')])):
             with self.subTest(body_sha256=hashlib.sha256(body).hexdigest()), self.assertRaises(ValueError):
@@ -392,7 +392,7 @@ class AlpineSQLiteSourceTests(unittest.TestCase):
     def test_preferred_license_cannot_be_a_symlink(self):
         output = io.BytesIO()
         with zipfile.ZipFile(output, 'w') as package:
-            row = zipfile.ZipInfo('sqlite-src-3540100/LICENSE.md')
+            row = zipfile.ZipInfo('sqlite-src-3550000/LICENSE.md')
             row.create_system = 3
             row.external_attr = 0o120777 << 16
             package.writestr(row, self.license_body)

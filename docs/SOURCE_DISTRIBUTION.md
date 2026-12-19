@@ -301,6 +301,12 @@ license notices, and advance `ARCHIVE_COMMIT` in `scripts/alpine_expat_sources.p
 Preserve earlier objects and history. Verify both downloads before merging
 the pin change. The archive branch is permanent and stays separate from main.
 
+For musl 1.2.6, both base and replacement source collection can recover the
+upstream tarball and detached signature from the pinned dependency archive
+after a transient transport failure. Only the two exact upstream URLs qualify.
+HTTP errors, certificate failures and incorrect bytes fail closed. The archive
+copy must match the existing source or signature digest.
+
 ## Durable release assets and retention
 
 Confirmed manual publication restores the complete original source archive
@@ -451,7 +457,7 @@ sources remain separate. The upstream synthetic distrusted-SPKI test fixture is
 retained in Keep's matching source under the Python license; its public test
 credentials are excluded from the runtime image.
 
-The signed Alpine SQLite 3.54.1-r0 input has its own complete aports context,
+The signed Alpine SQLite 3.55.0-r0 input has its own complete aports context,
 checksum-matching amalgamation and preferred-source ZIP, full license notice,
 native APK metadata and RSA proof. Keep's hardened library and toolchain retain
 their separate source/build records. Vendor-signature coverage must not be

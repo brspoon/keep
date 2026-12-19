@@ -113,8 +113,8 @@ class PatchedSqliteBuildTests(unittest.TestCase):
         self.assertEqual(spec['fortify_headers'], build.fortify.reviewed_spec())
         self.assertEqual(spec['cpp_packages'], build.cpp.reviewed_spec())
         self.assertEqual(spec['build_tools'], build.build_tools.reviewed_spec())
-        self.assertEqual(spec['vendor_package']['version'], '3.54.1-r0')
-        self.assertEqual(spec['upstream_version'], '3.54.1')
+        self.assertEqual(spec['vendor_package']['version'], '3.55.0-r0')
+        self.assertEqual(spec['upstream_version'], '3.55.0')
 
     def test_compile_is_library_only_and_keeps_features_limits_and_zero_defaults(self):
         self.assertEqual(len(build.REQUIRED_COMPILE_OPTIONS), 54)
@@ -126,6 +126,12 @@ class PatchedSqliteBuildTests(unittest.TestCase):
             self.assertIn('-Wl,-soname,libsqlite3.so.0', command)
             self.assertIn('-DSQLITE_THREADSAFE=1', command)
             self.assertIn('-DSQLITE_MAX_VARIABLE_NUMBER=250000', command)
+            self.assertIn('-DSQLITE_MAX_MMAP_SIZE=0x7fff0000', command)
+            self.assertEqual(set(build.VENDOR_COMPILE_OPTIONS) - set(build.REQUIRED_COMPILE_OPTIONS),
+                             {'MAX_MMAP_SIZE=0x1000000000'})
+            self.assertEqual(set(build.REQUIRED_COMPILE_OPTIONS) - set(build.VENDOR_COMPILE_OPTIONS),
+                             {'MAX_MMAP_SIZE=0x7fff0000'})
+            self.assertIn('DEFAULT_MMAP_SIZE=0', build.REQUIRED_COMPILE_OPTIONS)
             self.assertIn('-DSQLITE_DEFAULT_AUTOVACUUM=0', command)
             self.assertIn('-DSQLITE_DEFAULT_RECURSIVE_TRIGGERS=0', command)
             self.assertFalse(any('shell.c' in part or 'sqlite3recover.c' in part for part in command))
@@ -136,7 +142,7 @@ class PatchedSqliteBuildTests(unittest.TestCase):
         records = build.source_download_records()
         upstream = [row for row in records if row['role'] == 'upstream-source' and '/' not in row['path']]
         self.assertEqual({row['sha256'] for row in upstream}, {build.SOURCE_SHA256, build.PREFERRED_SOURCE_SHA256})
-        self.assertEqual({row['path'] for row in upstream}, {build.SOURCE_DIRECTORY + '.tar.gz', 'sqlite-src-3540100.zip'})
+        self.assertEqual({row['path'] for row in upstream}, {build.SOURCE_DIRECTORY + '.tar.gz', 'sqlite-src-3550000.zip'})
         self.assertEqual(len({row['path'] for row in records}), len(records))
         self.assertEqual(build.digest((build.ROOT / build.PATCH_PATH).read_bytes()), build.PATCH_SHA256)
 
@@ -177,7 +183,7 @@ class PatchedSqliteBuildTests(unittest.TestCase):
             (self.root / 'docs/os-package-sources.json').write_bytes(build.json_bytes(mapping))
             with self.subTest(field=field), self.assertRaises(ValueError):
                 build.verify_vendor_source_map(self.root)
-        self.assertEqual(build.verify_vendor_source_map(build.ROOT)['version'], '3.54.1-r0')
+        self.assertEqual(build.verify_vendor_source_map(build.ROOT)['version'], '3.55.0-r0')
 
     def fake_library(self, *, options=None, version=None, source_id=None, threads=1, limits=None):
         library = Mock()

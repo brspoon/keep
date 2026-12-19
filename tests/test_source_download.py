@@ -14,6 +14,29 @@ import source_download
 
 
 class SourceDownloadTests(unittest.TestCase):
+    def test_musl_transport_recovery_is_exact_and_digest_checked(self):
+        import hashlib
+        import alpine_musl_sources as musl
+        self.assertEqual(source_download.MUSL_INPUTS, {
+            musl.SOURCE_URL: musl.SOURCE_SHA256, musl.SOURCE_URL + '.asc': musl.SIGNATURE_SHA256})
+        url = musl.SOURCE_URL
+        digest = hashlib.sha256(b'good').hexdigest()
+        failure = urllib.error.URLError(OSError(errno.ENETUNREACH, 'unreachable'))
+        for data in (b'good', b'evil'):
+            with patch.dict(source_download.MUSL_INPUTS, {url: digest}), patch.object(
+                    source_download.urllib.request, 'urlopen', side_effect=[failure, io.BytesIO(data)]) as opener:
+                if data == b'good':
+                    self.assertEqual(source_download.download(url, maximum=4, timeout=1), data)
+                else:
+                    with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
+                        source_download.download(url, maximum=4, timeout=1)
+                self.assertEqual(opener.call_args.args, (source_download.MUSL_ARCHIVE + digest,))
+        for error in (ssl.SSLError(), urllib.error.HTTPError(url, 403, 'denied', {}, None)):
+            with patch.object(source_download.urllib.request, 'urlopen', side_effect=error) as opener:
+                with self.assertRaises(OSError):
+                    source_download.download(url, maximum=4, timeout=1)
+                opener.assert_called_once()
+
     def fetch(self):
         return source_download.download('https://example.org/source.tar.gz', maximum=8, timeout=60)
 

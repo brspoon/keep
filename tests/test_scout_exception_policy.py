@@ -97,7 +97,7 @@ class ScoutExceptionPolicyTests(unittest.TestCase):
         python_findings = ('CVE-2025-15367', 'CVE-2026-103995', 'CVE-2026-116566')
         self.assertEqual(set(policy['exceptions']), set(python_findings) | {'CVE-2026-107784'})
         self.assertNotIn('CVE-2026-124249', policy['grype_backport_reviews'])
-        self.assertEqual(set(policy['grype_component_reviews']), {'CVE-2026-119586'})
+        self.assertEqual(policy['grype_component_reviews'], {})
         self.assertEqual(set(policy['scout_exceptions']), {FINDING_ID})
         self.assertEqual(policy['scout_component_reviews'], {})
         rules = [*policy['exceptions'].values(), *policy['grype_component_reviews'].values(),

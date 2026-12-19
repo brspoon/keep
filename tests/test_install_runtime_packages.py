@@ -31,7 +31,7 @@ class InstallRuntimePackageTests(unittest.TestCase):
             ('certificates', ('ca-certificates-bundle',), '20261020-r0', 'CA_CERTIFICATES_SECURITY.json'),
             ('expat', ('expat', 'libexpat'), '2.11.0-r0', 'EXPAT_SECURITY.json'),
             ('zlib', ('zlib',), '1.4-r0', 'ZLIB_SECURITY.json'),
-            ('sqlite', ('sqlite-libs',), '3.54.1-r0', 'SQLITE_SECURITY.json'),
+            ('sqlite', ('sqlite-libs',), '3.55.0-r0', 'SQLITE_SECURITY.json'),
             ('python', ('pyc-3.14', 'python-3.14', 'python-3.14-pyc',
                         'python-3.14-pycache-pyc0'), '3.14.8-r0', 'PYTHON_SECURITY.json'),
         )

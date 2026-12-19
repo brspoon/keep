@@ -2,12 +2,12 @@
   "schema": 1,
   "packages": [
     {
-      "origin": "openssl-overlay",
-      "version": "3.5.9",
+      "origin": "openssl-vendor",
+      "version": "3.5.10-r2",
       "architecture": "amd64",
       "source_image_digest": null,
       "provider_oci_binding": false,
-      "binding_method": "Reviewed upstream source, exact backports and native replacement build",
+      "binding_method": "Pinned public inputs and verified Docker APKs",
       "runtime_notice_count": 3
     },
     {
@@ -352,12 +352,12 @@
     },
     {
       "origin": "sqlite",
-      "version": "3.54.1-r0",
+      "version": "3.55.0-r0",
       "architecture": "amd64",
       "source_image_digest": null,
       "provider_oci_binding": false,
       "binding_method": "signed-alpine-packages",
-      "source_manifest_sha256": "87974faa93bbbb0c1add0eaf8e2faede2b7830b38892962426a4b3191fbc25f4",
+      "source_manifest_sha256": "85a589c8fe11599cc00989a15788fcbad43a4addf034aaf4963b154de383779b",
       "runtime_notice_count": 1
     },
     {
@@ -391,7 +391,7 @@
     },
     {
       "origin": "sqlite-overlay",
-      "version": "3.54.1",
+      "version": "3.55.0",
       "architecture": "amd64",
       "source_image_digest": null,
       "provider_oci_binding": false,
@@ -399,12 +399,12 @@
       "runtime_notice_count": 6
     },
     {
-      "origin": "openssl-overlay",
-      "version": "3.5.9",
+      "origin": "openssl-vendor",
+      "version": "3.5.10-r2",
       "architecture": "arm64",
       "source_image_digest": null,
       "provider_oci_binding": false,
-      "binding_method": "Reviewed upstream source, exact backports and native replacement build",
+      "binding_method": "Pinned public inputs and verified Docker APKs",
       "runtime_notice_count": 3
     },
     {
@@ -734,12 +734,12 @@
     },
     {
       "origin": "sqlite",
-      "version": "3.54.1-r0",
+      "version": "3.55.0-r0",
       "architecture": "arm64",
       "source_image_digest": null,
       "provider_oci_binding": false,
       "binding_method": "signed-alpine-packages",
-      "source_manifest_sha256": "18612c668fe702cef2f3b992a7e693b305bf79a0e2d19e9c10e10fefde46efc3",
+      "source_manifest_sha256": "6cc42ddd1074ed66eda8ac5583e04ff7ce332a4595a7dc9867f2bedcad37e2b7",
       "runtime_notice_count": 1
     },
     {
@@ -773,7 +773,7 @@
     },
     {
       "origin": "sqlite-overlay",
-      "version": "3.54.1",
+      "version": "3.55.0",
       "architecture": "arm64",
       "source_image_digest": null,
       "provider_oci_binding": false,
@@ -788,6 +788,28 @@
       "bytes": 10175,
       "provenance": [
         {
+          "origin": "openssl-vendor",
+          "version": "3.5.10-r2",
+          "architecture": "amd64",
+          "provider_oci_binding": false,
+          "source_image_digest": null,
+          "binding_method": "Pinned public inputs and verified Docker APKs",
+          "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
+          "source_path": "openssl-3.5.10.tar.gz!openssl-3.5.10/LICENSE.txt",
+          "discovery": "notice-file"
+        },
+        {
+          "origin": "openssl-vendor",
+          "version": "3.5.10-r2",
+          "architecture": "amd64",
+          "provider_oci_binding": false,
+          "source_image_digest": null,
+          "binding_method": "Pinned public inputs and verified Docker APKs",
+          "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
+          "source_path": "LICENSE.txt!LICENSE.txt",
+          "discovery": "notice-file"
+        },
+        {
           "origin": "openssl",
           "version": "3.5.9-r0",
           "architecture": "amd64",
@@ -812,6 +834,28 @@
           "discovery": "notice-file"
         },
         {
+          "origin": "openssl-vendor",
+          "version": "3.5.10-r2",
+          "architecture": "arm64",
+          "provider_oci_binding": false,
+          "source_image_digest": null,
+          "binding_method": "Pinned public inputs and verified Docker APKs",
+          "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
+          "source_path": "openssl-3.5.10.tar.gz!openssl-3.5.10/LICENSE.txt",
+          "discovery": "notice-file"
+        },
+        {
+          "origin": "openssl-vendor",
+          "version": "3.5.10-r2",
+          "architecture": "arm64",
+          "provider_oci_binding": false,
+          "source_image_digest": null,
+          "binding_method": "Pinned public inputs and verified Docker APKs",
+          "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
+          "source_path": "LICENSE.txt!LICENSE.txt",
+          "discovery": "notice-file"
+        },
+        {
           "origin": "openssl",
           "version": "3.5.9-r0",
           "architecture": "arm64",
@@ -833,72 +877,6 @@
           "source_manifest_sha256": "9bf06efcbf5ab678296623e7e01cbbce0cc840d2eedf175aae83c87c2c8d8f42",
           "native_image_digest": "sha256:233127fc1adc0748f183e2341864e6c3caa2c9855819657c26b4a49c50fd7f06",
           "source_path": "openssl-3.5.9-LICENSE.txt!openssl-3.5.9/LICENSE.txt",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "Reviewed upstream source, exact backports and native replacement build",
-          "origin": "openssl-overlay",
-          "provider_oci_binding": false,
-          "replacement_manifest_sha256": "9dd04e0e5305dc39e2222de234494d30b607cb43608133d194178c52ecca26f5",
-          "source_image_digest": null,
-          "version": "3.5.9",
-          "source_path": "openssl-3.5.9.tar.gz!openssl-3.5.9/LICENSE.txt",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "arm64",
-          "binding_method": "Reviewed upstream source, exact backports and native replacement build",
-          "origin": "openssl-overlay",
-          "provider_oci_binding": false,
-          "replacement_manifest_sha256": "9c65d109f2df86f04b255e890bdec1fdfd16b99601c25c74dcf06ef12a33bc65",
-          "source_image_digest": null,
-          "version": "3.5.9",
-          "source_path": "openssl-3.5.9.tar.gz!openssl-3.5.9/LICENSE.txt",
-          "discovery": "notice-file"
-        },
-        {
-          "origin": "openssl-vendor",
-          "version": "3.5.10-r2",
-          "architecture": "amd64",
-          "provider_oci_binding": false,
-          "source_image_digest": null,
-          "binding_method": "Pinned public inputs and verified Docker APKs",
-          "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
-          "source_path": "openssl-3.5.10.tar.gz!openssl-3.5.10/LICENSE.txt",
-          "discovery": "notice-file"
-        },
-        {
-          "origin": "openssl-vendor",
-          "version": "3.5.10-r2",
-          "architecture": "amd64",
-          "provider_oci_binding": false,
-          "source_image_digest": null,
-          "binding_method": "Pinned public inputs and verified Docker APKs",
-          "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
-          "source_path": "LICENSE.txt!LICENSE.txt",
-          "discovery": "notice-file"
-        },
-        {
-          "origin": "openssl-vendor",
-          "version": "3.5.10-r2",
-          "architecture": "arm64",
-          "provider_oci_binding": false,
-          "source_image_digest": null,
-          "binding_method": "Pinned public inputs and verified Docker APKs",
-          "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
-          "source_path": "openssl-3.5.10.tar.gz!openssl-3.5.10/LICENSE.txt",
-          "discovery": "notice-file"
-        },
-        {
-          "origin": "openssl-vendor",
-          "version": "3.5.10-r2",
-          "architecture": "arm64",
-          "provider_oci_binding": false,
-          "source_image_digest": null,
-          "binding_method": "Pinned public inputs and verified Docker APKs",
-          "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
-          "source_path": "LICENSE.txt!LICENSE.txt",
           "discovery": "notice-file"
         }
       ]
@@ -909,6 +887,17 @@
       "bytes": 18412,
       "provenance": [
         {
+          "origin": "openssl-vendor",
+          "version": "3.5.10-r2",
+          "architecture": "amd64",
+          "provider_oci_binding": false,
+          "source_image_digest": null,
+          "binding_method": "Pinned public inputs and verified Docker APKs",
+          "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
+          "source_path": "openssl-3.5.10.tar.gz!openssl-3.5.10/external/perl/Text-Template-1.56/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
           "origin": "openssl",
           "version": "3.5.9-r0",
           "architecture": "amd64",
@@ -918,6 +907,17 @@
           "source_manifest_sha256": "498274ddbc15b9066dab39bcf759cb3abd6324f739e78866c865ad1933f496b5",
           "native_image_digest": "sha256:fa220ee7ebeadd3e4d68f5fecb73dd29b69622684ce130157e59fd9811cbeb80",
           "source_path": "openssl-3.5.9.tar.gz!openssl-3.5.9/external/perl/Text-Template-1.56/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
+          "origin": "openssl-vendor",
+          "version": "3.5.10-r2",
+          "architecture": "arm64",
+          "provider_oci_binding": false,
+          "source_image_digest": null,
+          "binding_method": "Pinned public inputs and verified Docker APKs",
+          "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
+          "source_path": "openssl-3.5.10.tar.gz!openssl-3.5.10/external/perl/Text-Template-1.56/LICENSE",
           "discovery": "notice-file"
         },
         {
@@ -931,107 +931,6 @@
           "native_image_digest": "sha256:233127fc1adc0748f183e2341864e6c3caa2c9855819657c26b4a49c50fd7f06",
           "source_path": "openssl-3.5.9.tar.gz!openssl-3.5.9/external/perl/Text-Template-1.56/LICENSE",
           "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "Reviewed upstream source, exact backports and native replacement build",
-          "origin": "openssl-overlay",
-          "provider_oci_binding": false,
-          "replacement_manifest_sha256": "9dd04e0e5305dc39e2222de234494d30b607cb43608133d194178c52ecca26f5",
-          "source_image_digest": null,
-          "version": "3.5.9",
-          "source_path": "openssl-3.5.9.tar.gz!openssl-3.5.9/external/perl/Text-Template-1.56/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "arm64",
-          "binding_method": "Reviewed upstream source, exact backports and native replacement build",
-          "origin": "openssl-overlay",
-          "provider_oci_binding": false,
-          "replacement_manifest_sha256": "9c65d109f2df86f04b255e890bdec1fdfd16b99601c25c74dcf06ef12a33bc65",
-          "source_image_digest": null,
-          "version": "3.5.9",
-          "source_path": "openssl-3.5.9.tar.gz!openssl-3.5.9/external/perl/Text-Template-1.56/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "origin": "openssl-vendor",
-          "version": "3.5.10-r2",
-          "architecture": "amd64",
-          "provider_oci_binding": false,
-          "source_image_digest": null,
-          "binding_method": "Pinned public inputs and verified Docker APKs",
-          "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
-          "source_path": "openssl-3.5.10.tar.gz!openssl-3.5.10/external/perl/Text-Template-1.56/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "origin": "openssl-vendor",
-          "version": "3.5.10-r2",
-          "architecture": "arm64",
-          "provider_oci_binding": false,
-          "source_image_digest": null,
-          "binding_method": "Pinned public inputs and verified Docker APKs",
-          "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
-          "source_path": "openssl-3.5.10.tar.gz!openssl-3.5.10/external/perl/Text-Template-1.56/LICENSE",
-          "discovery": "notice-file"
-        }
-      ]
-    },
-    {
-      "notice_file": "b9f638dfc06b59c2d3b808186c3b30f713805a5db390f5b77b1703ac58acb83e.txt",
-      "sha256": "b9f638dfc06b59c2d3b808186c3b30f713805a5db390f5b77b1703ac58acb83e",
-      "bytes": 1022,
-      "provenance": [
-        {
-          "origin": "openssl",
-          "version": "3.5.9-r0",
-          "architecture": "amd64",
-          "source_image_digest": null,
-          "provider_oci_binding": false,
-          "binding_method": "pinned-public-openssl-reconstruction",
-          "source_manifest_sha256": "498274ddbc15b9066dab39bcf759cb3abd6324f739e78866c865ad1933f496b5",
-          "native_image_digest": "sha256:fa220ee7ebeadd3e4d68f5fecb73dd29b69622684ce130157e59fd9811cbeb80",
-          "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz",
-          "source_path": "openssl-3.5.9/AUTHORS.md",
-          "discovery": "checked-public-upstream-attribution"
-        },
-        {
-          "origin": "openssl",
-          "version": "3.5.9-r0",
-          "architecture": "arm64",
-          "source_image_digest": null,
-          "provider_oci_binding": false,
-          "binding_method": "pinned-public-openssl-reconstruction",
-          "source_manifest_sha256": "9bf06efcbf5ab678296623e7e01cbbce0cc840d2eedf175aae83c87c2c8d8f42",
-          "native_image_digest": "sha256:233127fc1adc0748f183e2341864e6c3caa2c9855819657c26b4a49c50fd7f06",
-          "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz",
-          "source_path": "openssl-3.5.9/AUTHORS.md",
-          "discovery": "checked-public-upstream-attribution"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "Reviewed upstream source, exact backports and native replacement build",
-          "origin": "openssl-overlay",
-          "provider_oci_binding": false,
-          "replacement_manifest_sha256": "9dd04e0e5305dc39e2222de234494d30b607cb43608133d194178c52ecca26f5",
-          "source_image_digest": null,
-          "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz",
-          "version": "3.5.9",
-          "source_path": "openssl-3.5.9/AUTHORS.md",
-          "discovery": "checked-public-upstream-attribution"
-        },
-        {
-          "architecture": "arm64",
-          "binding_method": "Reviewed upstream source, exact backports and native replacement build",
-          "origin": "openssl-overlay",
-          "provider_oci_binding": false,
-          "replacement_manifest_sha256": "9c65d109f2df86f04b255e890bdec1fdfd16b99601c25c74dcf06ef12a33bc65",
-          "source_image_digest": null,
-          "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz",
-          "version": "3.5.9",
-          "source_path": "openssl-3.5.9/AUTHORS.md",
-          "discovery": "checked-public-upstream-attribution"
         }
       ]
     },
@@ -1125,6 +1024,54 @@
           "discovery": "notice-file"
         },
         {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/distlib/LICENSE.txt",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/distlib/LICENSE.txt",
+          "discovery": "notice-file"
+        },
+        {
           "architecture": "arm64",
           "binding_method": "Exact original APK wheel/source/archive byte comparison",
           "distribution": "distlib",
@@ -1206,54 +1153,6 @@
           "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
           "version": "3.14.7-r2",
           "source_path": "sources/python.tar.xz!Python-3.14.7/Lib/ensurepip/_bundled/pip-26.2.1-py3-none-any.whl!pip-26.2.1.dist-info/licenses/src/pip/_vendor/distlib/LICENSE.txt",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/distlib/LICENSE.txt",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/distlib/LICENSE.txt",
           "discovery": "notice-file"
         },
         {
@@ -1384,6 +1283,54 @@
           "discovery": "notice-file"
         },
         {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/cachecontrol/LICENSE.txt",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/cachecontrol/LICENSE.txt",
+          "discovery": "notice-file"
+        },
+        {
           "architecture": "arm64",
           "binding_method": "Exact original APK wheel/source/archive byte comparison",
           "distribution": "pip",
@@ -1453,54 +1400,6 @@
           "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
           "version": "3.14.7-r2",
           "source_path": "sources/python.tar.xz!Python-3.14.7/Lib/ensurepip/_bundled/pip-26.2.1-py3-none-any.whl!pip-26.2.1.dist-info/licenses/src/pip/_vendor/cachecontrol/LICENSE.txt",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/cachecontrol/LICENSE.txt",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/cachecontrol/LICENSE.txt",
           "discovery": "notice-file"
         },
         {
@@ -1631,6 +1530,54 @@
           "discovery": "notice-file"
         },
         {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/certifi/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/certifi/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
           "architecture": "arm64",
           "binding_method": "Exact original APK wheel/source/archive byte comparison",
           "distribution": "pip",
@@ -1700,54 +1647,6 @@
           "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
           "version": "3.14.7-r2",
           "source_path": "sources/python.tar.xz!Python-3.14.7/Lib/ensurepip/_bundled/pip-26.2.1-py3-none-any.whl!pip-26.2.1.dist-info/licenses/src/pip/_vendor/certifi/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/certifi/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/certifi/LICENSE",
           "discovery": "notice-file"
         },
         {
@@ -1878,6 +1777,54 @@
           "discovery": "notice-file"
         },
         {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/distro/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/distro/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
           "architecture": "arm64",
           "binding_method": "Exact original APK wheel/source/archive byte comparison",
           "distribution": "pip",
@@ -1947,54 +1894,6 @@
           "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
           "version": "3.14.7-r2",
           "source_path": "sources/python.tar.xz!Python-3.14.7/Lib/ensurepip/_bundled/pip-26.2.1-py3-none-any.whl!pip-26.2.1.dist-info/licenses/src/pip/_vendor/distro/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/distro/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/distro/LICENSE",
           "discovery": "notice-file"
         },
         {
@@ -2125,6 +2024,54 @@
           "discovery": "notice-file"
         },
         {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/idna/LICENSE.md",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/idna/LICENSE.md",
+          "discovery": "notice-file"
+        },
+        {
           "architecture": "arm64",
           "binding_method": "Exact original APK wheel/source/archive byte comparison",
           "distribution": "pip",
@@ -2194,54 +2141,6 @@
           "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
           "version": "3.14.7-r2",
           "source_path": "sources/python.tar.xz!Python-3.14.7/Lib/ensurepip/_bundled/pip-26.2.1-py3-none-any.whl!pip-26.2.1.dist-info/licenses/src/pip/_vendor/idna/LICENSE.md",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/idna/LICENSE.md",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/idna/LICENSE.md",
           "discovery": "notice-file"
         },
         {
@@ -2372,6 +2271,54 @@
           "discovery": "notice-file"
         },
         {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/msgpack/COPYING",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/msgpack/COPYING",
+          "discovery": "notice-file"
+        },
+        {
           "architecture": "arm64",
           "binding_method": "Exact original APK wheel/source/archive byte comparison",
           "distribution": "pip",
@@ -2441,54 +2388,6 @@
           "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
           "version": "3.14.7-r2",
           "source_path": "sources/python.tar.xz!Python-3.14.7/Lib/ensurepip/_bundled/pip-26.2.1-py3-none-any.whl!pip-26.2.1.dist-info/licenses/src/pip/_vendor/msgpack/COPYING",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/msgpack/COPYING",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/msgpack/COPYING",
           "discovery": "notice-file"
         },
         {
@@ -2619,6 +2518,54 @@
           "discovery": "notice-file"
         },
         {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/packaging/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/packaging/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
           "architecture": "arm64",
           "binding_method": "Exact original APK wheel/source/archive byte comparison",
           "distribution": "pip",
@@ -2688,54 +2635,6 @@
           "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
           "version": "3.14.7-r2",
           "source_path": "sources/python.tar.xz!Python-3.14.7/Lib/ensurepip/_bundled/pip-26.2.1-py3-none-any.whl!pip-26.2.1.dist-info/licenses/src/pip/_vendor/packaging/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/packaging/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/packaging/LICENSE",
           "discovery": "notice-file"
         },
         {
@@ -2866,6 +2765,54 @@
           "discovery": "notice-file"
         },
         {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/packaging/LICENSE.APACHE",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/packaging/LICENSE.APACHE",
+          "discovery": "notice-file"
+        },
+        {
           "architecture": "arm64",
           "binding_method": "Exact original APK wheel/source/archive byte comparison",
           "distribution": "pip",
@@ -2935,54 +2882,6 @@
           "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
           "version": "3.14.7-r2",
           "source_path": "sources/python.tar.xz!Python-3.14.7/Lib/ensurepip/_bundled/pip-26.2.1-py3-none-any.whl!pip-26.2.1.dist-info/licenses/src/pip/_vendor/packaging/LICENSE.APACHE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/packaging/LICENSE.APACHE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/packaging/LICENSE.APACHE",
           "discovery": "notice-file"
         },
         {
@@ -3113,6 +3012,54 @@
           "discovery": "notice-file"
         },
         {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/packaging/LICENSE.BSD",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/packaging/LICENSE.BSD",
+          "discovery": "notice-file"
+        },
+        {
           "architecture": "arm64",
           "binding_method": "Exact original APK wheel/source/archive byte comparison",
           "distribution": "pip",
@@ -3182,54 +3129,6 @@
           "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
           "version": "3.14.7-r2",
           "source_path": "sources/python.tar.xz!Python-3.14.7/Lib/ensurepip/_bundled/pip-26.2.1-py3-none-any.whl!pip-26.2.1.dist-info/licenses/src/pip/_vendor/packaging/LICENSE.BSD",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/packaging/LICENSE.BSD",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/packaging/LICENSE.BSD",
           "discovery": "notice-file"
         },
         {
@@ -3360,6 +3259,54 @@
           "discovery": "notice-file"
         },
         {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/pkg_resources/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/pkg_resources/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
           "architecture": "arm64",
           "binding_method": "Exact original APK wheel/source/archive byte comparison",
           "distribution": "pip",
@@ -3429,54 +3376,6 @@
           "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
           "version": "3.14.7-r2",
           "source_path": "sources/python.tar.xz!Python-3.14.7/Lib/ensurepip/_bundled/pip-26.2.1-py3-none-any.whl!pip-26.2.1.dist-info/licenses/src/pip/_vendor/pkg_resources/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/pkg_resources/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/pkg_resources/LICENSE",
           "discovery": "notice-file"
         },
         {
@@ -3607,6 +3506,54 @@
           "discovery": "notice-file"
         },
         {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/platformdirs/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/platformdirs/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
           "architecture": "arm64",
           "binding_method": "Exact original APK wheel/source/archive byte comparison",
           "distribution": "pip",
@@ -3676,54 +3623,6 @@
           "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
           "version": "3.14.7-r2",
           "source_path": "sources/python.tar.xz!Python-3.14.7/Lib/ensurepip/_bundled/pip-26.2.1-py3-none-any.whl!pip-26.2.1.dist-info/licenses/src/pip/_vendor/platformdirs/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/platformdirs/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/platformdirs/LICENSE",
           "discovery": "notice-file"
         },
         {
@@ -3854,6 +3753,54 @@
           "discovery": "notice-file"
         },
         {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/pygments/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/pygments/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
           "architecture": "arm64",
           "binding_method": "Exact original APK wheel/source/archive byte comparison",
           "distribution": "pip",
@@ -3923,54 +3870,6 @@
           "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
           "version": "3.14.7-r2",
           "source_path": "sources/python.tar.xz!Python-3.14.7/Lib/ensurepip/_bundled/pip-26.2.1-py3-none-any.whl!pip-26.2.1.dist-info/licenses/src/pip/_vendor/pygments/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/pygments/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/pygments/LICENSE",
           "discovery": "notice-file"
         },
         {
@@ -4101,6 +4000,54 @@
           "discovery": "notice-file"
         },
         {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/pyproject_hooks/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/pyproject_hooks/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
           "architecture": "arm64",
           "binding_method": "Exact original APK wheel/source/archive byte comparison",
           "distribution": "pip",
@@ -4170,54 +4117,6 @@
           "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
           "version": "3.14.7-r2",
           "source_path": "sources/python.tar.xz!Python-3.14.7/Lib/ensurepip/_bundled/pip-26.2.1-py3-none-any.whl!pip-26.2.1.dist-info/licenses/src/pip/_vendor/pyproject_hooks/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/pyproject_hooks/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/pyproject_hooks/LICENSE",
           "discovery": "notice-file"
         },
         {
@@ -4348,6 +4247,54 @@
           "discovery": "notice-file"
         },
         {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/requests/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/requests/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
           "architecture": "arm64",
           "binding_method": "Exact original APK wheel/source/archive byte comparison",
           "distribution": "pip",
@@ -4417,54 +4364,6 @@
           "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
           "version": "3.14.7-r2",
           "source_path": "sources/python.tar.xz!Python-3.14.7/Lib/ensurepip/_bundled/pip-26.2.1-py3-none-any.whl!pip-26.2.1.dist-info/licenses/src/pip/_vendor/requests/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/requests/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/requests/LICENSE",
           "discovery": "notice-file"
         },
         {
@@ -4595,6 +4494,54 @@
           "discovery": "notice-file"
         },
         {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/resolvelib/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/resolvelib/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
           "architecture": "arm64",
           "binding_method": "Exact original APK wheel/source/archive byte comparison",
           "distribution": "pip",
@@ -4664,54 +4611,6 @@
           "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
           "version": "3.14.7-r2",
           "source_path": "sources/python.tar.xz!Python-3.14.7/Lib/ensurepip/_bundled/pip-26.2.1-py3-none-any.whl!pip-26.2.1.dist-info/licenses/src/pip/_vendor/resolvelib/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/resolvelib/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/resolvelib/LICENSE",
           "discovery": "notice-file"
         },
         {
@@ -4842,6 +4741,54 @@
           "discovery": "notice-file"
         },
         {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/rich/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/rich/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
           "architecture": "arm64",
           "binding_method": "Exact original APK wheel/source/archive byte comparison",
           "distribution": "pip",
@@ -4911,54 +4858,6 @@
           "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
           "version": "3.14.7-r2",
           "source_path": "sources/python.tar.xz!Python-3.14.7/Lib/ensurepip/_bundled/pip-26.2.1-py3-none-any.whl!pip-26.2.1.dist-info/licenses/src/pip/_vendor/rich/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/rich/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/rich/LICENSE",
           "discovery": "notice-file"
         },
         {
@@ -5161,6 +5060,102 @@
           "discovery": "notice-file"
         },
         {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/tomli/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/tomli_w/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/tomli/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/tomli_w/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
           "architecture": "arm64",
           "binding_method": "Exact original APK wheel/source/archive byte comparison",
           "distribution": "pip",
@@ -5302,102 +5297,6 @@
           "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
           "version": "3.14.7-r2",
           "source_path": "sources/python.tar.xz!Python-3.14.7/Lib/ensurepip/_bundled/pip-26.2.1-py3-none-any.whl!pip-26.2.1.dist-info/licenses/src/pip/_vendor/tomli_w/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/tomli/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/tomli_w/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/tomli/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/tomli_w/LICENSE",
           "discovery": "notice-file"
         },
         {
@@ -5576,6 +5475,54 @@
           "discovery": "notice-file"
         },
         {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/truststore/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/truststore/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
           "architecture": "arm64",
           "binding_method": "Exact original APK wheel/source/archive byte comparison",
           "distribution": "pip",
@@ -5645,54 +5592,6 @@
           "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
           "version": "3.14.7-r2",
           "source_path": "sources/python.tar.xz!Python-3.14.7/Lib/ensurepip/_bundled/pip-26.2.1-py3-none-any.whl!pip-26.2.1.dist-info/licenses/src/pip/_vendor/truststore/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/truststore/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/truststore/LICENSE",
           "discovery": "notice-file"
         },
         {
@@ -5823,6 +5722,54 @@
           "discovery": "notice-file"
         },
         {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/urllib3/LICENSE.txt",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/urllib3/LICENSE.txt",
+          "discovery": "notice-file"
+        },
+        {
           "architecture": "arm64",
           "binding_method": "Exact original APK wheel/source/archive byte comparison",
           "distribution": "pip",
@@ -5892,54 +5839,6 @@
           "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
           "version": "3.14.7-r2",
           "source_path": "sources/python.tar.xz!Python-3.14.7/Lib/ensurepip/_bundled/pip-26.2.1-py3-none-any.whl!pip-26.2.1.dist-info/licenses/src/pip/_vendor/urllib3/LICENSE.txt",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip/_vendor/urllib3/LICENSE.txt",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/src/pip/_vendor/urllib3/LICENSE.txt",
           "discovery": "notice-file"
         },
         {
@@ -6113,6 +6012,30 @@
           "discovery": "notice-file"
         },
         {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/LICENSE.txt",
+          "discovery": "notice-file"
+        },
+        {
           "architecture": "arm64",
           "binding_method": "Exact original APK wheel/source/archive byte comparison",
           "distribution": "pip",
@@ -6146,30 +6069,6 @@
           "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
           "version": "3.14.7-r2",
           "source_path": "sources/python.tar.xz!Python-3.14.7/Lib/ensurepip/_bundled/pip-26.2.1-py3-none-any.whl!pip-26.2.1.dist-info/licenses/LICENSE.txt",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/LICENSE.txt",
           "discovery": "notice-file"
         },
         {
@@ -6495,6 +6394,44 @@
           "discovery": "notice-file"
         },
         {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Modules/expat/COPYING",
+          "discovery": "notice-file"
+        },
+        {
+          "origin": "expat",
+          "version": "2.11.0-r0",
+          "architecture": "amd64",
+          "source_image_digest": null,
+          "provider_oci_binding": false,
+          "binding_method": "signed-vendor-inputs-and-reviewed-keep-build",
+          "source_manifest_sha256": "d19d1506917125caedf06633309f454a7ad8e130374be806df20a741fbfbed8f",
+          "source_role": "upstream-notice",
+          "source_url": "https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.xz",
+          "source_file_sha256": "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87",
+          "source_path": "vendor-inputs/expat-2.11.0-COPYING",
+          "discovery": "checked-public-standalone-notice"
+        },
+        {
           "architecture": "arm64",
           "binding_method": "signed-build-provenance",
           "for_packages": [
@@ -6541,58 +6478,6 @@
           "discovery": "notice-file"
         },
         {
-          "origin": "expat",
-          "version": "2.11.0-r0",
-          "architecture": "amd64",
-          "source_image_digest": null,
-          "provider_oci_binding": false,
-          "binding_method": "signed-vendor-inputs-and-reviewed-keep-build",
-          "source_manifest_sha256": "d19d1506917125caedf06633309f454a7ad8e130374be806df20a741fbfbed8f",
-          "source_role": "upstream-notice",
-          "source_url": "https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.xz",
-          "source_file_sha256": "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87",
-          "source_path": "vendor-inputs/expat-2.11.0-COPYING",
-          "discovery": "checked-public-standalone-notice"
-        },
-        {
-          "origin": "expat",
-          "version": "2.11.0-r0",
-          "architecture": "arm64",
-          "source_image_digest": null,
-          "provider_oci_binding": false,
-          "binding_method": "signed-vendor-inputs-and-reviewed-keep-build",
-          "source_manifest_sha256": "63b0187bb4baf5ffa90a8eab0d4c130fa5e0829845bcd1f8a4a2152cd7ba3ab9",
-          "source_role": "upstream-notice",
-          "source_url": "https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.xz",
-          "source_file_sha256": "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87",
-          "source_path": "vendor-inputs/expat-2.11.0-COPYING",
-          "discovery": "checked-public-standalone-notice"
-        },
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Modules/expat/COPYING",
-          "discovery": "notice-file"
-        },
-        {
           "architecture": "arm64",
           "binding_method": "signed-build-provenance",
           "for_packages": [
@@ -6615,6 +6500,20 @@
           "version": "3.14.11-r0",
           "source_path": "sources/python.tar.xz!Python-3.14.11/Modules/expat/COPYING",
           "discovery": "notice-file"
+        },
+        {
+          "origin": "expat",
+          "version": "2.11.0-r0",
+          "architecture": "arm64",
+          "source_image_digest": null,
+          "provider_oci_binding": false,
+          "binding_method": "signed-vendor-inputs-and-reviewed-keep-build",
+          "source_manifest_sha256": "63b0187bb4baf5ffa90a8eab0d4c130fa5e0829845bcd1f8a4a2152cd7ba3ab9",
+          "source_role": "upstream-notice",
+          "source_url": "https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.xz",
+          "source_file_sha256": "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87",
+          "source_path": "vendor-inputs/expat-2.11.0-COPYING",
+          "discovery": "checked-public-standalone-notice"
         }
       ]
     },
@@ -7572,30 +7471,6 @@
           "discovery": "notice-file"
         },
         {
-          "architecture": "arm64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:042a0c7064fefc4d755a4016551cbe1f0acec492d6833278ad757d66052adca7",
-          "origin": "python-3.14-original-base",
-          "proof_architecture": "arm64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "ef89b1b5cb786b7fac00712d138799361d4ebca9e0eefaeb48ea506686175b6e",
-            "slsa": "7944c402da4ca6f42c44665502c5b21be55b901d4487e6e05fe7e0872e63dfcd"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
-          "version": "3.14.7-r2",
-          "source_path": "sources/python.tar.xz!Python-3.14.7/Doc/copyright.rst",
-          "discovery": "notice-file"
-        },
-        {
           "architecture": "amd64",
           "binding_method": "signed-build-provenance",
           "for_packages": [
@@ -7617,6 +7492,30 @@
           "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
           "version": "3.14.11-r0",
           "source_path": "sources/python.tar.xz!Python-3.14.11/Doc/copyright.rst",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "arm64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:042a0c7064fefc4d755a4016551cbe1f0acec492d6833278ad757d66052adca7",
+          "origin": "python-3.14-original-base",
+          "proof_architecture": "arm64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "ef89b1b5cb786b7fac00712d138799361d4ebca9e0eefaeb48ea506686175b6e",
+            "slsa": "7944c402da4ca6f42c44665502c5b21be55b901d4487e6e05fe7e0872e63dfcd"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
+          "version": "3.14.7-r2",
+          "source_path": "sources/python.tar.xz!Python-3.14.7/Doc/copyright.rst",
           "discovery": "notice-file"
         },
         {
@@ -7730,30 +7629,6 @@
           "discovery": "notice-file"
         },
         {
-          "architecture": "arm64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:042a0c7064fefc4d755a4016551cbe1f0acec492d6833278ad757d66052adca7",
-          "origin": "python-3.14-original-base",
-          "proof_architecture": "arm64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "ef89b1b5cb786b7fac00712d138799361d4ebca9e0eefaeb48ea506686175b6e",
-            "slsa": "7944c402da4ca6f42c44665502c5b21be55b901d4487e6e05fe7e0872e63dfcd"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
-          "version": "3.14.7-r2",
-          "source_path": "sources/python.tar.xz!Python-3.14.7/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
           "architecture": "amd64",
           "binding_method": "signed-build-provenance",
           "for_packages": [
@@ -7789,6 +7664,30 @@
           "version": "3.14.11",
           "source_path": "Python-3.14.11/LICENSE",
           "discovery": "checked-public-standalone-notice"
+        },
+        {
+          "architecture": "arm64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:042a0c7064fefc4d755a4016551cbe1f0acec492d6833278ad757d66052adca7",
+          "origin": "python-3.14-original-base",
+          "proof_architecture": "arm64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "ef89b1b5cb786b7fac00712d138799361d4ebca9e0eefaeb48ea506686175b6e",
+            "slsa": "7944c402da4ca6f42c44665502c5b21be55b901d4487e6e05fe7e0872e63dfcd"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
+          "version": "3.14.7-r2",
+          "source_path": "sources/python.tar.xz!Python-3.14.7/LICENSE",
+          "discovery": "notice-file"
         },
         {
           "architecture": "arm64",
@@ -7859,30 +7758,6 @@
           "discovery": "notice-file"
         },
         {
-          "architecture": "arm64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:042a0c7064fefc4d755a4016551cbe1f0acec492d6833278ad757d66052adca7",
-          "origin": "python-3.14-original-base",
-          "proof_architecture": "arm64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "ef89b1b5cb786b7fac00712d138799361d4ebca9e0eefaeb48ea506686175b6e",
-            "slsa": "7944c402da4ca6f42c44665502c5b21be55b901d4487e6e05fe7e0872e63dfcd"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
-          "version": "3.14.7-r2",
-          "source_path": "sources/python.tar.xz!Python-3.14.7/Mac/BuildScript/resources/License.rtf",
-          "discovery": "notice-file"
-        },
-        {
           "architecture": "amd64",
           "binding_method": "signed-build-provenance",
           "for_packages": [
@@ -7904,6 +7779,30 @@
           "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
           "version": "3.14.11-r0",
           "source_path": "sources/python.tar.xz!Python-3.14.11/Mac/BuildScript/resources/License.rtf",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "arm64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:042a0c7064fefc4d755a4016551cbe1f0acec492d6833278ad757d66052adca7",
+          "origin": "python-3.14-original-base",
+          "proof_architecture": "arm64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "ef89b1b5cb786b7fac00712d138799361d4ebca9e0eefaeb48ea506686175b6e",
+            "slsa": "7944c402da4ca6f42c44665502c5b21be55b901d4487e6e05fe7e0872e63dfcd"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
+          "version": "3.14.7-r2",
+          "source_path": "sources/python.tar.xz!Python-3.14.7/Mac/BuildScript/resources/License.rtf",
           "discovery": "notice-file"
         },
         {
@@ -7962,30 +7861,6 @@
           "discovery": "notice-file"
         },
         {
-          "architecture": "arm64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:042a0c7064fefc4d755a4016551cbe1f0acec492d6833278ad757d66052adca7",
-          "origin": "python-3.14-original-base",
-          "proof_architecture": "arm64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "ef89b1b5cb786b7fac00712d138799361d4ebca9e0eefaeb48ea506686175b6e",
-            "slsa": "7944c402da4ca6f42c44665502c5b21be55b901d4487e6e05fe7e0872e63dfcd"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
-          "version": "3.14.7-r2",
-          "source_path": "sources/python.tar.xz!Python-3.14.7/Tools/msi/bundle/bootstrap/LICENSE.txt",
-          "discovery": "notice-file"
-        },
-        {
           "architecture": "amd64",
           "binding_method": "signed-build-provenance",
           "for_packages": [
@@ -8007,6 +7882,30 @@
           "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
           "version": "3.14.11-r0",
           "source_path": "sources/python.tar.xz!Python-3.14.11/Tools/msi/bundle/bootstrap/LICENSE.txt",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "arm64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:042a0c7064fefc4d755a4016551cbe1f0acec492d6833278ad757d66052adca7",
+          "origin": "python-3.14-original-base",
+          "proof_architecture": "arm64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "ef89b1b5cb786b7fac00712d138799361d4ebca9e0eefaeb48ea506686175b6e",
+            "slsa": "7944c402da4ca6f42c44665502c5b21be55b901d4487e6e05fe7e0872e63dfcd"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "5385e346bebc5031c281750cc4b6831f36c9ca1648f7b89b6f83ecb09a304efd",
+          "version": "3.14.7-r2",
+          "source_path": "sources/python.tar.xz!Python-3.14.7/Tools/msi/bundle/bootstrap/LICENSE.txt",
           "discovery": "notice-file"
         },
         {
@@ -8084,24 +7983,24 @@
         },
         {
           "origin": "sqlite-overlay",
-          "version": "3.54.1",
+          "version": "3.55.0",
           "architecture": "amd64",
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "380e4f73c773d4ab37fb8e0f4b6e186df29f7e48710a172b16188abb10a4be92",
-          "source_path": "sqlite-autoconf-3540100.tar.gz!sqlite-autoconf-3540100/autosetup/LICENSE",
+          "replacement_manifest_sha256": "202c45c54ed426ed54e6a173795c39946ed05a702fb6177b277c578c7b4cf9c0",
+          "source_path": "sqlite-autoconf-3550000.tar.gz!sqlite-autoconf-3550000/autosetup/LICENSE",
           "discovery": "notice-file"
         },
         {
           "origin": "sqlite-overlay",
-          "version": "3.54.1",
+          "version": "3.55.0",
           "architecture": "amd64",
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "380e4f73c773d4ab37fb8e0f4b6e186df29f7e48710a172b16188abb10a4be92",
-          "source_path": "sqlite-src-3540100.zip!sqlite-src-3540100/autosetup/LICENSE",
+          "replacement_manifest_sha256": "202c45c54ed426ed54e6a173795c39946ed05a702fb6177b277c578c7b4cf9c0",
+          "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/autosetup/LICENSE",
           "discovery": "notice-file"
         },
         {
@@ -8148,24 +8047,24 @@
         },
         {
           "origin": "sqlite-overlay",
-          "version": "3.54.1",
+          "version": "3.55.0",
           "architecture": "arm64",
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "97564185f6deefc6810e3bf2984f19a90fea89d7e8b998436a7b902ec3680f38",
-          "source_path": "sqlite-autoconf-3540100.tar.gz!sqlite-autoconf-3540100/autosetup/LICENSE",
+          "replacement_manifest_sha256": "e0c394addf2619d1d8d876affefacf60ca4d9a9eb73afd7adec57373f26446c1",
+          "source_path": "sqlite-autoconf-3550000.tar.gz!sqlite-autoconf-3550000/autosetup/LICENSE",
           "discovery": "notice-file"
         },
         {
           "origin": "sqlite-overlay",
-          "version": "3.54.1",
+          "version": "3.55.0",
           "architecture": "arm64",
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "97564185f6deefc6810e3bf2984f19a90fea89d7e8b998436a7b902ec3680f38",
-          "source_path": "sqlite-src-3540100.zip!sqlite-src-3540100/autosetup/LICENSE",
+          "replacement_manifest_sha256": "e0c394addf2619d1d8d876affefacf60ca4d9a9eb73afd7adec57373f26446c1",
+          "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/autosetup/LICENSE",
           "discovery": "notice-file"
         }
       ]
@@ -8268,24 +8167,24 @@
         },
         {
           "origin": "sqlite-overlay",
-          "version": "3.54.1",
+          "version": "3.55.0",
           "architecture": "amd64",
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "380e4f73c773d4ab37fb8e0f4b6e186df29f7e48710a172b16188abb10a4be92",
-          "source_path": "sqlite-autoconf-3540100.tar.gz!sqlite-autoconf-3540100/tea/license.terms",
+          "replacement_manifest_sha256": "202c45c54ed426ed54e6a173795c39946ed05a702fb6177b277c578c7b4cf9c0",
+          "source_path": "sqlite-autoconf-3550000.tar.gz!sqlite-autoconf-3550000/tea/license.terms",
           "discovery": "notice-file"
         },
         {
           "origin": "sqlite-overlay",
-          "version": "3.54.1",
+          "version": "3.55.0",
           "architecture": "amd64",
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "380e4f73c773d4ab37fb8e0f4b6e186df29f7e48710a172b16188abb10a4be92",
-          "source_path": "sqlite-src-3540100.zip!sqlite-src-3540100/autoconf/tea/license.terms",
+          "replacement_manifest_sha256": "202c45c54ed426ed54e6a173795c39946ed05a702fb6177b277c578c7b4cf9c0",
+          "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/autoconf/tea/license.terms",
           "discovery": "notice-file"
         },
         {
@@ -8332,24 +8231,24 @@
         },
         {
           "origin": "sqlite-overlay",
-          "version": "3.54.1",
+          "version": "3.55.0",
           "architecture": "arm64",
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "97564185f6deefc6810e3bf2984f19a90fea89d7e8b998436a7b902ec3680f38",
-          "source_path": "sqlite-autoconf-3540100.tar.gz!sqlite-autoconf-3540100/tea/license.terms",
+          "replacement_manifest_sha256": "e0c394addf2619d1d8d876affefacf60ca4d9a9eb73afd7adec57373f26446c1",
+          "source_path": "sqlite-autoconf-3550000.tar.gz!sqlite-autoconf-3550000/tea/license.terms",
           "discovery": "notice-file"
         },
         {
           "origin": "sqlite-overlay",
-          "version": "3.54.1",
+          "version": "3.55.0",
           "architecture": "arm64",
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "97564185f6deefc6810e3bf2984f19a90fea89d7e8b998436a7b902ec3680f38",
-          "source_path": "sqlite-src-3540100.zip!sqlite-src-3540100/autoconf/tea/license.terms",
+          "replacement_manifest_sha256": "e0c394addf2619d1d8d876affefacf60ca4d9a9eb73afd7adec57373f26446c1",
+          "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/autoconf/tea/license.terms",
           "discovery": "notice-file"
         }
       ]
@@ -8381,31 +8280,6 @@
           "discovery": "notice-file"
         },
         {
-          "origin": "sqlite",
-          "version": "3.54.1-r0",
-          "architecture": "amd64",
-          "source_image_digest": null,
-          "provider_oci_binding": false,
-          "binding_method": "signed-alpine-packages",
-          "source_manifest_sha256": "87974faa93bbbb0c1add0eaf8e2faede2b7830b38892962426a4b3191fbc25f4",
-          "source_role": "upstream-notice",
-          "source_url": "https://www.sqlite.org/2026/sqlite-src-3540100.zip",
-          "source_file_sha256": "ee6af51062b30d532991face5164136ae6f84e265ecf8abe89dc69dac45ca1e7",
-          "source_path": "SQLite-LICENSE.md",
-          "discovery": "checked-public-standalone-notice"
-        },
-        {
-          "origin": "sqlite-overlay",
-          "version": "3.54.1",
-          "architecture": "amd64",
-          "provider_oci_binding": false,
-          "source_image_digest": null,
-          "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "380e4f73c773d4ab37fb8e0f4b6e186df29f7e48710a172b16188abb10a4be92",
-          "source_path": "sqlite-src-3540100.zip!sqlite-src-3540100/LICENSE.md",
-          "discovery": "notice-file"
-        },
-        {
           "architecture": "arm64",
           "binding_method": "signed-build-provenance",
           "for_packages": [
@@ -8424,31 +8298,6 @@
           "source_manifest_sha256": "0a364b5db6375bc146b3b9a5f6bb0c6520b5d735abecf2bca4f1f7f84ad997af",
           "version": "3.53.4-r0",
           "source_path": "sources/sqlite-src-3530400.zip!sqlite-src-3530400/LICENSE.md",
-          "discovery": "notice-file"
-        },
-        {
-          "origin": "sqlite",
-          "version": "3.54.1-r0",
-          "architecture": "arm64",
-          "source_image_digest": null,
-          "provider_oci_binding": false,
-          "binding_method": "signed-alpine-packages",
-          "source_manifest_sha256": "18612c668fe702cef2f3b992a7e693b305bf79a0e2d19e9c10e10fefde46efc3",
-          "source_role": "upstream-notice",
-          "source_url": "https://www.sqlite.org/2026/sqlite-src-3540100.zip",
-          "source_file_sha256": "ee6af51062b30d532991face5164136ae6f84e265ecf8abe89dc69dac45ca1e7",
-          "source_path": "SQLite-LICENSE.md",
-          "discovery": "checked-public-standalone-notice"
-        },
-        {
-          "origin": "sqlite-overlay",
-          "version": "3.54.1",
-          "architecture": "arm64",
-          "provider_oci_binding": false,
-          "source_image_digest": null,
-          "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "97564185f6deefc6810e3bf2984f19a90fea89d7e8b998436a7b902ec3680f38",
-          "source_path": "sqlite-src-3540100.zip!sqlite-src-3540100/LICENSE.md",
           "discovery": "notice-file"
         }
       ]
@@ -8481,13 +8330,13 @@
         },
         {
           "origin": "sqlite-overlay",
-          "version": "3.54.1",
+          "version": "3.55.0",
           "architecture": "amd64",
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "380e4f73c773d4ab37fb8e0f4b6e186df29f7e48710a172b16188abb10a4be92",
-          "source_path": "sqlite-src-3540100.zip!sqlite-src-3540100/tool/win/sqlite.vsix!license.txt",
+          "replacement_manifest_sha256": "202c45c54ed426ed54e6a173795c39946ed05a702fb6177b277c578c7b4cf9c0",
+          "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/tool/win/sqlite.vsix!license.txt",
           "discovery": "notice-file"
         },
         {
@@ -8513,13 +8362,13 @@
         },
         {
           "origin": "sqlite-overlay",
-          "version": "3.54.1",
+          "version": "3.55.0",
           "architecture": "arm64",
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "97564185f6deefc6810e3bf2984f19a90fea89d7e8b998436a7b902ec3680f38",
-          "source_path": "sqlite-src-3540100.zip!sqlite-src-3540100/tool/win/sqlite.vsix!license.txt",
+          "replacement_manifest_sha256": "e0c394addf2619d1d8d876affefacf60ca4d9a9eb73afd7adec57373f26446c1",
+          "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/tool/win/sqlite.vsix!license.txt",
           "discovery": "notice-file"
         }
       ]
@@ -9136,6 +8985,34 @@
           "discovery": "notice-file"
         },
         {
+          "origin": "expat",
+          "version": "2.11.0-r0",
+          "architecture": "amd64",
+          "source_image_digest": null,
+          "provider_oci_binding": false,
+          "binding_method": "signed-vendor-inputs-and-reviewed-keep-build",
+          "source_manifest_sha256": "d19d1506917125caedf06633309f454a7ad8e130374be806df20a741fbfbed8f",
+          "source_role": "upstream-notice",
+          "source_url": "https://ftp.gnu.org/gnu/bash/bash-5.3.tar.gz",
+          "source_file_sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+          "source_path": "keep-build/build-tools/bash/notices/COPYING",
+          "discovery": "checked-public-standalone-notice"
+        },
+        {
+          "origin": "expat",
+          "version": "2.11.0-r0",
+          "architecture": "amd64",
+          "source_image_digest": null,
+          "provider_oci_binding": false,
+          "binding_method": "signed-vendor-inputs-and-reviewed-keep-build",
+          "source_manifest_sha256": "d19d1506917125caedf06633309f454a7ad8e130374be806df20a741fbfbed8f",
+          "source_role": "upstream-notice",
+          "source_url": "https://ftp.gnu.org/gnu/bash/bash-5.3.tar.gz",
+          "source_file_sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+          "source_path": "keep-build/build-tools/bash/notices/lib/readline/COPYING",
+          "discovery": "checked-public-standalone-notice"
+        },
+        {
           "architecture": "arm64",
           "binding_method": "signed-build-provenance",
           "for_packages": [
@@ -9227,34 +9104,6 @@
           "version": "8.3.3-r1",
           "source_path": "sources/readline-8.3.tar.gz!readline-8.3/COPYING",
           "discovery": "notice-file"
-        },
-        {
-          "origin": "expat",
-          "version": "2.11.0-r0",
-          "architecture": "amd64",
-          "source_image_digest": null,
-          "provider_oci_binding": false,
-          "binding_method": "signed-vendor-inputs-and-reviewed-keep-build",
-          "source_manifest_sha256": "d19d1506917125caedf06633309f454a7ad8e130374be806df20a741fbfbed8f",
-          "source_role": "upstream-notice",
-          "source_url": "https://ftp.gnu.org/gnu/bash/bash-5.3.tar.gz",
-          "source_file_sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
-          "source_path": "keep-build/build-tools/bash/notices/COPYING",
-          "discovery": "checked-public-standalone-notice"
-        },
-        {
-          "origin": "expat",
-          "version": "2.11.0-r0",
-          "architecture": "amd64",
-          "source_image_digest": null,
-          "provider_oci_binding": false,
-          "binding_method": "signed-vendor-inputs-and-reviewed-keep-build",
-          "source_manifest_sha256": "d19d1506917125caedf06633309f454a7ad8e130374be806df20a741fbfbed8f",
-          "source_role": "upstream-notice",
-          "source_url": "https://ftp.gnu.org/gnu/bash/bash-5.3.tar.gz",
-          "source_file_sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
-          "source_path": "keep-build/build-tools/bash/notices/lib/readline/COPYING",
-          "discovery": "checked-public-standalone-notice"
         },
         {
           "origin": "expat",
@@ -12640,6 +12489,61 @@
       ]
     },
     {
+      "notice_file": "f8998e1ed3151771c2fbc899ccf0e18b0817d425dff4983eb0fede4e48db47e4.txt",
+      "sha256": "f8998e1ed3151771c2fbc899ccf0e18b0817d425dff4983eb0fede4e48db47e4",
+      "bytes": 12239,
+      "provenance": [
+        {
+          "architecture": "amd64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
+          "origin": "python-3.14",
+          "proof_architecture": "amd64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
+            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/AUTHORS.txt",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "arm64",
+          "binding_method": "signed-build-provenance",
+          "for_packages": [
+            "pyc-3.14",
+            "python-3.14",
+            "python-3.14-pyc",
+            "python-3.14-pycache-pyc0"
+          ],
+          "native_image_digest": "sha256:1fd567f39fe08cc0f221616d9954dc78f2e600fff2feabe6603752a5b1c6d2b8",
+          "origin": "python-3.14",
+          "proof_architecture": "arm64",
+          "provider_oci_binding": true,
+          "schema": 1,
+          "signed_statement_sha256": {
+            "scout": "d9e16300a39adc3946d0cea9c91dbbf514f981a7b523e580c492ae11ee144e88",
+            "slsa": "6e587a0ebc675bfa97f3392dcd263ea1519ebbe97bd959ce5479edb3c927a09d"
+          },
+          "source_image_digest": null,
+          "source_manifest_sha256": "be19c7fcb6115208d80f1880f982e43f5c810ad92dc47702eab565f42198dd39",
+          "version": "3.14.11-r0",
+          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/AUTHORS.txt",
+          "discovery": "notice-file"
+        }
+      ]
+    },
+    {
       "notice_file": "802f0fbedcf89dea3a98bc47beb3bf7bb742b17d263c91409276e8acff197cca.txt",
       "sha256": "802f0fbedcf89dea3a98bc47beb3bf7bb742b17d263c91409276e8acff197cca",
       "bytes": 953,
@@ -14152,6 +14056,41 @@
       ]
     },
     {
+      "notice_file": "94859d105397939c41be080c10909bc79238a52d03d523dc1ca8ce090e19bb3a.txt",
+      "sha256": "94859d105397939c41be080c10909bc79238a52d03d523dc1ca8ce090e19bb3a",
+      "bytes": 5027,
+      "provenance": [
+        {
+          "origin": "expat",
+          "version": "2.11.0-r0",
+          "architecture": "amd64",
+          "source_image_digest": null,
+          "provider_oci_binding": false,
+          "binding_method": "signed-vendor-inputs-and-reviewed-keep-build",
+          "source_manifest_sha256": "d19d1506917125caedf06633309f454a7ad8e130374be806df20a741fbfbed8f",
+          "source_role": "reviewed-keep-build-attribution-source",
+          "source_url": "reviewed-keep-expat-build:expat-2.11.0/lib/xmlparse.c",
+          "source_file_sha256": "9fb20afd85f627248e637f150f5f1031bdaaed2ec3b96fd1c99d56a02fda74d9",
+          "source_path": "keep-build/expat-2.11.0/lib/xmlparse.c",
+          "discovery": "reviewed-public-source-copyright"
+        },
+        {
+          "origin": "expat",
+          "version": "2.11.0-r0",
+          "architecture": "arm64",
+          "source_image_digest": null,
+          "provider_oci_binding": false,
+          "binding_method": "signed-vendor-inputs-and-reviewed-keep-build",
+          "source_manifest_sha256": "63b0187bb4baf5ffa90a8eab0d4c130fa5e0829845bcd1f8a4a2152cd7ba3ab9",
+          "source_role": "reviewed-keep-build-attribution-source",
+          "source_url": "reviewed-keep-expat-build:expat-2.11.0/lib/xmlparse.c",
+          "source_file_sha256": "9fb20afd85f627248e637f150f5f1031bdaaed2ec3b96fd1c99d56a02fda74d9",
+          "source_path": "keep-build/expat-2.11.0/lib/xmlparse.c",
+          "discovery": "reviewed-public-source-copyright"
+        }
+      ]
+    },
+    {
       "notice_file": "bdfc80633520d85da0bf2483e471035d5fe8d28adb8e750c0c7b8884279715ee.txt",
       "sha256": "bdfc80633520d85da0bf2483e471035d5fe8d28adb8e750c0c7b8884279715ee",
       "bytes": 2425,
@@ -14182,6 +14121,76 @@
           "source_url": "reviewed-keep-expat-build:expat-2.11.0/tests/acc_tests.c",
           "source_file_sha256": "15452296497c3a241852eea8c03657d8a15a2c78447743951764528658669817",
           "source_path": "keep-build/expat-2.11.0/tests/acc_tests.c",
+          "discovery": "reviewed-public-source-copyright"
+        }
+      ]
+    },
+    {
+      "notice_file": "aac0e1b432823887e521800db217f50f541eef86748540d2a4df99c88b3dfd37.txt",
+      "sha256": "aac0e1b432823887e521800db217f50f541eef86748540d2a4df99c88b3dfd37",
+      "bytes": 2720,
+      "provenance": [
+        {
+          "origin": "expat",
+          "version": "2.11.0-r0",
+          "architecture": "amd64",
+          "source_image_digest": null,
+          "provider_oci_binding": false,
+          "binding_method": "signed-vendor-inputs-and-reviewed-keep-build",
+          "source_manifest_sha256": "d19d1506917125caedf06633309f454a7ad8e130374be806df20a741fbfbed8f",
+          "source_role": "reviewed-keep-build-attribution-source",
+          "source_url": "reviewed-keep-expat-build:expat-2.11.0/tests/alloc_tests.c",
+          "source_file_sha256": "5772f1a59c60c16ed53982ebbf169a06b6081ca13fd6b87137c75f0eb73261fa",
+          "source_path": "keep-build/expat-2.11.0/tests/alloc_tests.c",
+          "discovery": "reviewed-public-source-copyright"
+        },
+        {
+          "origin": "expat",
+          "version": "2.11.0-r0",
+          "architecture": "arm64",
+          "source_image_digest": null,
+          "provider_oci_binding": false,
+          "binding_method": "signed-vendor-inputs-and-reviewed-keep-build",
+          "source_manifest_sha256": "63b0187bb4baf5ffa90a8eab0d4c130fa5e0829845bcd1f8a4a2152cd7ba3ab9",
+          "source_role": "reviewed-keep-build-attribution-source",
+          "source_url": "reviewed-keep-expat-build:expat-2.11.0/tests/alloc_tests.c",
+          "source_file_sha256": "5772f1a59c60c16ed53982ebbf169a06b6081ca13fd6b87137c75f0eb73261fa",
+          "source_path": "keep-build/expat-2.11.0/tests/alloc_tests.c",
+          "discovery": "reviewed-public-source-copyright"
+        }
+      ]
+    },
+    {
+      "notice_file": "b452552670d9063d56f041a24bdd41426ed57c401e8527836b1aed42696844d6.txt",
+      "sha256": "b452552670d9063d56f041a24bdd41426ed57c401e8527836b1aed42696844d6",
+      "bytes": 2962,
+      "provenance": [
+        {
+          "origin": "expat",
+          "version": "2.11.0-r0",
+          "architecture": "amd64",
+          "source_image_digest": null,
+          "provider_oci_binding": false,
+          "binding_method": "signed-vendor-inputs-and-reviewed-keep-build",
+          "source_manifest_sha256": "d19d1506917125caedf06633309f454a7ad8e130374be806df20a741fbfbed8f",
+          "source_role": "reviewed-keep-build-attribution-source",
+          "source_url": "reviewed-keep-expat-build:expat-2.11.0/tests/misc_tests.c",
+          "source_file_sha256": "46f513837611c15cd97b8998abdc1c7b90f1faea0a8533f384b23c0109cf8ee7",
+          "source_path": "keep-build/expat-2.11.0/tests/misc_tests.c",
+          "discovery": "reviewed-public-source-copyright"
+        },
+        {
+          "origin": "expat",
+          "version": "2.11.0-r0",
+          "architecture": "arm64",
+          "source_image_digest": null,
+          "provider_oci_binding": false,
+          "binding_method": "signed-vendor-inputs-and-reviewed-keep-build",
+          "source_manifest_sha256": "63b0187bb4baf5ffa90a8eab0d4c130fa5e0829845bcd1f8a4a2152cd7ba3ab9",
+          "source_role": "reviewed-keep-build-attribution-source",
+          "source_url": "reviewed-keep-expat-build:expat-2.11.0/tests/misc_tests.c",
+          "source_file_sha256": "46f513837611c15cd97b8998abdc1c7b90f1faea0a8533f384b23c0109cf8ee7",
+          "source_path": "keep-build/expat-2.11.0/tests/misc_tests.c",
           "discovery": "reviewed-public-source-copyright"
         }
       ]
@@ -14516,6 +14525,96 @@
       ]
     },
     {
+      "notice_file": "b9f638dfc06b59c2d3b808186c3b30f713805a5db390f5b77b1703ac58acb83e.txt",
+      "sha256": "b9f638dfc06b59c2d3b808186c3b30f713805a5db390f5b77b1703ac58acb83e",
+      "bytes": 1022,
+      "provenance": [
+        {
+          "origin": "openssl",
+          "version": "3.5.9-r0",
+          "architecture": "amd64",
+          "source_image_digest": null,
+          "provider_oci_binding": false,
+          "binding_method": "pinned-public-openssl-reconstruction",
+          "source_manifest_sha256": "498274ddbc15b9066dab39bcf759cb3abd6324f739e78866c865ad1933f496b5",
+          "native_image_digest": "sha256:fa220ee7ebeadd3e4d68f5fecb73dd29b69622684ce130157e59fd9811cbeb80",
+          "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz",
+          "source_path": "openssl-3.5.9/AUTHORS.md",
+          "discovery": "checked-public-upstream-attribution"
+        },
+        {
+          "origin": "openssl",
+          "version": "3.5.9-r0",
+          "architecture": "arm64",
+          "source_image_digest": null,
+          "provider_oci_binding": false,
+          "binding_method": "pinned-public-openssl-reconstruction",
+          "source_manifest_sha256": "9bf06efcbf5ab678296623e7e01cbbce0cc840d2eedf175aae83c87c2c8d8f42",
+          "native_image_digest": "sha256:233127fc1adc0748f183e2341864e6c3caa2c9855819657c26b4a49c50fd7f06",
+          "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz",
+          "source_path": "openssl-3.5.9/AUTHORS.md",
+          "discovery": "checked-public-upstream-attribution"
+        }
+      ]
+    },
+    {
+      "notice_file": "c9053892d578840a196d588ff68baa9bc0f5240eb215fb9cf91cd6b0b3209305.txt",
+      "sha256": "c9053892d578840a196d588ff68baa9bc0f5240eb215fb9cf91cd6b0b3209305",
+      "bytes": 3829,
+      "provenance": [
+        {
+          "origin": "sqlite",
+          "version": "3.55.0-r0",
+          "architecture": "amd64",
+          "source_image_digest": null,
+          "provider_oci_binding": false,
+          "binding_method": "signed-alpine-packages",
+          "source_manifest_sha256": "85a589c8fe11599cc00989a15788fcbad43a4addf034aaf4963b154de383779b",
+          "source_role": "upstream-notice",
+          "source_url": "https://www.sqlite.org/2026/sqlite-src-3550000.zip",
+          "source_file_sha256": "c9053892d578840a196d588ff68baa9bc0f5240eb215fb9cf91cd6b0b3209305",
+          "source_path": "SQLite-LICENSE.md",
+          "discovery": "checked-public-standalone-notice"
+        },
+        {
+          "origin": "sqlite-overlay",
+          "version": "3.55.0",
+          "architecture": "amd64",
+          "provider_oci_binding": false,
+          "source_image_digest": null,
+          "binding_method": "Reviewed upstream SQLite source and native library build",
+          "replacement_manifest_sha256": "202c45c54ed426ed54e6a173795c39946ed05a702fb6177b277c578c7b4cf9c0",
+          "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/LICENSE.md",
+          "discovery": "notice-file"
+        },
+        {
+          "origin": "sqlite",
+          "version": "3.55.0-r0",
+          "architecture": "arm64",
+          "source_image_digest": null,
+          "provider_oci_binding": false,
+          "binding_method": "signed-alpine-packages",
+          "source_manifest_sha256": "6cc42ddd1074ed66eda8ac5583e04ff7ce332a4595a7dc9867f2bedcad37e2b7",
+          "source_role": "upstream-notice",
+          "source_url": "https://www.sqlite.org/2026/sqlite-src-3550000.zip",
+          "source_file_sha256": "c9053892d578840a196d588ff68baa9bc0f5240eb215fb9cf91cd6b0b3209305",
+          "source_path": "SQLite-LICENSE.md",
+          "discovery": "checked-public-standalone-notice"
+        },
+        {
+          "origin": "sqlite-overlay",
+          "version": "3.55.0",
+          "architecture": "arm64",
+          "provider_oci_binding": false,
+          "source_image_digest": null,
+          "binding_method": "Reviewed upstream SQLite source and native library build",
+          "replacement_manifest_sha256": "e0c394addf2619d1d8d876affefacf60ca4d9a9eb73afd7adec57373f26446c1",
+          "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/LICENSE.md",
+          "discovery": "notice-file"
+        }
+      ]
+    },
+    {
       "notice_file": "0613408568889f5739e5ae252b722a2659c02002839ad970a63dc5e9174b27cf.txt",
       "sha256": "0613408568889f5739e5ae252b722a2659c02002839ad970a63dc5e9174b27cf",
       "bytes": 252,
@@ -14750,166 +14849,6 @@
           "source_file_sha256": "cc535c21133c895b56b374c8a1dc1eb948d99003ed2b47372069456b62f42b24",
           "source_path": "posixtz-LGPL-2.0.txt",
           "discovery": "checked-public-standalone-notice"
-        }
-      ]
-    },
-    {
-      "notice_file": "94859d105397939c41be080c10909bc79238a52d03d523dc1ca8ce090e19bb3a.txt",
-      "sha256": "94859d105397939c41be080c10909bc79238a52d03d523dc1ca8ce090e19bb3a",
-      "bytes": 5027,
-      "provenance": [
-        {
-          "origin": "expat",
-          "version": "2.11.0-r0",
-          "architecture": "amd64",
-          "source_image_digest": null,
-          "provider_oci_binding": false,
-          "binding_method": "signed-vendor-inputs-and-reviewed-keep-build",
-          "source_manifest_sha256": "d19d1506917125caedf06633309f454a7ad8e130374be806df20a741fbfbed8f",
-          "source_role": "reviewed-keep-build-attribution-source",
-          "source_url": "reviewed-keep-expat-build:expat-2.11.0/lib/xmlparse.c",
-          "source_file_sha256": "9fb20afd85f627248e637f150f5f1031bdaaed2ec3b96fd1c99d56a02fda74d9",
-          "source_path": "keep-build/expat-2.11.0/lib/xmlparse.c",
-          "discovery": "reviewed-public-source-copyright"
-        },
-        {
-          "origin": "expat",
-          "version": "2.11.0-r0",
-          "architecture": "arm64",
-          "source_image_digest": null,
-          "provider_oci_binding": false,
-          "binding_method": "signed-vendor-inputs-and-reviewed-keep-build",
-          "source_manifest_sha256": "63b0187bb4baf5ffa90a8eab0d4c130fa5e0829845bcd1f8a4a2152cd7ba3ab9",
-          "source_role": "reviewed-keep-build-attribution-source",
-          "source_url": "reviewed-keep-expat-build:expat-2.11.0/lib/xmlparse.c",
-          "source_file_sha256": "9fb20afd85f627248e637f150f5f1031bdaaed2ec3b96fd1c99d56a02fda74d9",
-          "source_path": "keep-build/expat-2.11.0/lib/xmlparse.c",
-          "discovery": "reviewed-public-source-copyright"
-        }
-      ]
-    },
-    {
-      "notice_file": "aac0e1b432823887e521800db217f50f541eef86748540d2a4df99c88b3dfd37.txt",
-      "sha256": "aac0e1b432823887e521800db217f50f541eef86748540d2a4df99c88b3dfd37",
-      "bytes": 2720,
-      "provenance": [
-        {
-          "origin": "expat",
-          "version": "2.11.0-r0",
-          "architecture": "amd64",
-          "source_image_digest": null,
-          "provider_oci_binding": false,
-          "binding_method": "signed-vendor-inputs-and-reviewed-keep-build",
-          "source_manifest_sha256": "d19d1506917125caedf06633309f454a7ad8e130374be806df20a741fbfbed8f",
-          "source_role": "reviewed-keep-build-attribution-source",
-          "source_url": "reviewed-keep-expat-build:expat-2.11.0/tests/alloc_tests.c",
-          "source_file_sha256": "5772f1a59c60c16ed53982ebbf169a06b6081ca13fd6b87137c75f0eb73261fa",
-          "source_path": "keep-build/expat-2.11.0/tests/alloc_tests.c",
-          "discovery": "reviewed-public-source-copyright"
-        },
-        {
-          "origin": "expat",
-          "version": "2.11.0-r0",
-          "architecture": "arm64",
-          "source_image_digest": null,
-          "provider_oci_binding": false,
-          "binding_method": "signed-vendor-inputs-and-reviewed-keep-build",
-          "source_manifest_sha256": "63b0187bb4baf5ffa90a8eab0d4c130fa5e0829845bcd1f8a4a2152cd7ba3ab9",
-          "source_role": "reviewed-keep-build-attribution-source",
-          "source_url": "reviewed-keep-expat-build:expat-2.11.0/tests/alloc_tests.c",
-          "source_file_sha256": "5772f1a59c60c16ed53982ebbf169a06b6081ca13fd6b87137c75f0eb73261fa",
-          "source_path": "keep-build/expat-2.11.0/tests/alloc_tests.c",
-          "discovery": "reviewed-public-source-copyright"
-        }
-      ]
-    },
-    {
-      "notice_file": "b452552670d9063d56f041a24bdd41426ed57c401e8527836b1aed42696844d6.txt",
-      "sha256": "b452552670d9063d56f041a24bdd41426ed57c401e8527836b1aed42696844d6",
-      "bytes": 2962,
-      "provenance": [
-        {
-          "origin": "expat",
-          "version": "2.11.0-r0",
-          "architecture": "amd64",
-          "source_image_digest": null,
-          "provider_oci_binding": false,
-          "binding_method": "signed-vendor-inputs-and-reviewed-keep-build",
-          "source_manifest_sha256": "d19d1506917125caedf06633309f454a7ad8e130374be806df20a741fbfbed8f",
-          "source_role": "reviewed-keep-build-attribution-source",
-          "source_url": "reviewed-keep-expat-build:expat-2.11.0/tests/misc_tests.c",
-          "source_file_sha256": "46f513837611c15cd97b8998abdc1c7b90f1faea0a8533f384b23c0109cf8ee7",
-          "source_path": "keep-build/expat-2.11.0/tests/misc_tests.c",
-          "discovery": "reviewed-public-source-copyright"
-        },
-        {
-          "origin": "expat",
-          "version": "2.11.0-r0",
-          "architecture": "arm64",
-          "source_image_digest": null,
-          "provider_oci_binding": false,
-          "binding_method": "signed-vendor-inputs-and-reviewed-keep-build",
-          "source_manifest_sha256": "63b0187bb4baf5ffa90a8eab0d4c130fa5e0829845bcd1f8a4a2152cd7ba3ab9",
-          "source_role": "reviewed-keep-build-attribution-source",
-          "source_url": "reviewed-keep-expat-build:expat-2.11.0/tests/misc_tests.c",
-          "source_file_sha256": "46f513837611c15cd97b8998abdc1c7b90f1faea0a8533f384b23c0109cf8ee7",
-          "source_path": "keep-build/expat-2.11.0/tests/misc_tests.c",
-          "discovery": "reviewed-public-source-copyright"
-        }
-      ]
-    },
-    {
-      "notice_file": "f8998e1ed3151771c2fbc899ccf0e18b0817d425dff4983eb0fede4e48db47e4.txt",
-      "sha256": "f8998e1ed3151771c2fbc899ccf0e18b0817d425dff4983eb0fede4e48db47e4",
-      "bytes": 12239,
-      "provenance": [
-        {
-          "architecture": "amd64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:0a1572f6b2809437757f4f8922c8d387dd150761489d76ae21fda4f4a36386e6",
-          "origin": "python-3.14",
-          "proof_architecture": "amd64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "28e2e93e6da37f34d142c41ffc5a976de72758682c986500417221ad3d2f871e",
-            "slsa": "d02ed2d5c2894c6fabb0340ed7d2222f8202dc3c3a62a10f07caf63a20b3bab7"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "72a1b6a7d9436a550ce27406c960266fd2bf39fe4e9de5e0a091b2ea1acf01b2",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/AUTHORS.txt",
-          "discovery": "notice-file"
-        },
-        {
-          "architecture": "arm64",
-          "binding_method": "signed-build-provenance",
-          "for_packages": [
-            "pyc-3.14",
-            "python-3.14",
-            "python-3.14-pyc",
-            "python-3.14-pycache-pyc0"
-          ],
-          "native_image_digest": "sha256:1fd567f39fe08cc0f221616d9954dc78f2e600fff2feabe6603752a5b1c6d2b8",
-          "origin": "python-3.14",
-          "proof_architecture": "arm64",
-          "provider_oci_binding": true,
-          "schema": 1,
-          "signed_statement_sha256": {
-            "scout": "d9e16300a39adc3946d0cea9c91dbbf514f981a7b523e580c492ae11ee144e88",
-            "slsa": "6e587a0ebc675bfa97f3392dcd263ea1519ebbe97bd959ce5479edb3c927a09d"
-          },
-          "source_image_digest": null,
-          "source_manifest_sha256": "be19c7fcb6115208d80f1880f982e43f5c810ad92dc47702eab565f42198dd39",
-          "version": "3.14.11-r0",
-          "source_path": "sources/python.tar.xz!Python-3.14.11/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl!pip-26.3.dist-info/licenses/AUTHORS.txt",
-          "discovery": "notice-file"
         }
       ]
     }

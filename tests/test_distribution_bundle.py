@@ -834,13 +834,13 @@ class MatchingSourceDownloadTests(unittest.TestCase):
         import build_patched_sqlite as sqlite_build
         with patch.object(bundle.urllib.request, 'urlopen') as opener:
             for url in ('https://www.sqlite.org/2026/sqlite-src-3540000.zip',
-                        'https://sqlite.org/2026/sqlite-src-3540100.zip',
-                        'http://www.sqlite.org/2026/sqlite-src-3540100.zip',
+                        'https://sqlite.org/2026/sqlite-src-3550000.zip',
+                        'http://www.sqlite.org/2026/sqlite-src-3550000.zip',
                         'https://dhi.io/apk/alpine/v3.24/main/x86_64/other.apk',
                         'https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/other.apk',
                         'https://alpinelinux.org/keys/other.rsa.pub',
                         'https://ftp.gnu.org/gnu/make/other.tar.gz',
-                        'https://secret:token@www.sqlite.org/2026/sqlite-src-3540100.zip'):
+                        'https://secret:token@www.sqlite.org/2026/sqlite-src-3550000.zip'):
                 with self.subTest(url=url), self.assertRaisesRegex(ValueError, 'download URL'):
                     bundle.fetch_source(url)
             opener.assert_not_called()

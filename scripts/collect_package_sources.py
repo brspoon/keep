@@ -1075,7 +1075,11 @@ def acquire_origin(origin, architecture, destination, registry, *, base_provenan
         elif origin['origin'] == 'musl':
             from alpine_musl_sources import download as download_musl
 
+            from source_download import MUSL_INPUTS, download as download_source
+
             def fetch_musl(url):
+                if url in MUSL_INPUTS:
+                    return download_source(url, maximum=8 * 1024 * 1024, timeout=30)
                 for attempt in range(3):
                     try:
                         return download_musl(url)

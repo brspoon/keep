@@ -1,10 +1,10 @@
 {
   "schema": "keep-sqlite-patches-v1",
-  "upstream_version": "3.54.1",
+  "upstream_version": "3.55.0",
   "upstream_release": {
-    "tag": "version-3.54.1",
-    "commit": "57520227c95396ce39ba6ecaac8d475b78dd3964",
-    "fossil_source_id": "2026-10-16 14:45:20 555e07ef33f69a0957d24d8e555b702464a131d6f1607f4c3c1e4551e8e6ca76"
+    "tag": "version-3.55.0",
+    "commit": "65ceee7c97b1ec3db2c2e76a78f3c254abc1d473",
+    "fossil_source_id": "2026-12-07 14:18:39 c63252be05c68d554991a6c822b67595ea358916c16f2c27d1c611000e56a985"
   },
   "fixes_in_upstream_release": [
     {
@@ -16,6 +16,6 @@
   "patches": [],
   "local_patches": [],
   "patched_files": {
-    "sqlite3.c": "0c657666d819f261cc4007526ad57e1669de9949df7a8ea847aa284a2bf0ee52"
+    "sqlite3.c": "d16663a4682aed21b2e595c68d94758b94c1efba655636093cf18f12b4c1df5a"
   }
 }

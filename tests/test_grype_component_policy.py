@@ -18,8 +18,8 @@ ARCHES = {'amd64': 'x86_64', 'arm64': 'aarch64'}
 
 
 def grype_match(arch):
-    rule = json.loads((ROOT / 'docs/image-exceptions.json').read_bytes())[
-        'grype_component_reviews'][FINDING]
+    rule = {'cpe': review_image.GRYPE_SQLITE_SHELL_CPE,
+            'purl_by_arch': review_image.GRYPE_SQLITE_SHELL_PURL}
     return {
         'vulnerability': {
             'id': FINDING, 'dataSource': 'https://nvd.nist.gov/vuln/detail/CVE-2026-119586',
@@ -48,6 +48,35 @@ def grype_match(arch):
 class GrypeComponentPolicyTests(unittest.TestCase):
     def setUp(self):
         self.policy = json.loads((ROOT / 'docs/image-exceptions.json').read_bytes())
+        self.assertEqual(self.policy['grype_component_reviews'], {})
+        # Exercise the historical rule without authorizing it in production.
+        rule = {
+            "status": "not_affected",
+            "justification": "vulnerable_code_not_present",
+            "component": "sqlite-command-line-shell",
+            "severity": "High",
+            "type": "apk",
+            "package": "sqlite-libs",
+            "version": "3.54.1-r0",
+            "namespace": "nvd:cpe",
+            "matcher": "apk-matcher",
+            "cpe": "cpe:2.3:a:sqlite:sqlite:3.54.1:*:*:*:*:*:*:*",
+            "cpe_version_constraint": "<= 3.54.1 (unknown)",
+            "purl_by_arch": {
+                "amd64": "pkg:apk/alpine/sqlite-libs@3.54.1-r0?arch=x86_64&distro=alpine-3.24&upstream=sqlite",
+                "arm64": "pkg:apk/alpine/sqlite-libs@3.54.1-r0?arch=aarch64&distro=alpine-3.24&upstream=sqlite"
+            },
+            "evidence": "The original Grype result is an NVD CPE match for sqlite 3.54.1-r0, reported against Alpine sqlite-libs APK metadata at /lib/apk/db/installed. The advisory concerns command injection in the SQLite command-line shell's .recover output, not the shared library. The signed sqlite-libs 3.54.1-r0 payload contains only libsqlite3.so.0 and libsqlite3.so.3.54.1. Exact-config runtime and all-layer inventories inspect all image layers, APK metadata, executable paths and shell markers; the candidate run found no shell on either architecture (amd64: 29 layers, 4,403 files, 201 ELF files; arm64: 29 layers, 4,402 files, 201 ELF files). The detector documents limitations for arbitrary renamed, rebuilt, packed, compressed or encoded shell code; this review is limited to the exact package, finding identity, image configuration and supplied proof. Fresh full native and hosted gates remain required.",
+            "review": {
+                "reviewed_on": "2026-11-30",
+                "deadline": "2026-12-23",
+                "approval": "Retain only the exact High sqlite-libs 3.54.1-r0 Grype NVD CPE match with independent proof that the command-line shell is absent at runtime and across every layer of the exact scanned image configuration. Keep the raw finding visible. December 15 review extends this scope through December 23, 2026 UTC inclusive.",
+                "remove_when": "Retire this component review when the exact finding disappears from complete unsuppressed scans after a verified upstream/package/matcher correction, or if the image shell status is no longer proven absent. Require all source, provenance, native and hosted-analysis gates."
+            }
+        }
+        rule['source_bindings'] = {name: self.policy['reviewed_sources'][name]
+                                   for name in review_image.GRYPE_COMPONENT_SOURCE_BINDINGS}
+        self.policy['grype_component_reviews'][FINDING] = rule
         self.today = datetime.date(2026, 11, 30)
 
     def assess(self, arch='amd64', *, match=None, day=None, inventory=None, layers=None,
