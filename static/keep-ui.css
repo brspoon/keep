@@ -148,8 +148,7 @@ body.auth-ui, body.setup-ui, body.preferences-ui {
 .library-ui .section-header { margin-bottom: 20px; }
 .library-ui h2 { font-size: var(--text-section); }
 .library-ui .count { background: #22252c; font-variant-numeric: tabular-nums; }
-.library-ui { --title-columns: repeat(auto-fill,minmax(180px,1fr)); }
-.library-ui .grid { grid-template-columns: var(--title-columns); gap: var(--space-6); }
+.library-ui .grid { grid-template-columns: repeat(auto-fill,minmax(180px,1fr)); gap: 24px; }
 .library-ui .card { border-radius: 14px; border-color: #2a2d34; box-shadow: 0 4px 12px #00000020; backdrop-filter: none; }
 .library-ui .card-body { padding: 16px; }
 .library-ui .title { font-size: 15px; line-height: 1.4; min-height: 2.8em; font-weight: 650; }

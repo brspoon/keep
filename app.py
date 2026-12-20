@@ -2887,7 +2887,7 @@ def home():
         {% set empty_hidden = collections|length > 0 %}
         {% include 'shared_browse_empty.html' %}
 
-        <div class="media-view active"{% if compact_collections %} data-compact{% endif %}>
+        <div class="media-view active">
             {% for collection in collections %}
             <section id="collection-{{ collection.id }}" data-alphabet-section>
                 <div class="section-header">
@@ -3255,7 +3255,6 @@ def home():
 </html>
         """,
         collections=collections,
-        compact_collections=len(collections) > 1 and sum(len(group['items']) for group in collections) <= 4,
         total_items=total_items,
         total_kept=total_kept,
         is_kept_view=is_kept_view,

@@ -85,7 +85,8 @@ class BrowseCollectionsTests(unittest.TestCase):
                  patch.object(keep, 'build_review_collections', return_value=groups), \
                  patch.object(keep, 'get_collection_exclusions', return_value={'items': []}):
                 page = self.client.get('/').get_data(as_text=True)
-            self.assertEqual('data-compact' in page, size == 2)
+            self.assertNotIn('data-compact', page)
+            self.assertEqual(page.count('<section id="collection-'), 2)
             self.assertEqual(page.count('data-urgent'), 2)
             self.assertEqual(page.count('aria-label="1 day remaining"'), 2)
             self.assertIn('Documentaries', page)
