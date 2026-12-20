@@ -15,8 +15,8 @@
 </head>
 <body class="admin-ui about-ui">
 <a class="skip-link" href="#main-content">Skip to content</a>
-<main class="page" id="main-content" tabindex="-1">
 {% include 'shared_header.html' %}
+<main class="page" id="main-content" tabindex="-1">
 <div class="page-heading"><h2>About</h2></div>
 {% include 'shared_admin_tabs.html' %}
 {% set busy = about_snapshot.check_state in ('queued', 'running') %}

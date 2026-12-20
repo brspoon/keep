@@ -130,6 +130,7 @@ def release_context():
                        keep_duration_days=temporary_keep_days(),
                        announcement_version=ANNOUNCEMENT_VERSION,
                        announcement_unread=bool(profile and not announcement_seen(profile['plex_id'])))
+        context["count_scope"] = hashlib.sha256(("header:" + context["csrf_token"]).encode()).hexdigest()[:24]
     return context
 
 
@@ -2257,34 +2258,6 @@ def home():
             background: rgba(255,255,255,0.035);
         }
 
-        .user-avatar {
-            width: 34px;
-            height: 34px;
-            border-radius: 50%;
-            overflow: hidden;
-            display: grid;
-            place-items: center;
-            flex: 0 0 auto;
-            background: #2a2d35;
-            color: #f5f6f7;
-            border: 1px solid rgba(255,255,255,0.1);
-            font-size: 14px;
-            font-weight: 900;
-        }
-
-        .user-avatar.fallback {
-            background: linear-gradient(145deg, #383d49, #20232a);
-            box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), 0 5px 14px rgba(0,0,0,0.22);
-            text-shadow: 0 1px 2px rgba(0,0,0,0.45);
-        }
-
-        .user-avatar img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            display: block;
-        }
-
         .user-meta {
             min-width: 0;
             line-height: 1.15;
@@ -2734,12 +2707,6 @@ def home():
                 gap: 8px;
             }
 
-            .user-avatar {
-                width: 30px;
-                height: 30px;
-                font-size: 12px;
-            }
-
             .user-name {
                 max-width: 100%;
                 font-size: 12px;
@@ -2855,8 +2822,8 @@ def home():
 <body class="library-ui" data-csrf="{{ csrf_token }}" data-keep-duration-days="{{ keep_duration_days }}">
 <script defer src="/static/keep-whats-new.js?v={{ app_version }}"></script>
     <a class="skip-link" href="#main-content">Skip to content</a>
+    {% include 'shared_header.html' %}
     <main class="page" id="main-content" tabindex="-1">
-        {% include 'shared_header.html' %}
         <div class="browse-controls"{% if not collections %} hidden{% endif %}>
         {% from 'shared_category_nav.html' import category_nav %}
         {{ category_nav(collections, 'collection') }}
@@ -4470,7 +4437,7 @@ def email_preferences_page():
 <title>Preferences · Keep</title><style>
   :root{--bg:#090a0d;--surface:rgba(27,29,35,.84);--border:rgba(255,255,255,.09);
     --text:#f5f6f7;--muted:#969ba6;--accent:#f5a623;--surface2:#121318}
-  *{box-sizing:border-box} body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;
+  *{box-sizing:border-box} body{margin:0;min-height:100vh;
     color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
     background:radial-gradient(circle at 15% -10%,rgba(245,166,35,.14),transparent 32rem),
       radial-gradient(circle at 85% 0%,rgba(92,82,255,.08),transparent 30rem),var(--bg)}
@@ -4488,8 +4455,8 @@ def email_preferences_page():
     border:1px solid var(--border);border-radius:11px;background:var(--surface2);font-size:13px;font-weight:700}
   .choice input{width:auto;margin:0;accent-color:var(--accent)}.topics{display:grid;grid-template-columns:1fr 1fr;gap:10px;
     margin:0;padding:0;border:0;transition:opacity .18s ease}.topics:disabled{opacity:.42}.topics:disabled .choice{cursor:not-allowed}
-  button,.back{min-height:46px;display:flex;align-items:center;justify-content:center;border:0;border-radius:11px;
-    font-family:inherit; font-weight:650; font-size:14px;text-decoration:none;cursor:pointer}button{margin-top:5px;background:var(--accent);color:#17120a}
+  main button,.back{min-height:46px;display:flex;align-items:center;justify-content:center;border:0;border-radius:11px;
+    font-family:inherit; font-weight:650; font-size:14px;text-decoration:none;cursor:pointer}main button{margin-top:5px;background:var(--accent);color:#17120a}
   button:disabled{opacity:.45;cursor:not-allowed}
   .back{margin-top:10px;border:1px solid var(--border);background:rgba(255,255,255,.04);color:var(--text)}
   @media(max-width:520px){main{padding:26px 20px}.topics{grid-template-columns:1fr}}
@@ -4497,9 +4464,11 @@ def email_preferences_page():
 <link rel="stylesheet" href="/static/keep-ui.css?v={{ app_version }}">
 <script defer src="/static/keep-toast.js?v={{ app_version }}"></script>
 <script defer src="/static/keep-interactions.js?v={{ app_version }}"></script>{% include 'shared_assets.html' %}
-</head><body class="preferences-ui"><main>
+</head><body class="preferences-ui">
+  <a class="skip-link" href="#main-content">Skip to content</a>
   {% include 'shared_header.html' %}
   {% include 'shared_whats_new.html' %}
+  <main id="main-content" tabindex="-1">
   <div class="page-heading"><h1>Preferences</h1><p class="subtitle">Choose Keep’s appearance and your notifications.</p></div>
   {% include 'preferences_form.html' %}
   <a class="back" href="/">Back to Keep</a>
@@ -5599,8 +5568,8 @@ def render_settings_section(section, *, error=None, expanded_recipient='', new_r
 {% include 'shared_assets.html' %}
 </head>
 <body class="admin-ui">{% include 'shared_whats_new.html' %}<a class="skip-link" href="#main-content">Skip to content</a>
-    <main class="page" id="main-content" tabindex="-1">
     {% include 'shared_header.html' %}
+    <main class="page" id="main-content" tabindex="-1">
     <div class="page-heading"><h2>{{ {'users':'Users', 'email':'Email', 'activity':'Activity'}[section] }}</h2><p class="subtitle">{{ {'users':'Manage accounts, library access, and Keep permissions.', 'email':'Manage digest recipients and the collections they follow.', 'activity':'Review account, library, and email activity.'}[section] }}</p></div>
     {% include 'shared_admin_tabs.html' %}
     {% if notice %}<div class="notice" id="settings-saved-notice" role="status">{{ notice }}</div>{% endif %}
