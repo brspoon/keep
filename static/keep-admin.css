@@ -88,3 +88,38 @@
   .admin-ui .notification-panel { padding:16px; }
   .admin-ui .settings-panels > section { padding:16px; }
 }
+
+/* Keep the full row measurable, with horizontal scrolling as a no-script fallback. */
+.admin-nav #admin-sections { display:flex; flex:none; gap:inherit; }
+.admin-ui .admin-nav.compact { display:block; position:relative; overflow:visible; border:0; }
+.admin-nav .admin-section-toggle[hidden] { display:none; }
+.admin-nav .admin-section-toggle {
+  display:flex; align-items:center; justify-content:space-between; box-sizing:border-box;
+  width:100%; min-height:var(--control-height); padding:10px 16px; cursor:pointer;
+  background:var(--surface); color:var(--text); border:1px solid var(--border);
+  border-radius:var(--radius-control); font:inherit; font-weight:600;
+}
+.admin-section-toggle::after {
+  content:""; width:8px; height:8px; border:solid var(--muted); border-width:0 2px 2px 0;
+  transform:translateY(-2px) rotate(45deg);
+}
+.admin-section-toggle[aria-expanded="true"]::after { transform:translateY(2px) rotate(225deg); }
+.admin-nav.compact #admin-sections {
+  display:none; position:absolute; z-index:40; inset:calc(100% + 6px) 0 auto;
+  max-height:min(60dvh,460px); overflow-y:auto; overscroll-behavior:contain;
+  background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-panel);
+  padding:6px; box-shadow:var(--shadow-panel);
+}
+.admin-nav.compact [aria-expanded="true"] + #admin-sections { display:block; }
+.admin-ui .admin-nav.compact a {
+  justify-content:space-between; min-height:var(--target-size); padding:10px 12px;
+  border:0; border-radius:var(--radius-control); color:var(--text); font-size:15px;
+}
+.admin-ui .admin-nav.compact a:is(.active,:hover) { background:var(--surface-hover); }
+.admin-nav.compact a.active::after {
+  content:""; width:6px; height:12px; border:solid var(--accent-ink); border-width:0 2px 2px 0;
+  transform:translateY(-2px) rotate(45deg); margin-right:4px;
+}
+
+.admin-ui .admin-nav.compact + .page-heading:not(:has(.subtitle)) { margin:0; }
+.admin-ui .admin-nav.compact:has(+ .page-heading .subtitle) { margin-bottom:8px; }
