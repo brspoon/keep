@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.34.1 — 2026-12-19
+
+- Show a border around Delete, Delete series, and Remove from Kept on title cards so the buttons are easier to spot on touchscreens.
+
 ## 2.34.0 — 2026-12-19
 
 - Switch between Leaving, Kept, and Library from the header. On phones, use the A–Z picker to jump through long libraries.
