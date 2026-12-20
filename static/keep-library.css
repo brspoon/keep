@@ -47,11 +47,11 @@
 #library-sort-retry:hover { background:var(--surface-hover); }
 .library-estimate { margin-bottom:12px; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; }
 .library-management-ui .media-view .card-body .keep-button:is(.delete-media-button,.season-manage-button) {
-  background:transparent; color:var(--muted); border:1px solid transparent; padding-inline:6px;
+  background:transparent; color:var(--muted); border:1px solid var(--border); padding-inline:6px;
   text-transform:none; letter-spacing:0; font-weight:600; cursor:pointer;
 }
 .library-management-ui .media-view .card-body .keep-button.season-manage-button {
-  border-color:var(--border); color:var(--text);
+  color:var(--text);
 }
 .library-management-ui .media-view .card-body .keep-button.season-manage-button:hover { background:var(--surface-hover); }
 .library-management-ui .media-view .card-body .keep-button.delete-media-button:is(:hover,:focus-visible) {

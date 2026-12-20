@@ -233,10 +233,10 @@ button:disabled { cursor:default; }
   font-weight:650; letter-spacing:0; white-space:normal;
 }
 html .library-ui .media-view .card .remove-kept-button:not([data-confirming="true"]):not(:disabled) {
-  background:transparent; color:var(--muted); font-size:var(--text-caption); font-weight:600;
+  background:transparent; border-color:var(--border); color:var(--muted); font-size:var(--text-caption); font-weight:600;
 }
 html .library-ui .media-view .card .remove-kept-button:not([data-confirming="true"]):not(:disabled):is(:hover,:focus-visible) {
-  color:var(--negative); background:var(--negative-surface);
+  color:var(--negative); background:var(--negative-surface); border-color:var(--negative-border);
 }
 .library-ui .media-view .poster-wrap { overflow:hidden; }
 .library-ui .media-view .days-left-badge { padding:0 var(--space-2); font-variant-numeric:tabular-nums; }
