@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.35.3 — 2026-12-20
+
+- Add built-in Docker health checks for the web app and digest worker. In Dockhand and other Docker tools, use the image default for both containers. Existing Compose installations need no changes.
+
 ## 2.35.2 — 2026-12-20
 
 - Keep the header aligned when switching between the library, Admin, FAQ, and Preferences.
