@@ -187,13 +187,17 @@ button:disabled { cursor:default; }
 /* Keep independent collection anchors, names and title order on small shelves. */
 @media (min-width:940px) {
   .library-ui .media-view[data-compact] {
-    display:grid; grid-template-columns:repeat(auto-fill,minmax(242px,1fr));
+    display:grid; grid-template-columns:var(--title-columns);
     gap:var(--space-6);
   }
-  .library-ui .media-view[data-compact] section { display:flex; flex-direction:column; min-width:0; padding:0; margin:0; }
+  .library-ui .media-view[data-compact] section {
+    display:grid; grid-row:span 2; grid-template-rows:subgrid;
+    row-gap:var(--space-3); min-width:0; padding:0; margin:0;
+  }
+  .library-ui .media-view[data-compact] .section-header { margin-bottom:0; }
   .library-ui .media-view[data-compact] section:has(.card:nth-child(2)) { --columns:2; grid-column:span 2; }
   .library-ui .media-view[data-compact] section:has(.card:nth-child(3)) { --columns:3; grid-column:span 3; }
-  .library-ui .media-view[data-compact] .grid { flex:1; grid-template-columns:repeat(var(--columns,1),minmax(0,1fr)); }
+  .library-ui .media-view[data-compact] .grid { grid-template-columns:repeat(var(--columns,1),minmax(0,1fr)); }
   .library-ui .media-view[data-compact] .section-header h2 { font-size:18px; }
 }
 @media (max-width:700px) {
