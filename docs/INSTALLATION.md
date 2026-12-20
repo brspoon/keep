@@ -365,6 +365,15 @@ worker. Recreate both affected services and verify effective settings and health
 Removing an override alone can reactivate an older SQLite value. The UI does not
 perform this deployment migration automatically.
 
+## Docker health checks
+
+When running Keep without Compose in a tool such as Dockhand, leave the
+health check set to the image default. The web container checks `/health` on
+port 5000. The worker (`python -u app.py --digest-worker`) checks for a
+heartbeat less than five minutes old. Keep the containers in separate PID
+namespaces (Docker’s default) so the check can identify the worker.
+No shell command is needed. The supplied Compose file sets its own checks.
+
 ## Email and local accounts
 
 Email is disabled by default. Configure SMTP host, port, security (`ssl` or

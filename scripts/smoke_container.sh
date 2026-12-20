@@ -50,5 +50,14 @@ until docker exec "$smoke_worker" python -c "import os,time; p='/app/data/digest
   test "$smoke_attempt" -lt 30 || exit 1
   sleep 1
 done
+# Check Docker's inherited image probe after restart, with a shared heartbeat.
+for smoke_name in "$smoke_web" "$smoke_worker"; do
+  smoke_attempt=0
+  until [ "$(docker inspect --format '{{.State.Health.Status}}' "$smoke_name")" = healthy ]; do
+    smoke_attempt=$((smoke_attempt + 1))
+    test "$smoke_attempt" -lt 45 || exit 1
+    sleep 1
+  done
+done
 assert_no_control_server_error
 printf '%s\n' 'Offline web/worker startup, restart and durable-data smoke test passed.'
