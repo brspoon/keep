@@ -4,6 +4,7 @@
 !Dockerfile
 !requirements.txt
 !app.py
+!healthcheck.py
 !api_v1.py
 !email_templates.py
 !artwork_cache.py
