@@ -32,7 +32,6 @@ body.preferences-ui { display:block; padding:0; }
 .library-ui .media-view section { scroll-margin-top:var(--browse-offset,80px); }
 .library-ui .card-body { display:flex; flex-direction:column; flex:1; }
 .library-ui .card { display:flex; flex-direction:column; }
-.library-ui .card-body :is(.delete-media-button, .season-manage-button) { align-self:stretch; margin-top:auto; width:100%; min-height:44px; padding:10px 12px; border:0; border-radius:10px; font-size:13px; font-weight:700; text-transform:uppercase; }
 .library-ui .back-to-top { bottom:24px; }
 .admin-list-search { margin: 20px 0; }
 .creation-panel[hidden] { display:none!important; }
@@ -198,7 +197,6 @@ button:disabled { cursor:default; }
   .library-ui .media-view[data-compact] .section-header h2 { font-size:18px; }
 }
 @media (max-width:700px) {
-  .library-ui .media-view .card :is(.keep-manage-button,.remove-kept-button) { padding-inline:2px; font-size:var(--text-caption); }
   .library-ui .browse-controls { gap:var(--space-2); padding:0; margin-bottom:var(--space-4); }
   .library-ui .browse-controls .section-nav { width:100%; }
   .library-ui .browse-controls .keep-scope-filter { width:100%; margin-bottom:var(--space-2); }
@@ -224,19 +222,32 @@ button:disabled { cursor:default; }
   color:var(--muted); font-size:var(--text-caption); overflow-wrap:anywhere;
   margin:calc(-1 * var(--space-2)) 0 var(--space-3);
 }
-.library-ui .card .keep-policy-actions { margin:auto 0 0; }
+/* Title card actions share geometry across Leaving, Kept and Library. */
+.library-ui .card .keep-policy-actions { margin:auto 0 var(--space-2); }
 .library-ui .card .new-keep-button,
-.library-ui .card .keeper-credit + .remove-kept-button { margin-top:auto; }
-.library-ui .card-body .season-manage-button + .delete-media-button { margin-top:var(--space-1); }
-.library-ui .card :is(.new-keep-button,.keep-manage-button,.remove-kept-button) {
-  min-height:var(--target-size); border-radius:var(--radius-control); font-size:var(--text-label);
-  font-weight:650; letter-spacing:0; white-space:normal;
+.library-ui .card .keeper-credit + .remove-kept-button,
+.library-ui .card-body :is(.delete-media-button,.season-manage-button) { margin-top:auto; }
+.library-ui .card-body .season-manage-button + .delete-media-button { margin-top:var(--space-2); }
+.library-ui .media-view .card-body :is(.keep-button,.keep-manage-button) {
+  box-sizing:border-box; width:100%; min-height:var(--target-size); padding:8px 4px;
+  border-radius:var(--radius-control); font-size:var(--text-label); font-weight:600;
+  line-height:1.25; letter-spacing:0; white-space:normal; text-transform:none;
 }
-html .library-ui .media-view .card .remove-kept-button:not([data-confirming="true"]):not(:disabled) {
-  background:transparent; border-color:var(--border); color:var(--muted); font-size:var(--text-caption); font-weight:600;
+.library-ui .card-body .new-keep-button:not(:disabled,.action-succeeded,[data-confirming="true"]) {
+  border:1px solid var(--accent); color:var(--on-accent);
 }
-html .library-ui .media-view .card .remove-kept-button:not([data-confirming="true"]):not(:disabled):is(:hover,:focus-visible) {
-  color:var(--negative); background:var(--negative-surface); border-color:var(--negative-border);
+.library-ui .media-view .card-body .keep-button:is(.remove-kept-button,.season-manage-button):not([data-confirming="true"],:disabled,.action-succeeded) {
+  background:var(--surface-2); border:1px solid var(--border-hover); color:var(--text); cursor:pointer;
+  transition:background-color var(--motion-fast) var(--ease-out), filter var(--motion-fast) var(--ease-out);
+}
+.library-ui .media-view .card-body .keep-button:is(.remove-kept-button,.season-manage-button):not([data-confirming="true"],:disabled,.action-succeeded):is(:hover,:focus-visible,:active) {
+  background:var(--surface-hover);
+}
+.library-ui .media-view .card-body .keep-button.delete-media-button:enabled {
+  background:transparent; border:1px solid var(--negative-border); color:var(--negative); cursor:pointer;
+}
+.library-ui .media-view .card-body .keep-button.delete-media-button:enabled:is(:hover,:focus-visible,:active) {
+  background:var(--negative-surface);
 }
 .library-ui .media-view .poster-wrap { overflow:hidden; }
 .library-ui .media-view .days-left-badge { padding:0 var(--space-2); font-variant-numeric:tabular-nums; }
@@ -246,8 +257,6 @@ html .library-ui .media-view .card .remove-kept-button:not([data-confirming="tru
   .library-ui .media-view .poster { transition:transform var(--motion-fast) var(--ease-out); }
   .library-ui .media-view .card:hover .poster { transform:scale(1.02); }
 }
-.library-ui .card-body :is(.delete-media-button, .season-manage-button) { color:#17120a; }
-.library-ui .season-manage-button + .delete-series-button { margin-top:8px; }
 .library-ui .browse-empty { display:grid; justify-items:center; gap:12px; padding:clamp(32px,6vw,64px) 24px; text-align:center; }
 .library-ui .browse-empty-icon { width:80px; height:80px; color:var(--accent-ink); }
 .library-ui .browse-empty h2 { margin:0; color:var(--text); font-size:clamp(22px,3vw,28px); }
