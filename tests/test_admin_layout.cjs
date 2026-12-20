@@ -192,3 +192,47 @@ test('DOM-controlled activity values cannot supply a URL or extra parameters', (
     assert.equal(destination.hash, '');
   }
 });
+
+test('Admin collapses overflowing links and restores focus after Escape or interrupted navigation', () => {
+  const events = {};
+  const link = {textContent:'General', focus() { document.activeElement = this; }};
+  const links = {scrollWidth:800, contains: el => el === link};
+  const attrs = {'aria-expanded':'false'};
+  const toggle = {
+    setAttribute(key, value) { attrs[key] = value; },
+    getAttribute: key => attrs[key],
+    addEventListener(name, handler) { events[name] = handler; },
+    focus() { document.activeElement = this; }
+  };
+  const nav = {
+    clientWidth:360, classList:{remove() {}, toggle() {}},
+    querySelector: selector => ({'[aria-current="page"]':link, '#admin-sections':links, '.admin-section-toggle':toggle}[selector]),
+    addEventListener(name, handler) { events[name] = handler; },
+    contains: el => el === toggle || el === link
+  };
+  const document = {
+    body:{classList:{contains: () => true}},
+    querySelector: selector => selector === '.admin-nav' ? nav : null,
+    querySelectorAll: () => [],
+    addEventListener(name, handler) { events['document-' + name] = handler; }
+  };
+  const window = {addEventListener(name, handler) { events[name] = handler; }};
+  vm.runInNewContext(fs.readFileSync('static/keep-admin-layout.js','utf8'), {document, window});
+  assert.equal(toggle.hidden, false);
+  assert.equal(toggle.textContent, 'General');
+  events.click();
+  assert.equal(attrs['aria-expanded'], 'true');
+  events.keydown({key:'Escape', preventDefault() {}});
+  assert.equal(attrs['aria-expanded'], 'false');
+  assert.equal(document.activeElement, toggle);
+  events.click();
+  link.focus();
+  events['document-focusin']({target:{closest: () => ({addEventListener(name, handler) { events[name] = handler; }})}});
+  assert.equal(attrs['aria-expanded'], 'false');
+  events.close();
+  assert.equal(document.activeElement, toggle);
+  nav.clientWidth = 1000;
+  events.resize();
+  assert.equal(toggle.hidden, true);
+  assert.equal(document.activeElement, link);
+});

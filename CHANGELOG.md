@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.35.0 — 2026-12-19
+
+- On phones, Title Details stays in place as it loads. Keep status and watch history appear below the synopsis.
+- Choose an Admin section from a dropdown when the tabs don’t fit on screen.
+- On title cards, Remove from Kept now matches Seasons. Delete and Delete series have red outlines to distinguish permanent deletion from removing a Keep.
+
 ## 2.34.1 — 2026-12-19
 
 - Show a border around Delete, Delete series, and Remove from Kept on title cards so the buttons are easier to spot on touchscreens.

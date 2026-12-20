@@ -4,12 +4,54 @@
   const navigation = document.querySelector('.admin-nav');
   const currentTab = navigation?.querySelector('[aria-current="page"]');
   if (currentTab) {
-    const centerTab = () => {
-      if (navigation.scrollWidth <= navigation.clientWidth) return;
-      navigation.scrollLeft = currentTab.offsetLeft - navigation.offsetLeft - (navigation.clientWidth - currentTab.offsetWidth) / 2;
+    const toggle = navigation.querySelector('.admin-section-toggle');
+    const links = navigation.querySelector('#admin-sections');
+    const heading = navigation.previousElementSibling;
+    const title = heading?.querySelector('h2');
+    toggle.textContent = currentTab.textContent;
+    toggle.setAttribute('aria-label', 'Admin sections, ' + currentTab.textContent);
+    const closeSections = () => toggle.setAttribute('aria-expanded', 'false');
+    const layout = () => {
+      const focused = document.activeElement;
+      // Measure the full tab row even if the disclosure is currently closed.
+      navigation.classList.remove('compact');
+      const compact = links.scrollWidth > navigation.clientWidth;
+      navigation.classList.toggle('compact', compact);
+      toggle.hidden = !compact;
+      if (title && title.textContent.trim() === currentTab.textContent.trim()) {
+        title.classList.toggle('visually-hidden', compact);
+        if (compact && navigation.nextElementSibling !== heading) navigation.after(heading);
+        if (!compact && navigation.previousElementSibling !== heading) navigation.before(heading);
+      }
+      if (!compact) closeSections();
+      if (!compact && focused === toggle) currentTab.focus({preventScroll:true});
+      if (compact && links.contains(focused) && toggle.getAttribute('aria-expanded') === 'false') {
+        toggle.focus({preventScroll:true});
+      }
     };
-    centerTab();
-    if (window.ResizeObserver) new ResizeObserver(centerTab).observe(navigation);
+    toggle.addEventListener('click', () => {
+      toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
+    });
+    navigation.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || toggle.getAttribute('aria-expanded') !== 'true') return;
+      event.preventDefault();
+      closeSections();
+      toggle.focus();
+    });
+    document.addEventListener('click', event => {
+      if (!navigation.contains(event.target) || links.contains(event.target)) closeSections();
+    });
+    document.addEventListener('focusin', event => {
+      if (navigation.contains(event.target) || toggle.getAttribute('aria-expanded') !== 'true') return;
+      // The selected link becomes hidden when unsaved edits interrupt navigation.
+      event.target.closest('#unsaved-dialog')?.addEventListener('close', () => {
+        if (!toggle.hidden) toggle.focus({preventScroll:true});
+      }, {once:true});
+      closeSections();
+    });
+    layout();
+    window.addEventListener('resize', layout);
+    document.fonts?.ready.then(layout);
   }
   const creation = document.querySelector('.creation-panel');
   const search = document.querySelector('.admin-list-search');
