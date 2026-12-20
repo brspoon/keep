@@ -56,9 +56,13 @@
 .notifications-ui .summary .stat-value { margin-top:4px; color:var(--text); font-weight:650; }
 .notifications-ui .notice, .notifications-ui .settings-error { margin:0 0 20px; padding:12px 16px; border:1px solid var(--positive-border); background:var(--positive-surface); color:var(--positive); }
 .notifications-ui .settings-error { border-color:var(--negative-border); background:var(--negative-surface); color:var(--negative); }
+.notifications-ui .recipient-row .identity { display:grid; }
+@media (min-width:901px) {
+  .notifications-ui .recipient-row .identity .recipient-address:first-child { grid-column:span 2; }
+}
 .notifications-ui .recipient-name { display:block; font-weight:650; overflow-wrap:anywhere; }
 .notifications-ui .recipient-address { font-weight:650; overflow-wrap:anywhere; }
-.notifications-ui .recipient-name + .recipient-address { margin-top:4px; color:var(--muted); font-size:13px; font-weight:400; }
+.notifications-ui .recipient-name + .recipient-address { color:var(--muted); font-size:13px; font-weight:400; }
 .notifications-ui .status { margin-top:4px; color:var(--muted); font-size:12px; }
 .notifications-ui .status.on { color:var(--positive); }
 .notifications-ui .recipient-actions { display:flex; flex-wrap:wrap; gap:10px; }

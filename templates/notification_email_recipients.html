@@ -18,7 +18,7 @@
         {% set recipient_label = (recipient.names|join(', ') ~ ' (' ~ recipient.email ~ ')') if recipient.names else recipient.email %}
         <div class="recipient-row" data-search-text="{{ recipient.search_text }}">
                         <button type="button" class="admin-card-header" data-user-toggle data-edit-name="{{ recipient_label }}" aria-expanded="{{ 'true' if recipient_expanded else 'false' }}" aria-controls="recipient-editor-{{ loop.index }}" aria-label="{{ 'Close settings for' if recipient_expanded else 'Edit' }} {{ recipient_label }}">
-            <span>{% if recipient.names %}<span class="recipient-name">{{ recipient.names|join(', ') }}</span>{% endif %}<span class="recipient-address">{{ recipient.email }}</span>
+            <span class="identity">{% if recipient.names %}<span class="recipient-name">{{ recipient.names|join(', ') }}</span>{% endif %}<span class="recipient-address">{{ recipient.email }}</span>
                 <span class="status{% if recipient.enabled %} on{% endif %}">{{ "Enabled" if recipient.enabled else "Disabled" }} · {{ recipient.subscriptions|length }} topics</span></span>
             <span class="visually-hidden" data-edit-label>{{ 'Close' if recipient_expanded else 'Edit' }}</span>{% include "admin_chevron.html" %}</button>
             <div class="user-editor" id="recipient-editor-{{ loop.index }}" {% if not recipient_expanded %}hidden{% endif %}>

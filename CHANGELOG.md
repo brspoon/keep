@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.35.1 — 2026-12-19
+
+- Give each collection its own full-width section on Leaving and Kept. Cards in small collections now match the size of cards in Manage Library.
+- Align names, email addresses, and notification status in the email recipient list.
+
 ## 2.35.0 — 2026-12-19
 
 - On phones, Title Details stays in place as it loads. Keep status and watch history appear below the synopsis.
