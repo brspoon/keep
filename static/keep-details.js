@@ -109,7 +109,7 @@
     }
     // The card's already-visible title and artwork open synchronously. Private
     // metadata is still fetched afresh after the server's current access checks.
-    const copy = document.createElement('div'); copy.className = 'details-copy';
+    const copy = document.createElement('div'); copy.className = 'details-copy details-pending';
     const heading = document.createElement('h2'); heading.tabIndex = -1;
     heading.textContent = card?.querySelector('.title')?.textContent.trim() || 'Title details';
     const status = document.createElement('p'); status.className = 'details-muted';
@@ -125,6 +125,9 @@
       addKeepAction(card);
       if (restoreHeadingFocus) content.querySelector('h2')?.focus({preventScroll:true});
       const live = content.querySelector('[data-status-url]');
+      // Late watch history must not move the synopsis while someone reads it.
+      const overview = content.querySelector('.details-overview');
+      if (live && overview && window.matchMedia('(max-width:700px)').matches) overview.after(live);
       if (live) loadStatus(live, token, signal);
     } catch (error) {
       if (token !== generation || error.name === 'AbortError' || !dialog.open) return;
