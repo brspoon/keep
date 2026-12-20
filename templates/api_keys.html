@@ -13,8 +13,8 @@
 </head>
 <body class="admin-ui api-keys-ui">
 <a class="skip-link" href="#main-content">Skip to content</a>
-<main class="page" id="main-content" tabindex="-1">
 {% include 'shared_header.html' %}
+<main class="page" id="main-content" tabindex="-1">
 <div class="page-heading"><h2>API keys</h2><p class="subtitle">Give each integration its own access to your Keep account.</p></div>
 {% include 'shared_admin_tabs.html' %}
 {% if notice %}<p class="{{ 'settings-error' if error else 'notice' }}" role="{{ 'alert' if error else 'status' }}">{{ notice }}</p>{% endif %}

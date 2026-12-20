@@ -51,7 +51,12 @@ class SharedNavigationTests(unittest.TestCase):
         self.assertEqual(re.findall(r'href="([^"]+)"[^>]*aria-current="page"', views),
                          [path] if path in paths else [])
         for counter in ('leaving-total', 'kept-total'):
-            self.assertEqual(views.count(f'id="{counter}"'), int(path in ('/', '/kept')))
+            self.assertEqual(views.count(f'id="{counter}"'), 1)
+            value = re.search(f'id="{counter}" aria-live="polite">([^<]*)', views).group(1)
+            self.assertEqual(value.isdigit(), path in ('/', '/kept'))
+        self.assertLess(page.index('<header class="app-header">'), page.index('<main'))
+        self.assertIn('href="#main-content"', page)
+        self.assertIn('id="main-content"', page)
         account = re.search(r'<div class="user-links".*?</div>', page, re.S).group()
         labels = lambda section: re.findall(r'>([^<>]+)</a>', section)
         self.assertEqual(labels(account), ['Preferences'] + (['Admin'] if owner else []) + ['FAQ', 'Logout'])

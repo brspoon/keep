@@ -723,7 +723,9 @@ class SettingsTests(unittest.TestCase):
         self.assertIn('grid-column: 1 / -1;', page)
         self.assertIn('background: #2a2d35;', page)
         self.assertNotIn('background: linear-gradient(145deg, #ffbe52, #e78712);', page)
-        self.assertIn('.user-avatar.fallback', page)
+        self.assertIn('keep-shell.css', page)
+        with keep.app.open_resource('static/keep-shell.css') as shell:
+            self.assertIn(b'.app-header .user-avatar.fallback', shell.read())
         self.assertIn('class="user-avatar fallback"', page)
         self.assertRegex(page, r'<input(?=[^>]*\bid="media-search")(?=[^>]*\btype="search")[^>]*>')
         self.assertIn('aria-label="Search leaving movies and shows"', page)

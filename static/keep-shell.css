@@ -1,13 +1,19 @@
 /* One signed-in shell, shared by browsing, library and settings pages. */
 body.library-ui, body.admin-ui, body.preferences-ui { margin:0; background:var(--background); }
-.app-header { display:flex; align-items:center; justify-content:space-between; gap:var(--space-8); padding:0 0 var(--space-4); margin:0 0 var(--space-4); border-bottom:1px solid var(--border); position:relative; z-index:40; }
+.app-header, .app-header * { box-sizing:border-box; }
+.app-header { color:var(--text); display:flex; align-items:center; justify-content:space-between; gap:var(--space-8); line-height:1.5; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif; padding:var(--space-6) 0 var(--space-4); margin:0 40px var(--space-4); border-bottom:1px solid var(--border); position:relative; z-index:40; }
 .app-brand { display:inline-flex; align-items:center; gap:var(--space-3); color:var(--text); text-decoration:none; min-width:0; flex:0 0 auto; width:fit-content; justify-self:start; margin-right:auto; }
 .app-header .app-brand > img { width:56px; height:56px; flex:none; border-radius:0; object-fit:contain; }
 .app-name { display:block; font-size:var(--text-page); line-height:1.15; font-weight:700; letter-spacing:-.04em; }
 .app-tagline { display:block; margin-top:2px; color:var(--muted); font-size:var(--text-caption); }
 .app-header .user-menu { position:relative; display:block; width:auto; flex:none; margin:0; padding:0; background:none; border:0; }
 .app-header .account-toggle { display:flex; align-items:center; gap:7px; padding:6px 9px; border:1px solid var(--border); background:transparent; border-radius:12px; }
-.app-header .user-avatar { width:31px; height:31px; display:grid; place-items:center; overflow:hidden; border-radius:50%; background:var(--surface); }
+.app-header .user-avatar { font-size:14px; font-weight:900; color:#f5f6f7; border:1px solid rgba(255,255,255,.1); width:31px; height:31px; display:grid; place-items:center; overflow:hidden; border-radius:50%; background:var(--surface); }
+.app-header .user-avatar.fallback {
+  background:linear-gradient(145deg,#383d49,#20232a);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 5px 14px rgba(0,0,0,.22);
+  text-shadow:0 1px 2px rgba(0,0,0,.45);
+}
 .app-header .user-avatar img { width:100%; height:100%; object-fit:cover; }
 .app-header .user-links { position:absolute; top:calc(100% + 8px); right:0; width:min(260px,calc(100vw - 32px)); display:grid; gap:2px; padding:var(--space-2); border:1px solid var(--border); border-radius:var(--radius-panel); background:var(--surface); box-shadow:0 16px 40px #0006; }
 .app-header .user-links[hidden] { display:none; }
@@ -17,10 +23,10 @@ body.library-ui, body.admin-ui, body.preferences-ui { margin:0; background:var(-
 .page-heading h2 { margin:0; font-size:26px; }
 .page-heading .subtitle { margin:6px 0 0; }
 .library-ui .search-field input { border:1px solid #3b3f48; }
-.library-ui .page, .admin-ui .page { box-sizing:border-box; width:min(1440px,100%); margin:0 auto; padding:var(--space-6) 40px 60px; }
+.library-ui .page, .admin-ui .page { box-sizing:border-box; width:min(1440px,100%); margin:0 auto; padding:0 40px 60px; }
 .library-ui .page { width:100%; }
 body.preferences-ui { display:block; padding:0; }
-.preferences-ui main { width:min(1440px,100%); padding:var(--space-6) 40px 40px; margin:0 auto; border:0; border-radius:0; background:none; box-shadow:none; }
+.preferences-ui main { width:min(1440px,100%); padding:0 40px 40px; margin:0 auto; border:0; border-radius:0; background:none; box-shadow:none; }
 .preferences-ui main > form, .preferences-ui main > .page-heading, .preferences-ui main > .back, .preferences-ui main > .email, .preferences-ui main > .notice, .preferences-ui main > .error { max-width:600px; margin-left:auto; margin-right:auto; }
 .app-header .account-toggle[aria-expanded="true"] { border-color:var(--accent); }
 .welcome-dialog h2 { font-size:28px; margin:0; letter-spacing:-.7px; }
@@ -137,7 +143,7 @@ button:disabled { cursor:default; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior:auto!important; } }
 .navigation-pending { cursor:progress; }
 @media(prefers-reduced-motion:no-preference) { @view-transition { navigation:auto; } ::view-transition-old(root),::view-transition-new(root) { animation-duration:150ms; } }
-@media(max-width:700px) { .library-ui .page,.admin-ui .page { padding:max(var(--space-4),env(safe-area-inset-top)) var(--space-4) 40px; } .page-heading h2 { font-size:24px; } .library-ui .section-nav { margin-left:0; margin-right:0; } }
+@media(max-width:700px) { .library-ui .page,.admin-ui .page { padding:0 var(--space-4) 40px; } .page-heading h2 { font-size:24px; } .library-ui .section-nav { margin-left:0; margin-right:0; } }
 
 /* Navigation: the view belongs to the header; categories belong to the content. */
 .header-views { display:flex; align-items:center; gap:var(--space-6); flex-wrap:wrap; }
@@ -153,6 +159,7 @@ button:disabled { cursor:default; }
 }
 .app-header .header-views .view-tab:is(:hover,:focus-visible,.active,[data-pending]) { color:var(--text); }
 .header-views .view-tab:is(.active,[data-pending])::after { transform:scaleX(1); }
+.app-header .header-views .view-tab span:empty { visibility:hidden; }
 .app-header .header-views .view-tab span {
   font-size:12px; font-variant-numeric:tabular-nums; min-width:22px; padding:2px 6px;
   margin:0; opacity:1; border-radius:var(--radius-badge); background:var(--surface);
@@ -336,7 +343,7 @@ dialog.season-dialog .season-footer {
   dialog.season-dialog .season-footer { position:static; padding-bottom:0; }
 }
 @media(max-width:700px) {
-  .app-header { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--space-3); padding-bottom:0; }
+  .app-header { margin-inline:var(--space-4); padding-top:max(var(--space-4),env(safe-area-inset-top)); display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--space-3); padding-bottom:0; }
   .app-brand { gap:12px; }
   .app-header .app-brand > img { width:52px; height:52px; }
   .app-name { font-size:28px; }
@@ -353,7 +360,7 @@ dialog.season-dialog .season-footer {
   .admin-ui .admin-nav a { padding:9px 12px; font-size:12px; }
   .creation-panel > summary { padding:18px; }
   .creation-content { padding:0 18px 18px; }
-  .preferences-ui main { padding:max(var(--space-4),env(safe-area-inset-top)) var(--space-4); }
+  .preferences-ui main { padding:0 var(--space-4) 40px; }
   #whats-new-dialog { padding:26px 20px; }
   #whats-new-dialog h2 { font-size:25px; }
   .whats-new-actions { flex-direction:column; }

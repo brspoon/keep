@@ -13,8 +13,8 @@
 </head>
 <body class="admin-ui jobs-ui">
 <a class="skip-link" href="#main-content">Skip to content</a>
-<main class="page" id="main-content" tabindex="-1">
 {% include 'shared_header.html' %}
+<main class="page" id="main-content" tabindex="-1">
 <div class="page-heading"><h2>Jobs</h2><p class="subtitle">Run scheduled tasks and choose how often they check for work.</p></div>
 {% include 'shared_admin_tabs.html' %}
 <p id="jobs-feedback" class="jobs-feedback{% if error %} is-error{% endif %}" role="status" aria-live="polite" aria-atomic="true" {% if not notice and not error %}hidden{% endif %}>{{ error or notice or '' }}</p>

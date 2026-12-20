@@ -17,6 +17,7 @@
     </div>
   </div>
 </header>
+<script defer src="/static/keep-header-counts.js?v={{ app_version }}"></script>
 {% if request.path.startswith('/settings/') or request.path == '/help' %}
 <button id="back-to-top" class="back-to-top" type="button" aria-label="Back to top" title="Back to top" disabled><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 11 6-6 6 6M12 5v14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 {% endif %}

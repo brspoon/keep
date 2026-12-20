@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.35.2 — 2026-12-20
+
+- Keep the header aligned when switching between the library, Admin, FAQ, and Preferences.
+- Show Leaving and Kept counts on every signed-in page. Counts load in the background on pages that don’t already have them.
+
 ## 2.35.1 — 2026-12-19
 
 - Give each collection its own full-width section on Leaving and Kept. Cards in small collections now match the size of cards in Manage Library.
