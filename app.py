@@ -3319,7 +3319,7 @@ def current_account_session():
 
 
 # Change this only for a meaningful user-facing announcement, not every app version.
-ANNOUNCEMENT_VERSION = "browsing-refresh"
+ANNOUNCEMENT_VERSION = "mobile-title-details"
 
 
 def announcement_seen(user_id):

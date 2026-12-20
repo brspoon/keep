@@ -3,12 +3,11 @@
         data-version="{{ announcement_version }}" data-csrf="{{ csrf_token }}">
   <button type="button" class="welcome-close" aria-label="Close what's new">×</button>
   <div class="whats-new-eyebrow">NEW IN KEEP</div>
-  <h2 id="whats-new-title" tabindex="-1" autofocus>A closer look at your library</h2>
+  <h2 id="whats-new-title" tabindex="-1" autofocus>Smoother browsing on phones</h2>
   <ul class="whats-new-list">
-    <li>Open a title to see its details and choose Keep right there when available.</li>
-    <li>Preview light and dark themes in Preferences, or follow your device settings.</li>
-    {% if capabilities.delete_media and granted_libraries %}<li>Jump to a letter in Manage Library or sort by leaving date.</li>{% endif %}
-    {% if owner %}<li>Review Keep duration and Plex user defaults side by side on larger screens.</li>{% endif %}
+    <li>Title Details stays in place as it loads. Look below the synopsis for Keep status and watch history.</li>
+    {% if capabilities.delete_media and granted_libraries %}<li>Red outlines in Manage Library mark buttons that delete media. Remove from Kept only ends protection.</li>{% endif %}
+    {% if owner %}<li>Use the Admin dropdown to switch sections when the tabs don’t fit.</li>{% endif %}
   </ul>
   <p class="whats-new-error" role="alert" hidden>Couldn’t save. Select Got it to retry, or close for now.</p>
   <div class="whats-new-actions">
