@@ -30,7 +30,7 @@ def _pages(settings, path, params, deadline):
             raise ForecastUnavailable('Invalid Plex response')
         rows = container.get('Metadata', [])
         size = _number(container.get('size'))
-        if 'librarySectionID' in params and 'totalSize' not in container:
+        if path == '/status/sessions/history/all' and 'totalSize' not in container:
             raise ForecastUnavailable('Unverifiable Plex history total')
         count = _number(container.get('totalSize', size))
         if (not isinstance(rows, list) or len(rows) != size or
@@ -47,6 +47,21 @@ def _pages(settings, path, params, deadline):
         if not size:
             break
     raise ForecastUnavailable('Incomplete Plex pagination')
+
+
+def last_episode_added(root):
+    """Maintainerr uses the last numbered episode of the highest season."""
+    episodes = root.findall('Video')
+    if (not episodes or _number(root.get('offset', 0)) != 0 or
+            any(_number(root.get(field, len(episodes))) != len(episodes)
+                for field in ('size', 'totalSize'))):
+        raise ForecastUnavailable('Incomplete Plex episode list')
+
+    def position(episode):
+        return _number(episode.get('parentIndex')), _number(episode.get('index'))
+
+    latest = max(episodes, key=position)
+    return _number(latest.get('addedAt'), positive=True)
 
 
 def history(settings, *, library=None, item=None, deadline=None):

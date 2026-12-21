@@ -3375,10 +3375,7 @@ def apply_leaving_estimate(result, settings, rule, plex_id, kind, threshold, arr
         response.raise_for_status()
         if len(response.content) > 4 * 1024 * 1024:
             raise leaving_forecast.ForecastUnavailable('TV episode list is too large')
-        root = ET.fromstring(response.content)
-        dates = [int(node.get('addedAt')) for node in root.findall('Video')
-                 if node.get('addedAt') and node.get('addedAt').isdigit()]
-        values['last_episode_added'] = max(dates) if dates else None
+        values['last_episode_added'] = plex_watch_history.last_episode_added(ET.fromstring(response.content))
     result['forecast'] = leaving_forecast.estimate(rule, values)
 
 

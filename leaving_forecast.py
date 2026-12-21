@@ -353,10 +353,9 @@ def estimate(group, values, now=None):
                     gates = None
                     break
                 gates.append(date + timedelta(seconds=value))
-        if gates:
-            candidates.append(max(gates))
-        elif gates is not None and any(field in PLEX_COUNTS for field, _ in section):
-            candidates.append(now)
+        # A satisfied count-only section has no date to wait for.
+        if section and gates is not None:
+            candidates.append(max(gates, default=now))
     if unknown:
         raise ForecastUnavailable('A rule input is unavailable')
     if not candidates:

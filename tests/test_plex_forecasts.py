@@ -1,6 +1,6 @@
 import unittest
 from datetime import datetime, timezone
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import requests
 import leaving_forecast as forecast
@@ -21,6 +21,7 @@ def group(*rows, kind='movie'):
 
 
 def page(*rows, **extra):
+    extra.setdefault('totalSize', len(rows))
     return {'MediaContainer': {'size': len(rows), 'Metadata': list(rows), **extra}}
 
 
@@ -56,7 +57,7 @@ class PlexHistoryTests(unittest.TestCase):
     def test_empty_history_allows_unwatched_path_only(self):
         rules = group(rule([0, 0], 5, DAY, 0, None, 1), rule([0, 5], 2, 0, 0, 0, 2),
                       rule([0, 7], 5, 10 * DAY, 1, 1, 3))
-        with patch.object(plex, '_get_json', side_effect=[movie(addedAt=STAMP), {'MediaContainer': {'size': 0}}]):
+        with patch.object(plex, '_get_json', side_effect=[movie(addedAt=STAMP), {'MediaContainer': {'size': 0, 'totalSize': 0}}]):
             values = plex.inputs(CONFIG.get, 42, 'movie', forecast.fields(rules))
         self.assertEqual(forecast.estimate(rules, values, NOW)['days'], 1)
         values.update(plex_views=1, plex_last=STAMP)
@@ -96,10 +97,15 @@ class PlexHistoryTests(unittest.TestCase):
         self.assertEqual(result['plex_last'], STAMP)
         self.assertEqual(result['plex_episodes'], 0)
 
-    def test_snapshot_requires_total_even_if_empty(self):
-        with patch.object(plex, '_get_json', return_value=page()):
-            with self.assertRaises(forecast.ForecastUnavailable):
-                plex.history(CONFIG.get, library=7)
+    def test_history_requires_total_on_every_page_for_library_and_item(self):
+        for scope in ({'library': 7}, {'item': 42}):
+            for pages in [[{'MediaContainer': {'size': 0}}],
+                          [{'MediaContainer': {'size': 1, 'Metadata': [event()]}}],
+                          [page(event(), totalSize=2),
+                           {'MediaContainer': {'size': 1, 'offset': 1, 'Metadata': [event()]}}]]:
+                with self.subTest(scope=scope, pages=pages), patch.object(plex, '_get_json', side_effect=pages):
+                    with self.assertRaises(forecast.ForecastUnavailable):
+                        plex.history(CONFIG.get, **scope)
 
     def test_date_only_skips_all_history(self):
         with patch.object(plex, '_get_json', side_effect=[movie(addedAt=STAMP)]) as fetch:
@@ -152,7 +158,8 @@ class ForecastIntegrationTests(unittest.TestCase):
     def test_failed_sweep_falls_back_and_outage_does_not_predict(self):
         rules = group(rule([0, 5], 2, 0, 0, None, 1))
         rows = [('radarr', 1, 'movie', '10', None, None)]
-        for final, success in [(page(), True), (requests.Timeout(), False)]:
+        for final, success in [(page(), True), (requests.Timeout(), False),
+                               ({'MediaContainer': {'size': 0}}, False)]:
             with (patch.object(forecast, 'plex_media_index', return_value=({'10': (1, '42')}, {})),
                   patch.object(plex, '_get_json', side_effect=[requests.Timeout(), movie(), final])):
                 self.assertEqual(bool(keep.library_estimates(rows, CONFIG.get, {1: rules}, {})), success)
@@ -216,6 +223,56 @@ class ForecastIntegrationTests(unittest.TestCase):
         watched['ruleJson'] = {'firstVal': [0, 7], 'action': 5, 'customVal': {'ruleTypeId': 1, 'value': STAMP}}
         with self.assertRaises(forecast.ForecastUnavailable):
             group(watched)
+
+    def test_tautulli_unwatched_or_plex_age_uses_earliest_matching_path(self):
+        rules = group(rule([4, 3], 2, 0, 0, None, 1), rule([0, 0], 5, 30 * DAY, 1, 1, 2))
+        for views, days in [(0, 0), (1, 30)]:
+            values = {'views': views, 'plex_added': STAMP}
+            self.assertEqual(forecast.estimate(rules, values, NOW)['days'], days)
+        with self.assertRaises(forecast.ForecastUnavailable):
+            forecast.estimate(rules, {'plex_added': STAMP}, NOW)
+
+    def test_unwatched_only_is_eligible_now_but_and_still_waits(self):
+        unwatched = rule([4, 6], 2, 0, 0, None, 1)
+        rules = group(unwatched, kind='show')
+        self.assertEqual(forecast.estimate(rules, {'views': 0}, NOW)['eligible_at'], NOW)
+        self.assertIsNone(forecast.estimate(rules, {'views': 1}, NOW))
+        rules = group(unwatched, rule([0, 0], 5, DAY, 0, 0, 2), kind='show')
+        self.assertEqual(forecast.estimate(rules, {'views': 0, 'plex_added': STAMP}, NOW)['days'], 1)
+
+    def test_episode_age_uses_highest_season_then_episode_even_after_backfills(self):
+        rules = group(rule([0, 16], 5, 30 * DAY, 0, None, 1), kind='show')
+        xml = f"""<MediaContainer size="4">
+            <Video parentIndex="2" index="10" addedAt="{STAMP - 20 * DAY}"/>
+            <Video parentIndex="2" index="9" addedAt="{STAMP - DAY}"/>
+            <Video parentIndex="1" index="12" addedAt="{STAMP}"/>
+            <Video parentIndex="0" index="99" addedAt="{STAMP}"/>
+        </MediaContainer>"""
+        result = {}
+        with patch.object(keep.requests, 'get', return_value=Mock(content=xml.encode())):
+            keep.apply_leaving_estimate(result, CONFIG.get, rules, 42, 'tv', None, None)
+        self.assertEqual(result['forecast']['eligible_at'].timestamp(), STAMP + 10 * DAY)
+
+    def test_incomplete_episode_order_or_date_suppresses_estimate(self):
+        rules = group(rule([0, 16], 5, DAY, 0, None, 1), kind='show')
+        for attrs in ['index="2" addedAt="123"', 'parentIndex="2" addedAt="123"',
+                      'parentIndex="2" index="2"']:
+            xml = f'<MediaContainer><Video parentIndex="1" index="1" addedAt="123"/><Video {attrs}/></MediaContainer>'
+            with patch.object(keep.requests, 'get', return_value=Mock(content=xml.encode())):
+                with self.assertRaises(forecast.ForecastUnavailable):
+                    keep.apply_leaving_estimate({}, CONFIG.get, rules, 42, 'tv', None, None)
+
+    def test_incomplete_history_does_not_show_unwatched_in_title_details(self):
+        rules = group(rule([0, 5], 2, 0, 0, None, 1))
+        with patch.object(plex, '_get_json', side_effect=[movie(), {'MediaContainer': {'size': 0}}]):
+            self.assertIsNone(self.title(rules)['forecast'])
+
+    def test_partial_episode_list_cannot_determine_latest_episode(self):
+        rules = group(rule([0, 16], 5, DAY, 0, None, 1), kind='show')
+        xml = b'<MediaContainer size="1" totalSize="2"><Video parentIndex="1" index="1" addedAt="123"/></MediaContainer>'
+        with patch.object(keep.requests, 'get', return_value=Mock(content=xml)):
+            with self.assertRaises(forecast.ForecastUnavailable):
+                keep.apply_leaving_estimate({}, CONFIG.get, rules, 42, 'tv', None, None)
 
     def test_rule_media_types_and_operators(self):
         for prop, kind in [(5, 'show'), (15, 'movie'), (43, 'show'), (17, 'movie'), (45, 'movie')]:
