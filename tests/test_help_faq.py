@@ -98,6 +98,8 @@ class HelpFaqTests(unittest.TestCase):
             session['plex_user'] = {'id': 8, 'username': 'Basic'}
         basic = self.client.get('/help').get_data(as_text=True)
         self.assertIn('id="whats-new-open"', basic)
+        self.assertIn('What does a Leaving estimate mean?', basic)
+        self.assertIn('A rule based only on dates needs no watch history.', basic)
         self.assertIn('Title Details can now use Plex', basic)
         self.assertNotIn('Keep follows each collection’s watch rules', basic)
         self.assertNotIn('API access', basic)

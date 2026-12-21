@@ -492,15 +492,8 @@ title and files in the media service and reload the library before retrying.
   history after configuration and every 15 minutes after success by default;
   history becomes stale after 24 hours. Successful deletions queue a Seerr availability-sync job.
   See [Seerr setup and deletion policy](seerr-attribution.md).
-- Keep reads the watch source from each selected Maintainerr collection. Supported
-  Plex rules include date added, last viewed, movie view count and watched status,
-  and counts of episode plays, episodes played or episodes marked watched.
-  Use relative age comparisons and exact counts. Connect Keep and Maintainerr
-  to the same Plex server and account so manual watch marks agree.
-  Tautulli is only needed for rules that use its history and watched percentages.
-  Keep never substitutes Plex history for missing Tautulli data. A forecast
-  requires verifiable Plex/playback data and supported current Maintainerr rules;
-  estimated eligibility does not promise immediate collection entry or removal.
+- Tautulli supplies watch history and watched percentages for rules that use it.
+  See [Leaving estimate setup](#leaving-estimate-setup) for Plex and mixed rules.
 - SMTP enables invitations, resets and Leaving summaries. A successful SMTP probe
   proves connection/TLS/authentication, not sender acceptance or inbox delivery.
 
@@ -520,6 +513,42 @@ Account, recipient, Preferences, connection and collection-selection forms prote
 unsaved edits before navigation or another action. Connection diagnostics identify
 common DNS, refusal, timeout, TLS, authentication, HTTP and service-response issues
 without echoing service URLs, credentials or raw response text.
+
+## Leaving estimate setup
+
+Keep reads the rules for each selected Maintainerr collection. There’s no source
+selector or migration step. Existing Tautulli users can keep their settings.
+
+1. In **Admin → Connections**, connect Keep to the same Plex server and server
+   owner account that Maintainerr uses. Plex watch history includes other
+   viewers, but manual watch marks can depend on the connected account.
+2. Select **Save Maintainerr**, then **Test Maintainerr**. Choose the collections
+   you want Keep to show and select **Save collection selection**.
+3. Check which conditions each collection uses. Connect Tautulli only if a rule
+   uses its history. For rules based on the date added to Radarr or Sonarr,
+   connect the corresponding service. Manage Library also needs Radarr for
+   movies or Sonarr for shows.
+4. Open **FAQ → Leaving & watching → Why is a title here?** to review the
+   supported rules. Check **Title Details** for an individual estimate.
+
+Keep supports relative age conditions for the Plex date added and last view,
+plus the date the last episode was added. For that episode, Keep uses the
+highest episode number in the highest numbered season. Adding an older episode
+later doesn’t reset the date. Movie rules can check watched status or an exact
+view count. Show rules can check an exact number of plays, distinct episodes
+played, or episodes marked watched.
+
+For Tautulli, Keep supports last-view dates and zero qualifying views or watched
+episodes. Its watched percentages apply only to Tautulli conditions. If a rule
+combines sources, Keep checks each one separately. A date-only rule needs no
+watch history.
+
+**If an estimate is missing**, check the title’s Plex library match, the active
+rules, and the saved connections those rules use. A missing Plex history total,
+an unsupported comparison, or a collection percentage override that differs
+from Tautulli’s setting can prevent an estimate. Keep won’t substitute Plex
+history for unavailable Tautulli data. A connection test alone can’t verify
+every title or rule.
 
 <a id="maintainerr-webhook-for-email-summaries"></a>
 

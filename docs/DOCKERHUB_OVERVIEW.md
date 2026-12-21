@@ -55,7 +55,7 @@ Use an explicit version tag, such as `brspoon/keep:2.36.0`, for a predictable de
 
 ## Integrations and API
 
-Maintainerr supplies Leaving collections and Keep protection. Radarr and Sonarr provide optional library cleanup, Seerr verifies request ownership for restricted deletion, and Tautulli adds watch history. The [API guide](https://github.com/brspoon/keep/blob/main/docs/API.md) describes scoped access to Leaving and Kept lists and Keep protection. The owner manages API keys; those keys do not grant administration or media-file deletion.
+Maintainerr supplies Leaving collections and Keep protection. Supported Plex rules can provide Leaving estimates without Tautulli. Connect Tautulli for rules that use its watch history. Radarr and Sonarr provide optional library cleanup, and Seerr verifies request ownership for restricted deletion. The [API guide](https://github.com/brspoon/keep/blob/main/docs/API.md) describes scoped access to Leaving and Kept lists and Keep protection. The owner manages API keys; those keys do not grant administration or media-file deletion.
 
 ## Documentation and support
 

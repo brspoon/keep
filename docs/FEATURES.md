@@ -22,9 +22,21 @@ When a temporary Keep expires, or someone removes its protection, the title may 
 
 On desktop, use the side index to jump to a title in a long collection. It follows search results and the My Keeps filter, and hides for short collections. **#** includes titles beginning with numbers or other characters. Mobile browsing uses normal scrolling, search, and collection shortcuts.
 
+## Leaving estimates
+
+Open **Title Details** to see when a title may qualify for Leaving if nothing changes. Maintainerr checks the rules on its own schedule. Once the title appears in Leaving, the countdown shows time until possible removal.
+
+Each rule can use a different source. A date-only rule needs no watch history. For a rule based on Plex activity, another viewer’s playback can affect the estimate. Marking an episode played can change its watched status without creating a recorded play.
+
+Suppose a movie qualifies 180 days after it was added to Plex and 90 days after its last view. If it reaches those milestones in 10 and 30 days, Keep shows 30 days because both conditions must be met. When several alternative sets of conditions apply, Keep shows the earliest date any complete set can qualify.
+
+If Keep can’t verify a title, its rules, or the required history, the estimate may be unavailable. Missing history doesn’t mean nobody watched. See [Leaving estimate setup](INSTALLATION.md#leaving-estimate-setup) for supported rules and troubleshooting.
+
 ## Manage Library
 
 Manage Library uses Radarr and Sonarr to show downloaded media, file sizes, and available cleanup actions. The owner must grant deletion capability and access to specific libraries before a viewer can use it.
+
+Choose **Leaving soonest** or **Leaving latest** to sort each library by date. Titles in Leaving come first, followed by estimated qualification dates, temporary Keeps by expiration, indefinite Keeps, and titles without estimates. Changing direction reverses dates within each group.
 
 When sorting by title, use the side index on desktop or the **A–Z** picker on phones to jump through a long library. Search narrows the available letters. Sorting by date hides the index and picker.
 
