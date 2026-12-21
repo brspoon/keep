@@ -105,9 +105,16 @@ def read_rules(settings, collection_ids):
         if not isinstance(group, dict) or group.get('collectionId') not in wanted:
             continue
         cid = group['collectionId']
-        if cid in groups or not group.get('isActive') or not group.get('useRules'):
-            raise ForecastUnavailable('Selected collection has ambiguous or inactive rules')
-        groups[cid] = parse_group(group)
+        if cid in groups:
+            raise ForecastUnavailable('Ambiguous collection')
+        try:
+            if not group.get('isActive') or not group.get('useRules'):
+                raise ForecastUnavailable('Inactive collection')
+            groups[cid] = parse_group(group)
+        except ForecastUnavailable:
+            # Retain the library for ambiguity checks even when its rules cannot run.
+            groups[cid] = {'kind': {'movie': 'movie', 'show': 'tv'}.get(group.get('dataType')),
+                           'library_id': str(group.get('libraryId') or ''), 'sections': []}
     if set(groups) != wanted:
         raise ForecastUnavailable('A selected collection has no active rule')
     return groups
@@ -210,13 +217,39 @@ def plex_media_index(settings, groups, kind):
     return matches, fallback
 
 
+def fields(group):
+    return {field for section in group['sections'] for field, _ in section}
+
+
+def needs_tautulli(group):
+    return bool(fields(group) & {'views', 'last_viewed'})
+
+
+def thresholds_for(groups, settings):
+    if any(needs_tautulli(group) for group in groups.values()):
+        try:
+            return tautulli_thresholds(settings)
+        except (ValueError, requests.RequestException):
+            pass
+    return {}
+
+
+# Maintainerr Plex property IDs, scoped to movie or whole-show rules.
+PLEX_COUNTS = {'plex_views', 'plex_episodes', 'plex_plays', 'plex_marked', 'plex_watched'}
+
+
 def parse_group(group):
     """Support the currently configured OR-of-AND rule shape, not arbitrary DSL."""
     if group.get('dataType') not in ('movie', 'show'):
         raise ForecastUnavailable('Unsupported Maintainerr media type')
     constants = {(1, 0): 'arr_added', (2, 0): 'arr_added',
                  (4, 3): 'views', (4, 6): 'views',
-                 (4, 4): 'last_viewed', (0, 16): 'last_episode_added'}
+                 (4, 4): 'last_viewed', (0, 16): 'last_episode_added',
+                 (0, 0): 'plex_added', (0, 7): 'plex_last', (0, 5): 'plex_views',
+                 (0, 15): 'plex_episodes', (0, 17): 'plex_plays',
+                 (0, 43): 'plex_watched', (0, 45): 'plex_marked'}
+    movies = {(1, 0), (4, 3), (0, 5), (0, 43)}
+    shows = {(2, 0), (4, 6), (0, 15), (0, 16), (0, 17), (0, 45)}
     sections = {}
     rows = group.get('rules')
     if not isinstance(rows, list) or not rows or len(rows) > 30:
@@ -232,15 +265,31 @@ def parse_group(group):
             rule = json.loads(raw) if isinstance(raw, str) else raw
             source = tuple(rule['firstVal'])
             field = constants[source]
+            if not str(rule['action']).isdigit() or any(type(part) is not int for part in source):
+                raise ForecastUnavailable('Invalid rule identifiers')
             action = int(rule['action'])
-            value = int(rule['customVal']['value'])
+            custom = rule['customVal']
+            expected_type = '3' if field == 'plex_watched' else '0'
+            if rule.get('lastVal') is not None or str(custom.get('ruleTypeId', expected_type)) != expected_type:
+                raise ForecastUnavailable('Unsupported Maintainerr operand')
+            raw_value = custom['value']
+            if field == 'plex_watched' and isinstance(raw_value, bool):
+                raw_value = int(raw_value)
+            if not str(raw_value).isdigit():
+                raise ForecastUnavailable('Invalid comparison')
+            value = int(raw_value)
             operator = rule.get('operator')
         except (ValueError, TypeError, KeyError, AttributeError):
             raise ForecastUnavailable('Unsupported Maintainerr condition') from None
-        if source == (1, 0) and group['dataType'] != 'movie' or source == (2, 0) and group['dataType'] != 'show' or source == (4, 3) and group['dataType'] != 'movie' or source == (4, 6) and group['dataType'] != 'show':
+        if source in (movies if group['dataType'] == 'show' else shows):
             raise ForecastUnavailable('Rule source does not match media type')
-        if ((field == 'views' and (action, value) != (2, 0)) or
-                (field != 'views' and (action != 5 or value < 0 or value > 100 * 365 * 86400))):
+        if field in PLEX_COUNTS:
+            if action != 2 or (field == 'plex_watched' and value > 1):
+                raise ForecastUnavailable('Unsupported Plex count comparison')
+        elif field == 'views':
+            if (action, value) != (2, 0):
+                raise ForecastUnavailable('Unsupported Tautulli comparison')
+        elif action != 5 or value > 100 * 365 * 86400:
             raise ForecastUnavailable('Unsupported Maintainerr comparison')
         section = sections.setdefault(row['section'], [])
         if section and str(operator) != '0':
@@ -279,7 +328,16 @@ def estimate(group, values, now=None):
     for section in group['sections']:
         gates = []
         for field, value in section:
-            if field == 'views':
+            if field in PLEX_COUNTS:
+                if values.get(field) is None:
+                    raise ForecastUnavailable('Plex watch status unavailable')
+                if values[field] != value:
+                    gates = None
+                    break
+            elif field == 'plex_last' and field in values and values[field] is None:
+                gates = None
+                break
+            elif field == 'views':
                 if values.get('views') is None:
                     raise ForecastUnavailable('Watch history is unavailable')
                 if values['views'] != 0:
@@ -295,8 +353,10 @@ def estimate(group, values, now=None):
                     gates = None
                     break
                 gates.append(date + timedelta(seconds=value))
-        if gates is not None and gates:
+        if gates:
             candidates.append(max(gates))
+        elif gates is not None and any(field in PLEX_COUNTS for field, _ in section):
+            candidates.append(now)
     if unknown:
         raise ForecastUnavailable('A rule input is unavailable')
     if not candidates:
@@ -312,10 +372,20 @@ def criteria(group):
                       else ('No episode of the show has been watched', 'none of its episodes have been watched'),
              'last_viewed': (f'The {title} was last watched', 'it was last watched'),
              'last_episode_added': ('The newest episode was added', 'its newest episode was added')}
+    names['plex_added'] = (f'The {title} was added to Plex', 'it was added to Plex')
+    names['plex_last'] = (f'Plex last recorded a view of the {title}', 'Plex last recorded a view')
+    counts = {'plex_views': 'movie views', 'plex_plays': 'episode plays',
+              'plex_episodes': 'episodes with play history', 'plex_marked': 'episodes marked watched'}
     paths = []
     for section in group['sections']:
         parts = []
         for field, seconds in section:
+            if field == 'plex_watched':
+                parts.append('Plex marks the movie as ' + ('watched' if seconds else 'unwatched'))
+                continue
+            if field in counts:
+                parts.append(f'Plex reports {seconds} {counts[field]}')
+                continue
             name = names[field][bool(parts)]
             if field == 'views':
                 parts.append(name)

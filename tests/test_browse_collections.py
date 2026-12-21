@@ -186,7 +186,7 @@ class BrowseCollectionsTests(unittest.TestCase):
 
     def test_forecasts_reuse_only_current_visible_inputs_and_rules(self):
         rows = [('radarr', 1, 'movie', '10', '2026-01-01', None)]
-        rules = {1: {'sections': [['views', 0]]}}
+        rules = {1: {'sections': [[('views', 0)]]}}
         thresholds = {'movie': 85}
         jobs = {}
         dates = Future()

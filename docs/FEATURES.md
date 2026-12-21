@@ -43,7 +43,7 @@ See [Seerr setup and deletion policy](seerr-attribution.md) for request matching
 | Radarr | Optional | Movie inventory and movie deletion in Manage Library. |
 | Sonarr | Optional | Show inventory, season cleanup, and authorized whole-series deletion. |
 | Seerr | Optional | Request history and verified requester-based deletion access. Linking an account alone does not grant deletion permission. |
-| Tautulli | Optional | Qualifying watch history and watched thresholds for Leaving information and supported forecasts. |
+| Tautulli | Optional | Watch history and watched percentages for rules that use Tautulli. Supported Plex rules work without it. |
 | SMTP/email | Optional | Invitations, password resets, and Leaving email summaries. With email disabled, the owner can share private account setup/reset links. |
 | Pushover | Optional | Owner-only Leaving summaries, reminders, and operational alerts, configured in Admin Notifications. |
 
