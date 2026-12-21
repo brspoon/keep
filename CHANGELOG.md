@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.36.1 — 2026-12-21
+
+- Use the system decimal library when building Python’s socket extension. No installation or configuration changes are needed.
+
 ## 2.36.0 — 2026-12-21
 
 - Show Leaving estimates in title details and Manage Library for supported Plex rules without requiring Tautulli. Existing Tautulli settings still apply to rules that use them.

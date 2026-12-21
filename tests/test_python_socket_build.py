@@ -42,6 +42,52 @@ class SocketBuildTests(unittest.TestCase):
             'pyconfig': self.header, 'pyconfig_sha256': build.digest(self.header.encode()),
             'library': dict(manifest['library'])}}
 
+    def test_decimal_development_package_matches_architecture_and_runtime(self):
+        packages = json.loads((ROOT / 'docs/os-package-sources.json').read_bytes())
+        for arch, machine in [('amd64', 'x86_64'), ('arm64', 'aarch64')]:
+            with self.subTest(arch=arch):
+                runtime = f'https://dhi.io/apk/alpine/v3.24/main/{machine}/mpdecimal-{build.MPDEC_VERSION}.apk'
+                self.assertIn(runtime, json.dumps(packages))
+                target = self.root / arch
+                payload = arch.encode()
+                with patch.dict(build.MPDEC_APKS, {arch: build.digest(payload)}):
+                    def fetch(url):
+                        self.assertEqual(url, runtime.replace('mpdecimal-', 'mpdecimal-dev-'))
+                        return payload
+                    build.prepare_mpdecimal(target, arch, fetch)
+                self.assertEqual([f.name for f in target.iterdir()], ['mpdecimal-dev-4.0.1-r0.apk'])
+                self.assertEqual(next(target.iterdir()).read_bytes(), payload)
+
+    def test_decimal_package_mismatch_stops_before_installation(self):
+        target = self.root / 'mpdecimal'
+        with self.assertRaisesRegex(ValueError, 'architecture'):
+            build.prepare_mpdecimal(target, 'other', lambda url: self.fail(url))
+        for arch in ('amd64', 'arm64'):
+            with self.assertRaisesRegex(ValueError, 'checksum'):
+                build.prepare_mpdecimal(target, arch, lambda url: b'wrong package')
+            self.assertFalse(target.exists())
+
+    def test_decimal_configure_requires_external_linkage(self):
+        external = 'S["LIBMPDEC_INTERNAL"]=""'
+        link = 'S["LIBMPDEC_LIBS"]="-lmpdec -lm"'
+        build.verify_mpdecimal(external + '\n' + link)
+        for status in ('', external, link, external + '\nS["LIBMPDEC_LIBS"]="-lm $(LIBMPDEC_A)"',
+                       'S["LIBMPDEC_INTERNAL"]="$(LIBMPDEC_A)"\n' + link):
+            with self.subTest(status=status), self.assertRaisesRegex(ValueError, 'system libmpdec'):
+                build.verify_mpdecimal(status)
+
+    def test_decimal_install_is_offline_and_confined_to_socket_builder(self):
+        dockerfile = (ROOT / 'Dockerfile').read_text()
+        before, socket = dockerfile.split('FROM dependencies AS socket-build-inputs')
+        stage, rest = socket.split('FROM socket-build-inputs AS socket-preparation')
+        self.assertNotIn('mpdecimal-dev', before + rest)
+        self.assertIn('--prepare-mpdecimal', stage)
+        install = stage.split('RUN --network=none')[-1]
+        self.assertIn('--no-network --repositories-file /dev/null', install)
+        self.assertIn('--keys-dir /opt/runtime-packages/keys', install)
+        self.assertIn('--no-scripts /opt/socket-mpdecimal/mpdecimal-dev-', install)
+        self.assertNotIn('--allow-untrusted', stage)
+
     def test_preparation_and_partial_native_pins_never_qualify(self):
         for change in ('missing_arch', 'missing_hash'):
             spec = copy.deepcopy(self.spec)

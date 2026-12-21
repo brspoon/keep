@@ -86,6 +86,13 @@ RUN --mount=from=package-manager,source=/sbin/apk,target=/sbin/apk \
     ["python", "-B", "/opt/runtime-build-tools/install_runtime_packages.py", "--install-build-python"]
 
 # Preparatory artifacts never qualify a runtime.
+# Only the compiler needs the matching decimal headers and linker inputs.
+RUN ["python", "-B", "/opt/runtime-build-tools/build_patched_socket.py", "--prepare-mpdecimal", "--output", "/opt/socket-mpdecimal"]
+RUN --network=none --mount=from=package-manager,source=/sbin/apk,target=/sbin/apk \
+    --mount=from=package-manager,source=/usr/lib/libapk.so.3.0.0,target=/usr/lib/libapk.so.3.0.0 \
+    /sbin/apk add --no-network --repositories-file /dev/null --keys-dir /opt/runtime-packages/keys \
+      --no-cache --no-scripts /opt/socket-mpdecimal/mpdecimal-dev-*.apk
+
 FROM socket-build-inputs AS socket-preparation
 RUN ["/usr/bin/python3.14", "-B", "/opt/runtime-build-tools/build_patched_socket.py", "--preparation", "--output", "/opt/socket-preparation"]
 
