@@ -26,6 +26,11 @@ WORK = Path('/opt/keep-socket-build')
 SOURCE_DIRECTORY = 'Python-3.14.11'
 ROOT = Path(__file__).resolve().parents[1]
 IDENTITY = 'keep-python-3.14.11-socket-nul-v1'
+MPDEC_VERSION = '4.0.1-r0'
+MPDEC_APKS = {
+    'amd64': '2ba717831116b51eafafa7a5573fcf73dd6f97d8d8970d95bf67c62d656b0de0',
+    'arm64': '7eb065cac210737a364f1061ac7228ddb5582ec354c04dccc1b875c3cf6f5fdd',
+}
 ARCH_NAMES = {'amd64': 'x86_64', 'arm64': 'aarch64'}
 
 
@@ -105,6 +110,24 @@ def require(ok, message):
         raise ValueError(message)
 
 
+def prepare_mpdecimal(output, arch, fetch):
+    """Stage only the matching DHI development APK for offline signature verification."""
+    require(arch in ARCH_NAMES, 'Unsupported mpdecimal architecture')
+    name = f'mpdecimal-dev-{MPDEC_VERSION}.apk'
+    url = f'https://dhi.io/apk/alpine/v3.24/main/{ARCH_NAMES[arch]}/{name}'
+    body = fetch(url)
+    require(digest(body) == MPDEC_APKS[arch], 'mpdecimal-dev APK checksum mismatch')
+    output.mkdir()
+    (output / name).write_bytes(body)
+
+
+def verify_mpdecimal(status):
+    # CPython falls back to bundled sources even with --with-system-libmpdec.
+    require('S["LIBMPDEC_INTERNAL"]=""' in status.splitlines() and
+            re.search(r'^S\["LIBMPDEC_LIBS"\]="[^"]*-lmpdec(?: |")', status, re.M),
+            'CPython did not select system libmpdec')
+
+
 def patched_source(body, manifest):
     require(manifest.get('schema') == 'keep-python-socket-patches-v1'
             and manifest.get('path') == 'Modules/socketmodule.c'
@@ -177,8 +200,9 @@ def build(output, preparation=False):
     target.write_bytes(patched_source(target.read_bytes(), manifest))
     env = {**os.environ, 'SOURCE_DATE_EPOCH': '1793550000', 'LC_ALL': 'C', 'TZ': 'UTC'}
     configure = ['./configure', '--prefix=/usr', '--without-ensurepip',
-                 '--disable-test-modules', '--with-system-expat']
+                 '--disable-test-modules', '--with-system-expat', '--with-system-libmpdec']
     subprocess.run(configure, cwd=source, env=env, check=True, timeout=900)
+    verify_mpdecimal((source / 'config.status').read_text())
     suffix = sysconfig.get_config_var('EXT_SUFFIX')
     require(isinstance(suffix, str) and suffix.startswith('.cpython-314-')
             and suffix.endswith('.so'), 'Unexpected Python extension ABI')
@@ -238,8 +262,14 @@ def build(output, preparation=False):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--prepare-mpdecimal', action='store_true')
     mode.add_argument('--preparation', action='store_true')
     mode.add_argument('--build', action='store_true')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    build(args.output, preparation=args.preparation)
+    if args.prepare_mpdecimal:
+        import dhi_python_packages as vendor
+        prepare_mpdecimal(args.output, {v: k for k, v in ARCH_NAMES.items()}[platform.machine()],
+                          vendor.download)
+    else:
+        build(args.output, preparation=args.preparation)

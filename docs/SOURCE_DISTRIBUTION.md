@@ -452,6 +452,11 @@ upstream 3.14.11 archive, complete preferred source, generated `pyconfig.h`,
 exact build inputs and output hashes, verified compiler source records, and
 the full Python license. Python 3.14.11 includes the null-byte check in
 `getaddrinfo`, so the rebuild applies no additional socket patch.
+The socket build installs the checksum-pinned, signed DHI mpdecimal-dev
+4.0.1-r0 package for the target architecture so configure can detect the
+system library. The development headers stay in the build stage. The
+runtime uses the existing mpdecimal package.
+
 Original signed Python package
 sources remain separate. The upstream synthetic distrusted-SPKI test fixture is
 retained in Keep's matching source under the Python license; its public test

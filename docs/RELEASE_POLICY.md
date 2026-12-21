@@ -250,7 +250,9 @@ native validation, runtime review and source collection. Preserve the default
 ZIP format so existing index downloads still work.
 
 The socket build runs CPython’s configure script but compiles only `_socket`.
-Its bundled decimal fallback warning concerns that temporary build tree.
+Both preparation and release builds must select system libmpdec. Check
+config.status because configure can accept a bundled fallback
+after printing a warning.
 The native jobs check that importing `_decimal` in the finished image loads
 the system `libmpdec` matching the module’s reported version.
 
