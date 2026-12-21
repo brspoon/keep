@@ -101,22 +101,20 @@ class ScoutExceptionPolicyTests(unittest.TestCase):
         self.assertEqual(set(policy['scout_exceptions']), {FINDING_ID})
         self.assertEqual(policy['scout_component_reviews'], {})
         rules = [*policy['exceptions'].values(), *policy['grype_component_reviews'].values(),
-                 *policy['scout_exceptions'].values(),
+                 *policy['grype_backport_reviews'].values(), *policy['scout_exceptions'].values(),
                  *policy['scout_component_reviews'].values()]
-        self.assertEqual({policy['exceptions'][finding]['review']['reviewed_on'] for finding in python_findings},
-                         {'2026-11-30', '2026-12-19'})
-        self.assertEqual(policy['scout_exceptions'][FINDING_ID]['review']['reviewed_on'],
-                         '2026-11-30')
+        self.assertEqual(len(rules), 10)
+        self.assertEqual({rule['review']['reviewed_on'] for rule in rules}, {'2026-12-21'})
         self.assertEqual(policy['scout_exceptions'][FINDING_ID]['severity'], 'HIGH')
-        self.assertTrue(all(rule['review']['deadline'] == '2026-12-23' for rule in rules))
+        self.assertTrue(all(rule['review']['deadline'] == '2027-01-06' for rule in rules))
         matches = [{'vulnerability': {'id': finding, 'severity': {'CVE-2025-15367': 'Medium', 'CVE-2026-103995': 'Low', 'CVE-2026-116566': 'Medium', 'CVE-2026-147483': 'Medium'}[finding]},
                     'artifact': {'name': 'python-3.14', 'type': 'apk', 'version': '3.14.11-r0'}}
                    for finding in python_findings]
         for arch in DIRECT:
             original = scout_report(arch)
-            for day, expired in ((datetime.date(2026, 11, 30), False),
-                                 (datetime.date(2026, 12, 23), False),
-                                 (datetime.date(2026, 12, 24), True)):
+            for day, expired in ((datetime.date(2026, 12, 21), False),
+                                 (datetime.date(2027, 1, 6), False),
+                                 (datetime.date(2027, 1, 7), True)):
                 result = self.assess(copy.deepcopy(original), arch=arch, day=day,
                                      policy=policy, matches=matches)
                 with self.subTest(arch=arch, day=day):
