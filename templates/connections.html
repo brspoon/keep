@@ -53,7 +53,7 @@
 ('radarr', 'Radarr', 'Movies available to permission-scoped Library Management.', ['RADARR_URL', 'RADARR_API_KEY']),
 ('sonarr', 'Sonarr', 'Series available to permission-scoped Library Management.', ['SONARR_URL', 'SONARR_API_KEY']),
 ('seerr', 'Seerr', 'Read-only request history and verified requester identities.', ['SEERR_URL', 'SEERR_API_KEY']),
-('tautulli', 'Tautulli', 'Qualifying watch history and live watched thresholds for Leaving forecasts.', ['TAUTULLI_URL', 'TAUTULLI_API_KEY']),
+('tautulli', 'Tautulli', 'Optional. Supplies watch history and watched percentages for Maintainerr rules that use Tautulli.', ['TAUTULLI_URL', 'TAUTULLI_API_KEY']),
 ('email', 'Email delivery', 'Optional email for invitations, password resets, and digests.', ['EMAIL_ENABLED', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURITY', 'SMTP_USER', 'SMTP_PASSWORD', 'SMTP_FROM', 'SMTP_SENDER_NAME'])] %}
 <details class="panel service-panel" aria-labelledby="{{ key }}-title" id="{{ key }}" {% if key in open_services %}open{% endif %}>
 {% set configured = namespace(ok=true) %}{% for name in names %}{% if name in ('PLEX_SERVER_URL', 'MAINTAINERR_URL', 'RADARR_URL', 'SONARR_URL', 'TAUTULLI_URL', 'SMTP_HOST') and not fields[name].value %}{% set configured.ok = false %}{% endif %}{% if name in ('RADARR_API_KEY', 'SONARR_API_KEY', 'TAUTULLI_API_KEY', 'PLEX_ADMIN_TOKEN') and not fields[name].configured %}{% set configured.ok = false %}{% endif %}{% endfor %}

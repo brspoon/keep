@@ -14,6 +14,7 @@ from connection_settings import (ConnectionSettings, CONNECTION_FIELDS, EMAIL_FI
                                  connection_open_services)
 import media_services
 import leaving_forecast
+import plex_watch_history
 import artwork_cache
 import seerr
 import connection_monitor
@@ -3285,7 +3286,7 @@ def current_account_session():
 
 
 # Change this only for a meaningful user-facing announcement, not every app version.
-ANNOUNCEMENT_VERSION = "mobile-title-details"
+ANNOUNCEMENT_VERSION = "plex-leaving-estimates"
 
 
 def announcement_seen(user_id):
@@ -3308,15 +3309,14 @@ def leaving_criteria():
         groups = leaving_forecast.read_rules(connection_value, get_collections())
     except (ValueError, requests.RequestException):
         return jsonify(error='Current Leaving criteria are temporarily unavailable.'), 503
-    try:
-        thresholds = (leaving_forecast.tautulli_thresholds(connection_value)
-                      if connection_value('TAUTULLI_URL') and connection_value('TAUTULLI_API_KEY') else {})
-    except (ValueError, requests.RequestException):
-        thresholds = {}
+    groups = {cid: group for cid, group in groups.items() if group['sections']}
+    if not groups:
+        return jsonify(error='Current Leaving criteria are temporarily unavailable.'), 503
+    thresholds = leaving_forecast.thresholds_for(groups, connection_value)
     result = [{'name': group['name'].replace(' Leaving Plex Soon', ''),
                'kind': group['kind'],
                'paths': leaving_forecast.criteria(group),
-               'watched_percent': thresholds.get(group['kind'])}
+               'watched_percent': thresholds.get(group['kind']) if leaving_forecast.needs_tautulli(group) else None}
               for _, group in sorted(groups.items())]
     response = jsonify(result)
     response.headers['Cache-Control'] = 'private, no-store'
@@ -3350,16 +3350,24 @@ def leaving_membership():
     return matches
 
 
-def apply_leaving_estimate(result, settings, rule, plex_id, kind, threshold, arr_data):
-    history = leaving_forecast.watched_history(settings, plex_id, kind, threshold)
-    recent = max(history, key=lambda row: int(row.get('date') or 0), default=None)
-    if recent:
-        result['played'] = leaving_forecast.parse_date(recent.get('date'))
-        result['viewer'] = str(recent.get('friendly_name') or recent.get('user') or 'A viewer')[:80]
-    views = len({str(row.get('rating_key')) for row in history}) if kind == 'tv' else len(history)
-    values = {'views': views, 'last_viewed': result['played'],
-              'arr_added': arr_data.get('added') if arr_data else None}
-    if kind == 'tv':
+def apply_leaving_estimate(result, settings, rule, plex_id, kind, threshold, arr_data, snapshot=None):
+    fields = leaving_forecast.fields(rule)
+    values = {'arr_added': arr_data.get('added') if arr_data else None}
+    if leaving_forecast.needs_tautulli(rule):
+        override = rule['watch_override']
+        if threshold is None or (override is not None and int(override) != threshold):
+            raise leaving_forecast.ForecastUnavailable('Tautulli threshold unavailable or different')
+        history = leaving_forecast.watched_history(settings, plex_id, kind, threshold)
+        recent = max(history, key=lambda row: int(row.get('date') or 0), default=None)
+        if recent:
+            result['played'] = leaving_forecast.parse_date(recent.get('date'))
+            result['viewer'] = str(recent.get('friendly_name') or recent.get('user') or 'A viewer')[:80]
+        values['views'] = len({str(row.get('rating_key')) for row in history}) if kind == 'tv' else len(history)
+        values['last_viewed'] = result['played']
+    if any(field.startswith('plex_') for field in fields):
+        values.update(plex_watch_history.inputs(settings, plex_id, kind, fields, snapshot))
+        result['plex_played'] = leaving_forecast.parse_date(values.get('plex_last'))
+    if 'last_episode_added' in fields:
         response = requests.get(f"{settings('PLEX_SERVER_URL')}/library/metadata/{plex_id}/allLeaves",
                                 headers={**plex_headers(), 'Accept': 'application/xml',
                                          'X-Plex-Token': settings('PLEX_ADMIN_TOKEN')},
@@ -3367,10 +3375,7 @@ def apply_leaving_estimate(result, settings, rule, plex_id, kind, threshold, arr
         response.raise_for_status()
         if len(response.content) > 4 * 1024 * 1024:
             raise leaving_forecast.ForecastUnavailable('TV episode list is too large')
-        root = ET.fromstring(response.content)
-        dates = [int(node.get('addedAt')) for node in root.findall('Video')
-                 if node.get('addedAt') and node.get('addedAt').isdigit()]
-        values['last_episode_added'] = max(dates) if dates else None
+        values['last_episode_added'] = plex_watch_history.last_episode_added(ET.fromstring(response.content))
     result['forecast'] = leaving_forecast.estimate(rule, values)
 
 
@@ -3413,9 +3418,6 @@ def title_forecast(details, source, item_id, collection_id=None, arr_data=None, 
         if source in ('leaving', 'kept'):
             result['state'] = source
 
-    if not result['connected']:
-        result['reason'] = "A Leaving estimate needs watch history, which Keep can't check right now."
-        return result
     try:
         rules = forecast.read_rules(connection_value, get_collections())
         plex_match = None
@@ -3428,12 +3430,15 @@ def title_forecast(details, source, item_id, collection_id=None, arr_data=None, 
             result['reason'] = "We couldn't match this title to a selected Plex library, so a Leaving estimate isn't available."
             return result
         rule = rules[collection_id]
-        if rule['kind'] != kind:
-            raise forecast.ForecastUnavailable('Rule media type does not match')
-        thresholds = forecast.tautulli_thresholds(connection_value)
-        threshold = thresholds[kind]
-        if rule['watch_override'] is not None and int(rule['watch_override']) != threshold:
-            raise forecast.ForecastUnavailable('Maintainerr watch override differs from Tautulli')
+        if not rule['sections'] or rule['kind'] != kind:
+            result['reason'] = "This collection’s Maintainerr rules don’t support a Leaving estimate."
+            return result
+        threshold = None
+        if forecast.needs_tautulli(rule):
+            if not result['connected']:
+                result['reason'] = "This collection uses Tautulli watch history. Tautulli isn’t connected."
+                return result
+            threshold = forecast.tautulli_thresholds(connection_value)[kind]
         result['threshold'] = threshold
         result['rule'] = rule['name']
         plex_id = (item_id if source in ('leaving', 'kept') else
@@ -3443,7 +3448,7 @@ def title_forecast(details, source, item_id, collection_id=None, arr_data=None, 
             result['reason'] = "We couldn't match this title in Plex, so a Leaving estimate isn't available."
             return result
         service = 'radarr' if kind == 'movie' else 'sonarr'
-        if arr_data is None:
+        if arr_data is None and 'arr_added' in forecast.fields(rule):
             candidates = [row for row in media_services.list_media(service, connection_value)
                           if str(row.get('tmdbId' if kind == 'movie' else 'tvdbId') or '') == str(external_id)]
             arr_data = candidates[0] if len(candidates) == 1 else None
@@ -3452,7 +3457,7 @@ def title_forecast(details, source, item_id, collection_id=None, arr_data=None, 
             result['forecast']['time_label'] = forecast.countdown_label(result['forecast']['days'])
         if result['forecast'] is None and result['state'] not in ('leaving', 'kept'):
             result['reason'] = "The current Leaving rules don't give an estimate for this title."
-    except (forecast.ForecastUnavailable, ValueError, requests.RequestException, ET.ParseError) as exc:
+    except (ValueError, TypeError, OverflowError, OSError, ET.ParseError):
         result['reason'] = "A Leaving estimate isn't available right now because we couldn't confirm the rules or watch history."
     return result
 
@@ -3850,18 +3855,31 @@ def library_estimates(inputs, settings, rules, thresholds):
         except (ValueError, requests.RequestException):
             continue
 
+        snapshots = {}
+        for cid in {match[0] for lookup in index for match in lookup.values() if match}:
+            rule = rules[cid]
+            fields = forecast.fields(rule)
+            if fields & {'plex_views', 'plex_watched', 'plex_episodes', 'plex_plays'} or (
+                    kind == 'movie' and 'plex_last' in fields):
+                try:
+                    snapshots[cid] = plex_watch_history.history(
+                        settings, library=rule['library_id'], deadline=min(deadline, time.monotonic() + 10))
+                except (ValueError, OSError):
+                    # A partial sweep is never a snapshot. Fall back to individual reads.
+                    pass
+
         def estimate(row):
             service, item_id, _, external_id, added, tmdb_id = row
             match = forecast.match_plex_media(index, external_id, tmdb_id)
             if not match or time.monotonic() >= deadline:
                 return None
             cid, plex_id = match
-            rule, threshold = rules[cid], thresholds[kind]
+            rule, threshold = rules[cid], thresholds.get(kind)
+            if not rule['sections']:
+                return None
             try:
-                if rule['watch_override'] is not None and int(rule['watch_override']) != threshold:
-                    return None
                 result = {'played': None}
-                apply_leaving_estimate(result, settings, rule, plex_id, kind, threshold, {'added': added})
+                apply_leaving_estimate(result, settings, rule, plex_id, kind, threshold, {'added': added}, snapshots.get(cid))
                 if result['forecast']:
                     return row, result['forecast']['eligible_at'].timestamp()
             except (ValueError, TypeError, OverflowError, OSError, ET.ParseError):
@@ -3895,7 +3913,7 @@ def library_forecasts():
         response.headers['Cache-Control'] = 'private, no-store'
         return response
 
-    if not all(config.values()):
+    if not all(config[key] for key in ('MAINTAINERR_URL', 'PLEX_SERVER_URL', 'PLEX_ADMIN_TOKEN')):
         return reply('unavailable')
     with _forecast_lock:
         for key, (started, job, _) in list(_forecast_jobs.items()):
@@ -3912,7 +3930,7 @@ def library_forecasts():
         if not inputs:
             return reply('ready')
         rules = leaving_forecast.read_rules(config.get, collections)
-        thresholds = leaving_forecast.tautulli_thresholds(config.get)
+        thresholds = leaving_forecast.thresholds_for(rules, config.get)
     except (ValueError, requests.RequestException):
         return reply('unavailable')
     # Reuse the expensive per-title history only for the same visible inventory

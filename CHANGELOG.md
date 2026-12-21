@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.36.0 — 2026-12-21
+
+- Show Leaving estimates in title details and Manage Library for supported Plex rules without requiring Tautulli. Existing Tautulli settings still apply to rules that use them.
+- Use the last episode in season and episode order for Leaving estimates, even when an older episode was added later.
+- Show when an unwatched title already qualifies under one of several rules. Withhold estimates when Plex watch history is incomplete.
+
 ## 2.35.3 — 2026-12-20
 
 - Add built-in Docker health checks for the web app and digest worker. In Dockhand and other Docker tools, use the image default for both containers. Existing Compose installations need no changes.

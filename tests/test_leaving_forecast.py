@@ -124,7 +124,7 @@ class MembershipTests(unittest.TestCase):
                                'title': plex_title, 'providerIds': {provider: ['31']}}],
                     'totalSize': 1, 'offset': 0, 'limit': 100,
                 }
-                episodes = Mock(content=b'<MediaContainer><Video addedAt="1735689600"/></MediaContainer>')
+                episodes = Mock(content=b'<MediaContainer><Video parentIndex="1" index="1" addedAt="1735689600"/></MediaContainer>')
                 with patch.object(keep, 'connection_value', side_effect=settings), \
                      patch.object(keep, 'get_collections', return_value={cid: 'Sample Library'}), \
                      patch.object(keep, 'leaving_membership', return_value={}), \
@@ -181,7 +181,7 @@ class MembershipTests(unittest.TestCase):
         group = ForecastTests().group('tv')
         settings = lambda key: {'TAUTULLI_URL': 'http://tautulli', 'TAUTULLI_API_KEY': 'key',
                                 'PLEX_SERVER_URL': 'http://plex', 'PLEX_ADMIN_TOKEN': 'token'}.get(key)
-        response = Mock(content=b'<MediaContainer><Video addedAt="1735689600"/></MediaContainer>')
+        response = Mock(content=b'<MediaContainer><Video parentIndex="1" index="1" addedAt="1735689600"/></MediaContainer>')
         with patch.object(keep, 'connection_value', side_effect=settings), \
              patch.object(keep, 'get_collections', return_value={3: 'Shows'}), \
              patch.object(forecast, 'read_rules', return_value={3: group}), \

@@ -3,11 +3,11 @@
         data-version="{{ announcement_version }}" data-csrf="{{ csrf_token }}">
   <button type="button" class="welcome-close" aria-label="Close what's new">×</button>
   <div class="whats-new-eyebrow">NEW IN KEEP</div>
-  <h2 id="whats-new-title" tabindex="-1" autofocus>Smoother browsing on phones</h2>
+  <h2 id="whats-new-title" tabindex="-1" autofocus>Leaving estimates with Plex</h2>
   <ul class="whats-new-list">
-    <li>Title Details stays in place as it loads. Look below the synopsis for Keep status and watch history.</li>
-    {% if capabilities.delete_media and granted_libraries %}<li>Red outlines in Manage Library mark buttons that delete media. Remove from Kept only ends protection.</li>{% endif %}
-    {% if owner %}<li>Use the Admin dropdown to switch sections when the tabs don’t fit.</li>{% endif %}
+    <li>Title Details can now use Plex watch history to estimate when a title may qualify for Leaving.</li>
+    {% if capabilities.delete_media and granted_libraries %}<li>Sort by Leaving soonest or Leaving latest in Manage Library to see these estimates alongside scheduled removals.</li>{% endif %}
+    {% if owner %}<li>Keep follows each collection’s watch rules. Only rules that use Tautulli need it connected.</li>{% endif %}
   </ul>
   <p class="whats-new-error" role="alert" hidden>Couldn’t save. Select Got it to retry, or close for now.</p>
   <div class="whats-new-actions">

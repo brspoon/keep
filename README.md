@@ -14,6 +14,8 @@ When it's time to make room, **Manage Library** lets people with the owner's per
 
 Sort each library by title or choose **Leaving soonest** or **Leaving latest**. Titles already in Leaving come first, followed by titles that may qualify under the current rules, temporary Keeps, indefinite Keeps, and titles without an estimate. Dates reverse within each group. A Keep expiration ends protection and does not guarantee removal.
 
+Keep reads each collection’s Maintainerr rules automatically. Supported Plex rules can provide [Leaving estimates](docs/FEATURES.md#leaving-estimates) without Tautulli. If your rules use Tautulli, keep it connected.
+
 - **See what's leaving.** Browse selected Maintainerr collections and the time remaining before possible removal.
 - **Keep your watch plans.** Open title details to start or manage a Keep when available. See who kept each title and when protection expires.
 - **Make space together.** Give trusted users controlled access to library cleanup through Radarr and Sonarr.
@@ -64,13 +66,13 @@ After installing the prerequisites, run one command for your system on the compu
 **Linux / macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.35.3/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.36.0/install.sh | sh
 ```
 
 **Windows — PowerShell**
 
 ```powershell
-irm https://raw.githubusercontent.com/brspoon/keep/2.35.3/install.ps1 | iex
+irm https://raw.githubusercontent.com/brspoon/keep/2.36.0/install.ps1 | iex
 ```
 
 The installer downloads the release files into a `keep` folder in your home directory, creates private configuration and secrets, pulls the prebuilt image, and starts the web app and background worker. Once both services are healthy, it prints a local setup address and a temporary owner setup code.
