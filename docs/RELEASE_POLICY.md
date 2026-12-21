@@ -243,6 +243,23 @@ drafts intact while their validation may be used; deleting one prevents promotio
 Already published versions retain their durable source and evidence assets
 independently of candidate/index expiry.
 
+## Build deprecation checks
+
+Keep artifact uploads pinned to the same reviewed Node.js 24 action across
+native validation, runtime review and source collection. Preserve the default
+ZIP format so existing index downloads still work.
+
+The socket build runs CPython’s configure script but compiles only `_socket`.
+Its bundled decimal fallback warning concerns that temporary build tree.
+The native jobs check that importing `_decimal` in the finished image loads
+the system `libmpdec` matching the module’s reported version.
+
+Cosign 3.1.3 still needs `--experimental-oci11` to request OCI 1.1 signature
+lookup during verification. Before removing the deprecated flag, verify that
+the replacement discovers the same signatures for the pinned vendor images
+and package sources on both architectures. Keep the digest and signing-key
+checks in place.
+
 ## Temporary validation storage
 
 The **Clean superseded validation drafts** workflow runs after main validation
