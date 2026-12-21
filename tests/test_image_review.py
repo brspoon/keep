@@ -378,11 +378,8 @@ class CurrentImageReviewTests(unittest.TestCase):
                                         ('severity', 'type', 'package', 'version', 'status'))
                           for finding, rule in self.policy['exceptions'].items()}, expected)
         for finding, rule in self.policy['exceptions'].items():
-            reviewed_on = ('2026-12-19' if finding == 'CVE-2026-147483'
-                           else '2026-12-04' if finding == review_image.WINDOWS_TARFILE_FINDING
-                           else '2026-11-30')
-            self.assertEqual(rule['review']['reviewed_on'], reviewed_on)
-            self.assertEqual(rule['review']['deadline'], '2026-12-23')
+            self.assertEqual(rule['review']['reviewed_on'], '2026-12-21')
+            self.assertEqual(rule['review']['deadline'], '2027-01-06')
             self.assertTrue(rule['evidence'].strip())
             self.assertTrue(rule['review']['approval'].strip())
             self.assertTrue(rule['review']['remove_when'].strip())
@@ -399,16 +396,16 @@ class CurrentImageReviewTests(unittest.TestCase):
                 self.assertFalse(result['accepted_fixed'])
                 self.assertEqual([entry['reason'] for entry in result['blocked']],
                                  ['exception_expired', 'exception_expired'])
-            for day, expired in ((datetime.date(2026, 11, 30), False),
-                                 (datetime.date(2026, 12, 23), False),
-                                 (datetime.date(2026, 12, 24), True)):
+            for day, expired in ((datetime.date(2026, 12, 21), False),
+                                 (datetime.date(2027, 1, 6), False),
+                                 (datetime.date(2027, 1, 7), True)):
                 with self.subTest(arch=arch, day=day):
                     result = self.result(arch, day)
                     self.assertEqual([entry['id'] for entry in result['accepted_fixed']],
                                      [] if expired else list(CURRENT_FINDINGS))
                     self.assertEqual(len(result['blocked']), len(CURRENT_FINDINGS) if expired else 0)
                     for entry in result['accepted_fixed'] + result['blocked']:
-                        self.assertEqual(entry['deadline'], '2026-12-23')
+                        self.assertEqual(entry['deadline'], '2027-01-06')
                     for entry in result['blocked']:
                         self.assertEqual(entry['reason'], 'exception_expired')
 
@@ -463,7 +460,7 @@ class CurrentImageReviewTests(unittest.TestCase):
         self.report['matches'] = []
         for arch in DIRECT:
             with self.subTest(arch=arch):
-                result = self.result(arch, datetime.date(2026, 12, 24))
+                result = self.result(arch, datetime.date(2027, 1, 7))
                 self.assertFalse(result['blocked'])
                 self.assertFalse(result['scout_blocked'])
 
@@ -623,9 +620,9 @@ class CandidateReviewTests(unittest.TestCase):
                    bind_fixture_sources(json.loads((ROOT / 'docs/image-exceptions.json').read_text())))
         policy_bytes = policy_path.read_bytes()
         for arch in DIRECT:
-            for day, status in ((datetime.date(2026, 11, 30), 0),
-                                (datetime.date(2026, 12, 23), 0),
-                                (datetime.date(2026, 12, 24), 1)):
+            for day, status in ((datetime.date(2026, 12, 21), 0),
+                                (datetime.date(2027, 1, 6), 0),
+                                (datetime.date(2027, 1, 7), 1)):
                 with self.subTest(arch=arch, day=day), chdir(self.root), \
                      patch.object(review_image, 'current_day', return_value=day), \
                      redirect_stdout(io.StringIO()):
