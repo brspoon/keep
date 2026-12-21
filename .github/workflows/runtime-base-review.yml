@@ -157,7 +157,7 @@ jobs:
           PY
       - name: Retain original vendor review evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vendor-runtime-${{ matrix.arch }}-${{ github.run_id }}
           path: vendor-review/${{ matrix.arch }}/
@@ -242,7 +242,7 @@ jobs:
           '
       - name: Retain original Expat preparatory outputs for review
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: expat-preparation-${{ matrix.arch }}-${{ github.run_id }}
           path: |
@@ -315,7 +315,7 @@ jobs:
           PY
       - name: Retain native socket preparatory evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: socket-preparation-${{ matrix.arch }}-${{ github.run_id }}
           path: socket-preparation/${{ matrix.arch }}/
@@ -379,7 +379,7 @@ jobs:
           PY
       - name: Retain native SQLite preparatory evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sqlite-preparation-${{ matrix.arch }}-${{ github.run_id }}
           path: sqlite-preparation/${{ matrix.arch }}/
@@ -443,7 +443,7 @@ jobs:
           PY
       - name: Retain native OpenSSL preparatory evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: openssl-preparation-${{ matrix.arch }}-${{ github.run_id }}
           path: openssl-preparation/${{ matrix.arch }}/
@@ -571,7 +571,7 @@ jobs:
           bash scripts/scan_image.sh keep-openssl-diagnostic vendor-openssl-grype.json --report-only
       - name: Retain original diagnostic reports
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vendor-openssl-3.5.10-r2-${{ matrix.arch }}
           path: |
@@ -638,7 +638,7 @@ jobs:
         run: bash scripts/scan_image.sh keep-python-diagnostic vendor-python-grype.json --report-only
       - name: Retain diagnostic evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vendor-python-31411-${{ matrix.arch }}
           path: vendor-python-*.json

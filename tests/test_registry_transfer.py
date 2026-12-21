@@ -16,6 +16,16 @@ import registry_transfer as transfer
 
 
 class RegistryTransferTests(unittest.TestCase):
+    def test_artifact_uploads_share_the_reviewed_node24_action(self):
+        references = {}
+        for workflow in Path('.github/workflows').glob('*.yml'):
+            pins = re.findall(r'uses:\s+actions/upload-artifact@(\S+)', workflow.read_text())
+            if pins:
+                references[workflow.name] = set(pins)
+        self.assertTrue({'native-image.yml', 'source-materials.yml', 'runtime-base-review.yml'} <= references.keys())
+        for workflow, pins in references.items():
+            self.assertEqual(pins, {'cf430e030ddbb5b0abf93d22962f4752f3646cd9'}, workflow)
+
     def test_delete_permission_defers_explicitly_but_other_errors_fail(self):
         for code in (403, 500):
             with patch.object(transfer.urllib.request, 'urlopen', side_effect=urllib.error.HTTPError('test', code, 'test', {}, None)), patch('builtins.print') as output:
@@ -236,7 +246,7 @@ class RegistryTransferTests(unittest.TestCase):
         self.assertEqual(stages, sorted(stages))
         self.assertIn('--runtime-inventory candidate-notices-${{ matrix.arch }}.json', native)
         self.assertIn('sha256sum --check keep-', native)
-        self.assertIn('actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02', native)
+        self.assertIn('actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', native)
         self.assertIn('name: validated-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.arch }}', native)
         self.assertIn('path: validated-build/${{ matrix.arch }}/index.json', native)
         self.assertIn('if-no-files-found: error', native)

@@ -74,6 +74,15 @@ jobs:
         env:
           VERSION: ${{ steps.release.outputs.version }}
         run: test "$(docker run --rm --network none keep-ci python -c "from pathlib import Path; print(Path('/app/VERSION').read_text().strip())")" = "$VERSION"
+      - name: Verify Python uses the system decimal library
+        run: |
+          docker run --rm --network none --read-only keep-ci python -B -c '
+          import _decimal
+          from pathlib import Path
+          library = "/usr/lib/libmpdec.so." + _decimal.__libmpdec_version__
+          if not any(line.endswith(" " + library) for line in Path("/proc/self/maps").read_text().splitlines()):
+              raise SystemExit("Python did not load " + library)
+          '
       - name: Verify non-root runtime
         run: test "$(docker run --rm --network none keep-ci python -c 'import os; print(os.getuid())' )" = 10001
       - name: Verify private runtime data directory
@@ -178,7 +187,7 @@ jobs:
         run: python3 scripts/build_distribution_bundle.py --sources source-materials --architecture ${{ matrix.arch }} --runtime-inventory candidate-notices-${{ matrix.arch }}.json --prepare-notices --output notice-preparation
       - name: Retain small qualification records and notice bytes
         if: ${{ inputs.qualification && always() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: runtime-qualification-${{ matrix.arch }}-${{ github.run_id }}
           path: |
@@ -200,7 +209,7 @@ jobs:
         run: python3 scripts/validated_build.py retain ${{ matrix.arch }}
       - name: Retain immutable validation index
         if: ${{ !inputs.qualification }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: validated-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.arch }}
           path: validated-build/${{ matrix.arch }}/index.json
