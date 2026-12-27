@@ -135,10 +135,15 @@ class DeletionKeepInventoryTests(unittest.TestCase):
 
 class MovieDeletionRouteTests(unittest.TestCase):
     def setUp(self):
+        services = patch.dict('os.environ', RADARR_URL='http://radarr', RADARR_API_KEY='test',
+                              SONARR_URL='http://sonarr', SONARR_API_KEY='test')
+        services.start()
+        self.addCleanup(services.stop)
         test_keep.KeepTests.setUp(self)
         self.settings = patch.dict('os.environ', SEERR_URL='https://seerr.example', SEERR_API_KEY='test')
         self.settings.start()
         self.addCleanup(self.settings.stop)
+        test_keep.seed_local_sections(shows='/shows')
         with closing(keep.attribution_db()) as db, db:
             db.execute("INSERT INTO user_profiles(plex_id,can_delete_media,plex_checked_at) VALUES ('8',1,CURRENT_TIMESTAMP)")
             db.execute("INSERT INTO media_libraries(library_key,service,external_id,name,path) VALUES ('radarr:4','radarr','4','Movies','/movies')")
@@ -149,6 +154,9 @@ class MovieDeletionRouteTests(unittest.TestCase):
             session['plex_user'] = {'id': 8, 'username': 'User', 'session_version': 0}
         self.item = {'id': 22, 'title': 'A movie', 'tmdbId': 100, 'hasFile': True,
                      'rootFolderPath': '/movies', 'path': '/movies/A movie'}
+        access = test_keep.grant_test_titles(self, 42)
+        access.library_sections = {'radarr:4': ['1'], 'sonarr:5': ['2']}
+        access.providers.update({('1', 'tmdb', '100'): '42', ('2', 'tvdb', '300'): '43'})
         self.live = self.mock(seerr.Client, 'snapshot', return_value=history())
         self.fetch = self.mock(keep.media_services, 'get_media', return_value=self.item)
         self.remove = self.mock(keep.media_services, 'delete_media')
@@ -240,7 +248,7 @@ class MovieDeletionRouteTests(unittest.TestCase):
         self.remove.assert_not_called()
 
     def test_series_requires_elevated_permission(self):
-        self.fetch.return_value = {'id': 22, 'rootFolderPath': '/shows', 'statistics': {'episodeFileCount': 8}}
+        self.fetch.return_value = {'id': 22, 'tvdbId': 300, 'rootFolderPath': '/shows', 'statistics': {'episodeFileCount': 8}}
         self.assertEqual(self.post(service='sonarr', libraryKey='sonarr:5').status_code, 403)
         self.live.assert_not_called()
         self.remove.assert_not_called()
@@ -326,8 +334,10 @@ class MovieDeletionRouteTests(unittest.TestCase):
         self.assertEqual(self.post().status_code, 409)
         self.fetch.side_effect = None
         real = keep.connection_settings.snapshot
-        # before_request gets the initial settings; the final check gets changed settings.
-        with patch.object(keep.connection_settings, 'snapshot', side_effect=[real(), {**real(), 'SEERR_URL': 'https://changed.example'}]):
+        # All reads after the initial request snapshot see the changed service.
+        initial = [real()]
+        changed = {**real(), 'SEERR_URL': 'https://changed.example'}
+        with patch.object(keep.connection_settings, 'snapshot', side_effect=lambda: initial.pop() if initial else changed):
             self.assertEqual(self.post().status_code, 409)
         self.remove.assert_not_called()
 

@@ -42,7 +42,7 @@ Discovery gives new profiles basic Keep access. Under **Admin → General → Pl
 users**, the owner chooses whether new users also receive email and Manage
 Library access for their verified shared libraries. Both defaults start enabled;
 changing them affects future users. Indefinite Keeps, management of other users'
-Keeps, Delete any title, and API keys remain separate permissions.
+Keeps and Delete any title remain separate permissions. Only the owner can manage API keys.
 Existing permissions, email opt-outs, and manual account disables remain intact.
 Pending invitations, users shared only with another
 server, and unverified identities are not imported. A failed or incomplete
@@ -55,7 +55,9 @@ Keep reads explicit Plex library shares and matches them to Manage Library folde
 and notification topics automatically. Verified Plex library paths identify
 Radarr/Sonarr folders; exact Maintainerr library IDs identify email topics.
 Each media folder needs a unique Plex library match covering the whole folder.
-Ambiguous or unverified matches do not grant automatic access.
+Ambiguous or unverified matches do not grant automatic access. The owner can
+review folders under **Admin → Connections → Radarr** or **Sonarr** and choose
+a matching Plex library or **Exclude from mapping**.
 
 Automatic email follows only matched topics within the user's shared libraries;
 each title is checked again before sending, including queued digests. Users can

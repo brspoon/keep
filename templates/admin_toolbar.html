@@ -1,31 +1,34 @@
 {% set is_users = section == 'users' %}
-{% set label = 'users' if is_users else 'email recipients' %}
-{% set count = users|length if is_users else recipients|length %}
+{% set label = 'users' %}
+{% set count = users|length %}
 <div class="admin-toolbar">
-  <div class="admin-list-search" data-search-rows="{{ '.user-card' if is_users else '.recipient-row' }}" data-search-label="{{ label }}">
+  <div class="admin-list-search" data-search-rows=".user-card" data-search-label="{{ label }}">
     <div class="admin-search-field keep-search-control">
       {% include 'shared_search_icon.html' %}
       <input class="keep-search-input" type="search" placeholder="Search {{ label }}" aria-label="Search {{ label }}" autocomplete="off" spellcheck="false">
       <button type="button" class="admin-search-clear keep-search-clear" aria-label="Clear search" hidden>{% include 'shared_search_clear_icon.html' %}</button>
     </div>
-    <p class="help" role="status">{{ count }} {{ ('user' if is_users else 'email recipient') if count == 1 else label }}</p>
+    <p class="help" role="status">{{ count }} {{ 'user' if count == 1 else label }}</p>
   </div>
   {% if is_users %}
+  <div class="user-filter"><select id="user-filter" aria-label="Filter users">
+    {% for value, text in [('all','All users'),('plex','Plex'),('local','Local'),('pending','Pending'),('disabled','Disabled'),('review','Needs review'),('expired','Invitation expired')] %}
+    <option value="{{ value }}">{{ text }}</option>
+    {% endfor %}
+  </select></div>
   <div class="admin-toolbar-controls">
     <div class="admin-toolbar-actions">
       <form id="plex-user-sync-form" method="post" action="/settings/users/plex-sync">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button class="admin-sync-button" id="plex-user-sync-button" type="submit" {% if not plex_sync.can_run or plex_sync.queued or plex_sync.status == 'running' %}disabled{% endif %}>Sync Plex users</button>
       </form>
-      <button type="button" class="admin-add-button" aria-haspopup="dialog" disabled>Add local user</button>
+      <button type="button" class="admin-add-button" aria-controls="local-draft" aria-expanded="false" disabled>Add local user</button>
     </div>
     <div class="admin-toolbar-feedback">
       <p class="help" id="plex-user-sync-status" role="status" aria-live="polite">{% if plex_sync.queued %}Sync queued.{% elif plex_sync.status == 'running' %}Sync running.{% elif plex_sync.action_reason %}{{ plex_sync.action_reason }}{% elif plex_sync.last_run %}Plex users synced.{% endif %}</p>
     </div>
   </div>
   <script id="plex-user-sync-snapshot" type="application/json">{{ plex_sync|tojson }}</script>
-  {% else %}
-  <button type="button" class="admin-add-button" aria-haspopup="dialog" disabled>Add email recipient</button>
   {% endif %}
 </div>
 <noscript><p class="help">Enable JavaScript to search or add {{ label }}.</p></noscript>

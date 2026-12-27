@@ -49,6 +49,7 @@ class Helpers:
     build_event_email: object = None
     filter_email_items: object = None
     email_generation: object = None
+    email_watermark: object = None
 
 
 @dataclass(frozen=True)
@@ -144,12 +145,13 @@ class Runtime:
             token = self.helpers.email_generation(identity)
             if not isinstance(token, str) or len(token) > 1024:
                 raise ValueError('Email routing generation is unavailable')
-            automatic = bool(token)
-            if automatic:
+            automatic = bool(token) and not token.startswith('account:')
+            if token:
                 generation = hashlib.sha256((generation + '\0' + token).encode()).hexdigest()
         return notifications.Destination('email', identity, generation,
             frozenset(selected), notifications.MEDIA_EVENTS if automatic else metadata['events'],
-            owner_verified=False if automatic else metadata['owner_verified'])
+            owner_verified=False if automatic else metadata['owner_verified'],
+            after_queue_id=self.helpers.email_watermark(identity) if self.helpers.email_watermark else 0)
 
     def destinations(self):
         collections = frozenset(self.helpers.collections())

@@ -1,5 +1,6 @@
 import fcntl
 import sqlite3
+from contextlib import closing
 import unittest
 from unittest.mock import patch
 
@@ -14,15 +15,26 @@ class AutoRefreshTests(unittest.TestCase):
 
     def test_worker_uses_fresh_settings_and_automatic_refresh(self):
         keep = test_seerr.keep
-        with patch.object(keep.connection_settings, 'snapshot', return_value={'SEERR_URL': 'fresh', 'SEERR_API_KEY': 'synthetic'}), patch.object(keep, 'seerr_store') as store, patch.object(keep.connection_settings, 'record_automatic_check', return_value=(0, 0)) as record, patch.object(keep.time, 'sleep', side_effect=RuntimeError('stop')):
-            store.return_value.refresh.return_value = {'users': [], 'requests': []}
+        # Use this test's initialized queue and refresh tables. A mock store
+        # alone depends on another test having populated the application DB.
+        with (
+            patch.object(keep, 'KEEP_DB_PATH', self.store.path),
+            patch.object(keep.connection_settings, 'snapshot',
+                         return_value={'SEERR_URL': 'fresh', 'SEERR_API_KEY': 'synthetic'}),
+            patch.object(keep, 'seerr_store', return_value=self.store),
+            patch.object(self.store, 'refresh', return_value={'users': [], 'requests': []}) as refresh,
+            patch.object(keep.connection_settings, 'record_automatic_check', return_value=(0, 0)) as record,
+            patch.object(keep.time, 'sleep', side_effect=RuntimeError('stop')),
+        ):
             with self.assertRaisesRegex(RuntimeError, 'stop'):
                 keep.seerr_refresh_worker()
-            getter = store.return_value.refresh.call_args.args[0]
+            refresh.assert_called_once()
+            getter = refresh.call_args.args[0]
             self.assertEqual(getter('SEERR_URL'), 'fresh')
-            self.assertEqual(store.return_value.refresh.call_args.kwargs, {'automatic': True})
+            self.assertEqual(refresh.call_args.kwargs, {'automatic': True})
             self.assertEqual(record.call_args.args[0], 'seerr')
             self.assertTrue(record.call_args.args[2])
+
     def test_initial_interval_restart_and_changed_connection(self):
         payload = snapshot()
         with patch.object(seerr.Client, 'snapshot', return_value=payload) as fetch, patch('seerr.time.time', return_value=1000):
@@ -42,7 +54,7 @@ class AutoRefreshTests(unittest.TestCase):
                 with patch('seerr.time.time', return_value=10000 + attempt):
                     with self.assertRaises(ValueError):
                         self.store.refresh(config)
-                with sqlite3.connect(self.store.path) as db:
+                with closing(sqlite3.connect(self.store.path)) as db, db:
                     due, failures = db.execute('SELECT next_attempt,failures FROM seerr_refresh').fetchone()
                 self.assertEqual(failures, attempt + 1)
                 self.assertEqual(due, 10000 + attempt + min(60 * 2 ** attempt, 3600))
@@ -51,7 +63,7 @@ class AutoRefreshTests(unittest.TestCase):
             self.assertIsNone(self.store.refresh(config, automatic=True))
             fetch.assert_not_called()
             self.store.refresh(config)
-        with sqlite3.connect(self.store.path) as db:
+        with closing(sqlite3.connect(self.store.path)) as db, db:
             self.assertEqual(db.execute('SELECT failures FROM seerr_refresh').fetchone()[0], 0)
 
     def test_overlap_and_unconfigured_never_contact_seerr(self):
@@ -71,8 +83,8 @@ class AutoRefreshTests(unittest.TestCase):
         for links, scope in (({'local:1': 10}, seerr.namespace(config)), ({'local:1': 999}, seerr.namespace(config)), ({}, seerr.namespace(config)), ({'local:1': None}, 'old')):
             with self.assertRaises(ValueError):
                 self.store.save_links(config, links, self.profiles, scope)
-            with sqlite3.connect(self.store.path) as db:
+            with closing(sqlite3.connect(self.store.path)) as db, db:
                 self.assertEqual(db.execute('SELECT seerr_id FROM seerr_links').fetchone()[0], 11)
         self.store.save_links(config, {'local:1': None}, self.profiles, seerr.namespace(config))
-        with sqlite3.connect(self.store.path) as db:
+        with closing(sqlite3.connect(self.store.path)) as db, db:
             self.assertEqual(db.execute('SELECT count(*) FROM seerr_links').fetchone()[0], 0)

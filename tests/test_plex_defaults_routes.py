@@ -35,7 +35,7 @@ class PlexDefaultsRouteTests(TestCase):
         test_keep.KeepTests.setUp(self)
         token = keep._settings_snapshot.set(None)
         self.addCleanup(keep._settings_snapshot.reset, token)
-        environment = patch.dict(keep.os.environ, PLEX_ADMIN_TOKEN='synthetic-plex-admin')
+        environment = patch.dict(keep.os.environ, PLEX_ADMIN_TOKEN='synthetic-plex-admin', RADARR_URL='http://radarr', RADARR_API_KEY='test')
         environment.start()
         self.addCleanup(environment.stop)
         self.scope = keep.plex_defaults_scope()
@@ -126,8 +126,9 @@ class PlexDefaultsRouteTests(TestCase):
         test_keep.set_keep_duration_days(45)
         self.enroll('8')
         self.enroll('9')
-        response = self.form('/settings/recipients', action='disable', email='user8@example.test')
-        self.assertEqual(response.status_code, 302)
+        with closing(keep.attribution_db()) as db, db:
+            keep.plex_defaults_email.manual_override(db,'user8@example.test',user_id='8')
+            db.execute("UPDATE email_recipients SET enabled=0 WHERE email='user8@example.test'")
         response = self.form('/settings/users/9', full_name='Manual Person', display_name='Manual',
             plex_library_state=self.editor_generation('9'), can_delete_media='1', library_key=['radarr:2'])
         self.assertEqual(response.status_code, 302)
@@ -266,7 +267,7 @@ class PlexDefaultsRouteTests(TestCase):
             db.execute("UPDATE user_profiles SET email='shared@example.test' WHERE plex_id IN ('8','9')")
         before = self.protected()
         response = self.form('/settings/recipients', action='add', email='shared@example.test')
-        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.status_code, 410)
         self.assertEqual(self.protected(), before)
 
     def test_shared_new_address_cannot_partially_change_existing_topics(self):
@@ -277,7 +278,7 @@ class PlexDefaultsRouteTests(TestCase):
             db.execute("INSERT INTO recipient_subscriptions VALUES ('shared@example.test',3,1)")
         before = self.protected()
         response = self.form('/settings/recipients/preferences', email='shared@example.test', collection_id=['1'])
-        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.status_code, 410)
         self.assertEqual(self.protected(), before)
 
     def test_follow_plex_name_save_preserves_raw_manual_flags_and_grants(self):

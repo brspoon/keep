@@ -77,6 +77,11 @@ def init_schema(db):
     db.execute('''CREATE TABLE IF NOT EXISTS plex_user_default_mappings (
         library_key TEXT PRIMARY KEY, scope TEXT NOT NULL, root_fingerprint TEXT NOT NULL,
         section_fingerprint TEXT NOT NULL, section_keys TEXT NOT NULL)''')
+    db.execute('''CREATE TABLE IF NOT EXISTS plex_user_default_mapping_reviews (
+        id INTEGER PRIMARY KEY CHECK(id=1), scope TEXT NOT NULL,
+        radarr INTEGER NOT NULL, sonarr INTEGER NOT NULL, sections TEXT)''')
+    if 'sections' not in {row[1] for row in db.execute('PRAGMA table_info(plex_user_default_mapping_reviews)')}:
+        db.execute('ALTER TABLE plex_user_default_mapping_reviews ADD COLUMN sections TEXT')
     db.execute('''CREATE TABLE IF NOT EXISTS plex_user_default_email_overrides (
         email TEXT PRIMARY KEY COLLATE NOCASE)''')
 
@@ -298,33 +303,61 @@ def _section_fingerprint(proof, keys):
         {field: proof['sections'][key][field] for field in ('key', 'kind', 'locations')} for key in keys]})
 
 
-def _mapped(db, libraries, scope, proof):
-    if not proof:
-        return {}
+def _mapping_decisions(db, libraries, scope, proof):
+    """Resolve access and the owner's review reasons from the same evidence."""
     from plex_library_access import automatic_mappings
+    ambiguous = set()
     try:
-        automatic = automatic_mappings(proof['sections'], list(libraries.values()))
+        automatic = automatic_mappings(proof['sections'], list(libraries.values()), ambiguous=ambiguous)
     except (ValueError, TypeError):
         automatic = {}
+        ambiguous.clear()
     saved = {row['library_key']: row for row in _rows(db, 'SELECT * FROM plex_user_default_mappings')}
-    result = {}
+    matches, decisions = {}, {}
     for key, root in libraries.items():
         row = saved.get(key)
+        keys = automatic.get(key, [])
+        mode, issue = 'auto', ''
         if row is None:
-            keys = automatic.get(key, [])
+            if not keys:
+                issue = 'ambiguous' if key in ambiguous else 'missing'
         else:
+            # A stale override must never fall back to automatic access or
+            # become an intentional exclusion when another folder is saved.
+            kind = 'movie' if root['service'] == 'radarr' else 'show'
             try:
                 keys = json.loads(row['section_keys'])
-                if (row['scope'] != scope or row['root_fingerprint'] != _root_fingerprint(root)
-                        or not isinstance(keys, list) or any(k not in proof['sections'] for k in keys)
-                        or row['section_fingerprint'] != _section_fingerprint(proof, keys)):
-                    continue
+                valid = (row['scope'] == scope and row['root_fingerprint'] == _root_fingerprint(root)
+                         and isinstance(keys, list) and len(keys) == len(set(keys))
+                         and all(proof['sections'][k]['kind'] == kind for k in keys)
+                         and row['section_fingerprint'] == _section_fingerprint(proof, keys))
             except (ValueError, TypeError, KeyError):
-                continue
-        kind = 'movie' if root['service'] == 'radarr' else 'show'
-        if keys and all(k in proof['sections'] and proof['sections'][k]['kind'] == kind for k in keys):
-            result[key] = list(keys)
-    return result
+                valid = False
+            if not valid:
+                mode, issue, keys = 'review', 'changed', []
+            elif not keys:
+                mode = 'blocked'
+            elif len(keys) == 1:
+                mode = keys[0]
+            else:
+                # Preserve older multi-section grants until explicitly replaced.
+                mode, issue = 'review', 'multiple'
+        if keys:
+            matches[key] = keys
+        decisions[key] = dict(mode=mode, issue=issue, automatic=automatic.get(key, []))
+    return matches, decisions
+
+
+def _mapped(db, libraries, scope, proof):
+    return _mapping_decisions(db, libraries, scope, proof)[0] if proof else {}
+
+
+def mapping_snapshot(db, libraries, scope):
+    proof = _proof(db, scope)
+    if not proof:
+        return None, {}, {}
+    matches, decisions = _mapping_decisions(db, _libraries(db, libraries), scope, proof)
+    return proof['sections'], matches, decisions
 
 
 def mappings(db, libraries, scope):

@@ -139,6 +139,7 @@ class BrowseCollectionsTests(unittest.TestCase):
         return response.get_data(as_text=True)
 
     def test_missing_or_null_titles_sort_like_library_untitled_fallback(self):
+        test_keep.grant_test_titles(self, 1, 2, 3, 4)
         items = [{**self.item, 'mediaServerId': '1', 'mediaData': {'title': 'Zulu'}},
                  {**self.item, 'mediaServerId': '2', 'mediaData': {'title': None, 'year': 2026}},
                  {**self.item, 'mediaServerId': '3', 'mediaData': {'title': 'Alpha'}},

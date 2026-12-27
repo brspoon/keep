@@ -1,7 +1,7 @@
 """Read explicit Plex library shares and conservatively map media roots.
 
 The supplied read(url) performs authenticated GETs with a shared deadline, byte
-limit and redirect policy. This module never receives or returns access tokens.
+limit and redirect policy. Share discovery and per-viewer title checks use separate readers.
 """
 import re
 import time
@@ -224,7 +224,7 @@ def collect(connection, read, user_ids):
     return {'machine': machine, 'sections': sections, 'users': users, 'checked_at': time.time()}
 
 
-def automatic_mappings(sections, libraries):
+def automatic_mappings(sections, libraries, *, ambiguous=None):
     """Map only a unique section covering a whole Arr root, never a partial root."""
     _require(isinstance(sections, dict) and len(sections) <= MAX_SECTIONS
              and isinstance(libraries, (list, tuple)) and len(libraries) <= MAX_SECTIONS)
@@ -252,4 +252,123 @@ def automatic_mappings(sections, libraries):
                     if section_kind == kind and _contains(path, root)}
         if len(covering) == 1 and overlapping == covering:
             result[key] = sorted(covering, key=int)
+        elif ambiguous is not None and len(overlapping) > 1:
+            ambiguous.add(key)
+    return result
+
+
+class TitleAccess:
+    """Request-local Plex IDs and provider matches. Empty by default."""
+    def __init__(self, *, owner=False, sections=()):
+        self.owner = owner
+        self.sections = frozenset(sections)
+        self.titles = set()
+        self.providers = {}
+        self.library_sections = {}
+
+    def allows(self, media_id):
+        return self.owner or str(media_id) in self.titles
+
+    def allows_item(self, service, library_key, item):
+        if self.owner:
+            return True
+        return self.item_key(service, library_key, item) is not None
+
+    def item_key(self, service, library_key, item):
+        provider = 'tmdb' if service == 'radarr' else 'tvdb'
+        value = str(item.get(provider + 'Id'))
+        for section in self.library_sections.get(library_key, ()):
+            key = self.providers.get((section, provider, value))
+            if key:
+                return key
+
+    def add(self, section, item):
+        media_id = _number(item.get('ratingKey'))
+        _require(media_id not in self.titles)
+        self.titles.add(media_id)
+        for guid in item.findall('Guid'):
+            provider, _, value = guid.get('id', '').partition('://')
+            if provider == ('tmdb' if item.get('type') == 'movie' else 'tvdb') and _NUMBER.fullmatch(value):
+                self.providers[(section, provider, value)] = media_id
+
+
+def viewer_credential(machine, user_id, read):
+    """Select one accepted server share. Never fall back to the owner's token."""
+    _require(_MACHINE.fullmatch(machine))
+    _number(user_id)
+    shares = _read(read, f'https://plex.tv/api/servers/{machine}/shared_servers', MAX_USERS)
+    matches = [row for row in shares if row.tag == 'SharedServer' and row.get('userID') == user_id]
+    _require(len(matches) == 1)
+    share = matches[0]
+    _require(share.get('machineIdentifier', machine) == machine and not _flag(share, 'pending', False))
+    return _text(share.get('accessToken'), 512)
+
+
+def visible_titles(machine, base, read, libraries, selected, catalog, mappings, overrides, *, candidates=None):
+    """Read Plex with the viewer's credential, or scope local accounts by complete roots."""
+    _require(_read(read, base + '/identity', 0).get('machineIdentifier') == machine)
+    root = _read(read, base + '/library/sections', MAX_SECTIONS)
+    sections = {}
+    for row in root:
+        key = _number(row.get('key'))
+        _require(row.tag == 'Directory' and key not in sections)
+        if row.get('type') in _KINDS:
+            sections[key] = _KINDS[row.get('type')]
+    if selected is not None:
+        # Local users have no Plex credentials. Never expand a child folder
+        # permission to all titles in the containing Plex section.
+        live, _ = _catalog(root)
+        automatic = automatic_mappings(live, libraries) if any(
+            row['library_key'] in selected for row in libraries) else {}
+        permitted = {key for key in live if f'plex:{machine}:{key}' in selected}
+        for library in libraries:
+            key = library['library_key']
+            if key not in selected:
+                continue
+            if key in overrides:
+                permitted.update(k for k in mappings.get(key, ())
+                                 if k in live and live[k] == catalog.get(k))
+            else:
+                for k in automatic.get(key, ()):
+                    if all(_contains(_path(library['path']), _path(path))
+                           for path in live[k]['locations']):
+                        permitted.add(k)
+        sections = {k: v for k, v in sections.items() if k in permitted}
+    result = TitleAccess(sections=sections)
+    result.library_sections = mappings
+    if candidates is not None:
+        # Viewer-scoped metadata avoids enumerating a server for a handful of titles.
+        # A restricted or missing item must not hide the other verified titles.
+        for candidate in candidates:
+            try:
+                key = _number(str(candidate))
+                page = _read(read, f'{base}/library/metadata/{key}', 1)
+            except ValueError:
+                continue
+            if len(page) != 1 or page[0].get('ratingKey') != key:
+                continue
+            section = page[0].get('librarySectionID') or page.get('librarySectionID')
+            if section in sections and page[0].get('type') == sections[section]:
+                result.add(section, page[0])
+        return result
+    pages = 0
+    for section, kind in sections.items():
+        offset, total = 0, None
+        while total is None or offset < total:
+            pages += 1
+            _require(pages <= 250)
+            url = (f'{base}/library/sections/{section}/all?includeGuids=1'
+                   f'&X-Plex-Container-Start={offset}&X-Plex-Container-Size=100')
+            page = read(url)
+            _require(page.tag == 'MediaContainer' and len(page) <= 100
+                     and page.get('librarySectionID', section) == section
+                     and page.get('offset', '0') == str(offset) and page.get('size') == str(len(page)))
+            count = int(page.get('totalSize', page.get('size')))
+            _require((total is None or total == count) and offset + len(page) <= count
+                     and (len(page) or count == 0))
+            total = count
+            for item in page:
+                _require(item.get('type') == kind and item.get('librarySectionID', section) == section)
+                result.add(section, item)
+            offset += len(page)
     return result

@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 import sqlite3
+from contextlib import closing
 import stat
 import tempfile
 import unittest
@@ -14,7 +15,7 @@ class PortableBackupTests(unittest.TestCase):
         self.root = Path(self.directory.name)
         self.root.chmod(0o700)
         self.database = self.root / 'keep.sqlite3'
-        with sqlite3.connect(self.database) as connection:
+        with closing(sqlite3.connect(self.database)) as connection, connection:
             connection.execute('CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT)')
             connection.execute('INSERT INTO state VALUES (?, ?)', ('account', 'before'))
 
@@ -32,14 +33,14 @@ class PortableBackupTests(unittest.TestCase):
         snapshot = self.root / 'keep-backup.sqlite3'
         portable_backup.backup(self.database, snapshot)
         self.assertEqual(stat.S_IMODE(snapshot.stat().st_mode), 0o600)
-        with sqlite3.connect(snapshot) as connection:
+        with closing(sqlite3.connect(snapshot)) as connection, connection:
             self.assertEqual(connection.execute('PRAGMA integrity_check').fetchone(), ('ok',))
             self.assertEqual(connection.execute('SELECT value FROM state WHERE key="pending"').fetchone(),
                              ('committed-in-wal',))
 
         restored = self.root / 'restored.sqlite3'
         portable_backup.restore(snapshot, restored)
-        with sqlite3.connect(restored) as connection:
+        with closing(sqlite3.connect(restored)) as connection, connection:
             rows = connection.execute('SELECT key, value FROM state ORDER BY key').fetchall()
         self.assertEqual(rows, [('account', 'before'), ('pending', 'committed-in-wal')])
         self.assertEqual(stat.S_IMODE(restored.stat().st_mode), 0o600)
@@ -88,7 +89,7 @@ class PortableBackupTests(unittest.TestCase):
             relative_restore = Path('relative-restore.sqlite3')
             portable_backup.backup(relative_database, relative_snapshot)
             portable_backup.restore(relative_snapshot, relative_restore)
-            with sqlite3.connect(relative_restore) as connection:
+            with closing(sqlite3.connect(relative_restore)) as connection, connection:
                 self.assertEqual(connection.execute('PRAGMA integrity_check').fetchone(), ('ok',))
                 self.assertEqual(connection.execute('SELECT value FROM state WHERE key="account"').fetchone(),
                                  ('before',))
@@ -131,7 +132,7 @@ class PortableBackupTests(unittest.TestCase):
 
     def test_cli_output_does_not_expose_database_contents(self):
         secret = 'credential-marker-must-not-be-printed'
-        with sqlite3.connect(self.database) as connection:
+        with closing(sqlite3.connect(self.database)) as connection, connection:
             connection.execute('INSERT INTO state VALUES (?, ?)', ('secret', secret))
         from io import StringIO
         from unittest.mock import patch

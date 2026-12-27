@@ -1,5 +1,35 @@
 /* Credentials are fetched only on deliberate owner reveal, never in initial HTML. */
 (() => {
+  document.querySelectorAll('#review-mappings').forEach(() => {
+    const review = service => {
+      const rows = Array.from(document.querySelectorAll('[data-mapping-issue]'))
+        .filter(row => !service || row.closest('details').id === service);
+      if (!rows.length) return;
+      rows.forEach(row => { row.closest('details').open = true; });
+      const row = rows[0];
+      const field = row.querySelector('.keep-select-trigger') || row.querySelector('select, a');
+      field.focus({preventScroll: true});
+      row.scrollIntoView({block: 'center'});
+    };
+    document.querySelectorAll('[data-review-mappings]').forEach(button => {
+      button.addEventListener('click', () => review(button.dataset.reviewMappings));
+    });
+    if (window.location.hash === '#review-mappings') {
+      window.addEventListener('load', () => requestAnimationFrame(() => review()), {once: true});
+    }
+  });
+  document.querySelectorAll('.mapping-row[data-mapping-issue] select').forEach(select => {
+    const reason = select.closest('.mapping-row').querySelector('.mapping-reason');
+    const original = reason.textContent;
+    const update = () => {
+      reason.textContent = select.selectedOptions[0].defaultSelected ? original :
+        select.value === 'blocked' ? 'Save to exclude this folder.' :
+        select.value === 'auto' && !select.dataset.automatic ? 'Automatic mapping still needs review.' :
+        'Save to apply this mapping.';
+    };
+    select.addEventListener('change', update);
+    select.form.addEventListener('reset', () => queueMicrotask(update));
+  });
   document.querySelectorAll('[data-service-address]').forEach(field => {
     const name = field.dataset.serviceAddress;
     const host = field.querySelector(`#${name}_host`);
@@ -14,6 +44,7 @@
         if (parsed.username || parsed.password || parsed.search || parsed.hash ||
             /[\\\s]/.test(host.value)) return;
         scheme.value = parsed.protocol.slice(0, -1);
+        scheme.dispatchEvent?.(new Event('change', {bubbles: true}));
         port.value = parsed.port || (scheme.value === 'https' ? '443' : '80');
         path.value = parsed.pathname === '/' ? '' : parsed.pathname;
         host.value = parsed.hostname.replace(/^\[|\]$/g, '');

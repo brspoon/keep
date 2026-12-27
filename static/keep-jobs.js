@@ -11,7 +11,7 @@
   const save = document.getElementById('job-save-schedule');
   const cancel = dialog?.querySelector('[data-cancel-schedule]');
   let selectedRow = null, opener = null, saving = false, refreshing = false, stopped = false, timer, countdownTimer, mutationVersion = 0;
-  const statuses = new Set(['success', 'failed', 'review', 'stale', 'waiting', 'disabled', 'running', 'queued', 'interrupted']);
+  const problemStatuses = new Set(['failed', 'stale', 'interrupted']);
   const terminalStatuses = new Set(['success', 'failed', 'review', 'waiting', 'interrupted', 'disabled', 'stale']);
   const announcementVersions = new WeakMap();
 
@@ -67,10 +67,18 @@
     countdownTimer = setTimeout(planCountdown, 1000 - Date.now() % 1000);
   }
   function notify(message, failed = false) {
+    if (window.showToast) {
+      window.showToast(message, failed ? 'error' : 'ok');
+      return;
+    }
     if (!feedback) return;
     text(feedback, message);
     feedback.hidden = false;
     feedback.classList.toggle('is-error', failed);
+  }
+  if (window.showToast && feedback && !feedback.hidden && feedback.textContent.trim()) {
+    feedback.hidden = true;
+    notify(feedback.textContent.trim(), feedback.classList.contains('is-error'));
   }
   function clearAnnouncement(row) {
     announcementVersions.set(row, (announcementVersions.get(row) || 0) + 1);
@@ -112,7 +120,23 @@
       source.querySelector('button[type="submit"]').disabled = pending || !editable;
     }
   }
-  function updateRow(row, job) {
+  function updateStatus(row, state, label, needsReview) {
+    const status = row.querySelector('[data-job-status]');
+    if (!status) return;
+    const review = Boolean(needsReview || state === 'review');
+    row.querySelector('[data-job-result]')?.classList.toggle('review-note', review);
+    // The run button reports queue progress. Only a confirmed recovery clears a review.
+    if (review) {
+      text(status, 'NEEDS REVIEW');
+      status.className = 'status-badge review-badge';
+      status.dataset.status = 'warn';
+    } else {
+      text(status, label);
+      status.className = problemStatuses.has(state) ? `job-status job-status-${state}` : 'visually-hidden';
+      delete status.dataset.status;
+    }
+  }
+  function updateRow(row, job, needsReview) {
     const wasBusy = row.dataset.busy === 'true';
     const wasDisabled = row.dataset.status === 'disabled';
     const newAttempt = Boolean(job.last_run && job.last_run !== row.dataset.lastAttempt);
@@ -122,9 +146,7 @@
     row.dataset.interval = job.interval == null ? '' : String(job.interval);
     row.dataset.status = job.status;
     row.dataset.lastAttempt = job.last_run || '';
-    const status = row.querySelector('[data-job-status]');
-    text(status, job.label);
-    if (status) status.className = `job-status job-status-${statuses.has(job.status) ? job.status : 'waiting'}`;
+    updateStatus(row, job.status, job.label, needsReview);
     const result = row.querySelector('[data-job-result]');
     text(result, job.result);
     if (result) result.hidden = !job.result || ['Completed', 'No recorded run'].includes(job.result);
@@ -165,6 +187,18 @@
     const busy = Array.from(rows.values()).some(row => row.dataset.busy === 'true');
     timer = setTimeout(refresh, busy ? 3000 : 15000);
   }
+  function updateReviews(ids) {
+    const banner = document.querySelector('[data-job-reviews]');
+    if (!banner || !Array.isArray(ids)) return;
+    const worker = document.querySelector('[data-worker-review]');
+    if (worker) worker.hidden = !ids.includes('worker');
+    const pending = new Set(ids.filter(id => rows.has(id)));
+    const count = pending.size;
+    rows.forEach((row, id) => row.toggleAttribute('data-review-target', pending.has(id)));
+    text(banner.querySelector('strong'), count + (count === 1 ? ' job needs review' : ' jobs need review'));
+    banner.hidden = !count;
+    document.dispatchEvent(new CustomEvent('keep-review-changed', {detail:{jobs:Boolean(count) || ids.includes('worker')}}));
+  }
   async function refresh() {
     if (stopped || refreshing) return;
     if (document.hidden) { planRefresh(); return; }
@@ -174,7 +208,11 @@
       const snapshot = await request('/settings/jobs?format=json');
       if (!Array.isArray(snapshot.jobs)) throw new Error('Invalid job status');
       if (version !== mutationVersion) return;
-      snapshot.jobs.forEach(job => { const row = rows.get(job.id); if (row) updateRow(row, job); });
+      snapshot.jobs.forEach(job => {
+        const row = rows.get(job.id);
+        if (row) updateRow(row, job, snapshot.review_jobs?.includes(job.id));
+      });
+      updateReviews(snapshot.review_jobs);
     } catch (_) {
       // Preserve the confirmed action and the last known state; the next poll retries.
     } finally { refreshing = false; planRefresh(); }
@@ -222,8 +260,7 @@
         if (Object.hasOwn(body, 'last_run')) row.dataset.lastAttempt = body.last_run || '';
         clearAnnouncement(row);
         text(row.querySelector('[data-run-label]'), 'Queued');
-        const status = row.querySelector('[data-job-status]');
-        text(status, 'Queued'); status.className = 'job-status job-status-queued';
+        updateStatus(row, 'queued', 'Queued', row.hasAttribute('data-review-target'));
         notify(body.message || `${row.querySelector('[data-job-title]').textContent} is queued to run.`);
         void refresh();
       } catch (error) {
@@ -271,11 +308,14 @@
         const body = await request(scheduleForm.action, {method: 'POST', body: data});
         mutationVersion++;
         row.dataset.interval = chosen; text(row.querySelector('[data-job-schedule]'), label);
+        setSaving(false); dialog.close();
         notify(body.message || 'Job frequency saved.');
-        setSaving(false); dialog.close(); void refresh();
+        void refresh();
       } catch (error) {
         text(scheduleError, error instanceof Error ? error.message : 'The frequency could not be saved. Try again.');
-        scheduleError.hidden = false; setSaving(false);
+        scheduleError.hidden = !!window.showToast;
+        window.showToast?.(scheduleError.textContent, 'error');
+        setSaving(false);
       }
     });
   }

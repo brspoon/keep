@@ -76,6 +76,12 @@
       const lists = parsed.querySelectorAll('.admin-card-list');
       if (lists.length !== 1) return false;
       merge(list, lists[0]);
+      const detail = {};
+      for (const link of parsed.querySelectorAll('#admin-sections a')) {
+        const name = link.getAttribute('href').split('/').pop();
+        detail[name] = link.hasAttribute('data-owner-review');
+      }
+      if (Object.keys(detail).length) document.dispatchEvent(new CustomEvent('keep-review-changed', {detail}));
       return true;
     } catch (_) {
       return false;

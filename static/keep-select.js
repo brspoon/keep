@@ -13,6 +13,8 @@
     const trigger = document.createElement('button');
     trigger.type = 'button';
     trigger.className = 'keep-select-trigger';
+    const description = select.getAttribute('aria-describedby');
+    if (description) trigger.setAttribute('aria-describedby', description);
     const caption = document.createElement('span');
     caption.className = 'keep-select-caption';
     trigger.append(caption);
@@ -56,6 +58,11 @@
     // A select inside a native dialog must keep its popup in the same top layer.
     const dialog = select.closest('dialog');
     (dialog || document.body).append(panel);
+    // In WebKit, pressing an option can focus the dialog and close the list
+    // before the click lands. Keep focus on the combobox through the click.
+    list.addEventListener('mousedown', event => {
+      if (event.button === 0 && event.target.getAttribute('role') === 'option') event.preventDefault();
+    });
     trigger.setAttribute('role', 'combobox');
     trigger.setAttribute('aria-haspopup', 'listbox');
     trigger.setAttribute('aria-controls', list.id);
@@ -112,7 +119,7 @@
       trigger.setAttribute('aria-label', `${cachedName}: ${caption.textContent}`);
       list.setAttribute('aria-label', cachedName);
       trigger.setAttribute('aria-required', String(select.required));
-      trigger.setAttribute('aria-invalid', String(!select.validity.valid));
+      trigger.setAttribute('aria-invalid', String(trigger.dataset.validationError !== undefined || select.getAttribute('aria-invalid') === 'true'));
       items.forEach(item => item.node.setAttribute('aria-selected', String(item.option.selected)));
       if (trigger.disabled) close();
     }
@@ -237,7 +244,7 @@
     });
     select.addEventListener('change', sync);
     select.addEventListener('focus', () => trigger.focus());
-    select.addEventListener('invalid', () => { trigger.setAttribute('aria-invalid', 'true'); trigger.focus(); });
+    select.addEventListener('invalid', event => { if (event.defaultPrevented) return; trigger.setAttribute('aria-invalid', 'true'); trigger.focus(); });
     select.form?.addEventListener('reset', () => setTimeout(() => { close(); sync(); }, 0));
     const observer = new MutationObserver(() => { cachedName = name(); sync(); if (!panel.hidden) { render(); position(); } });
     observer.observe(select, {attributes: true, childList: true, subtree: true, characterData: true});

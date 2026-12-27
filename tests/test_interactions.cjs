@@ -16,7 +16,7 @@ function element() {
     remove() { this.isConnected = false; }, focus() { this.focused = true; }
   };
 }
-function fixture({ reduced = true, success = false, error = false, saved = null, form = false, topButton = null, accountMenu = null, editor = null } = {}) {
+function fixture({ draft = null, reduced = true, success = false, error = false, saved = null, form = false, topButton = null, accountMenu = null, editor = null } = {}) {
   const button = element();
   const listeners = {};
   const windowListeners = {};
@@ -31,8 +31,8 @@ function fixture({ reduced = true, success = false, error = false, saved = null,
     documentElement: { classList: { add: x => rootClasses.add(x), remove: x => rootClasses.delete(x), contains: x => rootClasses.has(x) } },
     addEventListener: (n, f) => documentListeners[n] = f,
     querySelectorAll: selector => selector === '[data-user-toggle]' ? (editor ? [editor.querySelector(selector)] : []) : selector.startsWith('form') ? (form ? [formElement] : []) : cards.filter(c => c.isConnected),
-    querySelector: selector => selector.startsWith('#settings') ? (success ? {} : null) : (error ? {} : null),
-    getElementById: id => id === 'back-to-top' ? topButton : id === 'account-menu' ? accountMenu : null
+    querySelector: selector => selector === '[aria-controls="local-draft"]' ? draft.add : selector.startsWith('#settings') ? (success ? {} : null) : (error ? {} : null),
+    getElementById: id => id === 'local-draft' ? draft : id === 'back-to-top' ? topButton : id === 'account-menu' ? accountMenu : null
   };
   const window = {
     innerHeight: 800, matchMedia: () => ({ matches: reduced }),
@@ -40,7 +40,7 @@ function fixture({ reduced = true, success = false, error = false, saved = null,
     scrollTo() {}
   };
   const context = {
-    window, document, location: { pathname: '/settings/users' }, scrollY: 120,
+    window, document, Event, location: { pathname: '/settings/users' }, scrollY: 120,
     sessionStorage: { getItem: () => stored, setItem: (_, v) => { writes.push(v); stored = v; }, removeItem: () => stored = null },
     requestAnimationFrame: f => f(),
     setTimeout: (f, ms) => { if (ms < 1000) f(); return 1; }
@@ -86,13 +86,16 @@ test('automatically imported user cards gain disclosure, save and library contro
   button.disabled=true;
   formListeners.submit({preventDefault(){prevented=true;}});
   assert.equal(prevented,true);
-  assert.equal(libraries.hidden,true);
+  assert.equal(libraries.hidden,false);
   assert.equal(library.disabled,true);
   permission.checked=true;permissionListeners.change();
   assert.equal(libraries.hidden,false);
   assert.equal(library.disabled,false);
   permission.checked=false;permissionListeners.change();
   assert.equal(library.disabled,true);
+  libraries.hasAttribute = name => name === 'data-local-libraries';
+  permissionListeners.change();
+  assert.equal(library.disabled,false);
   // The discard guard restores checkbox defaults before emitting change on
   // the form; existing library grants must remain included in the next Save.
   permission.checked=true;formListeners.change();
@@ -337,4 +340,69 @@ test('account navigation toggles explicitly and preserves link clicks and dialog
   assert.equal(links.hidden, true);
   handlers.click(); handlers.click();
   assert.equal(links.hidden, true);
+});
+
+test('one inline draft focuses email, preserves edits on reopen and cancels without a submit', () => {
+  const add = element(), email = Object.assign(element(), {type:'email'}), check = {type:'checkbox'};
+  const elements = Object.assign([email, check], {email});
+  const form = {elements, reset(){}, dispatchEvent(event){assert.equal(event.type,'change');}};
+  const cancel = {};
+  add.addEventListener = (event, callback) => add[event] = callback;
+  cancel.addEventListener = (event, callback) => cancel[event] = callback;
+  const draft = {add, hidden:true, scrollIntoView(){this.scrolled=true;},
+    querySelector: selector => selector === 'form' ? form : selector === '[data-cancel-draft]' ? cancel : null};
+  fixture({draft});
+  add.click();
+  assert.ok(!draft.hidden && draft.scrolled && email.focused);
+  email.value = 'draft@example.org';
+  check.checked = true;
+  add.click();
+  assert.equal(email.value,'draft@example.org');
+  cancel.click();
+  assert.ok(draft.hidden && add.focused && !check.checked);
+  assert.equal(email.value,'');
+});
+
+test('requester warning tracks the link and both deletion options', () => {
+  const f = fixture(), warning = {textContent:'Link Seerr'}, link = {value:''}, any = {checked:false};
+  const form = {elements:{seerr_id:link}, addEventListener(name, callback){this[name]=callback;}};
+  const messages = [];
+  f.window.showToast = (...args) => messages.push(args);
+  const toggle = {checked:false, closest:()=>form, addEventListener(){}};
+  const group = {querySelector: selector => ({'[data-library-permission-toggle]':toggle,
+    '[name="can_delete_any"]':any, '[data-requester-warning]':warning}[selector] || null)};
+  f.document.querySelectorAll = selector => selector === '.permissions' ? [group] : [];
+  f.documentListeners['keep-users-updated']();
+  assert.equal(messages.length,0);
+  toggle.checked=true; form.change({}); form.change({});
+  assert.deepEqual(messages,[['Link Seerr','neutral']]);
+  link.value='11'; form.change({});
+  link.value=''; any.checked=true; form.change({});
+  assert.equal(messages.length,1);
+  any.checked=false; form.change({});
+  assert.equal(messages.length,2);
+  toggle.checked=false; form.change({});
+  assert.ok(any.disabled && !any.checked);
+});
+
+test('local library selection is required even without management', () => {
+  const f = fixture(), email = {}, library = element(), messages = [];
+  const form = {elements:{can_delete_media:{checked:false}}, addEventListener(k,fn){this[k]=fn;}};
+  const group = {hasAttribute:k=>k==='data-local-libraries', closest:()=>form,
+    querySelector:s=>({'[name="add_recipient"]':email,'[name="library_key"]':library,
+      '[name="library_key"]:checked':library.checked && library}[s])};
+  f.document.querySelectorAll = s=>s==='.permissions'?[group]:[];
+  f.window.showToast=(...args)=>messages.push(args);
+  f.documentListeners['keep-users-updated']();
+  assert.ok(email.disabled);
+  let blocked=false;
+  form.submit({preventDefault(){blocked=true;}});
+  assert.ok(blocked && library.focused);
+  assert.equal(messages[0][0], 'Select at least one library for this user.');
+  assert.equal(messages[0][1],'error');
+  library.checked=true; form.change();
+  assert.equal(email.disabled,false);
+  form.submit({preventDefault(){assert.fail();}});
+  email.checked=true; library.checked=false; form.change();
+  assert.ok(email.disabled && !email.checked);
 });

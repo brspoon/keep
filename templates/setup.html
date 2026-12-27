@@ -5,6 +5,7 @@
 <title>{{ {'login':'Sign in', 'selection':'Choose your Plex server', 'bootstrap':'Establish ownership', 'complete':'Setup verified'}.get(mode, 'Set up Keep') }} · Keep</title>
 <link rel="stylesheet" href="/static/keep-ui.css?v={{ app_version }}">
 <script defer src="/static/keep-toast.js?v={{ app_version }}"></script>
+<script defer src="/static/keep-validation.js?v={{ app_version }}"></script>
 <link rel="stylesheet" href="/static/keep-connections.css?v={{ app_version }}">
 <link rel="stylesheet" href="/static/keep-setup.css?v={{ app_version }}">
 <link rel="stylesheet" href="/static/keep-theme.css?v={{ app_version }}">
@@ -31,7 +32,7 @@
 <div><dt>Email</dt><dd><span class="setup-state">{{ 'Enabled; SMTP will be verified' if email else 'Disabled (optional)' }}</span></dd></div>
 </dl>
 {% if mode == 'complete' %}<p>Plex identity and access, Maintainerr collections{{ ', and SMTP connectivity' if email else '' }} passed verification. {{ 'No email was sent.' if email else 'Email delivery remains disabled.' }}</p><a class="setup-link primary" href="/">Open Keep</a>{% else %}
-<p>In Connections, connect Plex if needed, then save and test Maintainerr, select at least one collection, and save your selection. Use <strong>Return to Setup</strong> there to come back and verify your services. Saved progress remains available.</p><p>Email is optional. If you enable it, SMTP must also pass verification. Radarr, Sonarr, Seerr, and Tautulli can be configured later.</p><p><a class="setup-link" href="/settings/connections">Configure services and collections</a></p>
+<p>In Connections, connect Plex if needed, then save and test Maintainerr, select at least one collection, and save your selection. Use <strong>Return to Setup</strong> there to come back and verify your services. Saved progress remains available.</p><p>Email is optional. If you enable it in <a href="/settings/notifications?provider=email#notification-email">Notifications</a>, SMTP must also pass verification. Radarr, Sonarr, Seerr, and Tautulli can be configured later.</p><p><a class="setup-link" href="/settings/connections">Configure services and collections</a></p>
 {% if missing_configuration %}<section class="setup-missing" id="setup-missing" aria-labelledby="setup-missing-heading"><h3 id="setup-missing-heading">Before you can finish setup</h3><ul>{% for item in missing_configuration %}<li>{{ item }}</li>{% endfor %}</ul></section>{% endif %}
 <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button id="setup-finish" type="submit" {% if missing_configuration %}disabled aria-describedby="setup-missing"{% endif %}>Verify services and finish setup</button></form>
 {% endif %}

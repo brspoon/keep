@@ -2,6 +2,7 @@ from dataclasses import replace
 import os
 from pathlib import Path
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -20,7 +21,7 @@ class NotificationSettingTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.path = Path(self.directory.name) / 'preferences.sqlite3'
         self.connections = ConnectionSettings(self.path)
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.executescript('''
                 CREATE TABLE user_profiles(plex_id TEXT PRIMARY KEY,status TEXT,auth_type TEXT,plex_access TEXT,email TEXT);
                 INSERT INTO user_profiles VALUES ('owner','active','plex','active','Owner@Example.test');
@@ -42,7 +43,7 @@ class NotificationSettingTests(unittest.TestCase):
         self.collections = {1, 2}
 
     def query(self, sql, args=()):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             return db.execute(sql, args).fetchall()
 
     def install(self, **kwargs):
@@ -132,7 +133,7 @@ class NotificationSettingTests(unittest.TestCase):
         self.install()
         for values in ({'token_mode': 'replace', 'token': 'C' * 30}, {'token_mode': 'clear'}):
             with self.subTest(values=values):
-                with sqlite3.connect(self.path) as db:
+                with closing(sqlite3.connect(self.path)) as db, db:
                     db.execute("UPDATE connection_settings SET value='malformed' WHERE name='PUSHOVER_APP_TOKEN'")
                 self.assertTrue(self.store.installation_view()['configuration_error'])
                 view = self.store.save_installation(self.owner, **values)
@@ -172,7 +173,7 @@ class NotificationSettingTests(unittest.TestCase):
         self.install()
         self.preferences()
         owner_destination = self.destinations()[0]
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("""INSERT INTO pushover_preferences
                 SELECT 'user',enabled,user_key,device,collections_json,events_json,generation,
                     provider_generation,after_queue_id,updated_at FROM pushover_preferences WHERE user_id='owner'""")
@@ -211,7 +212,7 @@ class NotificationSettingTests(unittest.TestCase):
         self.install()
         self.preferences()
         destination = self.destinations()[0]
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE user_profiles SET plex_access='revoked' WHERE plex_id='owner'")
         with self.assertRaises(PermissionError):
             self.preferences(key_mode='keep')
@@ -225,7 +226,7 @@ class NotificationSettingTests(unittest.TestCase):
         for version in (None, True, False, -1, '0', 0.0, 1):
             with self.subTest(version=version), self.assertRaises(PermissionError):
                 self.store.preferences_view(replace(self.owner, session_version=version), available_collections=self.collections)
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute('ALTER TABLE user_profiles ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0')
             db.execute("UPDATE user_profiles SET session_version=1 WHERE plex_id='owner'")
         with self.assertRaises(PermissionError):
@@ -237,13 +238,13 @@ class NotificationSettingTests(unittest.TestCase):
     def test_session_revoked_after_synchronization_cannot_replace_personal_credentials_or_preferences(self):
         self.install()
         self.preferences()
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute('ALTER TABLE user_profiles ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0')
         before = self.query('SELECT * FROM pushover_preferences')
         synchronize = self.store.synchronize
         def revoke(**kwargs):
             generation = synchronize(**kwargs)
-            with sqlite3.connect(self.path) as db:
+            with closing(sqlite3.connect(self.path)) as db, db:
                 db.execute("UPDATE user_profiles SET session_version=session_version+1 WHERE plex_id='owner'")
             return generation
         with patch.object(self.store, 'synchronize', side_effect=revoke), self.assertRaises(PermissionError):
@@ -252,17 +253,17 @@ class NotificationSettingTests(unittest.TestCase):
 
     def test_provider_mutations_revalidate_session_and_owner_under_the_connection_write_lock(self):
         self.install()
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute('ALTER TABLE user_profiles ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0')
         save = self.connections.save
         for change in ({'session_version': 1}, {'status': 'disabled'}, {'plex_access': 'revoked'}, {'auth_type': 'local'}):
             for values in ({'token_mode': 'replace', 'token': 'C' * 30}, {'token_mode': 'clear'}, {'enabled': False}):
                 with self.subTest(change=change, values=values):
-                    with sqlite3.connect(self.path) as db:
+                    with closing(sqlite3.connect(self.path)) as db, db:
                         db.execute("UPDATE user_profiles SET session_version=0,status='active',plex_access='active',auth_type='plex' WHERE plex_id='owner'")
                     before = self.query('SELECT * FROM connection_settings ORDER BY name')
                     def revoke_then_save(*args, **kwargs):
-                        with sqlite3.connect(self.path) as db:
+                        with closing(sqlite3.connect(self.path)) as db, db:
                             for name, value in change.items():
                                 db.execute(f"UPDATE user_profiles SET {name}=? WHERE plex_id='owner'", (value,))
                         return save(*args, **kwargs)
@@ -274,7 +275,7 @@ class NotificationSettingTests(unittest.TestCase):
         self.install()
         def guard(db):
             self.assertTrue(db.in_transaction)
-            with sqlite3.connect(self.path, timeout=0) as concurrent:
+            with closing(sqlite3.connect(self.path, timeout=0)) as concurrent, concurrent:
                 with self.assertRaises(sqlite3.OperationalError):
                     concurrent.execute("UPDATE user_profiles SET status='disabled' WHERE plex_id='owner'")
             raise PermissionError('revoked')
@@ -296,7 +297,7 @@ class NotificationSettingTests(unittest.TestCase):
 
     def test_activation_reenable_rekey_and_provider_change_use_new_generation_and_boundaries(self):
         self.install()
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("INSERT INTO notification_queue(collection_id,media_id,kind,received_at) VALUES (1,'old','MEDIA_ADDED_TO_COLLECTION',100)")
         self.preferences()
         initial = self.destinations()[0]
@@ -304,7 +305,7 @@ class NotificationSettingTests(unittest.TestCase):
         self.preferences(key_mode='keep', user_key='', collections={2})
         self.assertEqual(self.destinations()[0].generation, initial.generation)
         self.preferences(enabled=False, key_mode='keep')
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("INSERT INTO notification_queue(collection_id,media_id,kind,received_at) VALUES (1,'while-disabled','MEDIA_ADDED_TO_COLLECTION',300)")
         self.preferences(key_mode='keep')
         reenabled = self.destinations()[0]
@@ -337,7 +338,7 @@ class NotificationSettingTests(unittest.TestCase):
         self.preferences()
         old = self.destinations()[0]
         self.store.save_installation(self.owner, enabled=False)
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("INSERT INTO notification_queue(collection_id,media_id,kind,received_at) VALUES (1,'offline','MEDIA_ADDED_TO_COLLECTION',300)")
         self.store.save_installation(self.owner, enabled=True)
         current = self.destinations()[0]
@@ -364,7 +365,7 @@ class NotificationSettingTests(unittest.TestCase):
         synchronize = self.store.synchronize
         def concurrent_update(**kwargs):
             generation = synchronize(**kwargs)
-            with sqlite3.connect(self.path) as db:
+            with closing(sqlite3.connect(self.path)) as db, db:
                 db.execute("UPDATE pushover_preferences SET user_key=? WHERE user_id='owner'", ('C' * 30,))
             return generation
         with patch.object(self.store, 'synchronize', side_effect=concurrent_update):
@@ -375,10 +376,10 @@ class NotificationSettingTests(unittest.TestCase):
         self.install()
         self.preferences()
         delivery = notifications.Store(self.path)
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("INSERT INTO notification_queue(collection_id,media_id,kind,received_at) VALUES (1,'new','MEDIA_ADDED_TO_COLLECTION',300)")
         def sender(target, message):
-            with sqlite3.connect(self.path) as db:
+            with closing(sqlite3.connect(self.path)) as db, db:
                 db.execute("UPDATE pushover_preferences SET enabled=0 WHERE user_id='owner'")
             credentials = self.store.sending_credentials(target, available_collections=self.collections)
             self.assertIsNone(credentials)
@@ -414,7 +415,7 @@ class NotificationSettingTests(unittest.TestCase):
         credentials = self.store.validation_credentials(self.owner)
         self.assertEqual(credentials.user_key, 'B' * 30)
         self.assertNotIn('B' * 30, str(credentials))
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE user_profiles SET status='disabled' WHERE plex_id='owner'")
         with self.assertRaises(PermissionError):
             self.store.validation_credentials(self.owner)
@@ -422,7 +423,7 @@ class NotificationSettingTests(unittest.TestCase):
     def test_test_reservation_is_durable_per_user_kind_and_serialized_across_accounts(self):
         self.install()
         self.preferences()
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("INSERT INTO email_recipients VALUES ('shared@example.test',1)")
         first = self.store.reserve_test(self.owner, 'validation', now=1000)
         self.assertEqual(first.state, 'reserved')
@@ -497,7 +498,7 @@ class NotificationSettingTests(unittest.TestCase):
         self.assertEqual(self.store.email_event_preferences('OriginalCase@Example.test')['generation'], default['generation'])
 
     def test_personal_email_events_are_own_address_only_and_never_operational_for_viewers(self):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("INSERT INTO email_recipients VALUES ('shared@example.test',1)")
         self.store.save_email_events(self.user, 'shared@example.test', {notifications.ADDED})
         self.assertEqual(self.store.email_event_preferences('shared@example.test')['events'], notifications.MEDIA_EVENTS)
@@ -509,7 +510,7 @@ class NotificationSettingTests(unittest.TestCase):
             self.store.save_email_events(self.owner, 'shared@example.test', notifications.EVENTS)
 
     def test_nonowner_legacy_event_choices_do_not_change_optin_or_collection_subscriptions(self):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("INSERT INTO email_recipients VALUES ('shared@example.test',0)")
             db.execute("INSERT INTO recipient_subscriptions VALUES ('shared@example.test',2,1)")
             db.execute("INSERT INTO notification_email_events VALUES ('shared@example.test',?,NULL)",
@@ -524,7 +525,7 @@ class NotificationSettingTests(unittest.TestCase):
         self.assertEqual(self.query("SELECT collection_id,enabled FROM recipient_subscriptions WHERE email='shared@example.test'"), [(2, 1)])
 
     def test_first_owner_alert_email_opt_in_sets_only_operational_boundary_without_losing_media_backlog(self):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("INSERT INTO email_recipients VALUES ('Owner@Example.test',1)")
             db.execute("INSERT INTO notification_queue(collection_id,media_id,kind,received_at) VALUES (1,'old-media','MEDIA_ADDED_TO_COLLECTION',100)")
         delivery = notifications.Store(self.path)
@@ -540,7 +541,7 @@ class NotificationSettingTests(unittest.TestCase):
         self.store.save_email_events(self.owner, 'owner@example.test', notifications.MEDIA_EVENTS, now=400)
         self.store.save_email_events(self.owner, 'owner@example.test', notifications.EVENTS, now=500)
         self.assertEqual(self.query("SELECT after_event_id FROM notification_destination_epochs WHERE provider='email'"), [(1,)])
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE user_profiles SET status='disabled' WHERE plex_id='owner'")
         current = self.store.email_event_preferences('Owner@Example.test')
         self.assertFalse(current['owner_verified'])
@@ -548,7 +549,7 @@ class NotificationSettingTests(unittest.TestCase):
 
     def test_caller_email_transaction_commits_and_rolls_back_recipient_and_event_changes_together(self):
         with self.assertRaises(RuntimeError):
-            with sqlite3.connect(self.path) as db, db:
+            with closing(sqlite3.connect(self.path)) as db, db:
                 db.execute('BEGIN IMMEDIATE')
                 db.execute("UPDATE email_recipients SET enabled=0 WHERE email='OriginalCase@Example.test'")
                 self.store.save_email_events(self.owner, 'OriginalCase@Example.test', {notifications.REMINDER}, db=db)
@@ -557,7 +558,7 @@ class NotificationSettingTests(unittest.TestCase):
                 raise RuntimeError('caller abort')
         self.assertEqual(self.query('SELECT enabled FROM email_recipients'), [(1,)])
         self.assertEqual(self.query('SELECT * FROM notification_email_events'), [])
-        with sqlite3.connect(self.path) as db, db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute('BEGIN IMMEDIATE')
             db.execute("UPDATE email_recipients SET enabled=0 WHERE email='OriginalCase@Example.test'")
             view = self.store.save_email_events(self.owner, 'OriginalCase@Example.test', {notifications.REMINDER}, db=db)
@@ -567,13 +568,13 @@ class NotificationSettingTests(unittest.TestCase):
 
     def test_invalid_email_events_roll_back_the_callers_existing_preferences_changes(self):
         with self.assertRaises(ValueError):
-            with sqlite3.connect(self.path) as db, db:
+            with closing(sqlite3.connect(self.path)) as db, db:
                 db.execute("INSERT INTO email_recipients VALUES ('shared@example.test',1)")
                 self.store.save_email_events(self.user, 'shared@example.test', {'unknown'}, db=db)
         self.assertEqual(self.query("SELECT * FROM email_recipients WHERE email='shared@example.test'"), [])
 
     def test_smtp_test_uses_only_saved_own_account_address_without_any_push_configuration(self):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("INSERT INTO email_recipients VALUES ('SHARED@Example.test',0)")
         with patch.dict(os.environ, {'PUSHOVER_APP_TOKEN': 'invalid'}):
             reservation = self.store.reserve_test(self.user, 'email', now=1000)
@@ -586,7 +587,7 @@ class NotificationSettingTests(unittest.TestCase):
         self.assertEqual(self.store.reserve_test(self.user, 'email', now=1060).state, 'reserved')
 
     def test_smtp_test_interruption_and_uncertainty_never_automatically_replay(self):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("INSERT INTO email_recipients VALUES ('shared@example.test',1)")
         reservation = self.store.reserve_test(self.user, 'email', now=1000)
         interrupted = self.store.reserve_test(self.user, 'email', now=1100)
@@ -597,7 +598,7 @@ class NotificationSettingTests(unittest.TestCase):
         self.assertEqual(self.store.reserve_test(self.user, 'email', now=1300).state, 'review')
 
     def test_late_definite_completion_records_proof_without_replaying_an_interrupted_test(self):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("INSERT INTO email_recipients VALUES ('shared@example.test',1)")
         reservation = self.store.reserve_test(self.user, 'email', now=1000)
         self.assertEqual(self.store.reserve_test(self.user, 'email', now=1100).state, 'review')
@@ -606,17 +607,17 @@ class NotificationSettingTests(unittest.TestCase):
         self.assertFalse(self.store.complete_test(reservation.id, notifications.Outcome('review', 'email_uncertain'), now=1102))
 
     def test_smtp_reservation_rechecks_saved_profile_address_before_transmission(self):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("INSERT INTO email_recipients VALUES ('shared@example.test',1)")
             db.execute("INSERT INTO email_recipients VALUES ('new@example.test',1)")
         reservation = self.store.reserve_test(self.user, 'email', now=1000)
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE user_profiles SET email='new@example.test' WHERE plex_id='user'")
         self.assertIsNone(self.store.email_test_recipient(self.user, reservation_id=reservation.id))
         self.assertFalse(self.store.test_views(self.user)[0]['current'])
 
     def test_test_schema_upgrade_preserves_prior_receipts_without_assuming_current_credentials(self):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute('DROP TABLE notification_test_attempts')
             db.execute('''CREATE TABLE notification_test_attempts(id TEXT PRIMARY KEY,user_id TEXT,kind TEXT,
                 credential_scope TEXT,reserved_at REAL,finished_at REAL,state TEXT,error_code TEXT,request_id TEXT)''')
@@ -629,7 +630,7 @@ class NotificationSettingTests(unittest.TestCase):
     def test_credential_scope_upgrade_carries_a_valid_prior_application_quota_hold(self):
         self.install()
         self.preferences()
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE notification_provider_generations SET generation='old-opaque-generation' WHERE provider='pushover'")
             db.execute("INSERT INTO notification_cooldowns VALUES ('pushover','old-opaque-generation',4000)")
         generation = self.store.synchronize(now=1000)

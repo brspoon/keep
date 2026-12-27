@@ -68,6 +68,10 @@
     return !item.closest('[hidden]') && (!closed || closed.querySelector('summary') === item);
   });
   const failure = message => {
+    if (content.querySelector('form') && window.showToast) {
+      window.showToast(message, 'error');
+      return;
+    }
     let error = content.querySelector('.request-error');
     if (!error) {
       error = document.createElement('p');
@@ -90,6 +94,11 @@
     content.innerHTML = html;
     if (!content.querySelector('form[data-notification-channel]')) throw Error('Missing form');
     bind(content);
+    const error = content.querySelector('.error');
+    if (error && window.showToast) {
+      error.hidden = true;
+      window.showToast(error.textContent.trim(), 'error');
+    }
     return Boolean(content.querySelector('.notice'));
   }
   trigger.addEventListener('click', async event => {

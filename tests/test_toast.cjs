@@ -20,6 +20,19 @@ test('errors never become successful save notifications',()=>{
  const f=fixture({notice:{textContent:'Saved'},error:{}});assert.equal(f.classes.has('visible'),false);
  f.context.window.showToast('Could not save',true);assert.equal(f.classes.has('error'),true);
 });
+test('errors display only the message and restore the checkmark on the next success',()=>{
+  const f=fixture();
+  for (const tone of [true, 'error']) {
+    f.context.window.showToast('Choose a library.', tone);
+    assert.equal(f.attrs['data-status'], 'error');
+    assert.equal(f.text.textContent, 'Choose a library.');
+    assert.equal(f.icon.textContent, '');
+    assert.equal(f.icon.hidden, true);
+    f.context.window.showToast('Saved.');
+    assert.equal(f.icon.hidden, false);
+    assert.equal(f.icon.textContent, '✓');
+  }
+});
 test('refresh confirmation is consumed once and only on the matching recent page',()=>{
  const pending={message:'Keep extended by 30 days',path:'/kept',at:Date.now()};
  const f=fixture({pending});assert.equal(f.text.textContent,pending.message);assert.equal(f.stored(),null);
@@ -45,4 +58,13 @@ test('persistent server errors suppress a pending successful reload toast',()=>{
  const error={hidden:false};
  const f=fixture({error,pending:{message:'Complete',path:'/kept',at:Date.now()}});
  assert.equal(error.hidden,false);assert.equal(f.classes.has('visible'),false);
+});
+test('user form validation uses an error toast even with a pending success',()=>{
+ const error={textContent:'Already linked',hasAttribute:name=>name==='data-toast-error'};
+ const f=fixture({error,notice:{textContent:'Saved'}});
+ assert.equal(f.attrs['data-status'],'error');
+ assert.equal(f.text.textContent,'Already linked');
+ assert.equal(f.icon.hidden,true);
+ assert.equal(f.icon.textContent,'');
+ assert.ok(f.classes.has('visible'));
 });

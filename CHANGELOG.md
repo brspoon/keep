@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.37.0 — 2026-12-27
+
+- Limit Leaving and Kept to the Plex libraries each person can access. Owners can choose libraries for local accounts and match Radarr and Sonarr folders to Plex libraries in Connections.
+- Convert a local account to Plex or switch someone who lost Plex access to a local account without losing their Keeps.
+- Set up email in Notifications, manage subscriptions in Users and review deliveries in Activity. Existing email subscriptions move to matching accounts.
+- After upgrading, follow the dots from the account menu to Admin. Items that need your attention include unmatched subscriptions and library folders Keep couldn’t match automatically.
+
 ## 2.36.1 — 2026-12-21
 
 - Use the system decimal library when building Python’s socket extension. No installation or configuration changes are needed.

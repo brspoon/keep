@@ -22,9 +22,6 @@ html[data-appearance="light"] body:is(.auth-ui,.setup-ui,.preferences-ui) {
   color:var(--text);
   background:var(--background);
 }
-html[data-appearance="light"] :is(input:not([type=checkbox]):not([type=radio]), select, textarea) {
-  background:var(--surface); color:var(--text); border-color:var(--border);
-}
 html[data-appearance="light"] input::placeholder { color:#6c7582; }
 html[data-appearance="light"] :is(.auth-ui .login-card,.setup-ui main,.preferences-ui main,
   .library-ui .card,.admin-ui .panel,.admin-ui .stat,.admin-ui .admin-card-list .user-card,
@@ -33,8 +30,7 @@ html[data-appearance="light"] :is(.auth-ui .login-card,.setup-ui main,.preferenc
   background:var(--surface); color:var(--text); border-color:var(--border);
   box-shadow:0 12px 34px #25324817;
 }
-html[data-appearance="light"] :is(.library-ui .view-switcher,.library-ui .count,
-  .admin-ui .user-card.is-editing .user-editor) {
+html[data-appearance="light"] :is(.library-ui .view-switcher,.library-ui .count) {
   background:var(--surface-2); color:var(--text); border-color:var(--border);
 }
 html[data-appearance="light"] .app-header .user-avatar.fallback {
@@ -89,7 +85,7 @@ html[data-appearance="light"] :is(.auth-ui .login-card,.setup-ui main,.preferenc
   box-shadow:0 20px 60px #2532481c;
 }
 html[data-appearance="light"] :is(.auth-ui .login-card p,.setup-ui p,
-  .auth-ui .login-card label,.setup-ui label,.connections-ui .field-heading,
+  .auth-ui .login-card label,.setup-ui label,.connections-ui .field-heading,.notifications-ui .field-heading,
   .management-note strong) { color:var(--muted); }
 html[data-appearance="light"] :is(.notice,.success) {
   background:#e8f5ed; border-color:#7daf8d; color:#225835;
@@ -109,10 +105,6 @@ html[data-appearance="light"] :is(.service-icon,.connection-tags > span) {
 html[data-appearance="light"] :is(.service-state[data-state=success],.setup-state.ready) { color:#256c42; }
 html[data-appearance="light"] :is(.service-state[data-state=error],.setup-state.error) { color:#aa3030; }
 html[data-appearance="light"] :is(.service-state[data-state=warning],.service-state[data-state=unknown]) { color:#855600; }
-html[data-appearance="light"] :is(.admin-create-dialog input:not([type=checkbox]),
-  .admin-ui .fields input,.admin-ui .fields select,.connections-ui input,.connections-ui select) {
-  background:var(--surface); color:var(--text); border-color:var(--border);
-}
 html[data-appearance="light"] :is(.error-action.secondary,.error-action.secondary:hover) {
   background:var(--surface); color:var(--text); border-color:var(--border);
 }
@@ -162,8 +154,8 @@ html[data-appearance="light"] :is(.auth-ui .forgot-link a, .auth-ui .footnote a,
 html[data-appearance="light"] :is(.auth-ui .plex-button, .auth-ui .local-form button:not(.local-button),
  .setup-ui button, .setup-ui .button, .onboarding-ui button,
  .connections-ui .service-actions button:not(.secondary), .connections-ui .plex-connect button,
- .connections-ui .collections button:not(.secondary), .connections-ui .seerr-link-form button:not(.secondary),
- .connections-ui .connection-section-heading button:not(.secondary), .admin-ui .save-button,
+ .connections-ui .collections button[type=submit]:not(.secondary), .connections-ui .seerr-link-form button:not(.secondary),
+ .connections-ui .connection-section-heading button:not(.secondary), .admin-ui .save-button:where(:not([data-save-state=pristine])),
  .admin-create-dialog button[type="submit"], .whats-new-done) {
  background:var(--accent); color:var(--on-accent);
 }
@@ -210,7 +202,6 @@ html[data-appearance="light"] :is(.toast .toast-check, .library-ui .toast .toast
 html[data-appearance="light"] :is(.toast.error, .library-ui .toast.error, .preferences-dialog .error) {
  background:var(--negative-surface); color:var(--negative); border-color:var(--negative-border);
 }
-html[data-appearance="light"] :is(.toast.error .toast-check, .library-ui .toast.error .toast-check) { color:var(--negative); }
 /* Disabled primary actions remain readable without implying they are available. */
 html[data-appearance="light"] :is(.preferences-dialog button.save-button, .save-button, .keep-button, .season-review, .confirm-delete):disabled {
  background:var(--surface-2); color:var(--muted); border:1px solid var(--border); opacity:1;
@@ -262,6 +253,9 @@ html .status-badge[data-status] {
   padding:3px 8px; border:1px solid var(--status-border); border-radius:7px;
   color:var(--status-text); background:var(--status-bg); font-size:11px; font-weight:600; line-height:1.5;
 }
+html .status-badge.review-badge {
+  font-weight:700; letter-spacing:.04em; white-space:nowrap;
+}
 html:root .status-indicator[data-status] { color:var(--status-text); }
 html:root :is(.toast,.library-ui .toast)[data-status] {
   color:var(--status-text); background:var(--status-bg); border-color:var(--status-border);
@@ -272,3 +266,135 @@ html:root :is(.admin-ui .status.on,.setup-state.ready) { color:var(--status-ok-t
 html:root .admin-ui .status.off { color:var(--status-neutral-text); }
 html:root :is(.admin-ui .status.warn,.setup-state.pending) { color:var(--status-warn-text); }
 html:root .setup-state.error { color:var(--status-error-text); }
+
+/* Form surfaces share the same contrast in both themes. Keep layout and
+   adornments (search icons, URL prefixes and reveal buttons) local. */
+:root body :is(input:not([type]), input[type=text], input[type=email], input[type=password],
+  input[type=url], input[type=number], input[type=date], input[type=datetime-local],
+  input[type=time], input[type=search], select:not(.keep-select-native), textarea,
+  .keep-select .keep-select-trigger) {
+  box-sizing:border-box;
+  min-height:var(--control-height);
+  background-color:var(--surface-2);
+  color:var(--text);
+  border:1px solid var(--border);
+  border-radius:var(--radius-control);
+  font-size:var(--text-body);
+  font-weight:400;
+}
+:root body .address-control :is(select,.keep-select .keep-select-trigger) { border-radius:var(--radius-control) 0 0 var(--radius-control); }
+:root body .address-control input[type=text] { border-radius:0 var(--radius-control) var(--radius-control) 0; border-left:0; }
+:root body :is(input,textarea)::placeholder { color:var(--muted); opacity:1; }
+
+:root body :is(label.permission, label.subscription, label.collection-choice, label.check-choice,
+  label.notification-choice, label.notification-review-confirm, .key-create .key-scope,
+  .notification-preferences label.choice:where(:has(input[type=checkbox])), .plex-default-options > div) {
+  box-sizing:border-box;
+  min-height:var(--control-height);
+  padding:10px var(--space-3);
+  background-color:var(--surface-2);
+  border:1px solid var(--border);
+  border-radius:var(--radius-control);
+  font-size:var(--text-label);
+  font-weight:500;
+  line-height:1.5;
+}
+:root body label.notification-choice { width:100%; }
+:root body .key-create .key-scope + .key-scope { margin-top:var(--space-2); }
+:root body .plex-default-options { gap:var(--space-2); }
+:root body :is(.appearance-choices label.choice, .security-choices label.check-choice,
+  label.collection-choice):has(input[type=radio]:checked) {
+  border-color:var(--control-accent);
+  background-color:var(--accent-soft);
+}
+:root body :is(.fields,.general-form,.local-form,.notification-field,.connection-field,.key-create)
+  label:where(:not(:has(input[type=checkbox],input[type=radio]))) {
+  font-size:var(--text-label);
+  font-weight:600;
+}
+:root body :is(.permissions legend,.key-create legend,.notification-topics legend) {
+  font-size:var(--text-label);
+  font-weight:600;
+}
+:root body :is(.permission small,.general-help,.notification-field .help,.connection-field .help) {
+  color:var(--muted);
+  font-size:var(--text-caption);
+  font-weight:400;
+  line-height:1.5;
+}
+
+/* Disabled options use muted ink without dimming the entire fieldset. */
+:root body :is(.notification-topics:disabled, .topics:disabled, .subscriptions.disabled) {
+  opacity:1;
+  color:var(--muted);
+}
+:root body :is(input,textarea):read-only { color:var(--muted); }
+:root body :is(input,select,textarea,.keep-select-trigger):disabled,
+:root body :is(label.permission,label.subscription,label.check-choice,label.notification-choice,
+  .notification-preferences label.choice):has(input:disabled) {
+  color:var(--muted);
+  cursor:not-allowed;
+}
+
+/* Keep compact icon controls and navigation outside the form action rules. */
+:root body :is(form button.save-button, .key-create button[type=submit], .job-dialog-actions button,
+  .local-form button[type=submit], form button.secondary:not(.reveal), form button.danger,
+  .user-save-row button, .service-actions button, .key-disclosure button,
+  .recipient-actions button, .notification-actions button),
+body.setup-ui main form button[type=submit] {
+  min-height:var(--control-height);
+  border-radius:var(--radius-control);
+  font-size:var(--text-body);
+  font-weight:600;
+}
+:root body :is(form button.save-button, .key-create button[type=submit], .job-dialog-actions button,
+  .local-form button[type=submit], .user-save-row button[type=submit], .service-actions button):enabled:not(
+  .secondary, .danger, .action-succeeded, [data-confirming="true"], [data-save-state=pristine]) {
+  background:var(--accent);
+  color:var(--on-accent);
+}
+:root body.admin-ui :is(form,.user-save-row,.recipient-actions,.key-disclosure,.job-dialog-actions,
+  .notification-actions) button.secondary:enabled:not(.reveal,.action-succeeded,[data-confirming="true"]) {
+  background:var(--surface);
+  color:var(--text);
+  border:1px solid var(--border);
+}
+:root body.admin-ui :is(form,.user-save-row,.recipient-actions) button.danger:not(.action-succeeded,[data-confirming="true"]) {
+  background:transparent;
+  color:var(--negative);
+  border:1px solid var(--negative-border);
+}
+:root body :is(input,textarea,select,.keep-select-trigger,form button):focus-visible {
+  outline:2px solid var(--focus);
+  outline-offset:2px;
+}
+/* One ring around the joined address. Distinguish protocol focus from the host caret. */
+.address-control:focus-within {
+  border-radius:var(--radius-control);
+  outline:2px solid var(--focus);
+  outline-offset:2px;
+}
+:root body .address-control :is(input,select,.keep-select-trigger):focus-visible {
+  outline:none;
+}
+:root body .address-control :is(select,.keep-select-trigger):focus-visible {
+  background-color:var(--accent-soft);
+  color:var(--accent-ink);
+}
+@media (hover:hover) {
+  :root body :is(input,textarea,select,.keep-select-trigger):enabled:not([readonly],[aria-invalid=true]):hover,
+  :root body :is(label.permission,label.subscription,label.check-choice,label.notification-choice,
+    .key-create .key-scope,.notification-preferences label.choice):has(input:enabled):hover {
+    border-color:var(--border-hover);
+  }
+  :root body.admin-ui :is(form,.user-save-row,.recipient-actions,.key-disclosure,.job-dialog-actions,
+    .notification-actions) button.secondary:not(.reveal,.action-succeeded,[data-confirming="true"]):enabled:hover {
+    background:var(--surface-hover);
+  }
+  :root body.admin-ui :is(form,.user-save-row,.recipient-actions) button.danger:not(.action-succeeded,[data-confirming="true"]):enabled:hover {
+    background:var(--negative-surface);
+  }
+  :root body form button.save-button:enabled:not(.action-succeeded,[data-save-state=pristine]):hover {
+    background:var(--accent-hover);
+  }
+}

@@ -9,7 +9,9 @@
     const heading = navigation.previousElementSibling;
     const title = heading?.querySelector('h2');
     toggle.textContent = currentTab.textContent;
-    toggle.setAttribute('aria-label', 'Admin sections, ' + currentTab.textContent);
+    const labelSections = () => toggle.setAttribute('aria-label', 'Admin sections, ' + currentTab.textContent +
+      (toggle.hasAttribute?.('data-owner-review') ? ', sections need review' : ''));
+    labelSections();
     const closeSections = () => toggle.setAttribute('aria-expanded', 'false');
     const layout = () => {
       const focused = document.activeElement;
@@ -50,9 +52,44 @@
       closeSections();
     });
     layout();
+    // Existing background refreshes can change a decision without navigating.
+    document.addEventListener('keep-review-changed', event => {
+      let changed = false;
+      for (const tab of links.querySelectorAll('a')) {
+        const name = tab.getAttribute('href').split('/').pop();
+        const pending = event.detail?.[name];
+        if (typeof pending !== 'boolean' || tab.hasAttribute('data-owner-review') === pending) continue;
+        tab.toggleAttribute('data-owner-review', pending);
+        if (pending) tab.setAttribute('aria-label', tab.textContent + ', needs review');
+        else tab.removeAttribute('aria-label');
+        changed = true;
+      }
+      if (!changed) return;
+      const any = Boolean(links.querySelector('a[data-owner-review]'));
+      const menu = document.querySelector('.account-toggle');
+      const admin = document.querySelector('.user-links a[href="/settings/general"]');
+      for (const link of [menu, admin, toggle]) link?.toggleAttribute('data-owner-review', any);
+      menu?.setAttribute('aria-label', any ? 'Account menu, Admin needs review' : 'Account menu');
+      if (any) admin?.setAttribute('aria-label', 'Admin, needs review');
+      else admin?.removeAttribute('aria-label');
+      labelSections();
+      layout();
+    });
     window.addEventListener('resize', layout);
     document.fonts?.ready.then(layout);
   }
+  const review = document.querySelector('[data-review-section]');
+  review?.addEventListener('click', () => {
+    const targets = Array.from(document.querySelectorAll('[data-review-target]'));
+    if (!targets.length) return;
+    for (const target of targets) {
+      if (target.tagName === 'DETAILS') target.open = true;
+    }
+    const first = targets[0];
+    const focus = first.querySelector('summary, [data-job-title]') || first;
+    focus.focus({preventScroll:true});
+    first.scrollIntoView({block:'start'});
+  });
   const creation = document.querySelector('.creation-panel');
   const search = document.querySelector('.admin-list-search');
   if (creation && search) {
@@ -85,6 +122,7 @@
             notificationToast=document.getElementById('toast');
             if(notificationToast)dialog.append(notificationToast);
           }
+          error.hidden = true;
           window.showToast(failure.message,'error');
         }
       }

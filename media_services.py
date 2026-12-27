@@ -6,6 +6,7 @@ import os
 import time
 from contextvars import ContextVar
 from contextlib import contextmanager
+from pathlib import PurePosixPath, PureWindowsPath
 
 import requests
 
@@ -102,13 +103,23 @@ def test_connection(service, settings):
 
 def discover_libraries(service, settings):
     rows = _request(service, settings, "GET", "/api/v3/rootfolder").json()
-    if not isinstance(rows, list):
+    if not isinstance(rows, list) or len(rows) > 5000:
         raise ValueError("Unexpected root-folder response")
     libraries = []
+    seen = set()
     for row in rows:
-        if not isinstance(row, dict) or not isinstance(row.get("id"), int) or not row.get("path"):
-            continue
-        path = str(row["path"]).rstrip("/\\")
+        # A partial inventory would make valid folders look deleted.
+        if (not isinstance(row, dict) or type(row.get("id")) is not int
+                or not 0 < row["id"] < 10**20 or row["id"] in seen
+                or not isinstance(row.get("path"), str) or not row["path"].strip()
+                or len(row["path"]) > 4096 or any(ord(c) < 32 for c in row["path"])):
+            raise ValueError("Invalid or duplicate root folder")
+        seen.add(row["id"])
+        raw = row["path"]
+        folder = PurePosixPath(raw) if raw.startswith("/") and not raw.startswith("//") else PureWindowsPath(raw)
+        if not folder.is_absolute() or ".." in folder.parts or raw != raw.strip():
+            raise ValueError("Invalid root-folder path")
+        path = raw.rstrip("/\\") if len(folder.parts) > 1 else raw
         label = path.replace("\\", "/").rsplit("/", 1)[-1] or f"{service.title()} {row['id']}"
         libraries.append({
             "key": f"{service}:{row['id']}", "service": service,

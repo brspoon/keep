@@ -1,6 +1,7 @@
 /* Native form submissions preserve the ordinary settings redirects and CSRF checks. */
 (() => {
-  const isNotifications = document.body.classList.contains('notifications-ui');
+  const isNotifications = document.body.classList.contains('notifications-ui') ||
+    Boolean(document.querySelector?.('[data-history="activity"]'));
   const showError = message => {
     if (!isNotifications || !message || typeof window.showToast !== 'function') return false;
     window.showToast(message, 'error');
@@ -21,17 +22,18 @@
         !group.querySelector('input:checked');
       const kind = missing && (form.querySelector('[data-collection-event="keep"]:checked') ||
         form.querySelector('[data-collection-event="media"]:checked'))?.dataset.collectionEvent;
-      error.hidden = !kind;
+      error.hidden = !kind || typeof window.showToast === 'function';
       error.textContent = kind ? error.dataset[kind] : '';
       if (kind) group.setAttribute('aria-invalid', 'true');
       else group.removeAttribute('aria-invalid');
       return !kind;
     };
-    form.addEventListener('change', () => { if (!error.hidden) validate(); });
+    form.addEventListener('change', () => { if (!error.hidden || group.getAttribute?.('aria-invalid') === 'true') validate(); });
     form.addEventListener('submit', event => {
       if (validate()) return;
       event.preventDefault();
       const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      showError(error.textContent);
       group.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'center' });
       group.querySelector('input')?.focus({ preventScroll: true });
     }, true);
@@ -41,17 +43,20 @@
     const error = form.querySelector('.subscription-error');
     const validate = () => {
       const valid = topics.some(input => !input.disabled && input.checked);
+      if (valid) form.removeAttribute?.('aria-invalid');
+      else form.setAttribute?.('aria-invalid', 'true');
       form.classList.toggle('invalid', !valid);
+      if (error) error.hidden = valid || typeof window.showToast === 'function';
       return valid;
     };
-    topics.forEach(input => input.addEventListener('change', validate));
+    topics.forEach(input => input.addEventListener('change', () => { if (form.getAttribute?.('aria-invalid') === 'true' || form.classList.contains?.('invalid')) validate(); }));
     // Validate before the shared Save handler records a pending submission.
     form.addEventListener('submit', event => {
       if (validate()) return;
       event.preventDefault();
       showError(error?.textContent?.trim() || 'Choose at least one email topic.');
       const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      error?.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'center' });
+      (form.scrollIntoView ? form : error)?.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'center' });
       topics.find(input => !input.disabled)?.focus({ preventScroll: true });
     }, true);
   });

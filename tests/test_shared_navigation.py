@@ -123,7 +123,7 @@ class SharedNavigationTests(unittest.TestCase):
     def test_post_rendered_views_refresh_with_get_without_repeating_the_action(self):
         cases = (
             ('/preferences?source=mobile', {'theme_mode': 'invalid'}, 200, '/preferences?source=mobile'),
-            ('/settings/recipients', {'action': 'add', 'email': 'invalid'}, 400, '/settings/notifications'),
+
             ('/auth/local', {'email': 'absent@example.com', 'password': 'synthetic-wrong-password'}, 401, '/'),
         )
         for path, data, status, refresh_url in cases:
@@ -151,12 +151,15 @@ class SharedNavigationTests(unittest.TestCase):
                     self.assert_navigation(response.get_data(as_text=True), '/help', library=bool(can_delete and grants))
 
     def test_creation_forms_precede_lists(self):
-        for path, creation, listing in (('/settings/users', 'Add local user', '<article class="user-card">'),
-                                        ('/settings/notifications', 'Add email recipient', '<section class="panel admin-card-list">')):
+        for path, creation, listing in (('/settings/users', 'Add local user', '<article class="user-card"'),
+                                        ):
             page = self.client.get(path).get_data(as_text=True)
             self.assertLess(page.index(creation), page.index(listing))
-            self.assertIn('class="panel creation-panel"', page)
-            self.assertIn('class="panel creation-panel" hidden', page)
+            if path == '/settings/users':
+                self.assertIn('id="local-draft" hidden', page)
+                self.assertNotIn('class="panel creation-panel"', page)
+            else:
+                self.assertIn('class="panel creation-panel" hidden', page)
             self.assertEqual(page.count('class="admin-toolbar"'), 1)
             self.assertEqual(page.count('class="admin-add-button"'), 1)
             self.assertIn('type="search" placeholder="Search ', page)
@@ -164,7 +167,7 @@ class SharedNavigationTests(unittest.TestCase):
         users = self.client.get('/settings/users').get_data(as_text=True)
         self.assertNotIn('<details class="user-card">', users)
         self.assertIn('data-user-toggle aria-expanded="false"', users)
-        self.assertIn('<article class="user-card">', users)
+        self.assertIn('<article class="user-card"', users)
         self.assertIn('class="panel admin-card-list"', users)
         self.assertIn('class="admin-card-header"', users)
         self.assertNotIn('class="user-summary"', users)

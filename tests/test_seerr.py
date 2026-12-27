@@ -221,16 +221,13 @@ class SeerrRouteTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             self.assertNotEqual(str(session['plex_user']['id']), '8')
 
-    def test_batch_form_action_survives_disabled_submit_button(self):
+    def test_requester_selection_moved_to_users(self):
         response = self.client.get('/settings/connections')
-        self.assertIn(b'name="action" value="save-seerr-links"', response.data)
-        with patch.object(seerr.Store, 'save_links') as save:
-            response = self.client.post('/settings/connections', data={
-                'action': 'save-seerr-links', 'csrf_token': 'test-csrf',
-                'seerr_scope': 'scope', 'seerr-link-local:1': '11'})
-            self.assertEqual(response.status_code, 200)
-            self.assertEqual(save.call_args.args[1], {'local:1': 11})
-            self.assertIn(b'Account links saved', response.data)
+        self.assertNotIn(b'save-seerr-links', response.data)
+        self.assertIn(b'Request history', response.data)
+        self.assertNotIn(b'name="seerr_id"', self.client.get('/settings/users').data)
+        with patch.dict('os.environ', SEERR_URL='http://seerr', SEERR_API_KEY='test'):
+            self.assertIn(b'name="seerr_id"', self.client.get('/settings/users').data)
 
     def test_owner_and_csrf_required_for_refresh_and_link(self):
         with patch.object(seerr.Store, 'refresh') as refresh, patch.object(seerr.Store, 'link') as link:
@@ -274,6 +271,9 @@ class SeerrRouteTests(unittest.TestCase):
 
     def test_library_cards_only_use_cached_permission_hints_not_requester_labels(self):
         data = {**snapshot(), 'state':'current','updated':1}
+        access = test_keep.grant_test_titles(self, 42)
+        access.library_sections = {'radarr:1': ['1']}
+        access.providers[('1', 'tmdb', '100')] = '42'
         inventory = [{'id':1,'title':'Test','tmdbId':100,'hasFile':True,'rootFolderPath':'/movies'}]
         libraries = [{'library_key':'radarr:1','service':'radarr','name':'Movies','path':'/movies'}]
         with keep.app.test_request_context('/library'):

@@ -1,5 +1,5 @@
 """Exact recovery snapshots and mutable observations from the real worker."""
-from contextlib import redirect_stdout
+from contextlib import closing, redirect_stdout
 import io
 import json
 from pathlib import Path
@@ -35,7 +35,7 @@ class PortableTrialStateTests(unittest.TestCase):
         self.root = Path(self.directory.name)
         self.database = self.root / 'keep.sqlite3'
         self.store = background_jobs.Store(self.database)
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             db.execute('CREATE TABLE portable_trial_marker (fixture_id TEXT PRIMARY KEY)')
             db.execute('INSERT INTO portable_trial_marker VALUES (?)', (fixture.FIXTURE_ID,))
             db.execute('''CREATE TABLE keep_attribution
@@ -78,7 +78,7 @@ class PortableTrialStateTests(unittest.TestCase):
             with self.subTest(column=column):
                 restored = self.root / (column + '.sqlite3')
                 portable_backup.restore(self.snapshot, restored)
-                with sqlite3.connect(restored) as db:
+                with closing(sqlite3.connect(restored)) as db, db:
                     db.execute(f'UPDATE background_jobs SET {column}=? WHERE job_id=?',
                                (value, 'seerr-history'))
                 with self.assertRaisesRegex(runner.TrialError, 'background_jobs'):
@@ -86,14 +86,14 @@ class PortableTrialStateTests(unittest.TestCase):
                                                        label='stopped recovery')
 
     def test_worker_updates_do_not_allow_keep_loss(self):
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             db.execute('DELETE FROM keep_attribution')
         with self.assertRaisesRegex(runner.TrialError, 'keep_attribution'):
             runner.Trial.compare_fingerprints(self.before, fingerprint(self.database),
                                                label='after startup', worker_started=True)
 
     def test_worker_updates_do_not_allow_observation_table_loss(self):
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             db.execute('DROP TABLE background_jobs')
         with self.assertRaisesRegex(runner.TrialError, 'removed fingerprinted tables: background_jobs'):
             runner.Trial.compare_fingerprints(self.before, fingerprint(self.database),
@@ -176,6 +176,8 @@ class PortableTrialStateTests(unittest.TestCase):
                     with redirect_stdout(before):
                         fixture.fingerprints(app)
                     app.notification_runtime().recover_after_lock()
+                    app.seerr_worker_once()
+                    app.connection_monitor_once()
                     try:
                         app.background_maintenance_once({'plex_sync': 0, 'reminder_scan': None})
                     except app.requests.ConnectionError:
@@ -204,7 +206,7 @@ class PortableTrialStateTests(unittest.TestCase):
 
     def test_notification_preferences_and_delivery_proof_survive_portable_recovery(self):
         code = textwrap.dedent('''
-            from contextlib import redirect_stdout
+            from contextlib import closing, redirect_stdout
             import io
             import json
             from pathlib import Path
@@ -269,7 +271,7 @@ class PortableTrialStateTests(unittest.TestCase):
                         for column in fixture.FINGERPRINT_COLUMNS[table]:
                             mutated = root / f'{table}-{column}.sqlite3'
                             portable_backup.restore(snapshot, mutated)
-                            with sqlite3.connect(mutated) as db:
+                            with closing(sqlite3.connect(mutated)) as db, db:
                                 row = db.execute(f'SELECT rowid,"{column}" FROM "{table}" LIMIT 1').fetchone()
                                 value = row[1]
                                 replacement = (1-value if column == 'enabled' else value+1) if isinstance(value,(int,float)) else str(value or '')+'-changed'
@@ -285,7 +287,7 @@ class PortableTrialStateTests(unittest.TestCase):
                                     raise AssertionError(f'{table}.{column} escaped recovery protection')
                     # Operational observations may add their own transition and
                     # outbox rows without weakening any protected settings/ledger.
-                    with sqlite3.connect(restored) as db:
+                    with closing(sqlite3.connect(restored)) as db, db:
                         db.execute("INSERT INTO notification_transitions VALUES ('job','keep-expiry','', 'failed',1)")
                         db.execute("INSERT INTO notification_operational_events(event_key,kind,payload_json,created_at) VALUES ('trial-new-observation','JOB_FAILED','{}',1)")
                     Trial.compare_fingerprints(before,fingerprint(recovered),label='new operational observation',

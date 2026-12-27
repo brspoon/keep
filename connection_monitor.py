@@ -30,7 +30,7 @@ def probe(service, getter, smtp_probe):
         raise ValueError('Unsupported automatic connection check')
 
 
-def run_due(store, getter, smtp_probe, logger, *, jobs=None, force=False):
+def run_due(store, getter, smtp_probe, logger, *, jobs=None, force=False, refresh_libraries=None):
     """Attempt each due service independently; never log credentials or responses."""
     completed = True
     for service in SERVICES:
@@ -45,6 +45,8 @@ def run_due(store, getter, smtp_probe, logger, *, jobs=None, force=False):
             def check():
                 try:
                     probe(service, getter, smtp_probe)
+                    if refresh_libraries and service in ('radarr', 'sonarr'):
+                        refresh_libraries(service, getter)
                     passed = True
                 except Exception:
                     passed = False

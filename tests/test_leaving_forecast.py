@@ -143,6 +143,7 @@ class MembershipTests(unittest.TestCase):
                 self.assertEqual(watched.call_args.args[1:], ('42', kind, 85))
 
     def test_kept_provider_ids_and_media_type_drive_badges(self):
+        test_keep.grant_test_titles(self, 1, 2)
         movie = {'mediaServerId': '1', 'mediaData': {'type': 'movie',
                  'providerIds': {'tmdb': ['12'], 'tvdb': ['99']}}}
         show = {'mediaServerId': '2', 'mediaData': {'type': 'show',

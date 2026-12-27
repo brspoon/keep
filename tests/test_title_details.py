@@ -103,6 +103,7 @@ class TitleDetailsTests(unittest.TestCase):
         with patch.object(keep, 'granted_library_keys', return_value={'radarr:1'}), patch.object(keep, 'media_libraries', return_value=[library]), patch.object(keep.media_services, 'get_media', return_value={'id':1,'hasFile':True,'path':'/private/movie'}):
             self.assertEqual(self.client.get('/api/title-details/radarr/1').status_code, 404)
 
+    @patch.dict('os.environ',SEERR_URL='http://seerr',SEERR_API_KEY='test')
     def test_seasons_privacy_and_failed_refresh(self):
         store = Mock()
         store.read.return_value = {'state':'unavailable','requests':[
@@ -220,6 +221,7 @@ class TitleDetailsTests(unittest.TestCase):
             self.assertEqual(store.read.call_count,2)
         title_details._cache.clear()
 
+    @patch.dict('os.environ',SEERR_URL='http://seerr',SEERR_API_KEY='test')
     def test_core_details_do_not_wait_for_optional_live_status(self):
         with patch.object(keep, 'title_forecast') as forecast, \
                 patch.object(keep, 'media_matches_active_keep') as scan:
@@ -244,7 +246,7 @@ class TitleDetailsTests(unittest.TestCase):
             response = self.client.get('/api/title-details/radarr/1?view=core')
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'Library movie', response.data)
-        self.assertIn(b'Checking Keep status and watch history', response.data)
+        self.assertIn(b'Checking Keep status', response.data)
         forecast.assert_not_called()
         scan.assert_not_called()
 

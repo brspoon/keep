@@ -1,6 +1,7 @@
 """Isolated policy tests: no Flask imports, provider requests, or email delivery."""
 import copy
 import sqlite3
+from contextlib import closing
 import sys
 import tempfile
 import threading
@@ -417,12 +418,12 @@ class PlexUserDefaultsTests(unittest.TestCase):
         preview = self.preview()
         with tempfile.TemporaryDirectory(prefix='keep-default-policy-') as directory:
             path = directory + '/policy.sqlite3'
-            with sqlite3.connect(path) as copy_db:
+            with closing(sqlite3.connect(path)) as copy_db, copy_db:
                 self.db.backup(copy_db)
             barrier, results = threading.Barrier(2), []
 
             def apply():
-                with sqlite3.connect(path, timeout=5) as db:
+                with closing(sqlite3.connect(path, timeout=5)) as db, db:
                     barrier.wait(timeout=5)
                     try:
                         defaults.apply_existing(db, ['8'], preview['generation'], SCOPE, self.libraries, [101, 102, 103])
@@ -438,7 +439,7 @@ class PlexUserDefaultsTests(unittest.TestCase):
                 thread.join(timeout=10)
                 self.assertFalse(thread.is_alive())
             self.assertCountEqual(results, ['applied', 'stale'])
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db, db:
                 self.assertEqual(defaults.user_modes(db, '8'), {'email': 'auto', 'library': 'auto'})
                 self.assertEqual(db.execute('SELECT COUNT(*) FROM user_library_permissions').fetchone()[0], 0)
 

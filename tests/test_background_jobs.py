@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import sqlite3
+from contextlib import closing
 import tempfile
 import threading
 import unittest
@@ -81,6 +82,8 @@ class BackgroundJobTests(unittest.TestCase):
                            result_fn=lambda value: ('success', f'Updated {value} accounts'))
         records = self.store.records()
         self.assertEqual(records['keep-expiry']['status'], 'failed')
+        self.assertEqual(records['keep-expiry']['result'], 'Some Keeps will be retried')
+        self.assertIn('try again automatically', self.row('keep-expiry', now=100)['result'])
         self.assertIsNone(records['keep-expiry']['last_success'])
         self.assertEqual(records['plex-access-sync']['next_run'], 1000)
         self.assertEqual(records['plex-access-sync']['result'], 'Updated 3 accounts')
@@ -171,7 +174,7 @@ class BackgroundJobTests(unittest.TestCase):
         initialize.assert_not_called()
         self.assertFalse(observer._initialized)
         self.assertEqual(path.read_bytes(), before)
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             self.assertEqual(db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall(), [])
         self.assertFalse(snapshot['worker']['available'])
         jobs = {row['id']: row for row in snapshot['jobs']}
@@ -187,7 +190,7 @@ class BackgroundJobTests(unittest.TestCase):
         claimed = self.store.claim('keep-expiry')
         self.store._retry_operations = {'queue-cleanup': {'start': ('queue-cleanup', 'deferred', 90, None)}}
         self.store._startup_recovery = True
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             before = '\n'.join(db.iterdump())
         with patch.object(self.store, '_retry_controls') as retry:
             snapshot = self.store.snapshot(self.settings.get, self.connections,
@@ -195,7 +198,7 @@ class BackgroundJobTests(unittest.TestCase):
         retry.assert_not_called()
         self.assertTrue(self.store._startup_recovery)
         self.assertIn('queue-cleanup', self.store._retry_operations)
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             self.assertEqual('\n'.join(db.iterdump()), before)
             self.assertEqual(db.execute('SELECT claimed_token FROM background_job_requests WHERE job_id=?',
                                         ('keep-expiry',)).fetchone()[0], claimed)
@@ -227,7 +230,7 @@ class BackgroundJobTests(unittest.TestCase):
 
     def test_read_only_snapshot_does_not_migrate_legacy_observations(self):
         path = Path(self.directory.name) / 'legacy-readonly.sqlite3'
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             db.execute('''CREATE TABLE background_jobs (
                 job_id TEXT PRIMARY KEY,run_token TEXT NOT NULL,started REAL NOT NULL,
                 finished REAL,last_success REAL,duration REAL,status TEXT NOT NULL,
@@ -242,7 +245,7 @@ class BackgroundJobTests(unittest.TestCase):
         observer = background_jobs.Store(path, initialize=False)
         snapshot = observer.snapshot(self.settings.get, self.connections,
                                      heartbeat_path=self.heartbeat, now=100, read_only=True)
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             self.assertEqual('\n'.join(db.iterdump()), before)
         queue = next(row for row in snapshot['jobs'] if row['id'] == 'queue-cleanup')
         self.assertEqual(queue['last_success'], background_jobs.timestamp(80))
@@ -293,7 +296,7 @@ class BackgroundJobTests(unittest.TestCase):
         self.assertEqual(row['status'], 'waiting')
         self.assertEqual(row['interval'], 21600)
         self.assertIsNone(row['next_run'])
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             self.assertIsNone(db.execute("SELECT name FROM sqlite_master WHERE name='release_checks'").fetchone())
 
     def test_stopped_worker_marks_unfinished_run_interrupted(self):
@@ -336,7 +339,7 @@ class BackgroundJobTests(unittest.TestCase):
         self.alive()
         seerr.Store(self.path)
         scope = seerr.namespace(self.settings.get)
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute('INSERT INTO seerr_refresh VALUES (?,?,?)', (scope, 300, 1))
             db.execute('INSERT INTO seerr_availability_queue VALUES (?,?,?,?)', (scope, 1, 200, 1))
             db.execute('INSERT INTO seerr_cache VALUES (?,?,?,?)', (scope, '{"private":"DO-NOT-RECORD"}', 80, 1))
@@ -359,7 +362,7 @@ class BackgroundJobTests(unittest.TestCase):
         with patch.object(background_jobs.time, 'time', return_value=80):
             self.store.run('seerr-history', lambda: None, interval=900, scope=scope)
             self.store.run('seerr-availability', lambda: None, scope=scope)
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute('INSERT INTO seerr_cache VALUES (?,?,?,0)', (scope, '{}', 80))
             db.execute('INSERT INTO seerr_refresh VALUES (?,?,0)', (scope, 980))
         self.assertEqual(self.row('seerr-history')['label'], 'Completed')
@@ -388,7 +391,7 @@ class BackgroundJobTests(unittest.TestCase):
         with patch.object(background_jobs.time, 'time', return_value=90):
             self.store.run('seerr-history', lambda: None, interval=900, scope=scope,
                            result_fn=lambda value: ('failed', 'Connection unavailable'))
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute('INSERT INTO seerr_cache VALUES (?,?,?,0)', (scope, '{}', 95))
             db.execute('INSERT INTO seerr_refresh VALUES (?,?,0)', (scope, 995))
         row = self.row('seerr-history')
@@ -417,7 +420,7 @@ class BackgroundJobTests(unittest.TestCase):
 
     def test_scope_migration_is_additive_and_preserves_legacy_regular_jobs(self):
         path = Path(self.directory.name) / 'legacy-jobs.sqlite3'
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             db.execute('''CREATE TABLE background_jobs (
                 job_id TEXT PRIMARY KEY,run_token TEXT NOT NULL,started REAL NOT NULL,
                 finished REAL,last_success REAL,duration REAL,status TEXT NOT NULL,
@@ -552,7 +555,7 @@ class BackgroundJobTests(unittest.TestCase):
             check.assert_called_once()
         self.assertNotIn('probe-radarr', self.store.pending())
         self.assertEqual(self.store.records()['probe-radarr']['next_run'], 1400)
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             self.assertEqual(db.execute("SELECT next_attempt FROM automatic_connection_checks WHERE service='radarr'").fetchone()[0], 1400)
 
     def test_seerr_cadence_edit_updates_native_schedule_and_completion(self):
@@ -562,7 +565,7 @@ class BackgroundJobTests(unittest.TestCase):
              patch.object(seerr.Client, 'snapshot', return_value=payload):
             store.refresh(self.settings.get, automatic=True)
         self.store.set_interval('seerr-history', 3600)
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             self.assertEqual(db.execute('SELECT next_attempt FROM seerr_refresh').fetchone()[0], 3700)
         with patch.object(background_jobs.time, 'time', return_value=3699), \
              patch.object(seerr.Client, 'snapshot') as fetch:
@@ -574,7 +577,7 @@ class BackgroundJobTests(unittest.TestCase):
         with patch.object(background_jobs.time, 'time', return_value=3700), \
              patch.object(seerr.Client, 'snapshot', side_effect=fetching):
             store.refresh(self.settings.get, automatic=True)
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             self.assertEqual(db.execute('SELECT next_attempt FROM seerr_refresh').fetchone()[0], 4300)
 
     def test_manual_availability_dispatch_preserves_deletion_during_io(self):
@@ -590,7 +593,7 @@ class BackgroundJobTests(unittest.TestCase):
                 scope=seerr.namespace(self.settings.get)))
             fetch.assert_called_once()
         self.assertNotIn('seerr-availability', self.store.pending())
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             self.assertEqual(db.execute('SELECT generation,due FROM seerr_availability_queue').fetchone(), (2, 130))
 
     def test_busy_seerr_lock_keeps_manual_request_ready_without_bypassing_native_retry(self):
@@ -636,7 +639,7 @@ class BackgroundJobTests(unittest.TestCase):
                     observed.append(locked)
                     if locked:
                         # A save cannot commit between this read and its write.
-                        with original_connect(self.path, timeout=0) as writer:
+                        with closing(original_connect(self.path, timeout=0)) as writer, writer:
                             with self.assertRaises(sqlite3.OperationalError):
                                 writer.execute('BEGIN IMMEDIATE')
                 return proxy.connection.execute(query, *args)
@@ -829,7 +832,7 @@ class BackgroundJobTests(unittest.TestCase):
         with patch.object(background_jobs.time, 'time', return_value=90):
             self.store.run('seerr-history', lambda: None, scope=scope,
                            result_fn=lambda result: ('failed', 'Connection unavailable'))
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute('INSERT INTO seerr_cache VALUES (?,?,?,0)', (scope, '{}', 95))
             db.execute('INSERT INTO seerr_refresh VALUES (?,?,0)', (scope, 995))
         row = self.row('seerr-history')
@@ -913,7 +916,7 @@ class BackgroundJobTests(unittest.TestCase):
             self.assertFalse(self.store.run('connection-monitor', lambda: connection_monitor.run_due(
                 self.connections, settings.get, Mock(), Mock(), jobs=self.store), result_fn=classifier))
             self.assertEqual([call.args[0] for call in probe.call_args_list], ['sonarr'])
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             self.assertEqual(db.execute("SELECT failures,next_attempt FROM automatic_connection_checks WHERE service='radarr'").fetchone(), (1, 500))
         self.assertIn('connection-monitor', self.store.pending())
         with patch.object(background_jobs.time, 'time', return_value=500), \
@@ -952,7 +955,7 @@ class BackgroundJobTests(unittest.TestCase):
                 self.store.run('seerr-availability', lambda: native.process_availability(
                     self.settings.get, force=True), scope=scope)
             dispatch.assert_not_called()
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             self.assertIsNone(db.execute('SELECT scope FROM seerr_availability_queue').fetchone())
         self.assertTrue(self.store.requested('seerr-availability', first_attempt=True, scope=scope))
         with patch.object(seerr.Client, 'sync_availability', return_value=True) as dispatch:

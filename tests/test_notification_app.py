@@ -2,6 +2,7 @@ from dataclasses import replace
 import os
 from pathlib import Path
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -22,7 +23,7 @@ class NotificationAppTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.path = Path(self.directory.name) / 'app.sqlite3'
         self.connections = ConnectionSettings(self.path)
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.executescript('''
                 CREATE TABLE user_profiles(plex_id TEXT PRIMARY KEY,status TEXT,auth_type TEXT,plex_access TEXT,email TEXT);
                 INSERT INTO user_profiles VALUES ('owner','active','plex','active','Owner@Example.test');
@@ -62,11 +63,11 @@ class NotificationAppTests(unittest.TestCase):
         self.runtime = notifications_app.Runtime(self.helpers)
 
     def query(self, sql, args=()):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             return db.execute(sql, args).fetchall()
 
     def queue(self, media_id='1', *, collection=1, now=100, batch=None, kind=notifications.ADDED):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             return db.execute('INSERT INTO notification_queue(collection_id,media_id,kind,received_at,batch_id) VALUES (?,?,?,?,?)',
                               (collection, media_id, kind, now, batch)).lastrowid
 
@@ -90,7 +91,7 @@ class NotificationAppTests(unittest.TestCase):
     def test_uncertain_email_does_not_block_push_or_later_batches_and_keeps_reminder_claim(self):
         self.install_push()
         row_id = self.queue(kind=notifications.REMINDER)
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("INSERT INTO notification_reminders VALUES (1,'1','episode',?,100)", (row_id,))
         self.send_email.side_effect = RuntimeError('private SMTP failure')
         self.assertEqual(self.runtime.process_digest(now=100, quiet_seconds=0), 'review')
@@ -151,11 +152,11 @@ class NotificationAppTests(unittest.TestCase):
         self.install_push()
         target = next(t for t in self.runtime.destinations() if t.provider == 'pushover')
         message = self.runtime.render(target, [{'title': 'One'}])
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE user_profiles SET plex_access='revoked' WHERE plex_id='owner'")
         self.assertEqual(self.runtime.send(target, message).state, 'cancelled')
         self.send_push.assert_not_called()
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE user_profiles SET plex_access='active' WHERE plex_id='owner'")
         self.settings.save_preferences(self.owner, enabled=True, key_mode='replace', user_key='C' * 30,
             collections={1}, events=notifications.MEDIA_EVENTS, available_collections=self.selected, now=200)
@@ -166,7 +167,7 @@ class NotificationAppTests(unittest.TestCase):
         self.enable_owner_alerts()
         target = next(t for t in self.runtime.destinations() if t.provider == 'email')
         message = self.runtime.render_event(target, {'kind': 'CONNECTION_FAILED', 'entity': 'plex'})
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE user_profiles SET plex_access='revoked' WHERE plex_id='owner'")
         self.assertEqual(self.runtime.send(target, message).state, 'cancelled')
         self.send_email.assert_not_called()
@@ -186,7 +187,7 @@ class NotificationAppTests(unittest.TestCase):
         self.assertFalse(email.owner_verified)
 
     def test_stored_nonowner_operational_email_choices_are_filtered_for_delivery(self):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("INSERT INTO notification_email_events VALUES ('user@example.test',?,100)",
                        ('["MEDIA_ADDED_TO_COLLECTION","MEDIA_ABOUT_TO_BE_HANDLED","JOB_FAILED","UPDATE_AVAILABLE"]',))
         self.emails['User@Example.test'] = {1}
@@ -199,7 +200,7 @@ class NotificationAppTests(unittest.TestCase):
 
     def test_legacy_nonowner_single_event_still_delivers_both_media_events_for_selected_lists(self):
         self.emails = {'User@Example.test': {1}}
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("INSERT INTO notification_email_events VALUES ('user@example.test',?,NULL)",
                        ('["MEDIA_ADDED_TO_COLLECTION"]',))
         self.queue('leaving', kind=notifications.ADDED)
@@ -278,7 +279,7 @@ class NotificationAppTests(unittest.TestCase):
     def test_reconciliation_failure_sends_owner_alerts_and_preserves_all_media_then_raises_original(self):
         self.enable_owner_alerts()
         self.queue('unreconciled')
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("INSERT INTO notification_batches VALUES ('legacy','sent',100,'old')")
         self.queue('legacy-leftover', batch='legacy')
         before = self.query('SELECT * FROM notification_queue')
@@ -305,7 +306,7 @@ class NotificationAppTests(unittest.TestCase):
         self.assertIs(caught.exception, primary)
 
     def test_worker_recovery_imports_legacy_receipt_and_holds_inflight_without_any_send(self):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("INSERT INTO notification_batches VALUES ('legacy','sending',100,NULL)")
             db.execute("INSERT INTO notification_deliveries VALUES ('legacy','Owner@Example.test',100)")
         self.queue(batch='legacy')
@@ -313,7 +314,7 @@ class NotificationAppTests(unittest.TestCase):
         rows = self.store.snapshot(batch_id='legacy')
         self.assertEqual({(row['destination_id'], row['state']) for row in rows},
                          {('owner@example.test', 'accepted'), ('legacy-held', 'review')})
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("INSERT INTO notification_dispatches(batch_id,provider,destination_id,generation,state,created_at) VALUES ('legacy','pushover','user','gen','sending',100)")
         recovered = self.runtime.recover_after_lock(now=300)
         self.assertEqual(recovered['interrupted'], 1)
@@ -608,7 +609,7 @@ class RecordedConnectionTests(unittest.TestCase):
             path = Path(directory) / 'checks.sqlite3'
             self.assertEqual(notifications_app.recorded_connections(path), {})
             self.assertFalse(path.exists())
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db, db:
                 db.execute('CREATE TABLE unrelated(id INTEGER)')
             before = path.read_bytes()
             self.assertEqual(notifications_app.recorded_connections(path), {})
@@ -619,7 +620,7 @@ class RecordedConnectionTests(unittest.TestCase):
     def test_reads_only_fixed_connection_ids_without_running_any_probe(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'checks.sqlite3'
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db, db:
                 db.execute('CREATE TABLE automatic_connection_checks(service TEXT,fingerprint TEXT,checked REAL,failures INTEGER)')
                 db.executemany('INSERT INTO automatic_connection_checks VALUES (?,?,?,?)',
                                [('seerr', 'scope', 100, 1), ('unknown', 'other', 100, 1)])

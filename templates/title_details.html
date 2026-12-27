@@ -4,20 +4,20 @@
   {% if status_pending %}
   <div class="details-live-status" data-status-url="{{ status_url }}" aria-busy="true" aria-live="polite">
     <div class="details-facts">{% if details.runtime %}<span>{{ details.runtime }}</span>{% endif %}{% if title_status.state %}<span class="details-state-badge {{ title_status.state }}">{{ title_status.state|capitalize }}</span>{% endif %}</div>
-    <p class="details-muted" role="status">Checking Keep status and watch history…</p>
+    <p class="details-muted" role="status">Checking Keep status…</p>
   </div>
   {% else %}{% include 'title_details_status.html' %}{% endif %}
   {% if details.genres %}<p class="details-genres">{{ details.genres|join(' · ') }}</p>{% endif %}
   <p class="details-overview">{{ details.overview }}</p>
-  <section class="details-history" aria-label="Request history">
+  {% if show_requests %}<section class="details-history" aria-label="Request history">
     <h3>Request history</h3>
     {% if history.freshness != 'current' %}<p class="details-status">{{ 'Saved history is out of date.' if history.freshness == 'stale' else 'Request history is currently unavailable.' }}{% if history.names %} Last saved information is shown below.{% endif %}</p>{% endif %}
     <p>{{ history.label }}</p>
     {% if history.state == 'shared' %}<p class="details-muted">Multiple people requested this title.</p>{% endif %}
+  </section>{% endif %}
     {% if details.kind == 'tv' and details.seasons %}
     <details class="details-season-disclosure"><summary>Seasons <span>{{ details.seasons|length }}</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
     <ul class="details-seasons">{% for season in details.seasons %}<li><div class="details-season-heading"><strong>{{ 'Specials' if season.number == 0 else 'Season ' ~ season.number }}</strong>{% if season.availability %}<small>{{ season.availability }}</small>{% endif %}</div><span>{{ season.history.label }}</span></li>{% endfor %}</ul>
     </details>
     {% endif %}
-  </section>
 </div>

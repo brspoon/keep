@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -51,7 +52,7 @@ class ReleaseUpdateTests(unittest.TestCase):
                                         Response(recent, headers={'ETag': '"recent"'} if etags else {})]
 
     def row(self):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.row_factory = sqlite3.Row
             return dict(db.execute('SELECT * FROM release_checks WHERE id=1').fetchone())
 
@@ -67,7 +68,7 @@ class ReleaseUpdateTests(unittest.TestCase):
         self.assertIsNone(snapshot['update_available'])
         self.assertTrue(snapshot['can_check'])
         self.assertEqual(empty.read_bytes(), before)
-        with sqlite3.connect(empty) as db:
+        with closing(sqlite3.connect(empty)) as db, db:
             self.assertEqual(db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall(), [])
         self.factory.assert_not_called()
 
@@ -167,7 +168,7 @@ class ReleaseUpdateTests(unittest.TestCase):
 
     def test_legacy_release_cache_is_read_only_until_the_worker_migrates_and_refreshes_it(self):
         self.store.check(now=100)
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute('ALTER TABLE release_checks DROP COLUMN attempted_version')
             db.execute('ALTER TABLE release_checks DROP COLUMN checked_version')
         before = self.path.read_bytes()
@@ -220,7 +221,7 @@ class ReleaseUpdateTests(unittest.TestCase):
                          'Unrendered remote markdown')
         self.assertEqual(self.session.get.call_args_list[1].kwargs['headers']['If-None-Match'], '"recent"')
         self.assertEqual(self.store.snapshot('2.10.0', now=160)['comparison'], 'up_to_date')
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE release_checks SET latest_json='null' WHERE id=1")
         self.session.get.side_effect = [Response(status=304)]
         self.assertEqual(self.store.check(now=220, force=True)['error_code'], 'invalid_response')
@@ -277,7 +278,7 @@ class ReleaseUpdateTests(unittest.TestCase):
             with self.subTest(response=response):
                 self.session.get.side_effect = [response]
                 self.assertEqual(self.store.check(now=100, force=True)['error_code'], 'invalid_response')
-                with sqlite3.connect(self.path) as db:
+                with closing(sqlite3.connect(self.path)) as db, db:
                     db.execute('UPDATE release_checks SET last_attempt=NULL,next_attempt=0')
         self.session.get.side_effect = [Response(release())]
         with patch.object(updates.time, 'monotonic', side_effect=[0, 0, 0, updates.REQUEST_BUDGET + 1]):
@@ -290,7 +291,7 @@ class ReleaseUpdateTests(unittest.TestCase):
                 snapshot = self.store.snapshot('2.10.0', now=now)
                 self.assertEqual(snapshot['comparison'], 'unknown')
                 self.assertTrue(snapshot['stale'])
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute('UPDATE release_checks SET last_attempt=160 WHERE id=1')
         snapshot = self.store.snapshot('2.10.0', now=220)
         self.assertEqual(snapshot['error_code'], 'check_interrupted')
@@ -299,7 +300,7 @@ class ReleaseUpdateTests(unittest.TestCase):
     def test_interrupted_reservations_are_detected_after_any_prior_outcome(self):
         for prior in ('never', 'failed', 'rate_limited', 'success'):
             with self.subTest(prior=prior):
-                with sqlite3.connect(self.path) as db:
+                with closing(sqlite3.connect(self.path)) as db, db:
                     db.execute('''UPDATE release_checks SET outcome=?,last_attempt=NULL,last_success=NULL,
                                   next_attempt=0,rate_limit_until=0''', (prior,))
                 self.session.get.side_effect = KeyboardInterrupt
@@ -312,7 +313,7 @@ class ReleaseUpdateTests(unittest.TestCase):
         self.session.get.side_effect = requests.ConnectionError('offline')
         self.store.check(now=1000)
         self.assertEqual(self.store.snapshot('2.10.0', now=1100)['error_code'], 'github_unavailable')
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE release_checks SET outcome='checking',last_attempt=NULL")
         snapshot = self.store.snapshot('2.10.0', now=1100)
         self.assertEqual(snapshot['status'], 'failed')
@@ -320,14 +321,14 @@ class ReleaseUpdateTests(unittest.TestCase):
 
     def test_cached_metadata_is_sanitized_and_corruption_can_be_refreshed(self):
         self.store.check(now=100)
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             latest = json.loads(self.row()['latest_json'])
             latest.update(url='https://private.example/token', private='DO-NOT-RECORD')
             db.execute('UPDATE release_checks SET latest_json=?', (json.dumps(latest),))
         snapshot = self.store.snapshot('2.9.0', now=100)
         self.assertNotIn('private.example', str(snapshot))
         self.assertNotIn('DO-NOT-RECORD', str(snapshot))
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE release_checks SET recent_json='not JSON'")
         self.assertEqual(self.store.snapshot('2.9.0', now=100)['error_code'], 'invalid_cache')
         self.succeed()

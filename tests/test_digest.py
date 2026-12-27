@@ -8,6 +8,14 @@ from test_keep import keep
 
 class DigestTests(unittest.TestCase):
     def setUp(self):
+        # This transport fixture already supplies synthetic, authorized destinations.
+        for attr, value in [('email_watermark', 0), ('plex_email_generation', '')]:
+            stub = patch.object(keep, attr, return_value=value)
+            stub.start()
+            self.addCleanup(stub.stop)
+        filtering = patch.object(keep,'filter_plex_email_items',side_effect=lambda target,items: items)
+        filtering.start()
+        self.addCleanup(filtering.stop)
         self.client = keep.app.test_client()
         keep.app.config['TESTING'] = True
         with closing(keep.attribution_db()) as db, db:

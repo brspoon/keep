@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+from contextlib import closing
 import subprocess
 import sys
 import tempfile
@@ -63,7 +64,7 @@ class RetiredHelperStartupTests(unittest.TestCase):
         self.install_id=str(uuid.uuid4())
         self.image={'index_digest':'sha256:'+'a'*64,'native_digest':'sha256:'+'b'*64,
                     'image_id':'sha256:'+'c'*64,'version':'2.26.2','revision':'d'*40,'architecture':'amd64'}
-        with sqlite3.connect(database) as db:
+        with closing(sqlite3.connect(database)) as db, db:
             db.executescript('''
                 CREATE TABLE enrollment(id INTEGER PRIMARY KEY,install_id TEXT,owner_id TEXT,epoch INTEGER,
                     image_json TEXT,target_json TEXT,helper_seen REAL,host_active_request TEXT);
@@ -96,14 +97,14 @@ class RetiredHelperStartupTests(unittest.TestCase):
         payload=self.request(identifier)
         progress={'protocol':'keep.maintenance.status.v1','install_id':self.install_id,'request_id':identifier,
                   'sequence':12,'phase':'recovered','result_code':'recovered'}
-        with sqlite3.connect(self.legacy/'control.sqlite3') as db:
+        with closing(sqlite3.connect(self.legacy/'control.sqlite3')) as db, db:
             db.execute('INSERT INTO operations VALUES (?,?,?,?,?,?,?)',
                 (identifier,signed(payload),hashlib.sha256(canonical(payload)).hexdigest(),'1'*64,'completed','e'*64,1000))
             db.execute('INSERT INTO progress VALUES (?,?,?)',(identifier,12,signed(progress)))
         recovery=self.legacy/'recovery'/identifier
         recovery.mkdir(parents=True,mode=0o700);recovery.parent.chmod(0o700)
         snapshot=recovery/'database.sqlite3'
-        with sqlite3.connect(snapshot) as db:
+        with closing(sqlite3.connect(snapshot)) as db, db:
             db.execute('CREATE TABLE protected_fixture(value TEXT)')
             db.execute("INSERT INTO protected_fixture VALUES ('retained')")
         snapshot.chmod(0o600)

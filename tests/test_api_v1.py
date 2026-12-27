@@ -433,10 +433,12 @@ class ApiV1Tests(unittest.TestCase):
             self.assertNotIn(row['secret_hash'], current['description'])
             db.execute('''INSERT INTO activity_log(actor_id,actor_name,action,description)
                 VALUES (?,?,?,?)''', ('7', 'Old Profile Alias', 'api-key-create', 'API key ' + row['id']))
-        history = self.client.get('/settings/activity?filter=api').get_data(as_text=True)
-        self.assertIn('Created API key “audit integration”', history)
-        self.assertIn('Browser Alias', history)
-        self.assertNotIn(row['id'], history)
+        for suffix in ('', '?filter=api'):
+            with self.subTest(filter=suffix):
+                history = self.client.get('/settings/activity' + suffix).get_data(as_text=True)
+                self.assertIn('Created API key “audit integration”', history)
+                self.assertIn('Browser Alias', history)
+                self.assertNotIn(row['id'], history)
 
     def test_key_revoke_and_atomic_rotation_invalidate_old_secret(self):
         old = self.make_key()
@@ -637,7 +639,25 @@ class ApiV1Tests(unittest.TestCase):
                 item['addDate'] = date
                 self.assertIsNone(self.auth(token, path='/api/v1/media/1:42').json['data']['entered_leaving_at'])
 
+    # Exercise the inner authorization layer independently of the owner-only gate.
+    @patch.object(api_v1.ApiV1, 'key_owner_allowed', lambda self, uid: True)
+    def test_member_media_filtered_before_search_and_pagination(self):
+        token = self.make_key(user_id='8', scopes=('media:read',))
+        test_keep.grant_test_titles(self, 42)
+        entries = [{'mediaServerId': mid, 'mediaData': {'title': title, 'type': 'movie'}}
+                   for mid, title in [('43', 'Hidden'), ('42', 'Visible')]]
+        with patch.object(api, 'feed', side_effect=lambda cid, kind, deadline:
+                          [] if kind == 'exclusions' else entries):
+            path = '/api/v1/media?collection_id=1&limit=1'
+            result = self.auth(token, path=path)
+            self.assertEqual([item['media_id'] for item in result.json['data']], ['42'])
+            self.assertEqual(self.auth(token, path=path + '&search=Hidden').json['data'], [])
+            self.assertEqual(self.auth(token, path='/api/v1/media/1:43').status_code, 404)
+
+    # Exercise the inner authorization layer independently of the owner-only gate.
+    @patch.object(api_v1.ApiV1, 'key_owner_allowed', lambda self, uid: True)
     def test_embedded_keep_obeys_scope_and_current_ownership(self):
+        test_keep.grant_test_titles(self, 41, 42, 43)
         self.seed_keep(user_id='7', media_id='42')
         self.seed_keep(user_id='8', media_id='43')
         entries = [{'mediaServerId': mid, 'mediaData': {'title': 'Kept', 'type': 'movie'}}
@@ -654,7 +674,10 @@ class ApiV1Tests(unittest.TestCase):
             self.assertIsNone(self.auth(member, path='/api/v1/media/1:42').json['data']['keep'])
             self.assertTrue(self.auth(member, path='/api/v1/media/1:43').json['data']['keep']['owned_by_current_user'])
 
+    # Exercise the inner authorization layer independently of the owner-only gate.
+    @patch.object(api_v1.ApiV1, 'key_owner_allowed', lambda self, uid: True)
     def test_embedded_keep_rechecks_permissions_and_attribution_after_upstream_read(self):
+        test_keep.grant_test_titles(self, 41, 42, 43)
         self.seed_keep(user_id='7', media_id='42')
         token = self.make_key(user_id='8', scopes=('media:read', 'keeps:read'))
         item = {'mediaServerId': '42', 'mediaData': {'title': 'Kept', 'type': 'movie'}}
@@ -681,7 +704,7 @@ class ApiV1Tests(unittest.TestCase):
         existing = self.make_key()
         self.assertEqual(self.auth(existing, path='/api/v1/status').json['error']['code'], 'insufficient_scope')
         member = self.make_key(user_id='8', scopes=('status:read',))
-        self.assertEqual(self.auth(member, path='/api/v1/status').json['error']['code'], 'permission_denied')
+        self.assertEqual(self.auth(member, path='/api/v1/status').json['error']['code'], 'invalid_token')
         token = self.make_key(scopes=('status:read',))
         self.assertEqual(self.client.get('/api/v1/status').status_code, 401)
         self.assertEqual(self.auth(token, path='/api/v1/status?limit=1').status_code, 400)
@@ -813,7 +836,10 @@ class ApiV1Tests(unittest.TestCase):
         self.assertTrue(get.call_args_list[1].args[0].endswith('/content/2'))
         self.assertTrue(get.call_args.kwargs['stream'])
 
+    # Exercise the inner authorization layer independently of the owner-only gate.
+    @patch.object(api_v1.ApiV1, 'key_owner_allowed', lambda self, uid: True)
     def test_keeps_are_owner_scoped_and_indefinite_permission_is_live(self):
+        test_keep.grant_test_titles(self, 41, 42, 43)
         self.seed_keep(user_id='7', media_id='41')
         self.seed_keep(user_id='8', media_id='42')
         owner_key = self.make_key(scopes=('keeps:read', 'keeps:write'))
@@ -1130,7 +1156,10 @@ class ApiV1Tests(unittest.TestCase):
         self.assertGreaterEqual(retry_after, 1)
         self.assertLessEqual(retry_after, 60)
 
+    # Exercise the inner authorization layer independently of the owner-only gate.
+    @patch.object(api_v1.ApiV1, 'key_owner_allowed', lambda self, uid: True)
     def test_manager_revocation_during_read_blocks_write_and_idempotent_replay(self):
+        test_keep.grant_test_titles(self, 41, 42, 43)
         self.seed_keep(user_id='7', media_id='41')
         with closing(keep.attribution_db()) as db, db:
             db.execute("UPDATE user_profiles SET can_remove_any=1 WHERE plex_id='8'")

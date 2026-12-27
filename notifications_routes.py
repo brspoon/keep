@@ -141,9 +141,9 @@ class Routes:
         if not enabled:
             reason = 'Enable email notifications before testing.'
         elif not configured:
-            reason = 'Set up SMTP in Connections.'
+            reason = 'Save an SMTP host and sender email address before testing.'
         elif not address:
-            reason = 'Add your account email to the email recipients.'
+            reason = 'Set up email notifications in Preferences before sending a test.'
         return {'enabled': enabled, 'configured': configured,
                 'managed': 'EMAIL_ENABLED' in os.environ,
                 'can_test': available, 'test_reason': reason}
@@ -153,9 +153,11 @@ class Routes:
         settings, actor = self._settings(), self.adapter.actor()
         with closing(self.adapter.db()) as db:
             _, owner = settings.validate_actor(actor, db)
-        allowed = notifications.EVENTS if owner else notifications.MEDIA_EVENTS
-        email_events = (settings.email_event_preferences(email_address)['events'] if email_address else notifications.MEDIA_EVENTS) & allowed
-        return {'email_events': set(email_events), 'event_labels': EVENT_LABELS}
+            email_events = (settings.email_event_preferences(email_address, db=db)['events']
+                            if email_address else notifications.MEDIA_EVENTS)
+        allowed = notifications.EVENTS if owner and actor.owner else notifications.MEDIA_EVENTS
+        return {'email_events': set(email_events & allowed),
+                'event_labels': {key: label for key, label in EVENT_LABELS.items() if key in allowed}}
 
     def pushover_context(self):
         """Saved owner delivery settings, shown only in Admin Notifications."""
@@ -174,44 +176,22 @@ class Routes:
                        row['state'] == 'reserved' and self.now() - row['reserved_at'] > pushover.REQUEST_BUDGET + 30)]
         return {'push_preferences': view, 'event_labels': EVENT_LABELS, 'test_reviews': reviews}
 
-    def _recipients(self):
-        with closing(self.adapter.db()) as db:
-            recipients = [dict(row) for row in db.execute('SELECT email,enabled FROM email_recipients ORDER BY email COLLATE NOCASE')]
-            profiles = [dict(row) for row in db.execute('SELECT plex_id,email,full_name,display_name,plex_username FROM user_profiles')]
-            subscriptions = {}
-            for row in db.execute('SELECT email,collection_id FROM recipient_subscriptions WHERE enabled=1'):
-                subscriptions.setdefault(row['email'].strip().casefold(), set()).add(row['collection_id'])
-            pending = db.execute('SELECT COUNT(*) FROM notification_queue').fetchone()[0]
-            newest = db.execute('SELECT MAX(received_at) FROM notification_queue WHERE batch_id IS NULL').fetchone()[0]
-            held = db.execute("SELECT COUNT(*) FROM notification_batches WHERE status='review'").fetchone()[0]
-        for recipient in recipients:
-            address = recipient['email'].strip().casefold()
-            names, aliases = {}, []
-            for profile in profiles:
-                if (profile['email'] or '').strip().casefold() != address:
-                    continue
-                values = [(profile[name] or '').strip() for name in ('full_name', 'display_name', 'plex_username') if (profile[name] or '').strip()]
-                if values:
-                    names.setdefault(values[0].casefold(), values[0])
-                    aliases.extend(values)
-            recipient.update(names=list(names.values()), search_text=' '.join([recipient['email'], *aliases]),
-                             subscriptions=subscriptions.get(address, set()))
-        remaining = max(0, math.ceil(newest + self.adapter.quiet_seconds - self.now())) if newest is not None else None
-        due_text = ('No email pending' if remaining is None else 'Sending soon' if remaining == 0
-                    else f'About {(remaining + 59) // 60} min remaining')
-        return {'recipients': recipients, 'pending': pending, 'held': held, 'due_text': due_text,
-                'active_recipients': sum(bool(row['enabled']) for row in recipients)}, profiles
-
-    def _delivery_rows(self, profiles, actor):
+    def _delivery_rows(self, profiles, actor, *, activity=False, review=False):
         names = {row['plex_id']: row['display_name'] or row['full_name'] or row['plex_username'] or 'Keep user'
                  for row in profiles}
         rows = []
-        records, cursor = self._core().history(actor.user_id, request.args.get('before'))
+        records, cursor = self._core().history(actor.user_id, request.args.get('before'),
+                                               activity=activity, review=review, now=self.now())
         for row in records:
+            if row['test'] == 2:
+                rows.append(dict(id=row['seq'], actor_name=row['actor_name'], description=row['description'],
+                                 occurred_at=row['occurred_at'], action=row['action'], actor_id=row['actor_id']))
+                continue
             if row['test']:
                 test = self._test_row(dict(id=row['batch_id'], kind=row['provider'], state=row['state'],
                                            request_id=row['request_id'], reserved_at=row['last_attempt'],
                                            finished_at=row['accepted_at']), actor.user_id)
+                test['stamp'] = row['stamp']
                 rows.append(test)
                 continue
             label, tone = STATE_LABELS.get(row['state'], STATE_LABELS['review'])
@@ -219,7 +199,9 @@ class Routes:
                            names.get(row['destination_id'], 'Former user') if row['provider'] == 'pushover' else row['destination_id'])
             rows.append({'batch_id': row['batch_id'], 'provider': row['provider'],
                          'destination_id': row['destination_id'], 'destination': destination,
-                         'label': label, 'tone': tone, 'when': self._when(row['accepted_at'] or row['last_attempt']),
+                         'label': label, 'tone': tone, 'stamp': row['stamp'],
+                         'when': self._when(row['accepted_at'] or row['last_attempt'] or row['stamp']),
+                         'error_code': row['error_code'] if row['error_code'] in notifications.SAFE_CODES else '',
                          'event_label': PUSH_LABELS.get(row['event_kind'], 'Leaving summary'),
                          'review_needed': row['state'] in ('review', 'rejected'),
                          'can_retry': row['destination_id'] != 'legacy-held',
@@ -243,14 +225,7 @@ class Routes:
             return denied
         try:
             settings, actor = self._settings(), self.adapter.actor()
-            context, profiles = self._recipients()
-            try:
-                rows, cursor = self._delivery_rows(profiles, actor)
-            except ValueError:
-                return self._response('Invalid delivery history position.', 400)
-            context.update(delivery_rows=rows, delivery_cursor=cursor, csrf_token=self.adapter.csrf_token())
-            if request.method == 'GET' and request.headers.get('X-Keep-History') == 'deliveries':
-                return self._response(render_template('delivery_history.html', **context))
+            context = dict(fields=self.adapter.email_fields(), url_parts={}, setup_pending=self.adapter.setup_pending())
             push = self.pushover_context()
             context.update(push, push_form=push_draft or push['push_preferences'],
                            collection_errors=COLLECTION_ERRORS, collection_error=collection_error,
@@ -264,7 +239,7 @@ class Routes:
             return self._response(STORAGE_ERROR, 503)
         notice = session.pop('notifications_notice', None) or NOTICES.get(session.pop('settings_notice', None))
         saved_provider = session.pop('notifications_open_provider', '')
-        expanded_provider = expanded_provider or saved_provider
+        expanded_provider = expanded_provider or request.args.get('provider') or saved_provider
         if expanded_provider not in notifications.PROVIDERS:
             expanded_provider = ''
         context.update(section='notifications', admin_active_path='/settings/notifications',
@@ -478,6 +453,11 @@ class Routes:
         except (sqlite3.Error, OSError, ValueError):
             return self._response('Keep could not save the review. Try again shortly.', 503)
         self.adapter.log_activity('notification-reviewed', 'Discarded notification delivery' if action == 'discard' else 'Queued notification resend')
+        if request.form.get('return_activity') == '1':
+            session['settings_notice'] = 'delivery-' + action
+            if request.form.get('return_review') == '1':
+                return redirect('/settings/activity?filter=review', code=303)
+            return redirect('/settings/activity?filter=deliveries', code=303)
         return self._redirect('Delivery discarded.' if action == 'discard' else 'Delivery queued to resend.')
 
 

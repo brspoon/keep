@@ -128,10 +128,12 @@ class PortableTests(unittest.TestCase):
     setUp = test_keep.KeepTests.setUp
 
     def test_disabled_email_returns_private_invitation_without_smtp(self):
+        with closing(keep.attribution_db()) as db, db:
+            db.execute("INSERT INTO media_libraries (library_key,service,external_id,name,path) VALUES ('radarr:1','radarr',1,'Movies','/movies')")
         with patch.dict(os.environ, EMAIL_ENABLED='false'), patch.object(keep, 'send_email') as send:
             response = self.client.post('/settings/users/local', data={
                 'csrf_token': 'test-csrf', 'email': 'portable@example.com',
-                'full_name': 'Portable User', 'display_name': 'Portable'})
+                'full_name': 'Portable User', 'display_name': 'Portable', 'library_key': test_keep.seed_local_sections()})
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'/auth/local/setup/', response.data)
         self.assertEqual(response.headers['Referrer-Policy'], 'no-referrer')
@@ -183,7 +185,7 @@ class MigrationTests(unittest.TestCase):
             dbpath = Path(directory) / 'keep.sqlite3'
             source = Path(directory) / 'legacy.py'
             source.write_text('raise RuntimeError("must not execute")\nMAINTAINERR_URL="http://legacy"\nCOLLECTIONS={9:"Legacy"}\n')
-            with sqlite3.connect(dbpath) as db:
+            with closing(sqlite3.connect(dbpath)) as db, db:
                 db.execute('CREATE TABLE user_profiles (id TEXT)')
                 db.execute("INSERT INTO user_profiles VALUES ('retained')")
             with self.assertRaises(RuntimeError):
@@ -195,7 +197,7 @@ class MigrationTests(unittest.TestCase):
             store.save({'MAINTAINERR_URL': 'http://updated'})
             migration.migrate(source, dbpath)
             self.assertEqual(store.get('MAINTAINERR_URL'), 'http://updated')
-            with sqlite3.connect(dbpath) as db:
+            with closing(sqlite3.connect(dbpath)) as db, db:
                 self.assertEqual(db.execute('SELECT id FROM user_profiles').fetchone()[0], 'retained')
 
 class FreshInstallTests(unittest.TestCase):
@@ -394,6 +396,8 @@ class RedesignedConnectionTests(unittest.TestCase):
     def test_saved_secrets_not_in_html_or_activity(self):
         with patch.object(keep, 'log_activity') as log:
             response = self.post(action='save-email', SMTP_PASSWORD_mode='replace', SMTP_PASSWORD='new-synthetic-secret')
+            self.assertEqual(response.status_code,302)
+            response = self.client.get(response.location)
         for value in (b'synthetic-secret', b'synthetic-mail', b'new-synthetic-secret'):
             self.assertNotIn(value, response.data)
         self.assertNotIn('new-synthetic-secret', str(log.call_args))
@@ -437,14 +441,15 @@ class RedesignedConnectionTests(unittest.TestCase):
     def test_connection_controls_keep_unsaved_protection_without_repeated_notes(self):
         with patch.object(keep, 'discover_collections', return_value={1: 'Movies'}):
             page = self.post(action='discover-collections').data.decode()
-        self.assertEqual(page.count('data-protect-unsaved data-saved-test'), 7)
+        self.assertEqual(page.count('data-protect-unsaved data-saved-test'), 6)
         self.assertNotIn('class="connection-test-note"', page)
         self.assertNotIn('Tests use saved settings, not edits above', page)
         self.assertNotIn('Automatic checks run in the background. Use Test', page)
         self.assertNotIn('class="page-footnote"', page)
         self.assertIn('<form method="post" data-protect-unsaved', page)
         self.assertIn('class="connection-metrics"', page)
-        self.assertIn('<h3>Account links</h3>', page)
+        self.assertNotIn('<h3>Account links</h3>', page)
+        self.assertIn('Manage local account links in', page)
         self.assertNotIn('upcoming title-details popup', page)
         self.assertNotIn('Use Test to verify connectivity now.', page)
         self.assertIn('/static/service-icons/tautulli.svg?v=', page)
@@ -478,7 +483,7 @@ class RedesignedConnectionTests(unittest.TestCase):
         def opened(page):
             return set(re.findall(r'<details[^>]*id="([^"]+)"[^>]*\sopen\s*>', page.decode()))
 
-        self.assertEqual(opened(self.post(action='save-email').data), {'email'})
+        self.assertEqual(opened(self.client.get(self.post(action='save-email').location).data), {'notification-email'})
         with patch.object(keep, 'test_plex'):
             self.assertEqual(opened(self.post(action='plex').data), {'plex'})
             self.assertEqual(opened(self.post(action='plex', open_services='plex,radarr').data), {'plex', 'radarr'})
@@ -487,6 +492,7 @@ class RedesignedConnectionTests(unittest.TestCase):
     def test_port_controls_use_numeric_text_inputs_without_native_spinners(self):
         import re
         page = self.client.get('/settings/connections').get_data(as_text=True)
+        page += self.client.get('/settings/notifications').text
         for name in ('SMTP_PORT', 'PLEX_SERVER_URL_port', 'MAINTAINERR_URL_port',
                      'RADARR_URL_port', 'SONARR_URL_port', 'SEERR_URL_port', 'TAUTULLI_URL_port'):
             control = re.search(r'<input[^>]+id="' + name + r'"[^>]*>', page).group(0)
@@ -498,8 +504,12 @@ class RedesignedConnectionTests(unittest.TestCase):
         page = self.client.get('/settings/connections').data
         for service in (b'Radarr', b'Sonarr'):
             self.assertIn(service, page)
-        self.post(action='save-radarr', RADARR_URL='http://radarr.test:7878',
-                  RADARR_API_KEY='radarr-private-key')
+        with patch.object(keep, 'job_store') as jobs, patch.object(keep.media_services, 'discover_libraries') as read:
+            self.post(action='save-radarr', RADARR_URL='http://radarr.test:7878',
+                      RADARR_API_KEY='radarr-private-key')
+            read.assert_not_called()
+            self.assertEqual([call.args[0] for call in jobs.return_value.request_run.call_args_list],
+                             ['probe-radarr', 'plex-access-sync'])
         self.assertEqual(self.store.get('RADARR_URL'), 'http://radarr.test:7878')
         self.assertEqual(self.store.get('RADARR_API_KEY'), 'radarr-private-key')
         self.assertNotIn(b'radarr-private-key', self.client.get('/settings/connections').data)
@@ -537,7 +547,7 @@ class RedesignedConnectionTests(unittest.TestCase):
         smtp.login.assert_called_once_with('synthetic-user', 'synthetic-mail')
         smtp.send_message.assert_not_called()
         smtp.sendmail.assert_not_called()
-        self.assertIn(b'No email was sent', response.data)
+        self.assertIn(b'No email was sent', self.client.get(response.location).data)
         with patch.object(keep.smtplib, 'SMTP', side_effect=keep.smtplib.SMTPAuthenticationError(535, b'synthetic-mail')):
             response = self.post(action='smtp')
         self.assertIn(b'role="alert"', response.data)

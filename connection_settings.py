@@ -189,8 +189,21 @@ class ConnectionSettings:
 
     def record_check(self, service, fingerprint, passed):
         with closing(sqlite3.connect(self.path)) as db, db:
+            now = time.time()
             db.execute('INSERT OR REPLACE INTO connection_checks VALUES (?, ?, ?, ?)',
-                       (service, fingerprint, int(passed), time.time()))
+                       (service, fingerprint, int(passed), now))
+            if passed:
+                # Let the worker independently verify a successful retest.
+                db.execute("""UPDATE automatic_connection_checks SET next_attempt=?
+                              WHERE service=? AND fingerprint=? AND failures>=2 AND next_attempt>?""",
+                           (now, service, fingerprint, now))
+
+    @staticmethod
+    def unresolved_failures(db):
+        return dict(db.execute("""SELECT a.service, a.fingerprint
+            FROM automatic_connection_checks a WHERE a.failures >= 2 AND NOT EXISTS (
+            SELECT 1 FROM connection_checks m WHERE m.service=a.service AND m.passed=1
+            AND m.fingerprint=a.fingerprint AND m.checked>=a.checked)"""))
 
     @staticmethod
     def configured(service, getter):
@@ -255,6 +268,7 @@ class ConnectionSettings:
         now = time.time() if now is None else now
         with closing(sqlite3.connect(self.path)) as db:
             checks = {row[0]: row[1:] for row in db.execute('SELECT * FROM automatic_connection_checks')}
+            unresolved = self.unresolved_failures(db)
         states = {}
         for service in SERVICE_FIELDS:
             if service == 'email' and str(getter('EMAIL_ENABLED')).lower() != 'true':
@@ -267,8 +281,10 @@ class ConnectionSettings:
                 _, checked, last_success, failures, next_attempt = checks[service]
                 tested = datetime.fromtimestamp(checked, timezone.utc)
                 overdue = now > next_attempt + max(90, self.automatic_interval(service) / 2)
-                if failures >= 2:
-                    kind, label, detail = 'error', 'Needs attention', 'Repeated automatic checks failed; the service may be unavailable.'
+                if failures >= 2 and service not in unresolved and not overdue:
+                    kind, label, detail = 'unknown', 'Pending', 'The manual test passed. Waiting for the next automatic check.'
+                elif failures >= 2 and service in unresolved:
+                    kind, label, detail = 'error', 'Checks failed', 'Repeated automatic checks failed. The service may be unavailable.'
                 elif overdue:
                     kind, label, detail = 'error', 'Overdue', 'The background check is overdue. Check the worker and service.'
                 elif failures:

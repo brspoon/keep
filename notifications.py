@@ -13,6 +13,29 @@ import re
 import sqlite3
 import time
 import uuid
+import pushover
+
+
+# The navigation count and the filtered, paged timeline must describe the
+# same pending decisions, including events older than the first page.
+UNCONFIRMED = "action IN ('media-delete-unconfirmed','season-delete-unconfirmed')"
+DELETION_REVIEW = UNCONFIRMED + """ AND NOT EXISTS
+    (SELECT 1 FROM reviewed_deletions r WHERE r.activity_id=activity_log.id)"""
+DELIVERY_REVIEW = "d.state IN ('review','rejected')"
+TEST_OWNER = "user_id=:actor AND kind IN ('notification','email')"
+TEST_REVIEW = "(state='review' OR (state='reserved' AND reserved_at<:expired))"
+
+
+def review_params(user_id, now=None):
+    return dict(actor=user_id, expired=(time.time() if now is None else now) - pushover.REQUEST_BUDGET - 30)
+
+
+def activity_review_count(db, user_id):
+    return db.execute(f"""SELECT
+        (SELECT COUNT(*) FROM activity_log WHERE {DELETION_REVIEW}) +
+        (SELECT COUNT(*) FROM notification_dispatches d WHERE {DELIVERY_REVIEW}) +
+        (SELECT COUNT(*) FROM notification_test_attempts WHERE {TEST_OWNER} AND {TEST_REVIEW})""",
+        review_params(user_id)).fetchone()[0]
 
 
 ADDED = 'MEDIA_ADDED_TO_COLLECTION'
@@ -821,38 +844,59 @@ class Store:
         self._settle(batch_id, now)
         return bool(changed)
 
-    def history(self, user_id, before=None):
+    def history(self, user_id, before=None, *, activity=False, review=False, now=None):
         """Merge owner tests and dispatches by creation time with stable ties."""
         with closing(self._connect(read_only=True)) as db:
             tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             queries = []
-            params = {}
+            params = review_params(user_id, now) if review else {}
+            if activity and 'activity_log' in tables:
+                queries.append("""SELECT unixepoch(occurred_at) AS stamp, 2 AS test, id AS seq,
+                    NULL AS batch_id, NULL AS provider, NULL AS destination_id, NULL AS state,
+                    NULL AS request_id, NULL AS last_attempt, NULL AS accepted_at, NULL AS event_kind,
+                    actor_name,description,occurred_at,NULL AS error_code,actor_id,action FROM activity_log""")
+                if review:
+                    queries[-1] += ' WHERE ' + DELETION_REVIEW
             if 'notification_dispatches' in tables:
                 queries.append("""SELECT d.created_at AS stamp, 0 AS test, d.rowid AS seq,
                     d.batch_id, d.provider, d.destination_id, d.state, d.request_id,
-                    d.last_attempt, d.accepted_at, e.kind AS event_kind
+                    d.last_attempt, d.accepted_at, e.kind AS event_kind,
+                    NULL AS actor_name,NULL AS description,NULL AS occurred_at,d.error_code,
+                    NULL AS actor_id,NULL AS action
                     FROM notification_dispatches d LEFT JOIN notification_operational_events e
                     ON e.batch_id=d.batch_id""")
+                if review:
+                    queries[-1] += ' WHERE ' + DELIVERY_REVIEW
             if 'notification_test_attempts' in tables:
                 queries.append("""SELECT reserved_at AS stamp, 1 AS test, rowid AS seq,
                     id AS batch_id, kind AS provider, user_id AS destination_id, state, request_id,
-                    reserved_at AS last_attempt, finished_at AS accepted_at, NULL AS event_kind
-                    FROM notification_test_attempts WHERE user_id=:actor AND kind IN ('notification','email')""")
+                    reserved_at AS last_attempt, finished_at AS accepted_at, NULL AS event_kind,
+                    NULL AS actor_name,NULL AS description,NULL AS occurred_at,NULL AS error_code,
+                    NULL AS actor_id,NULL AS action FROM notification_test_attempts WHERE """ + TEST_OWNER)
+                if review:
+                    queries[-1] += ' AND ' + TEST_REVIEW
                 params['actor'] = user_id
             if not queries:
                 return [], None
-            query = 'SELECT * FROM (' + ' UNION ALL '.join(queries) + ')'
+            boundary = ''
             if before:
                 if len(before) > 60:
                     raise ValueError('Invalid history cursor')
                 stamp, test, seq = before.split(':')
-                if not math.isfinite(float(stamp)) or test not in ('0', '1') or not 0 < int(seq) < 2**63:
+                if not math.isfinite(float(stamp)) or test not in (('0', '1', '2') if activity else ('0', '1')) or not 0 < int(seq) < 2**63:
                     raise ValueError('Invalid history cursor')
                 params.update(stamp=float(stamp), test=int(test), seq=int(seq))
-                query += ' WHERE (stamp,test,seq) < (:stamp,:test,:seq)'
-            rows = [dict(row) for row in db.execute(query + ' ORDER BY stamp DESC,test DESC,seq DESC LIMIT 26', params)]
+                boundary = ' WHERE stamp <= :stamp AND (stamp,test,seq) < (:stamp,:test,:seq)'
+            size = 50 if activity else 25
+            params['limit'] = size + 1
+            # Each source has a fixed tie rank. Use its time index and rowid
+            # to read at most one page before merging the three timelines.
+            pages = [f'SELECT * FROM (SELECT * FROM ({source}){boundary} '
+                     'ORDER BY stamp DESC,seq DESC LIMIT :limit)' for source in queries]
+            query = 'SELECT * FROM (' + ' UNION ALL '.join(pages) + ')'
+            rows = [dict(row) for row in db.execute(query + ' ORDER BY stamp DESC,test DESC,seq DESC LIMIT :limit', params)]
         cursor = None
-        if len(rows) > 25:
+        if len(rows) > size:
             rows.pop()
             last = rows[-1]
             cursor = f"{last['stamp']}:{last['test']}:{last['seq']}"

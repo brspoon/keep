@@ -1,0 +1,28 @@
+{% if user.conflict and not user.conflict.ignored %}
+<fieldset class="permissions account-conversion plex-match">
+    <legend>Review Plex account</legend>
+    <p class="match-identity"><strong>{{ user.conflict.username }}</strong> · Plex #{{ user.conflict.id }} · {{ user.conflict.email }}</p>
+    <p class="help">Choose <strong>Keep local</strong> to block sign-in with this Plex account. Converting uses Plex sign-in and libraries, removes the local password and setup links, and keeps only verified management access. Both choices preserve Keeps and history.</p>
+    <form method="post" action="/settings/users/{{ user.plex_id }}/convert" class="user-save-row">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="editor_version" value="{{ user.version }}">
+        <button class="secondary" name="decision" value="keep">Keep local</button>
+        <button type="submit" name="decision" value="plex" onclick="return confirm('Transfer this account and its Keeps to the displayed Plex identity?')">Convert to Plex</button>
+    </form>
+</fieldset>
+{% elif user.auth_type == 'plex' and user.plex_access == 'revoked' %}
+<section class="account-conversion" id="local-conversion-{{ user.plex_id }}" data-local-conversion aria-labelledby="conversion-title-{{ user.plex_id }}"{% if not converting %} hidden{% endif %}>
+    <h3 id="conversion-title-{{ user.plex_id }}" tabindex="-1">Convert to local account</h3>
+    <p class="help">{{ user_name }} will sign in with an email address and password. Their Keeps and history stay with them. {% if user.status == 'disabled' %}Access stays disabled.{% elif email_delivery_enabled %}Keep will email a setup link.{% else %}Keep will display a private setup link.{% endif %}</p>
+    <form class="fields local-fields" data-protect-unsaved method="post" action="/settings/users/{{ user.plex_id }}/convert" onsubmit="return confirm('Convert this Plex user to a local account?')">
+        <input type="hidden" name="decision" value="local">
+        {% with user=dict(user, auth_type='local', library_grants=[], plex_library_auto=false, can_delete_media=false, can_delete_any=false), creating=false %}
+        {% include 'user_fields.html' %}
+        {% endwith %}
+        <div class="user-save-row">
+            <button type="button" class="secondary" data-conversion-cancel>Cancel</button>
+            <button type="submit"{% if not policy.sections %} disabled{% endif %}>Convert to local</button>
+        </div>
+    </form>
+</section>
+{% endif %}

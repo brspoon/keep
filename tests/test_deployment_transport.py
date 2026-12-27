@@ -13,6 +13,8 @@ from urllib.parse import parse_qs, urlsplit
 from deployment_transport import cookie_policy, private_ipv4, validate_origin
 from connection_settings import ConnectionSettings
 from onboarding import Onboarding
+from contextlib import closing
+
 import test_keep
 from test_keep import keep
 
@@ -157,7 +159,7 @@ class LanHttpJourneyTests(unittest.TestCase):
         with patch.object(keep.requests, 'post') as post:
             self.assertEqual(self.client.post('/settings/connections/plex/connect').status_code, 403)
             post.assert_not_called()
-        with keep.attribution_db() as db, db:
+        with closing(keep.attribution_db()) as db, db:
             db.execute("INSERT INTO user_profiles(plex_id,plex_username,plex_checked_at) VALUES ('8','Basic',CURRENT_TIMESTAMP)")
         with self.client.session_transaction() as session:
             session['plex_user'] = {'id': '8', 'username': 'Basic'}
@@ -166,10 +168,12 @@ class LanHttpJourneyTests(unittest.TestCase):
             post.assert_not_called()
 
     def test_local_setup_link_and_password_login_work_on_lan_without_email(self):
+        with closing(keep.attribution_db()) as db, db:
+            db.execute("INSERT INTO media_libraries (library_key,service,external_id,name,path) VALUES ('radarr:1','radarr',1,'Movies','/movies')")
         with patch.dict(os.environ, EMAIL_ENABLED='false'), patch.object(keep, 'send_email') as mail:
             created = self.client.post('/settings/users/local', data={
                 'csrf_token': 'test-csrf', 'email': 'lan-member@example.test',
-                'full_name': 'LAN Member', 'display_name': 'Member'})
+                'full_name': 'LAN Member', 'display_name': 'Member', 'library_key': test_keep.seed_local_sections()})
         self.assertEqual(created.status_code, 200)
         self.assertIn('no-store', created.headers['Cache-Control'])
         self.assertEqual(created.headers['Referrer-Policy'], 'no-referrer')

@@ -1,7 +1,7 @@
 <div data-history="deliveries">
   {% for delivery in delivery_rows %}
   <article class="notification-delivery">
-    <div class="notification-delivery-main"><div class="notification-delivery-title"><strong>{{ delivery.event_label }}</strong><span class="notification-delivery-state status-badge" data-status="{{ {'success':'ok', 'warning':'warn', 'error':'error'}.get(delivery.tone, 'neutral') }}">{{ 'Delivery needs review' if delivery.review_needed else delivery.label }}</span></div>
+    <div class="notification-delivery-main"><div class="notification-delivery-title"><strong>{{ delivery.event_label }}</strong>{% if delivery.review_needed %}{% include 'review_badge.html' %}{% else %}<span class="notification-delivery-state status-badge" data-status="{{ {'success':'ok', 'warning':'warn', 'error':'error'}.get(delivery.tone, 'neutral') }}">{{ delivery.label }}</span>{% endif %}</div>
       <p>{{ 'Pushover' if delivery.provider == 'pushover' else 'Email' }} · {{ delivery.destination }}</p><time>{{ delivery.when }}</time>
     </div>
     {% if delivery.review_needed %}

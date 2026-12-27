@@ -157,17 +157,56 @@
       if (boundPermissions.has(group)) return;
       const toggle = group.querySelector('[data-library-permission-toggle]');
       const libraries = group.querySelector('[data-library-permissions]');
-      if (!toggle || !libraries) return;
+      if (group.hasAttribute?.('data-local-libraries')) {
+        boundPermissions.add(group);
+        const form = group.closest('form');
+        const email = group.querySelector('[name="add_recipient"]');
+        const selected = () => group.querySelector('[name="library_key"]:checked');
+        const updateEmail = () => {
+          if (selected()) group.removeAttribute?.('aria-invalid');
+          if (!email) return;
+          email.disabled = !selected();
+          if (email.disabled) email.checked = false;
+        };
+        form.addEventListener('change', updateEmail);
+        updateEmail();
+        form.addEventListener('submit', event => {
+          if (!selected()) {
+            event.preventDefault();
+            group.setAttribute?.('aria-invalid', 'true');
+            group.querySelector('[name="library_key"]')?.focus();
+            window.showToast('Select at least one library for this user.', 'error');
+          }
+        });
+        return;
+      }
+      if (!toggle) return;
+      const anyTitle = group.querySelector('[name="can_delete_any"]');
       boundPermissions.add(group);
       const automatic = group.querySelector('[data-plex-auto-libraries]');
-      const sync = () => {
+      const warning = group.querySelector('[data-requester-warning]');
+      let needsLink = false;
+      const sync = event => {
         if (automatic) {
           group.querySelectorAll('[data-plex-manual-permission]').forEach(input => {
             input.disabled = automatic.checked;
           });
         }
-        libraries.hidden = !toggle.checked;
-        libraries.querySelectorAll('input').forEach(input => { input.disabled = !toggle.checked || toggle.disabled; });
+        if (anyTitle) {
+          anyTitle.disabled = !toggle.checked || toggle.disabled;
+          if (!toggle.checked) anyTitle.checked = false;
+        }
+        if (warning) {
+          const link = toggle.closest('form').elements.seerr_id;
+          const missing = toggle.checked && !anyTitle.checked && !link?.value;
+          if (event && missing && !needsLink) window.showToast(warning.textContent, 'neutral');
+          needsLink = missing;
+        }
+        if (!libraries) return;
+        const local = libraries.hasAttribute?.('data-local-libraries');
+        libraries.querySelectorAll('input').forEach(input => {
+          input.disabled = toggle.disabled || (!local && !toggle.checked);
+        });
       };
       toggle.addEventListener('change', sync);
       automatic?.addEventListener('change', sync);
@@ -196,6 +235,37 @@
     }
   };
   initializeAdminUsers();
+  const draft = document.getElementById('local-draft');
+  if (draft) {
+    const add = document.querySelector('[aria-controls="local-draft"]');
+    const form = draft.querySelector('form');
+    const show = () => {
+      draft.hidden = false;
+      add.setAttribute('aria-expanded', 'true');
+      draft.scrollIntoView({block: 'start'});
+      form.elements.email.focus({preventScroll: true});
+    };
+    add.disabled = false;
+    add.addEventListener('click', show);
+    draft.querySelector('[data-cancel-draft]').addEventListener('click', () => {
+      form.reset();
+      for (const field of form.elements) {
+        if (field.type === 'checkbox') field.checked = false;
+        if (['text', 'email', 'select-one'].includes(field.type)) field.value = '';
+      }
+      form.dispatchEvent(new Event('change', {bubbles: true}));
+      draft.hidden = true;
+      add.setAttribute('aria-expanded', 'false');
+      add.focus();
+    });
+    const reopened = document.querySelector('.user-editor[data-reopen]');
+    if (!draft.hidden) show();
+    else if (reopened) {
+      const card = reopened.closest('.user-card');
+      setUserEditor(card, true);
+      card.scrollIntoView({block: 'start'});
+    }
+  }
   document.addEventListener('keep-users-updated', initializeAdminUsers);
   // Document-level validation and unsaved-change guards run before this phase.
   window.addEventListener('submit', event => {

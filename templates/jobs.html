@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="/static/keep-jobs.css?v={{ app_version }}">
 <script defer src="/static/keep-jobs.js?v={{ app_version }}"></script>
 <script defer src="/static/keep-interactions.js?v={{ app_version }}"></script>
+<script defer src="/static/keep-toast.js?v={{ app_version }}"></script>
 {% include 'shared_assets.html' %}
 </head>
 <body class="admin-ui jobs-ui">
@@ -18,14 +19,33 @@
 <div class="page-heading"><h2>Jobs</h2><p class="subtitle">Run scheduled tasks and choose how often they check for work.</p></div>
 {% include 'shared_admin_tabs.html' %}
 <p id="jobs-feedback" class="jobs-feedback{% if error %} is-error{% endif %}" role="status" aria-live="polite" aria-atomic="true" {% if not notice and not error %}hidden{% endif %}>{{ error or notice or '' }}</p>
+{% set reviews = owner_review.jobs if owner_review else [] %}
+<div class="review-note" data-worker-review {% if 'worker' not in reviews %}hidden{% endif %}>
+  <strong>Background worker needs review</strong>
+  <p>Keep hasn’t heard from the worker in over five minutes. Check that the worker is running and can access Keep’s data.</p>
+</div>
+<div class="review-note review-summary" data-job-reviews {% if not reviews or 'worker' in reviews %}hidden{% endif %}>
+  <strong>{{ reviews|length }} {{ 'job needs' if reviews|length == 1 else 'jobs need' }} review</strong>
+  <button type="button" class="secondary" data-review-section>Review jobs</button>
+</div>
 <div class="jobs-list">
   <div class="job-columns" aria-hidden="true"><span>Job</span><span>Last run</span><span>Next run</span><span>Frequency</span><span class="job-actions-heading">Actions</span></div>
   {% for job in jobs_snapshot.jobs %}
-  <article class="job-row" aria-labelledby="job-{{ job.id }}" data-job-id="{{ job.id }}" data-interval="{{ job.interval or '' }}" data-can-run="{{ 'true' if job.can_run else 'false' }}" data-editable="{{ 'true' if job.editable else 'false' }}" data-busy="{{ 'true' if job.queued or job.status == 'running' else 'false' }}" data-status="{{ job.status }}" data-last-attempt="{{ job.last_run or '' }}">
+  {% set needs_review = job.id in reviews or job.status == 'review' %}
+  <article class="job-row" {% if job.id in reviews %}data-review-target{% endif %} aria-labelledby="job-{{ job.id }}" data-job-id="{{ job.id }}" data-interval="{{ job.interval or '' }}" data-can-run="{{ 'true' if job.can_run else 'false' }}" data-editable="{{ 'true' if job.editable else 'false' }}" data-busy="{{ 'true' if job.queued or job.status == 'running' else 'false' }}" data-status="{{ job.status }}" data-last-attempt="{{ job.last_run or '' }}">
     <div class="job-summary">
-      <div class="job-title-line"><h3 id="job-{{ job.id }}" data-job-title>{{ job.title }}</h3><span class="job-status job-status-{{ job.status }}" data-job-status>{{ job.label }}</span></div>
+      <div class="job-title-line">
+        <h3 id="job-{{ job.id }}" data-job-title tabindex="-1">{{ job.title }}</h3>
+        {% if needs_review %}
+          {% with job_status_badge=true %}{% include 'review_badge.html' %}{% endwith %}
+        {% elif job.status in ('failed', 'stale', 'interrupted') %}
+          <span class="job-status job-status-{{ job.status }}" data-job-status>{{ job.label }}</span>
+        {% else %}
+          <span class="visually-hidden" data-job-status>{{ job.label }}</span>
+        {% endif %}
+      </div>
       <p class="job-description">{{ job.description }}</p>
-      <p class="job-result" data-job-result {% if job.result in ('Completed', 'No recorded run') %}hidden{% endif %}>{{ job.result }}</p>
+      <p class="job-result{% if needs_review %} review-note{% endif %}" data-job-result {% if not job.result or job.result in ('Completed', 'No recorded run') %}hidden{% endif %}>{{ job.result }}</p>
       <span class="visually-hidden" data-job-announcement role="status" aria-live="polite" aria-atomic="true"></span>
     </div>
     <dl class="job-details">

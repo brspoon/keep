@@ -48,7 +48,7 @@ class LeavingArtworkTests(unittest.TestCase):
                     response = self.client.get(f'/leaving/artwork/{item_id}')
                 self.assertEqual(response.status_code, 302)
                 self.assertEqual(response.location, 'https://images.example/poster.jpg')
-                self.assertEqual(response.headers['Cache-Control'], 'private, max-age=300')
+                self.assertEqual(response.headers['Cache-Control'], 'private, no-store')
                 self.assertTrue(get.call_args.args[0].endswith(f'/api/metadata/image/{media_type}'))
                 self.assertEqual(get.call_args.kwargs['params'], {'tmdbId': tmdb_id})
 

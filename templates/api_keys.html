@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="/static/keep-api-keys.css?v={{ app_version }}">
 <script defer src="/static/keep-api-keys.js?v={{ app_version }}"></script>
 <script defer src="/static/keep-interactions.js?v={{ app_version }}"></script>
+<script defer src="/static/keep-toast.js?v={{ app_version }}"></script>
 {% include 'shared_assets.html' %}
 </head>
 <body class="admin-ui api-keys-ui">
@@ -17,7 +18,7 @@
 <main class="page" id="main-content" tabindex="-1">
 <div class="page-heading"><h2>API keys</h2><p class="subtitle">Give each integration its own access to your Keep account.</p></div>
 {% include 'shared_admin_tabs.html' %}
-{% if notice %}<p class="{{ 'settings-error' if error else 'notice' }}" role="{{ 'alert' if error else 'status' }}">{{ notice }}</p>{% endif %}
+{% if notice %}<p {% if new_key %}data-persistent{% endif %} class="{{ 'settings-error' if error else 'notice' }}" role="{{ 'alert' if error else 'status' }}">{{ notice }}</p>{% endif %}
 {% if new_key %}
 <section class="key-disclosure" aria-labelledby="new-key-title">
 <h2 id="new-key-title">Save your new key</h2>
@@ -48,8 +49,8 @@
 <p>{{ key.scopes|join(', ') }}</p>
 <dl><dt>Expires</dt><dd>{% if key.expires_at %}<time datetime="{{ key.expires_at }}">{{ key.expires_at_display }}</time>{% else %}{{ key.expires_at_display or 'Never' }}{% endif %}</dd><dt>Last used</dt><dd>{% if key.last_used_at %}<time datetime="{{ key.last_used_at }}">{{ key.last_used_at_display }}</time>{% else %}Never{% endif %}</dd></dl>
 {% if not key.revoked_at %}<div class="key-actions">
-{% for action,label in [('rotate','Replace key'),('revoke','Revoke key')] %}{% if action == 'revoke' or key.active %}<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="key_id" value="{{ key.id }}"><input type="hidden" name="action" value="{{ action }}"><button type="submit" class="secondary">{{ label }}</button></form>{% endif %}{% endfor %}
-</div>{% if key.active %}<p class="key-action-note">Replacing a key immediately revokes its current value and keeps the same scopes and expiry.</p>{% endif %}{% else %}<div class="key-actions"><form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="key_id" value="{{ key.id }}"><input type="hidden" name="action" value="remove"><button type="submit" class="secondary">Remove key</button></form></div>{% endif %}
+{% for action,label in [('rotate','Replace key'),('revoke','Revoke key')] %}{% if action == 'revoke' or key.active %}<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="key_id" value="{{ key.id }}"><input type="hidden" name="action" value="{{ action }}"><button type="submit" class="{{ 'danger' if action == 'revoke' else 'secondary' }}">{{ label }}</button></form>{% endif %}{% endfor %}
+</div>{% if key.active %}<p class="key-action-note">Replacing a key immediately revokes its current value and keeps the same scopes and expiry.</p>{% endif %}{% else %}<div class="key-actions"><form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="key_id" value="{{ key.id }}"><input type="hidden" name="action" value="remove"><button type="submit" class="danger">Remove key</button></form></div>{% endif %}
 </article>{% else %}<p>You have no API keys yet.</p>{% endfor %}
 </section>
 </div>

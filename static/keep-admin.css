@@ -23,8 +23,14 @@
 .admin-toolbar-actions { display:flex; align-items:center; justify-content:flex-end; gap:10px; }
 .admin-toolbar-actions form { margin:0; }
 .admin-ui .admin-toolbar-actions button { min-height:48px; height:48px; padding:10px 16px; white-space:nowrap; }
-.admin-ui .admin-toolbar-actions :is(.admin-sync-button,.admin-add-button) { background:var(--accent); color:var(--on-accent); }
-.admin-ui .admin-toolbar-actions :is(.admin-sync-button,.admin-add-button):not(:disabled):hover { background:var(--accent-hover); }
+.admin-ui .admin-toolbar-actions .admin-sync-button {
+  color:var(--text); background:var(--surface);
+  border:1px solid var(--border); border-radius:var(--radius-control);
+}
+.admin-ui .admin-toolbar-actions .admin-sync-button:enabled:hover { background:var(--surface-hover); }
+.admin-ui .admin-toolbar-actions :is(.admin-sync-button,.admin-add-button) { font-size:var(--text-body); font-weight:600; }
+.admin-ui .admin-toolbar-actions .admin-add-button { background:var(--accent); color:var(--on-accent); }
+.admin-ui .admin-toolbar-actions .admin-add-button:not(:disabled):hover { background:var(--accent-hover); }
 .admin-toolbar-feedback { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:4px 10px; margin-top:8px; max-width:360px; }
 .admin-toolbar-feedback .help { margin:0; font-size:12px; }
 @media(max-width:700px) {
@@ -34,7 +40,8 @@
   .admin-ui .admin-nav a { padding:9px 2px; font-size:13px; }
   .admin-toolbar-controls { width:100%; }
   .admin-toolbar-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-  .admin-ui .admin-toolbar-actions button { width:100%; padding:10px 8px; font-size:13px; }
+  .admin-ui .admin-toolbar-actions :is(.admin-sync-button,.admin-add-button) { width:100%; padding:10px 6px; font-size:14px; }
+  .admin-ui .panel-head:has(.activity-mobile-filter) > div { width:100%; }
   .admin-toolbar-feedback { justify-content:flex-start; max-width:none; }
 }
 @media(prefers-reduced-motion:reduce) { .admin-ui .admin-nav a { transition:none; } }

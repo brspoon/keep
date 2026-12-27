@@ -4,6 +4,7 @@ def get_client_ip():
     return request.remote_addr or "unknown"
 import requests
 import threading
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from itertools import islice
 from urllib.parse import urlencode, urlsplit
@@ -19,6 +20,7 @@ import artwork_cache
 import seerr
 import connection_monitor
 import background_jobs
+from dataclasses import dataclass, field
 import release_updates
 import notifications
 import notification_settings
@@ -126,11 +128,16 @@ def release_context():
         profile = current_profile()
         if profile:
             context['theme_mode'] = profile['theme_mode']
-        context.update(plex_user=user, owner=is_owner(), capabilities=user_capabilities(),
-                       granted_libraries=granted_library_keys(), csrf_token=get_csrf_token(),
+        capabilities = user_capabilities()
+        context.update(plex_user=user, owner=is_owner(), capabilities=capabilities,
+                       granted_libraries=granted_library_keys(capabilities=capabilities), csrf_token=get_csrf_token(),
                        keep_duration_days=temporary_keep_days(),
                        announcement_version=ANNOUNCEMENT_VERSION,
                        announcement_unread=bool(profile and not announcement_seen(profile['plex_id'])))
+        if context['owner']:
+            review = owner_review_summary()
+            context.update(owner_review=review, review_sections=review.sections,
+                           mapping_review_count=review.mappings)
         context["count_scope"] = hashlib.sha256(("header:" + context["csrf_token"]).encode()).hexdigest()[:24]
     return context
 
@@ -201,6 +208,22 @@ def owner_id():
 _settings_snapshot = ContextVar('keep_settings', default=None)
 
 
+def connection_editor_fields():
+    labels = dict(zip(CONNECTION_FIELDS + EMAIL_FIELDS, (
+        'Maintainerr URL', 'Plex server URL', 'Plex machine identifier', 'Plex administrator token',
+        'Radarr URL', 'Radarr API key', 'Sonarr URL', 'Sonarr API key',
+        'Seerr URL', 'Seerr API key', 'Tautulli URL', 'Tautulli API key',
+        'Email delivery', 'SMTP host', 'SMTP port', 'SMTP encryption', 'SMTP username',
+        'SMTP password', 'Sender email address', 'Sender display name')))
+    fields = [{"name": name, "label": labels[name], "managed": name in os.environ and name not in PLEX_FIELDS,
+               "secret": name in MASKED_CONNECTION_FIELDS,
+               "removable": name in SECRETS,
+               "configured": name in MASKED_CONNECTION_FIELDS and bool(connection_value(name)),
+               "value": "" if name in MASKED_CONNECTION_FIELDS else connection_value(name)}
+              for name in CONNECTION_FIELDS + EMAIL_FIELDS]
+    return {field['name']:field for field in fields}
+
+
 def connection_value(name):
     snapshot = _settings_snapshot.get()
     fallback = globals().get(name, '')
@@ -251,15 +274,15 @@ def notification_enabled_providers():
 
 @app.before_request
 def load_settings_snapshot():
-    from flask import g
     onboarding.cleanup()
-    g.settings_context_token = _settings_snapshot.set(connection_settings.snapshot())
+    # Nested requests can share the application context (g), but not the
+    # request. Restore exactly the snapshot each request replaced.
+    request.environ['keep.settings_token'] = _settings_snapshot.set(connection_settings.snapshot())
 
 
 @app.teardown_request
 def release_settings_snapshot(error=None):
-    from flask import g
-    token = g.pop('settings_context_token', None)
+    token = request.environ.pop('keep.settings_token', None)
     if token is not None:
         _settings_snapshot.reset(token)
 
@@ -310,7 +333,37 @@ def plex_account_access_active(profile):
     return 0 <= age < PLEX_ACCESS_LEASE_SECONDS
 
 
-def remember_plex_user(user, *, access_verified=False):
+def hold_plex_identity(db, uid, username, email):
+    """Never take over an existing local account based on an email match."""
+    if uid == owner_id():
+        return False
+    matches = db.execute("""SELECT * FROM user_profiles WHERE auth_type='local'
+        AND (former_plex=? OR (?<>'' AND lower(email)=lower(?)) OR plex_conflict IS NOT NULL)""",
+        (uid, email, email)).fetchall()
+    for row in matches:
+        conflict = json.loads(row['plex_conflict'] or '{}')
+        if conflict.get('id') == uid and conflict.get('ignored'):
+            return True
+    for row in matches:
+        if row['former_plex'] == uid or (email and row['email'].lower() == email.lower()):
+            conflict = dict(id=uid, username=username, email=email)
+            db.execute('UPDATE user_profiles SET plex_conflict=? WHERE plex_id=?',
+                       (json.dumps(conflict), row['plex_id']))
+            return True
+    return False
+
+
+def plex_profile_email(db, uid, email):
+    if email and db.execute('SELECT 1 FROM user_profiles WHERE lower(email)=lower(?) AND plex_id<>?',
+                            (email,uid)).fetchone():
+        db.execute("UPDATE user_profiles SET account_review=? WHERE plex_id=?",
+                   ('Plex email already in use. Resolve the duplicate address and sync Plex again.',uid))
+        return ''
+    db.execute("UPDATE user_profiles SET account_review='' WHERE plex_id=? AND account_review LIKE 'Plex email %'", (uid,))
+    return email
+
+
+def remember_plex_user(user, *, access_verified=False, from_keep=False):
     if user.get("auth_type") == "local":
         with closing(attribution_db()) as db, db:
             db.execute("UPDATE user_profiles SET last_seen_at = CURRENT_TIMESTAMP WHERE plex_id = ?",
@@ -320,6 +373,23 @@ def remember_plex_user(user, *, access_verified=False):
         db.execute('BEGIN IMMEDIATE')
         profile = db.execute('SELECT * FROM user_profiles WHERE plex_id=?',
                              (str(user['id']),)).fetchone()
+        uid = str(user['id'])
+        if not profile and hold_plex_identity(db, uid, user.get('username',''), user.get('email') or ''):
+            return False
+        if profile and profile['auth_type'] != 'plex':
+            return False
+        if profile and from_keep:
+            # A Keep action can carry an older session address than the last verified sync.
+            user = dict(user, email=profile['email'])
+        if profile and access_verified:
+            user = dict(user, email=plex_profile_email(db, uid, user.get('email') or profile['email']))
+            if profile['email'] != user['email']:
+                retire_email(db,profile['email'],user['email'])
+        if not profile and access_verified and uid != owner_id():
+            address = plex_profile_email(db,uid,user.get('email') or '')
+            if address:
+                retire_email(db,address)
+            user = dict(user,email=address)
         expired = bool(access_verified and profile and profile['plex_access'] == 'active'
                        and not plex_account_access_active(profile))
         db.execute("""
@@ -338,6 +408,7 @@ def remember_plex_user(user, *, access_verified=False):
         """, (str(user["id"]), user.get("username") or "", user.get("email") or "",
               int(access_verified), int(access_verified), int(access_verified), int(expired)))
         if profile is None and access_verified and owner_id() and str(user['id']) != owner_id():
+            db.execute('UPDATE user_profiles SET email_watermark=? WHERE plex_id=?',(queue_watermark(db),uid))
             plex_user_defaults.enroll_new_users(db, [str(user['id'])], owner_id())
     if profile is None and access_verified and owner_id() and str(user['id']) != owner_id():
         try:
@@ -563,6 +634,7 @@ def sync_plex_user_access():
                                          owner_id=owner_id())
         return None
     proof, proof_scope, collection_rows = get_plex_library_access_snapshot(snapshot)
+    seerr_store()
     changes, imported, updated, new_ids = [], [], set(), []
     with closing(attribution_db()) as db, db:
         db.execute('BEGIN IMMEDIATE')
@@ -584,16 +656,25 @@ def sync_plex_user_access():
             user = existing[user_id]
             username, email = identity['username'], identity['email']
             if not user:
+                if hold_plex_identity(db, user_id, username, email):
+                    continue
                 db.execute("""INSERT INTO user_profiles
                     (plex_id, plex_username, email, auth_type, status, plex_access,
                      plex_checked_at, plex_sync_visible)
                     VALUES (?, ?, ?, 'plex', 'active', 'active', CURRENT_TIMESTAMP, 1)""",
                     (user_id, username, email))
+                if email and not plex_profile_email(db,user_id,email):
+                    db.execute("UPDATE user_profiles SET email='' WHERE plex_id=?",(user_id,))
+                elif email:
+                    retire_email(db,email)
+                db.execute('UPDATE user_profiles SET email_watermark=? WHERE plex_id=?',(queue_watermark(db),user_id))
                 imported.append(username)
                 new_ids.append(user_id)
                 updated.add(user_id)
             else:
-                next_email = email or user['email']
+                next_email = plex_profile_email(db, user_id, email or user['email'])
+                if user['email'] != next_email:
+                    retire_email(db,user['email'],next_email)
                 if user['plex_username'] != username or user['email'] != next_email:
                     db.execute('UPDATE user_profiles SET plex_username=?, email=? WHERE plex_id=?',
                                (username, next_email, user_id))
@@ -623,6 +704,8 @@ def sync_plex_user_access():
             scope=current_scope, collection_ids=recipient_collection_ids())
         plex_defaults_email.reconcile(db, scope=current_scope,
             collection_ids=recipient_collection_ids())
+        if proof and proof_scope == current_scope:
+            reconcile_accounts(db)
     for label in imported:
         log_activity('plex-user-discovered', f'Discovered Plex user {label}',
                      actor={'username': 'Keep access sync'})
@@ -744,7 +827,7 @@ def relative_timestamp(value):
         return f"{seconds // 60} min ago"
     if seconds < 86400:
         return f"{seconds // 3600} hr ago"
-    return f"{seconds // 86400} days ago"
+    return "1 day ago" if seconds < 172800 else f"{seconds // 86400} days ago"
 
 
 def invite_expiry_label(value):
@@ -768,7 +851,8 @@ def get_local_user_by_token(token):
 
 def is_owner():
     user = session.get("plex_user") or {}
-    return bool(owner_id()) and str(user.get("id")) == owner_id()
+    owner = owner_id()
+    return bool(owner) and str(user.get("id")) == owner
 
 
 def current_owner_session():
@@ -799,7 +883,8 @@ def can_remove_any_keep(user=None):
 def user_capabilities(user=None):
     user = user or session.get("plex_user") or {}
     user_id = str(user.get("id") or "")
-    owner = bool(owner_id()) and user_id == owner_id()
+    installation_owner = owner_id()
+    owner = bool(installation_owner) and user_id == installation_owner
     if not user_id:
         return {"owner": False, "keep_indefinitely": False,
                 "manage_any": False, "remove_any": False, "delete_media": False, "delete_any": False}
@@ -823,6 +908,254 @@ def can_keep_indefinitely(user=None):
     return user_capabilities(user)["keep_indefinitely"]
 
 
+def section_key(section):
+    return 'plex:' + connection_value('PLEX_MACHINE_IDENTIFIER') + ':' + section
+
+
+def management_configured():
+    return any(connection_settings.configured(service,connection_value) for service in ('radarr','sonarr'))
+
+
+def library_policy(db):
+    scope = plex_defaults_scope()
+    services = {name for name in ('radarr', 'sonarr')
+                if connection_settings.configured(name, connection_value)}
+    roots = [dict(row) for row in db.execute(
+        'SELECT * FROM media_libraries ORDER BY name COLLATE NOCASE, library_key')
+        if row['service'] in services]
+    catalog, matches, decisions = plex_user_defaults.mapping_snapshot(db, roots, scope)
+    sections = {section_key(k): dict(library_key=section_key(k), name=v['name'],
+                service='Movies' if v['kind']=='movie' else 'TV shows', kind=v['kind'], id=k,
+                managed=any(ids == [k] for ids in matches.values())) for k,v in (catalog or {}).items()}
+    return dict(sections=sections, roots=roots, matches=matches, services=services, scope=scope,
+                catalog=catalog, decisions=decisions,
+                seerr=connection_settings.configured('seerr', connection_value))
+
+
+@dataclass
+class OwnerReview:
+    """Owner attention indicators derived from local state. Never used for authorization."""
+
+    accounts: dict = field(default_factory=dict)
+    upgrade: int = 0
+    mappings: int = 0
+    connections: dict = field(default_factory=dict)
+    notifications: dict = field(default_factory=dict)
+    activity: int = 0
+    jobs: list = field(default_factory=list)
+
+    @property
+    def sections(self):
+        return {name: count for name, count in (
+            ('users', len(self.accounts) + bool(self.upgrade)),
+            ('connections', self.mappings + len(self.connections)),
+            ('notifications', len(self.notifications)),
+            ('activity', self.activity), ('jobs', len(self.jobs)),
+        ) if count}
+
+
+def review_libraries(policy):
+    """Cache section keys only. The header must not parse every Plex user's grants."""
+    # A suspended grant caused by an excluded or unresolved folder isn't a
+    # separate account issue. Include only services with eligible folders.
+    pending = {root['service'] for root in policy['roots']
+               if policy['decisions'].get(root['library_key'], {}).get('mode') in ('blocked', 'review')
+               or policy['decisions'].get(root['library_key'], {}).get('issue')}
+    return {key: (True if section['managed'] else
+                  None if ('radarr' if section['kind'] == 'movie' else 'sonarr') in pending else False)
+            for key, section in policy['sections'].items()}
+
+
+def account_reviews(db, sections):
+    issues = {}
+    for row in db.execute("""SELECT plex_id, auth_type, account_review, plex_conflict,
+                             local_sections, can_delete_media, status FROM user_profiles
+                             WHERE auth_type='local' OR account_review != '' OR plex_conflict != ''"""):
+        try:
+            conflict = json.loads(row['plex_conflict'] or '{}')
+            selected = sections.keys() & json.loads(row['local_sections'] or '[]')
+        except (TypeError, ValueError):
+            issues[row['plex_id']] = 'Check the saved account and library selections.'
+            continue
+        reason = row['account_review']
+        if isinstance(conflict, dict) and conflict and not conflict.get('ignored'):
+            reason = 'A Plex account matches this local user. Review the sign-in options below.'
+        elif not reason and row['auth_type'] == 'local' and sections and row['status'] != 'disabled':
+            if not selected:
+                reason = LIBRARY_REQUIRED
+            elif (row['can_delete_media'] and any(sections.values())
+                  and all(sections[key] is False for key in selected)):
+                # A pending folder match belongs under Connections. Prompt for an
+                # account change only if there is a usable alternative.
+                reason = 'Review management access. No selected library has a verified mapping.'
+        if reason:
+            issues[row['plex_id']] = reason
+    return issues
+
+
+def service_reviews(db, settings, getter, push, owner):
+    providers, connections = {}, {}
+    if getter('EMAIL_ENABLED') == 'true' and (
+            not settings.configured('email', getter) or not getter('SMTP_FROM')):
+        providers['email'] = 'Check the SMTP settings and sender address.'
+    if push['configuration_error'] or push['enabled'] and not push['configured']:
+        providers['pushover'] = push['configuration_error'] or 'Add a Pushover app token or turn off Pushover.'
+    elif push['ready'] and db.execute("""SELECT 1 FROM pushover_preferences
+            WHERE user_id=? AND enabled=1 AND user_key=''""", (owner,)).fetchone():
+        providers['pushover'] = 'Enter your Pushover user key or turn off personal delivery.'
+    for service, fingerprint in settings.unresolved_failures(db).items():
+        if service not in ('plex','maintainerr','radarr','sonarr','seerr','tautulli','email'):
+            continue
+        if (settings.configured(service, getter) and
+                fingerprint == settings.connection_fingerprint(service, getter)):
+            target = providers if service == 'email' else connections
+            target.setdefault(service, 'SMTP checks failed repeatedly. Check your email settings, save any changes, then select Test SMTP.'
+                              if service == 'email' else 'Repeated checks failed. Verify the connection settings and test again.')
+    return connections, providers
+
+
+def record_mapping_reviews(db, policy):
+    """Keep the menu inexpensive. These counts are never used to grant access."""
+    if policy['catalog'] is None:
+        return
+    counts = Counter(row['service'] for row in policy['roots']
+                     if policy['decisions'].get(row['library_key'], {}).get('issue'))
+    db.execute('''INSERT OR REPLACE INTO plex_user_default_mapping_reviews
+                  (id, scope, radarr, sonarr, sections) VALUES (1, ?, ?, ?, ?)''',
+               (policy['scope'], counts['radarr'], counts['sonarr'],
+                json.dumps(review_libraries(policy))))
+
+
+def previous_mapping_reviews(db, scope):
+    return db.execute('''SELECT radarr, sonarr FROM plex_user_default_mapping_reviews
+                         WHERE id=1 AND scope=?''', (scope,)).fetchone()
+
+
+def owner_review_summary():
+    """One read per owner request, without probes or reading the full activity history."""
+    if 'keep.review' in request.environ:
+        return request.environ['keep.review']
+    if not is_owner():
+        return OwnerReview()
+    with closing(attribution_db()) as db:
+        db.execute('BEGIN')
+        cached = db.execute("""SELECT radarr + sonarr, sections FROM plex_user_default_mapping_reviews
+                               WHERE id=1 AND scope=?""", (plex_defaults_scope(),)).fetchone()
+        if cached and cached[1] is not None:
+            mappings, sections = cached[0], json.loads(cached[1])
+        else:
+            # Before the first worker check after an upgrade.
+            policy = library_policy(db)
+            mappings = sum(bool(row['issue']) for row in policy['decisions'].values())
+            sections = review_libraries(policy)
+        review = OwnerReview(mappings=request.environ.get('keep.mapping_reviews', mappings))
+        review.accounts = account_reviews(db, sections)
+        upgrade = db.execute('SELECT unmatched FROM account_upgrade WHERE reviewed=0').fetchone()
+        review.upgrade = upgrade[0] if upgrade else 0
+        owner = owner_id()
+        review.connections, review.notifications = service_reviews(db, connection_settings,
+            connection_value, notification_settings_store().installation_view(db=db), owner)
+        review.activity = notifications.activity_review_count(db, owner)
+        review.jobs = background_jobs.job_issues(db, connection_settings, connection_value,
+            review.connections, review.notifications, heartbeat_path=DIGEST_WORKER_HEARTBEAT_PATH,
+            grace=notifications.JOB_FAILURE_GRACE_SECONDS)
+    request.environ['keep.review'] = review
+    return review
+
+
+def mapping_editor(db, service, *, save=False, policy=None):
+    policy = policy or library_policy(db)
+    roots = [dict(row) for row in policy['roots'] if row['service'] == service]
+    kind = 'movie' if service == 'radarr' else 'show'
+    choices = sorted((v for v in policy['sections'].values() if v['kind'] == kind),
+                     key=lambda item: item['name'].casefold())
+    names = Counter(item['name'].casefold() for item in choices)
+    labels = {item['id']: (f"{item['name']} (#{item['id']})" if names[item['name'].casefold()] > 1
+                           else item['name']) for item in choices}
+    scope, catalog = policy['scope'], policy['catalog']
+    ready = catalog is not None
+    for row in roots:
+        decision = policy['decisions'].get(row['library_key'])
+        if not decision:
+            ready = False
+            continue
+        row['mode'] = decision['mode']
+        row['issue'] = decision['issue']
+        row['automatic'] = ', '.join(labels[k] for k in decision['automatic'])
+    signature = [(r['library_key'], r['path'], r.get('mode')) for r in roots]
+    version = hashlib.sha256(json.dumps([scope,catalog,signature],sort_keys=True).encode()).hexdigest()
+    if save:
+        if not roots or not ready or version != request.form.get('mapping_version'):
+            raise ValueError('Refresh Plex libraries and review mappings again.')
+        overrides, edited = {}, []
+        for row in roots:
+            key = row['library_key']
+            values = request.form.getlist('map.' + key)
+            if row['mode'] == 'review' and values == ['review']:
+                continue
+            if len(values) != 1 or (values[0] not in ('auto', 'blocked') and values[0] not in labels):
+                raise ValueError('Select one compatible Plex library per folder.')
+            edited.append(row)
+            value = values[0]
+            if value == 'blocked':
+                overrides[key] = []
+            elif value != 'auto':
+                overrides[key] = [value]
+        plex_user_defaults.save_mappings(db, overrides, edited, scope)
+    reviews = sum(bool(row.get('issue')) for row in roots)
+    if not ready and roots:
+        previous = previous_mapping_reviews(db, scope)
+        reviews = previous[service] if previous else 0
+    return dict(roots=roots, choices=choices, labels=labels, version=version, ready=ready,
+                reviews=reviews)
+
+
+def mapped_roots(policy, keys):
+    return {key for key, ids in policy['matches'].items()
+            if len(ids) == 1 and section_key(ids[0]) in keys}
+
+
+def local_problem(policy, keys, manage, any_title, linked, *, require_mapping=True):
+    if not keys:
+        return LIBRARY_REQUIRED
+    if not keys <= policy['sections'].keys():
+        return 'Plex libraries changed or are unavailable. Sync Plex users and review the selections.'
+    if manage and require_mapping and not mapped_roots(policy, keys):
+        return 'Select a Plex library mapped to Radarr or Sonarr, or turn off Manage Library access.'
+    if manage and not any_title and not (linked and policy['seerr']):
+        return ('Link a Seerr account or enable Delete any title to grant Manage Library access.'
+                if policy['seerr'] else 'Enable Delete any title to grant Manage Library access without Seerr.')
+    return ''
+
+
+def editor_version(profile, grants):
+    fields = ('email','full_name','display_name','auth_type','status','can_keep_indefinitely',
+              'can_remove_any','can_delete_media','can_delete_any','local_sections','account_review','plex_conflict','plex_access','session_version')
+    return hashlib.sha256(json.dumps(([profile[k] for k in fields], sorted(grants))).encode()).hexdigest()
+
+
+def check_local_save(db, uid, keys, manage, any_title, address):
+    policy = library_policy(db)
+    if db.execute('SELECT 1 FROM user_profiles WHERE lower(email)=lower(?) AND plex_id<>?',
+                  (address,uid)).fetchone():
+        raise AccountError('Another account uses that email address.', 'email')
+    linked = db.execute('SELECT 1 FROM seerr_links WHERE keep_id=? AND scope=?',
+                        (uid,seerr.namespace(connection_value))).fetchone()
+    issue = local_problem(policy,keys,manage,any_title,linked)
+    if issue:
+        raise AccountError(issue, 'seerr_id' if issue.startswith(('Link','Enable')) else 'libraries')
+    db.execute("UPDATE user_profiles SET local_sections=?,account_review='' WHERE plex_id=?",
+               (json.dumps(sorted(keys)),uid))
+    refresh_email_choices(db,db.execute('SELECT * FROM user_profiles WHERE plex_id=?',(uid,)).fetchone())
+    return {policy['sections'][k]['id'] for k in keys}
+
+
+class AccountError(ValueError):
+    def __init__(self, message, field):
+        super().__init__(message)
+        self.field = field
+
+
 def media_libraries():
     with closing(attribution_db()) as db:
         return [dict(row) for row in db.execute(
@@ -830,19 +1163,31 @@ def media_libraries():
         )]
 
 
-def granted_library_keys(user=None):
+def granted_library_keys(user=None, *, capabilities=None):
     user = user or session.get("plex_user") or {}
     user_id = str(user.get("id") or "")
-    if not user_capabilities(user)["delete_media"]:
+    capabilities = capabilities or user_capabilities(user)
+    if not capabilities["delete_media"]:
         return set()
     with closing(attribution_db()) as db:
-        if owner_id() and user_id == owner_id():
-            return {row[0] for row in db.execute("SELECT library_key FROM media_libraries")}
+        services = {name for name in ('radarr', 'sonarr')
+                    if connection_settings.configured(name, connection_value)}
+        available = {key for key, service in db.execute("SELECT library_key, service FROM media_libraries")
+                     if service in services}
+        if capabilities.get("owner"):
+            return available
+        local = db.execute("SELECT local_sections FROM user_profiles WHERE plex_id=? AND auth_type='local'", (user_id,)).fetchone()
+        if local and local[0] is not None:
+            return mapped_roots(library_policy(db), set(json.loads(local[0])))
         manual = {row[0] for row in db.execute(
             "SELECT library_key FROM user_library_permissions WHERE user_id = ?", (user_id,)
         )}
+        if manual:
+            # Keep the owner's choices, but don't advertise or authorize
+            # unmapped folders while a Plex library can't be verified.
+            manual.intersection_update(library_policy(db)['matches'])
         automatic = automatic_plex_library_keys(db, user_id)
-        return manual | automatic
+        return (manual | automatic) & available
 
 
 def automatic_plex_library_keys(db, user_id):
@@ -855,10 +1200,10 @@ def automatic_plex_library_keys(db, user_id):
         return set()
 
 
-def plex_user_library_editor_state(db, profile, libraries):
+def plex_user_library_editor_state(db, profile, libraries, *, scope=None):
     user_id = str(profile['plex_id'])
     mode = plex_user_defaults.user_modes(db, user_id)['library']
-    scope = plex_defaults_scope()
+    scope = scope or plex_defaults_scope()
     manual = {row[0] for row in db.execute(
         'SELECT library_key FROM user_library_permissions WHERE user_id=?', (user_id,))}
     automatic = plex_user_defaults.auto_library_keys(db, user_id, scope, libraries=libraries)
@@ -869,19 +1214,49 @@ def plex_user_library_editor_state(db, profile, libraries):
     return {'mode': mode, 'manual': manual, 'automatic': automatic, 'generation': stamp}
 
 
-def refresh_media_libraries(service):
-    libraries = media_services.discover_libraries(service, connection_value)
+def queue_mapping_checks(services):
+    """Queue discovery and a fresh Plex catalog without delaying setup on optional services."""
+    configured = [key for key in ('radarr', 'sonarr') if connection_settings.configured(key, connection_value)]
+    if not configured:
+        return False
+    try:
+        jobs = job_store()
+        for service in configured:
+            if service in services:
+                jobs.request_run('probe-' + service,
+                                 scope=connection_settings.connection_fingerprint(service, connection_value))
+        if connection_settings.configured('plex', connection_value):
+            jobs.request_run('plex-access-sync')
+        return True
+    except (sqlite3.Error, OSError):
+        app.logger.warning('Library mapping refresh deferred to the next scheduled checks')
+        return False
+
+
+def refresh_media_libraries(service, getter=None):
+    getter = getter or connection_value
+    fingerprint = connection_settings.connection_fingerprint(service, getter)
+
+    def inventory(db):
+        return dict(db.execute('SELECT library_key, path FROM media_libraries WHERE service=?', (service,)))
+
+    with closing(attribution_db()) as db:
+        before = inventory(db)
+    libraries = media_services.discover_libraries(service, getter)
+    current = {library['key']: library['path'] for library in libraries}
     with closing(attribution_db()) as db, db:
-        current_keys = {library["key"] for library in libraries}
-        stale_keys = {row[0] for row in db.execute(
-            "SELECT library_key FROM media_libraries WHERE service = ?", (service,)
-        ) if row[0] not in current_keys}
-        if stale_keys:
-            placeholders = ",".join("?" for _ in stale_keys)
-            db.execute(f"DELETE FROM user_library_permissions WHERE library_key IN ({placeholders})",
-                       tuple(stale_keys))
-            db.execute(f"DELETE FROM media_libraries WHERE library_key IN ({placeholders})",
-                       tuple(stale_keys))
+        db.execute('BEGIN IMMEDIATE')
+        settings = connection_settings.snapshot()
+        fresh = lambda key: settings.get(key, globals().get(key, ''))
+        if (connection_settings.connection_fingerprint(service, fresh) != fingerprint
+                or inventory(db) != before):
+            raise ValueError('Connection or folders changed during discovery')
+        # A service can reuse a folder ID for a different path. An explicit
+        # account grant for the old folder must not transfer to its replacement.
+        changed = [(key,) for key, path in before.items() if current.get(key) != path]
+        db.executemany('DELETE FROM user_library_permissions WHERE library_key=?', changed)
+        db.executemany('DELETE FROM media_libraries WHERE library_key=?',
+                       ((key,) for key in before.keys() - current.keys()))
         for library in libraries:
             db.execute("""INSERT INTO media_libraries
                 (library_key, service, external_id, name, path, last_seen_at)
@@ -890,6 +1265,7 @@ def refresh_media_libraries(service):
                     path=excluded.path, last_seen_at=CURRENT_TIMESTAMP""",
                 (library["key"], library["service"], library["external_id"],
                  library["name"], library["path"]))
+        record_mapping_reviews(db, library_policy(db))
     return libraries
 
 
@@ -921,7 +1297,7 @@ def temporary_keep_expiry(now=None, *, days=None):
 def record_keeper(collection_id, media_id, user, duration="temporary", now=None, *, days=None):
     if duration not in {"temporary", "indefinite"}:
         raise ValueError("unsupported keep duration")
-    remember_plex_user(user)
+    remember_plex_user(user, from_keep=True)
     with closing(attribution_db()) as db, db:
         db.execute("BEGIN IMMEDIATE")
         attribution = db.execute("""
@@ -1139,7 +1515,9 @@ def plex_callback():
         "email": plex_user["email"],
         "thumb": plex_user["thumb"],
     }
-    remember_plex_user(remembered_user, access_verified=True)
+    if remember_plex_user(remembered_user, access_verified=True) is False:
+        session.clear()
+        return 'Sign-in unavailable. Contact the Keep owner to review your account.', 403
     with closing(attribution_db()) as db:
         profile = db.execute("SELECT * FROM user_profiles WHERE plex_id = ?",
                              (str(plex_user["id"]),)).fetchone()
@@ -1252,6 +1630,7 @@ def require_keep_auth():
     if invalid:
         session.clear()
         return redirect(url_for("login"))
+    g.keep_account_type = profile["auth_type"]
     g.keep_theme_mode = profile["theme_mode"]
     if stored_version is None:
         session["plex_user"]["session_version"] = profile["session_version"]
@@ -1522,6 +1901,7 @@ def render_auth_page(
 <link rel="stylesheet" href="/static/keep-ui.css?v={{ app_version }}">
 <link rel="stylesheet" href="/static/keep-theme.css?v={{ app_version }}">
 <script defer src="/static/keep-toast.js?v={{ app_version }}"></script>
+<script defer src="/static/keep-validation.js?v={{ app_version }}"></script>
 <script defer src="/static/keep-interactions.js?v={{ app_version }}"></script>
       </head>
       <body class="auth-ui">
@@ -1531,7 +1911,7 @@ def render_auth_page(
           <p class="subtitle">
             {{ message }}
           </p>
-          {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+          {% if error %}<div class="error" role="alert" data-toast-error>{{ error }}</div>{% endif %}
           {% if forgot_password %}
             {% if reset_requested %}
               <div class="success" role="status">If an active household account exists for that email address, a password-reset link is on its way.</div>
@@ -1593,10 +1973,126 @@ def ensure_recipient_subscriptions(db, email_address):
         ((email_address, collection_id) for collection_id in recipient_collection_ids()))
 
 
+def email_account(db, address):
+    if not address:
+        return None
+    rows = db.execute('SELECT * FROM user_profiles WHERE email=? COLLATE NOCASE', (address,)).fetchall()
+    if len(rows) != 1 or rows[0]['status'] != 'active' or not plex_account_access_active(rows[0]):
+        return None
+    return rows[0]
+
+
+def email_scope(db, profile):
+    """None means unverifiable. Empty means verified but no available topics."""
+    if profile is None:
+        return set()
+    ids = recipient_collection_ids()
+    if profile['plex_id'] == owner_id():
+        return set(ids)
+    scope = plex_defaults_scope()
+    catalog = plex_user_defaults.catalog(db, scope)
+    if not catalog:
+        return None
+    if profile['auth_type'] == 'local':
+        keys = set(json.loads(profile['local_sections'] or '[]'))
+        sections = {k for k in catalog if section_key(k) in keys}
+    else:
+        return plex_defaults_email.eligible_collection_ids(db, profile['plex_id'], scope=scope, collection_ids=ids)
+    matches = plex_defaults_email.collection_mappings(db, scope, ids)
+    return {cid for cid, values in matches.items() if sections.intersection(values)}
+
+
+def refresh_email_choices(db, profile):
+    address = profile['email']
+    if not address or not email_account(db,address):
+        return
+    eligible = email_scope(db,profile)
+    if eligible is None:
+        return
+    prior = json.loads(profile['email_scope'] or 'null')
+    db.execute('UPDATE user_profiles SET email_scope=? WHERE plex_id=?',
+               (json.dumps(sorted(eligible)),profile['plex_id']))
+    if prior is None or not eligible.difference(prior):
+        return
+    # Saved choices survive a loss of access. A dormant choice alone must
+    # never opt the account into an unrelated library on a later sync.
+    continuing = eligible.intersection(prior)
+    subscribed = db.execute("""SELECT s.collection_id FROM email_recipients r JOIN recipient_subscriptions s
+        ON r.email=s.email WHERE r.email=? AND r.enabled=1 AND s.enabled=1""",(address,))
+    if any(row[0] in continuing for row in subscribed):
+        db.executemany('INSERT OR IGNORE INTO recipient_subscriptions VALUES (?,?,1)',
+                       ((address,cid) for cid in eligible.difference(prior)))
+
+
+def retire_email(db, address, replacement=''):
+    if not address or address.lower() == replacement.lower():
+        return
+    tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if 'notification_dispatches' in tables:
+        db.execute("""UPDATE notification_dispatches SET state='cancelled',error_code='preferences_changed'
+            WHERE provider='email' AND destination_id=? COLLATE NOCASE AND state IN ('pending','retry','review','rejected')""",(address,))
+    if replacement:
+        retire_email(db,replacement)
+    for table in ('email_recipients','recipient_subscriptions','notification_email_events','personal_email_choices','plex_defaults_email_links'):
+        if table in tables:
+            if replacement:
+                db.execute(f'UPDATE {table} SET email=? WHERE email=? COLLATE NOCASE',(replacement,address))
+            else:
+                db.execute(f'DELETE FROM {table} WHERE email=? COLLATE NOCASE',(address,))
+
+
+def reconcile_accounts(db):
+    policy = library_policy(db)
+    record_mapping_reviews(db, policy)
+    if not policy['sections']:
+        return
+    for profile in db.execute('SELECT * FROM user_profiles').fetchall():
+        uid = profile['plex_id']
+        if profile['auth_type']=='local':
+            legacy = profile['local_sections'] is None
+            manage = bool(profile['can_delete_media'])
+            reason = profile['account_review']
+            if legacy:
+                grants = {r[0] for r in db.execute('SELECT library_key FROM user_library_permissions WHERE user_id=?',(uid,))}
+                keys = {section_key(ids[0]) for key,ids in policy['matches'].items() if key in grants and len(ids)==1} if manage else set(policy['sections'])
+                if not manage:
+                    reason = 'Review the Plex libraries assigned during the upgrade.'
+                elif mapped_roots(policy,keys) != grants:
+                    reason = 'Review library mappings before restoring Manage Library.'
+                    manage = False
+            else:
+                keys = set(json.loads(profile['local_sections']))
+            keys.intersection_update(policy['sections'])
+            if not keys:
+                reason = LIBRARY_REQUIRED
+                manage = False
+            if manage:
+                linked = db.execute('SELECT 1 FROM seerr_links WHERE scope=? AND keep_id=?',
+                                    (seerr.namespace(connection_value),uid)).fetchone() if policy['seerr'] else False
+                # A missing match suspends the effective grant in granted_library_keys.
+                # Don't rewrite existing account choices while the owner repairs it.
+                issue = local_problem(policy, keys, manage, profile['can_delete_any'], linked,
+                                      require_mapping=legacy or not policy['services'])
+                if issue:
+                    manage = False
+                    reason = issue
+            db.execute("""UPDATE user_profiles SET local_sections=?,account_review=?,can_delete_media=?,
+                can_delete_any=CASE WHEN ? THEN can_delete_any ELSE 0 END WHERE plex_id=?""",
+                (json.dumps(sorted(keys)),reason,manage,manage,uid))
+            profile = db.execute('SELECT * FROM user_profiles WHERE plex_id=?',(uid,)).fetchone()
+        refresh_email_choices(db,profile)
+
+
 def get_recipient_delivery_preferences():
     with closing(attribution_db()) as db:
-        return plex_defaults_email.delivery_preferences(db, scope=plex_defaults_scope(),
-            collection_ids=recipient_collection_ids())
+        result = {}
+        for address, in db.execute('SELECT email FROM email_recipients WHERE enabled=1'):
+            profile = email_account(db,address)
+            allowed = email_scope(db,profile)
+            if profile and (allowed or profile['plex_id']==owner_id()):
+                selected = {r[0] for r in db.execute('SELECT collection_id FROM recipient_subscriptions WHERE email=? AND enabled=1',(address,))}
+                result[address] = selected.intersection(allowed)
+        return result
 
 
 def plex_email_section_for_item(item, *, deadline=None, identity_cache=None):
@@ -1637,20 +2133,47 @@ def plex_email_section_for_item(item, *, deadline=None, identity_cache=None):
 
 
 def filter_plex_email_items(target, items):
-    scope = plex_defaults_scope()
-    deadline, identity_cache = time.monotonic() + 45, {}
-    def section_for_item(item):
-        return plex_email_section_for_item(item, deadline=deadline, identity_cache=identity_cache)
     with closing(attribution_db()) as db:
-        result = plex_defaults_email.filter_items(db, target.id, items, scope=scope,
-            section_for_item=section_for_item)
-    return result if scope == plex_defaults_scope() else []
+        profile = email_account(db,target.id)
+        allowed = email_scope(db,profile)
+        if not profile or not allowed:
+            return []
+        topics = {r[0] for r in db.execute("""SELECT collection_id FROM recipient_subscriptions
+            JOIN email_recipients USING(email) WHERE email=? AND recipient_subscriptions.enabled=1
+            AND email_recipients.enabled=1""",(target.id,))}
+        filtered = [item for item in items if item.get('collection_id') in allowed & topics]
+        if profile['plex_id'] == owner_id():
+            return filtered
+        scope = plex_defaults_scope()
+        if profile['auth_type']=='plex' and plex_defaults_email.is_auto_email(db,target.id,profile['plex_id']):
+            deadline, cache = time.monotonic()+45, {}
+            result = plex_defaults_email.filter_items(db,target.id,filtered,scope=scope,
+                section_for_item=lambda item: plex_email_section_for_item(item,deadline=deadline,identity_cache=cache))
+            return result if scope == plex_defaults_scope() else []
+    access = title_access(profile['plex_id'],fresh=True)
+    return [item for item in filtered if access.allows(item.get('media_id'))]
 
 
 def plex_email_generation(address):
     with closing(attribution_db()) as db:
-        return plex_defaults_email.destination_generation(db, address,
-            scope=plex_defaults_scope(), collection_ids=recipient_collection_ids())
+        profile = email_account(db,address)
+        if not profile:
+            return 'unavailable'
+        if profile['plex_id'] == owner_id():
+            return ''
+        return 'account:' + hashlib.sha256(json.dumps([profile['plex_id'], profile['session_version'],
+            profile['local_sections'], sorted(email_scope(db,profile) or [])]).encode()).hexdigest()
+
+
+def email_watermark(address):
+    with closing(attribution_db()) as db:
+        profile = email_account(db,address)
+        return profile['email_watermark'] if profile else 2**63-1
+
+
+def queue_watermark(db):
+    row = db.execute("SELECT seq FROM sqlite_sequence WHERE name='notification_queue'").fetchone()
+    return row[0] if row else 0
 
 
 def send_email(to_addresses, subject, html_body, text_body):
@@ -1730,10 +2253,11 @@ def private_setup_link(token):
 def issue_local_setup(plex_id, reset=False):
     token = secrets.token_urlsafe(32)
     with closing(attribution_db()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
         profile = db.execute("""SELECT * FROM user_profiles
-            WHERE plex_id = ? AND auth_type = 'local'""", (str(plex_id),)).fetchone()
+            WHERE plex_id = ? AND auth_type = 'local' AND status <> 'disabled'""", (str(plex_id),)).fetchone()
         if not profile:
-            raise LookupError("Local user not found")
+            raise LookupError("Local user unavailable")
         db.execute("""UPDATE user_profiles
             SET invite_token_hash = ?, invite_expires_at = ? WHERE plex_id = ?""",
             (token_digest(token), time.time() + LOCAL_SETUP_SECONDS, str(plex_id)))
@@ -1771,6 +2295,7 @@ def render_local_setup_page(profile=None, token="", error=None, complete=False):
     </style>
 <link rel="stylesheet" href="/static/keep-ui.css?v={{ app_version }}">
 <script defer src="/static/keep-toast.js?v={{ app_version }}"></script>
+<script defer src="/static/keep-validation.js?v={{ app_version }}"></script>
 <link rel="stylesheet" href="/static/keep-theme.css?v={{ app_version }}">
 <script defer src="/static/keep-interactions.js?v={{ app_version }}"></script></head><body class="setup-ui"><main><img class="mark" src="/static/keep-icon.svg?v={{ app_version }}" alt="Keep" width="64" height="64">
       {% if complete %}<h1>Password saved</h1><p>Your Keep account is ready.</p>
@@ -1778,7 +2303,7 @@ def render_local_setup_page(profile=None, token="", error=None, complete=False):
       {% elif profile %}<h1>Choose your password</h1>
         <p>Set a password for {{ profile.display_name or profile.full_name or profile.email }}.
         Use at least {{ minimum }} characters.</p>
-        {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+        {% if error %}<div class="error" role="alert" data-toast-error>{{ error }}</div>{% endif %}
         <form method="post">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <label>New password<input type="password" name="password" autocomplete="new-password" required minlength="{{ minimum }}" maxlength="128"></label>
@@ -1998,14 +2523,114 @@ def calculate_removal_date(add_date, delete_after_days):
         return None
 
 
-def build_review_collections():
-    collections = []
+def visibility_settings(uid):
+    with closing(attribution_db()) as db:
+        profile = db.execute("SELECT * FROM user_profiles WHERE plex_id=?", (uid,)).fetchone()
+        if not profile or profile['status'] != 'active' or not plex_account_access_active(profile):
+            return None
+        if profile['auth_type'] == 'plex':
+            return None if not uid.isdigit() else (None, profile['session_version'])
+        if profile['auth_type'] == 'local':
+            if profile['local_sections'] is not None:
+                return frozenset(json.loads(profile['local_sections'])), profile['session_version']
+            keys = frozenset(row[0] for row in db.execute(
+                "SELECT library_key FROM user_library_permissions WHERE user_id=?", (uid,)))
+            if keys:
+                return keys, profile['session_version']
+    return None
 
+
+def title_access(user_id=None, *, fresh=False, only_id=None, candidates=None):
+    """Scope browser and API reads independently. Never cache a credential."""
+    from service_discovery import read_service
+    if user_id is None:
+        user_id = (session.get('plex_user') or {}).get('id')
+    uid = str(user_id or '')
+    if only_id is not None:
+        candidates = (str(only_id),)
+    cache = g.setdefault('title_access', {}) if has_request_context() else {}
+    if not fresh and uid in cache:
+        return cache[uid]
+    # A partial result can only answer the identical question in this request.
+    cache_key = uid if candidates is None else (uid, candidates)
+    if not fresh and cache_key in cache:
+        return cache[cache_key]
+    denied = plex_library_access.TitleAccess()
+    cache[cache_key] = denied
+    if not uid:
+        return denied
+    if uid == owner_id():
+        cache[cache_key] = plex_library_access.TitleAccess(owner=True)
+        return cache[cache_key]
+    try:
+        settings = visibility_settings(uid)
+        conn = _plex_sync_connection(fresh=True)
+        if not settings or not all(conn.values()) or conn != _plex_sync_connection():
+            return denied
+        scope = plex_defaults_scope()
+        libraries = media_libraries()
+        with closing(attribution_db()) as db:
+            catalog = plex_user_defaults.catalog(db, scope)
+            mappings = plex_user_defaults.mappings(db, libraries, scope)
+            overrides = {row[0] for row in db.execute('SELECT library_key FROM plex_user_default_mappings')}
+        machine = conn['PLEX_MACHINE_IDENTIFIER']
+        deadline = time.monotonic() + 12
+        admin = conn['PLEX_ADMIN_TOKEN']
+
+        def read(url, token):
+            headers = {**plex_headers(), 'Accept': 'application/xml', 'X-Plex-Token': token}
+            return ET.fromstring(read_service(url, headers, deadline=deadline))
+
+        selected, _ = settings
+        token = admin
+        if selected is None:
+            token = plex_library_access.viewer_credential(machine, uid, lambda url: read(url, admin))
+            if token == admin:
+                return denied
+        result = plex_library_access.visible_titles(
+            machine, conn['PLEX_SERVER_URL'].rstrip('/'), lambda url: read(url, token),
+            libraries, selected, catalog, mappings, overrides, candidates=candidates)
+        if (time.monotonic() < deadline and settings == visibility_settings(uid)
+                and scope == plex_defaults_scope() and libraries == media_libraries()):
+            cache[cache_key] = result
+    except (ValueError, TypeError, ET.ParseError, requests.RequestException, sqlite3.Error):
+        return denied
+    return cache[cache_key]
+
+
+def visible_collections(*groups):
+    """Check one set of distinct titles for the page and both header counts."""
+    ids = {str(row.get('mediaServerId')) for group in groups for rows in group.values() for row in rows}
+    if not ids:
+        return groups
+    # Large collections share a paginated inventory. Small ones only need
+    # metadata for the titles on screen, even if the same title appears twice.
+    access = title_access(candidates=tuple(sorted(ids)) if len(ids) <= 12 else None)
+    return tuple({cid: [row for row in rows if access.allows(row.get('mediaServerId'))]
+                  for cid, rows in group.items()} for group in groups)
+
+
+def collection_items(loader):
+    return {cid: loader(cid).get("items", []) for cid in get_collections()}
+
+
+def browse_lists(*, migrate=False):
+    leaving = collection_items(get_collection_media)
+    kept = collection_items(get_collection_exclusions)
+    if migrate:
+        # Migrate every Keep, including titles the current viewer cannot see.
+        migrate_existing_keep_schedules(kept)
+    return visible_collections(leaving, kept)
+
+
+def build_review_collections(leaving=None):
+    collections = []
+    if leaving is None:
+        leaving, = visible_collections(collection_items(get_collection_media))
     for collection_id, collection_name in get_collections().items():
-        data = get_collection_media(collection_id)
         delete_after_days = get_collection_delete_after_days(collection_id)
 
-        items = sorted(data.get("items", []),
+        items = sorted(leaving[collection_id],
                        key=lambda item: (((item.get("mediaData") or {}).get("title") or "Untitled").casefold(),
                                          str((item.get("mediaData") or {}).get("year") or "")))
         for item in items:
@@ -2026,14 +2651,13 @@ def build_review_collections():
     return collections
 
 
-def build_kept_collections():
+def build_kept_collections(kept=None):
     collections = []
     keep_days = temporary_keep_days()
-    exclusions_by_collection = {
-        collection_id: get_collection_exclusions(collection_id).get("items", [])
-        for collection_id in get_collections()
-    }
-    migrate_existing_keep_schedules(exclusions_by_collection)
+    if kept is None:
+        exclusions = collection_items(get_collection_exclusions)
+        migrate_existing_keep_schedules(exclusions)
+        kept, = visible_collections(exclusions)
 
     with closing(attribution_db()) as db:
         keepers = {(row["collection_id"], row["media_id"]): dict(row)
@@ -2050,7 +2674,7 @@ def build_kept_collections():
 
     now = datetime.now(timezone.utc)
     for collection_id, collection_name in get_collections().items():
-        kept_items = sorted(exclusions_by_collection[collection_id],
+        kept_items = sorted(kept[collection_id],
                             key=lambda item: (((item.get("mediaData") or {}).get("title") or "Untitled").casefold(),
                                               str((item.get("mediaData") or {}).get("year") or "")))
 
@@ -2107,11 +2731,13 @@ def build_kept_collections():
 def kept_artwork(media_server_id):
     if not session.get('plex_user'):
         return '', 401
+    if not title_access(only_id=media_server_id).allows(media_server_id):
+        return "", 404
     poster = get_kept_item_poster(media_server_id)
     if not poster or not poster.startswith(('https://', 'http://')):
         return '', 404
     response = redirect(poster)
-    response.headers['Cache-Control'] = 'private, max-age=300'
+    response.headers['Cache-Control'] = 'private, no-store'
     return response
 
 
@@ -2123,21 +2749,11 @@ def home():
         return redirect(url_for("login"))
     is_kept_view = request.path == "/kept"
 
-    if is_kept_view:
-        collections = build_kept_collections()
-    else:
-        collections = build_review_collections()
+    leaving, kept = browse_lists(migrate=is_kept_view)
+    collections = build_kept_collections(kept) if is_kept_view else build_review_collections(leaving)
     collections = [collection for collection in collections if collection["items"]]
-
-    total_items = sum(
-        len(get_collection_media(collection_id).get("items", []))
-        for collection_id in get_collections()
-    )
-
-    total_kept = sum(
-        len(get_collection_exclusions(collection_id).get("items", []))
-        for collection_id in get_collections()
-    )
+    total_items = sum(map(len, leaving.values()))
+    total_kept = sum(map(len, kept.values()))
 
     return render_template_string(
         """
@@ -3286,7 +3902,7 @@ def current_account_session():
 
 
 # Change this only for a meaningful user-facing announcement, not every app version.
-ANNOUNCEMENT_VERSION = "plex-leaving-estimates"
+ANNOUNCEMENT_VERSION = "library-access-and-notifications"
 
 
 def announcement_seen(user_id):
@@ -3309,7 +3925,9 @@ def leaving_criteria():
         groups = leaving_forecast.read_rules(connection_value, get_collections())
     except (ValueError, requests.RequestException):
         return jsonify(error='Current Leaving criteria are temporarily unavailable.'), 503
-    groups = {cid: group for cid, group in groups.items() if group['sections']}
+    access = title_access()
+    groups = {cid: group for cid, group in groups.items() if group['sections']
+              and (access.owner or group.get('library_id') in access.sections)}
     if not groups:
         return jsonify(error='Current Leaving criteria are temporarily unavailable.'), 503
     thresholds = leaving_forecast.thresholds_for(groups, connection_value)
@@ -3328,9 +3946,10 @@ def leaving_membership():
     if not connection_value('MAINTAINERR_URL'):
         return {}
     matches = {}
+    leaving, kept = browse_lists()
     for cid in get_collections():
-        for state, loader in (('leaving', get_collection_media), ('kept', get_collection_exclusions)):
-            for row in loader(cid).get('items', []):
+        for state, group in (('leaving', leaving), ('kept', kept)):
+            for row in group[cid]:
                 if not isinstance(row, dict):
                     continue
                 data = row.get('mediaData') or {}
@@ -3475,8 +4094,9 @@ def get_title_details(source, item_id):
         if source in media_services.SERVICES:
             if not user_capabilities()['delete_media']:
                 return 'Not found', 404
+            granted = granted_library_keys()
             libraries = [library for library in media_libraries()
-                         if library['library_key'] in granted_library_keys() and library['service'] == source]
+                         if library['library_key'] in granted and library['service'] == source]
             if not libraries:
                 return 'Not found', 404
             data = media_services.get_media(source, item_id, connection_value)
@@ -3489,7 +4109,7 @@ def get_title_details(source, item_id):
         elif source in ('leaving', 'kept'):
             collection_id = request.args.get('collection', '')
             collection_id = next((cid for cid in get_collections() if str(cid) == collection_id), None)
-            if collection_id is None:
+            if collection_id is None or not title_access(only_id=item_id).allows(item_id):
                 return 'Not found', 404
             loader = get_collection_exclusions if source == 'kept' else get_collection_media
             item = next((row for row in loader(collection_id).get('items', [])
@@ -3538,7 +4158,7 @@ def get_title_details(source, item_id):
     else:
         keep_status, status = title_details_status(details, source, item_id, collection_id,
                                                   arr_data, membership_row)
-    response = app.make_response(render_template('title_details.html', details=details, history=history,
+    response = app.make_response(render_template('title_details.html', show_requests=connection_settings.configured('seerr',connection_value), details=details, history=history,
                                                 keep_status=keep_status, title_status=status,
                                                 status_pending=view == 'core',
                                                 status_url=url_for('get_title_details', source=source,
@@ -3719,10 +4339,19 @@ def library_deletion_access(service, item, snapshot=None, identities=None, *, ca
                                        (session.get('plex_user') or {}).get('id'))
 
 
-def library_item_visible(service, item):
+def within_library_visibility(service, library, item, *, fresh=False, only_id=None):
+    # Local management is already bounded by explicit Keep library grants.
+    if getattr(g, 'keep_account_type', None) == 'local':
+        return True
+    return title_access(fresh=fresh, only_id=only_id).allows_item(service, library['library_key'], item)
+
+
+def library_item_visible(service, item, *, only_id=None):
     """Enforce the same requester filter on direct details/artwork requests."""
     resolved = media_item_library(item, [row for row in media_libraries() if row['service'] == service])
     if not resolved or resolved['library_key'] not in granted_library_keys():
+        return False
+    if not within_library_visibility(service, resolved, item, only_id=only_id):
         return False
     if user_capabilities()['delete_any']:
         return True
@@ -3734,9 +4363,9 @@ def library_item_visible(service, item):
 
 def build_library_sections(*, forecast_inputs=None):
     cache = library_artwork_cache()
-    allowed = granted_library_keys()
-    all_libraries = media_libraries()
     capabilities = user_capabilities()
+    allowed = granted_library_keys(capabilities=capabilities)
+    all_libraries = media_libraries()
     libraries = [library for library in all_libraries if library["library_key"] in allowed]
     by_service = {}
     for library in libraries:
@@ -3755,6 +4384,11 @@ def build_library_sections(*, forecast_inputs=None):
 
     with ThreadPoolExecutor(max_workers=2, thread_name_prefix='library-inventory') as pool:
         inventories = {service: pool.submit(load_inventory, service) for service in by_service}
+        # Verify Plex access once per inventory while the services load.
+        # Local accounts are scoped by their mapped roots in granted_library_keys.
+        access = None
+        if by_service and not capabilities.get('owner') and getattr(g, 'keep_account_type', None) != 'local':
+            access = title_access()
         try:
             membership = leaving_membership()
         except (ValueError, requests.RequestException):
@@ -3781,11 +4415,14 @@ def build_library_sections(*, forecast_inputs=None):
         except (ValueError, requests.RequestException):
             inventory, error = [], f"Could not load {service.title()} right now."
         grouped = {library["library_key"]: [] for library in service_libraries}
+        roots = [row for row in all_libraries if row['service'] == service]
         for item in inventory:
             if not isinstance(item, dict) or not isinstance(item.get("id"), int):
                 continue
-            library = media_item_library(item, [row for row in all_libraries if row['service'] == service])
+            library = media_item_library(item, roots)
             if not library or library['library_key'] not in grouped or not media_has_files(service, item):
+                continue
+            if access is not None and not access.allows_item(service, library['library_key'], item):
                 continue
             can_delete = library_deletion_access(service, item, snapshot, identities, capabilities=capabilities)[0]
             if not unrestricted and not can_delete:
@@ -3818,7 +4455,11 @@ def build_library_sections(*, forecast_inputs=None):
                     days = max(0, math.ceil((date - datetime.now(timezone.utc)).total_seconds() / 86400)) if date else '∞'
                     badge = {'state': 'kept', 'days': days}
                     sort_time = date.timestamp() if date else None
+            # A poster URL carries only a lookup hint. Recheck its section
+            # and provider identity with the viewer credential on every read.
+            hint = access.item_key(service, library['library_key'], item) if access is not None else None
             grouped[library["library_key"]].append({
+                "plex_id": hint,
                 "id": item["id"], "title": item.get("title") or "Untitled",
                 "year": item.get("year") or "", "service": service,
                 "library_key": library["library_key"],
@@ -4004,12 +4645,8 @@ def library_artwork(service, item_id):
             cache.remember_item(key, item)
         if not metadata:
             cache.remember_item(key, item)
-        libraries = [library for library in media_libraries()
-                     if library["library_key"] in granted_library_keys()
-                     and library["service"] == service]
-        if not media_item_library(item, libraries):
-            return "Not found", 404
-        if not library_item_visible(service, item):
+        # Resolve against all roots once so a more specific ungranted folder wins.
+        if not library_item_visible(service, item, only_id=request.args.get("plex_id")):
             return "Not found", 404
         poster_key = key + ':poster:' + hashlib.sha256(json.dumps(item.get('images'), sort_keys=True).encode()).hexdigest()
         artwork, content_type = cache.load(poster_key, lambda: media_services.artwork(
@@ -4054,6 +4691,8 @@ def season_context_current(item, library_key, seasons, live_snapshot):
     cap = user_capabilities()
     library = media_item_library(item, [r for r in media_libraries() if r['service'] == 'sonarr'])
     if not cap['delete_media'] or library_key not in granted_library_keys() or not library or library['library_key'] != library_key:
+        return False
+    if not within_library_visibility('sonarr', library, item, fresh=True):
         return False
     if cap['delete_any']:
         return True
@@ -4175,6 +4814,8 @@ def perform_library_deletion():
         resolved = media_item_library(item, [row for row in media_libraries() if row['service'] == service])
         if not resolved or resolved['library_key'] != library_key or not media_has_files(service, item):
             return jsonify(error="Media is not present in this library"), 409
+        if not within_library_visibility(service, resolved, item):
+            return jsonify(error="Title not available"), 404
         # Cached attribution and all client-supplied ownership claims are ignored.
         capabilities = user_capabilities()
         live_snapshot = None
@@ -4236,6 +4877,8 @@ def perform_library_deletion():
         resolved = media_item_library(fresh_item, [row for row in media_libraries() if row['service'] == service])
         if not resolved or resolved['library_key'] != library_key:
             return jsonify(error="Library configuration changed. Reload before deleting."), 409
+        if not within_library_visibility(service, resolved, fresh_item, fresh=True):
+            return jsonify(error="Title not available"), 404
         if not user_capabilities()['delete_any']:
             if live_snapshot is None:
                 return jsonify(error="Deletion permission changed. Reload before deleting."), 403
@@ -4329,7 +4972,13 @@ def perform_library_deletion():
 def email_preferences_page():
     profile = current_profile()
     user = session.get("plex_user") or {}
-    email_address = ((profile["email"] if profile else "") or user.get("email") or "").strip().lower()
+    email_address = (profile['email'] or '').strip().lower() if profile else ''
+    available_collections = get_collections()
+    with closing(attribution_db()) as db:
+        account = email_account(db,email_address)
+        eligible = email_scope(db,account)
+    choices = {cid:name for cid,name in available_collections.items() if cid in (eligible or set())}
+    show_email = bool(email_enabled() and choices and account and account['plex_id']==str(user.get('id')))
     theme = profile['theme_mode'] if profile else 'system'
     error = None
     test_feedback = None
@@ -4357,11 +5006,25 @@ def email_preferences_page():
             previous_events = settings.email_event_preferences(email_address)['events'] if email_address else notifications.MEDIA_EVENTS
             chosen_events = (set(request.form.getlist('email_event'))
                              if 'email_event_present' in request.form or 'email_event' in request.form else set(previous_events))
-            if not actor.owner:
-                # Personal email subscriptions always cover both media notices.
-                # Event controls belong to the owner; ignore old or forged fields.
-                chosen_events = set(notifications.MEDIA_EVENTS)
+            if not show_email:
+                if any(key in request.form for key in ('receive_email','email_event','collection_id')):
+                    error = ('Email preferences are unavailable. Refresh Preferences and try again.' if email_address
+                             else 'Your Keep account does not have an email address. Ask the owner to add one.')
+                else:
+                    mode = request.form.get('theme_mode',theme)
+                    if mode in ('system','light','dark'):
+                        with closing(attribution_db()) as db, db:
+                            db.execute('BEGIN IMMEDIATE')
+                            try:
+                                settings.validate_actor(actor,db=db)
+                            except PermissionError:
+                                return 'Your account changed. Sign in again.', 403
+                            db.execute('UPDATE user_profiles SET theme_mode=? WHERE plex_id=?',(mode,actor.user_id))
+                        return redirect(url_for('email_preferences_page',saved=1,**({'fragment':1} if request.args.get('fragment') else {})))
+                    error = 'Choose System, Light, or Dark appearance.'
             receive_email = request.form.get('receive_email') == '1'
+            if not receive_email and 'email_event' not in request.form:
+                chosen_events = set(previous_events)
             requested_theme = request.form.get('theme_mode', theme)
             if requested_theme in ('system', 'light', 'dark'):
                 theme = requested_theme
@@ -4370,7 +5033,7 @@ def email_preferences_page():
                     'SELECT collection_id FROM recipient_subscriptions WHERE email=? AND enabled=1', (email_address,))}
             try:
                 selected = ({int(value) for value in request.form.getlist('collection_id')}
-                            if receive_email or 'collection_id' in request.form else previous_collections)
+                            if receive_email or 'collection_id' in request.form else previous_collections.intersection(choices))
             except ValueError:
                 selected = set()
                 error = 'Invalid collection preference.'
@@ -4385,13 +5048,17 @@ def email_preferences_page():
                 error = 'Select at least one event or turn off email notifications.'
             elif receive_email and chosen_events & notifications.MEDIA_EVENTS and not selected:
                 error = 'Select at least one collection or turn off email delivery.'
-            elif not selected.issubset(set(recipient_collection_ids())):
+            elif not selected.issubset(choices):
                 error = 'Invalid collection preference.'
             if not error:
                 try:
                     with closing(attribution_db()) as db, db:
                         db.execute('BEGIN IMMEDIATE')
                         settings.validate_actor(actor, db=db)
+                        current = email_account(db,email_address)
+                        if not current or current['plex_id'] != actor.user_id or email_scope(db,current) != eligible:
+                            raise PermissionError
+                        db.execute('UPDATE user_profiles SET email_scope=? WHERE plex_id=?',(json.dumps(sorted(eligible)),actor.user_id))
                         if valid_email_address(email_address):
                             plex_defaults_email.manual_override(db, email_address,
                                 user_id=str(user.get('id') or ''))
@@ -4403,14 +5070,18 @@ def email_preferences_page():
                         if receive_email:
                             db.execute('''INSERT INTO email_recipients(email, enabled) VALUES (?,1)
                                 ON CONFLICT(email) DO UPDATE SET enabled=1''', (email_address,))
-                            ensure_recipient_subscriptions(db, email_address)
+                            db.executemany('INSERT OR IGNORE INTO recipient_subscriptions VALUES (?,?,0)',
+                                           ((email_address,cid) for cid in choices))
                         elif email_address:
                             db.execute('UPDATE email_recipients SET enabled=0 WHERE email=?', (email_address,))
                         if email_address:
-                            db.execute('UPDATE recipient_subscriptions SET enabled=0 WHERE email=?', (email_address,))
+                            db.executemany('UPDATE recipient_subscriptions SET enabled=0 WHERE email=? AND collection_id=?',
+                                           ((email_address,cid) for cid in choices))
                             db.executemany('UPDATE recipient_subscriptions SET enabled=1 WHERE email=? AND collection_id=?',
                                            ((email_address, cid) for cid in selected))
                             if db.execute('SELECT 1 FROM email_recipients WHERE email=?', (email_address,)).fetchone():
+                                if not actor.owner and 'email_event_present' in request.form:
+                                    db.execute('INSERT OR IGNORE INTO personal_email_choices VALUES (?)',(email_address,))
                                 settings.save_email_events(actor, email_address, chosen_events, db=db)
                 except (PermissionError, ValueError):
                     error = 'Your account changed. Refresh Preferences and try again.'
@@ -4434,6 +5105,7 @@ def email_preferences_page():
 
     try:
         notification_context = notification_routes.preferences_context(email_address)
+        notification_context.update(show_email=show_email, email_unavailable=email_enabled() and eligible is None)
     except PermissionError:
         return render_auth_page(title='Sign in again',
             message='Your account changed. Sign in again to continue.',
@@ -4442,7 +5114,7 @@ def email_preferences_page():
         return 'Keep could not read your notification preferences. Try again shortly.', 503
     if request.args.get("fragment") == "1":
         return render_template("preferences_form.html", preference_id_prefix="dialog-", email=email_address, enabled=enabled,
-            selected=selected, collections=get_collections(), error=error, saved=saved, theme=theme,
+            selected=selected, collections=choices, error=error, saved=saved, theme=theme,
             test_feedback=test_feedback, csrf_token=get_csrf_token(), **notification_context)
 
     return render_template_string("""
@@ -4491,7 +5163,7 @@ def email_preferences_page():
   {% include 'preferences_form.html' %}
   <a class="back" href="/">Back to Keep</a>
 </main></body></html>""", email=email_address, enabled=enabled, selected=selected, theme=theme,
-        collections=get_collections(), error=error, saved=saved, test_feedback=test_feedback,
+        collections=choices, error=error, saved=saved, test_feedback=test_feedback,
         csrf_token=get_csrf_token(), **notification_context)
 
 
@@ -4522,7 +5194,8 @@ def settings_general():
                     raise ValueError('Choose whether each Plex default is enabled.')
                 with closing(attribution_db()) as db, db:
                     plex_user_defaults.save_settings(db,
-                        bool(choices['email_enabled']), bool(choices['library_enabled']))
+                        bool(choices['email_enabled']), bool(choices['library_enabled']) if management_configured()
+                        else plex_user_defaults.settings(db)['library_enabled'])
                 log_activity('configuration-updated', 'Updated defaults for new Plex users')
                 session['general_notice'] = 'Plex user defaults saved.'
                 return redirect(url_for('settings_general'))
@@ -4548,7 +5221,7 @@ def settings_general():
         defaults = plex_user_defaults.settings(db)
     response = app.make_response((render_template('general.html', duration_value=value,
         error=error, plex_defaults_error=plex_error, notice=session.pop('general_notice', None),
-        plex_defaults=defaults), 400 if error or plex_error else 200))
+        library_available=management_configured(), plex_defaults=defaults), 400 if error or plex_error else 200))
     response.headers['Cache-Control'] = 'no-store'
     return response
 
@@ -4648,14 +5321,15 @@ def setup():
                 if email_enabled():
                     test_smtp_connection()
                 onboarding.finish()
+                queue_mapping_checks(('radarr', 'sonarr'))
                 return render_template('setup.html', mode='complete', csrf_token=get_csrf_token(),
                     collections=get_collections(), email=email_enabled(),
                     plex_configured=True,
                     plex_url=connection_value('PLEX_SERVER_URL'),
                     maintainerr_url=connection_value('MAINTAINERR_URL'))
             except (ValueError, requests.RequestException, ET.ParseError, smtplib.SMTPException, OSError):
-                message = ('Save the required settings in Connections before finishing setup.' if missing_configuration else
-                           'Verification failed. Test each service in Connections and select current Maintainerr collections before finishing.')
+                message = ('Review the setup checklist and save the missing settings before finishing.' if missing_configuration else
+                           'Verification failed. Check your services and selected Maintainerr collections before finishing.')
         return render_template('setup.html', mode='summary', csrf_token=get_csrf_token(),
                                message=message, missing_configuration=missing_configuration,
                                collections=get_collections(), email=email_enabled(),
@@ -4814,6 +5488,7 @@ def settings_connections():
         return denied
     notice = ""
     error = False
+    mapping_error = False
     discovered = None
     collection_error = False
     collection_diagnostic = ''
@@ -4862,12 +5537,26 @@ def settings_connections():
                 _settings_snapshot.set(connection_settings.snapshot())
                 log_activity("configuration-updated", "Updated service and email configuration")
                 notice = "Settings saved. Future operations will use this configuration."
+                if action in ('save', 'save-radarr', 'save-sonarr', 'save-plex', 'save-maintainerr'):
+                    services = ('radarr', 'sonarr') if action == 'save' else (action[5:],)
+                    if queue_mapping_checks(services) and action in ('save-radarr', 'save-sonarr') and (
+                            connection_settings.configured(action[5:], connection_value)):
+                        notice = "Settings saved. Keep will check library mappings in the background."
             elif action in ("remove-PLEX_ADMIN_TOKEN", "remove-SMTP_PASSWORD"):
                 connection_settings.save({}, clear=[action.removeprefix("remove-")],
                                          plex_override=action == 'remove-PLEX_ADMIN_TOKEN')
                 _settings_snapshot.set(connection_settings.snapshot())
                 log_activity("configuration-updated", "Removed saved service credential")
                 notice = "Credential removed."
+            elif action in ('map-radarr', 'map-sonarr'):
+                service = action[4:]
+                seerr_store()
+                with closing(attribution_db()) as db, db:
+                    db.execute('BEGIN IMMEDIATE')
+                    mapping_editor(db, service, save=True)
+                    reconcile_accounts(db)
+                log_activity('user-library-mapping', f'Updated {service.title()} library mapping')
+                notice = 'Library mapping saved.'
             elif action == "seerr":
                 seerr.Client(connection_value).test()
                 notice = "Seerr checks passed. Request history refreshes automatically in the background."
@@ -4879,19 +5568,6 @@ def settings_connections():
                 snapshot = seerr_store().refresh(connection_value)
                 notice = f"Attribution refreshed: {len(snapshot['requests'])} requests and {len(snapshot['users'])} accounts. Deletion permissions are unchanged."
                 log_activity('seerr-refreshed', 'Owner refreshed read-only requester attribution')
-            elif action == "link-seerr":
-                raw = request.form.get('seerr_id', '')
-                seerr_id = seerr.identifier(int(raw)) if raw else None
-                seerr_store().link(connection_value, request.form.get('keep_id', ''), seerr_id, seerr_profiles())
-                notice = "Seerr account link saved. This does not grant deletion access."
-            elif action == "save-seerr-links":
-                profiles = seerr_profiles()
-                links = {key.removeprefix('seerr-link-'): (seerr.identifier(int(value)) if value else None)
-                         for key, value in request.form.items() if key.startswith('seerr-link-')}
-                seerr_store().save_links(connection_value, links, profiles, request.form.get('seerr_scope', ''))
-                notice = "Account links saved. Deletion permissions are unchanged."
-                log_activity('seerr-linked', 'Owner updated local account requester links')
-                log_activity('seerr-linked', 'Owner updated a local account requester link')
             elif action == "smtp":
                 test_smtp_connection()
                 notice = "SMTP connection, encryption and configured authentication checks passed. No email was sent."
@@ -4917,6 +5593,7 @@ def settings_connections():
                 connection_settings.save({'KEEP_COLLECTIONS': json.dumps({value: discovered[int(value)] for value in selected})})
                 _settings_snapshot.set(connection_settings.snapshot())
                 log_activity("configuration-updated", "Updated collection selection")
+                queue_mapping_checks(())
                 notice = "Collection selection saved. Existing keeps and subscriptions have been retained."
             else:
                 return "Unknown action", 400
@@ -4928,10 +5605,11 @@ def settings_connections():
             notice = connection_failure_message('seerr', exc)
         except (ValueError, ET.ParseError) as exc:
             error = True
-            notice = ("Seerr request history could not be imported. Its response was incomplete, changed during refresh, or exceeded import limits. Try Refresh attribution again; any previous snapshot has been preserved."
+            mapping_error = action in ('map-radarr', 'map-sonarr')
+            notice = ("Library mapping wasn’t saved. Review the current folders and Plex libraries, then try again."
+                      if mapping_error else
+                      "Seerr request history could not be imported. Its response was incomplete, changed during refresh, or exceeded import limits. Try Refresh attribution again; any previous snapshot has been preserved."
                       if action == 'refresh-seerr' else
-                      "Account links could not be saved. Reload this page, check that the request history is current, and select a different Seerr account for each local user."
-                      if action == 'save-seerr-links' else
                       connection_failure_message(checked_service, exc)
                       if checked_service else
                       "Could not complete this action. Check the settings and service response, then try again.")
@@ -4946,27 +5624,33 @@ def settings_connections():
     if error and request.form.get('action') in ('maintainerr', 'discover-collections', 'collections'):
         collection_error = True
         collection_diagnostic = notice
-    labels = dict(zip(CONNECTION_FIELDS + EMAIL_FIELDS, (
-        'Maintainerr URL', 'Plex server URL', 'Plex machine identifier', 'Plex administrator token',
-        'Radarr URL', 'Radarr API key', 'Sonarr URL', 'Sonarr API key',
-        'Seerr URL', 'Seerr API key', 'Tautulli URL', 'Tautulli API key',
-        'Email delivery', 'SMTP host', 'SMTP port', 'SMTP encryption', 'SMTP username',
-        'SMTP password', 'Sender email address', 'Sender display name')))
-    fields = [{"name": name, "label": labels[name], "managed": name in os.environ and name not in PLEX_FIELDS,
-               "secret": name in MASKED_CONNECTION_FIELDS,
-               "removable": name in SECRETS,
-               "configured": name in MASKED_CONNECTION_FIELDS and bool(connection_value(name)),
-               "value": "" if name in MASKED_CONNECTION_FIELDS else connection_value(name)}
-              for name in CONNECTION_FIELDS + EMAIL_FIELDS]
-    response = app.make_response(render_template("connections.html", fields={field['name']: field for field in fields},
+    if request.method == 'POST' and action in ('save-email','remove-SMTP_PASSWORD','smtp'):
+        if error:
+            return notification_routes.render_page(error=notice,status=400,expanded_provider='email')
+        session['notifications_notice'] = notice
+        session['notifications_open_provider'] = 'email'
+        return redirect('/settings/notifications#notification-email')
+    fields = connection_editor_fields()
+    with closing(attribution_db()) as db:
+        db.execute('BEGIN')
+        policy = library_policy(db)
+        mapping_editors = {k: mapping_editor(db, k, policy=policy) for k in ('radarr', 'sonarr')}
+    request.environ['keep.mapping_reviews'] = sum(editor['reviews'] for editor in mapping_editors.values())
+    if request.method == 'POST' and not error and action in mapping_editors:
+        count = mapping_editors[action]['reviews']
+        if count:
+            notice += ' 1 mapping needs review.' if count == 1 else f' {count} mappings need review.'
+    response = app.make_response(render_template("connections.html", mapping_editors=mapping_editors, fields=fields,
         url_parts={name: split_service_url(name, connection_value(name)) for name in SERVICE_URL_PORTS},
-        open_services=connection_open_services(request.form, request.form.get('action')),
+        open_services=([action[4:]] if request.method=='POST' and action in ('map-radarr','map-sonarr') else connection_open_services(request.form, request.form.get('action'))),
         seerr_review=seerr_review(),
         automatic_states=connection_settings.automatic_states(connection_value),
         notice=notice, error=error, csrf_token=get_csrf_token(), setup_pending=onboarding.pending(),
         discovered=discovered, collection_error=collection_error,
         collection_diagnostic=collection_diagnostic,
         selected=get_collections(), collections_managed='KEEP_COLLECTIONS' in os.environ))
+    if mapping_error:
+        response.status_code = 400
     response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -5012,6 +5696,17 @@ def reveal_connection_secret():
     return response
 
 
+@app.post("/settings/users/acknowledge-upgrade")
+def acknowledge_upgrade():
+    denied = require_owner() or require_form_csrf()
+    if denied:
+        return denied
+    with closing(attribution_db()) as db,db:
+        db.execute('UPDATE account_upgrade SET reviewed=1 WHERE id=1')
+    log_activity('user-upgrade-reviewed','Acknowledged unmatched email subscriptions')
+    return redirect('/settings/users')
+
+
 @app.get("/settings/users")
 def settings_users():
     return render_settings_section("users")
@@ -5020,6 +5715,23 @@ def settings_users():
 @app.get("/settings/email")
 def settings_email():
     return notification_routes.legacy_email_redirect()
+
+
+@app.post("/settings/activity/deletions/<int:event_id>/review")
+def review_deletion(event_id):
+    denied = require_owner() or require_form_csrf()
+    if denied:
+        return denied
+    if not 0 < event_id < 2**63:
+        return 'Invalid activity.', 400
+    with closing(attribution_db()) as db, db:
+        changed = db.execute(f"""INSERT OR IGNORE INTO reviewed_deletions(activity_id)
+            SELECT id FROM activity_log WHERE id=? AND {notifications.UNCONFIRMED}""",
+            (event_id,)).rowcount
+    if changed:
+        log_activity('media-deletion-reviewed', f'Marked deletion record {event_id} as reviewed.')
+        session['settings_notice'] = 'deletion-reviewed'
+    return redirect('/settings/activity?filter=review', code=303)
 
 
 @app.get("/settings/activity")
@@ -5033,8 +5745,10 @@ def settings_jobs():
     if denied:
         return denied
     snapshot = jobs_snapshot()
+    if not connection_settings.configured('seerr',connection_value):
+        snapshot = dict(snapshot,jobs=[j for j in snapshot['jobs'] if not j['id'].startswith('seerr-')])
     if request.args.get('format') == 'json':
-        response = jsonify(snapshot)
+        response = jsonify(dict(snapshot, review_jobs=owner_review_summary().jobs))
     else:
         response = app.make_response(render_template("jobs.html", jobs_snapshot=snapshot,
             notice=session.pop('jobs_notice', None), error=session.pop('jobs_error', None),
@@ -5283,21 +5997,26 @@ def settings_job_schedule(job_id):
     return jobs_action_response('Schedule saved.')
 
 
-def render_settings_section(section, *, error=None, expanded_recipient='', new_recipient_email=''):
+def render_settings_section(section, *, error=None, draft=None, invalid_field='', expanded_recipient='', new_recipient_email='', converting_user=None):
     denied = require_owner()
     if denied:
         return denied
+    owner = owner_id()
     # A completed job marker must never describe users read before its imports.
     plex_sync = plex_user_sync_snapshot() if section == 'users' else None
     activity_filters = {
         "all": ("All activity", ""),
+        "review": ("Needs review", ""),
         "users": ("Users & access", "WHERE action LIKE 'user-%' OR action LIKE 'password-%' OR action IN ('login', 'plex-access-changed', 'plex-user-discovered')"),
         "api": ("API keys", "WHERE action LIKE 'api-key-%'"),
-        "email": ("Email", "WHERE action LIKE 'recipient-%' OR action LIKE 'digest-%' OR action IN ('subscriptions-updated', 'personal-preferences-updated')"),
+        "deliveries": ("Notification deliveries", ""),
+        "email": ("Email preferences", "WHERE action LIKE 'recipient-%' OR action LIKE 'digest-%' OR action IN ('subscriptions-updated', 'personal-preferences-updated')"),
         "keeps": ("Keeps", "WHERE action LIKE 'keep-%' OR action LIKE 'api-keep-%'"),
-        "library": ("Library deletion", "WHERE action LIKE 'media-%'"),
+        "library": ("Library deletion", "WHERE action LIKE 'media-%' OR action LIKE 'season%-%'"),
     }
     activity_filter = request.args.get("filter", "all")
+    if section == 'activity' and activity_filter != 'review' and not owner_review_summary().activity:
+        del activity_filters['review']
     if activity_filter not in activity_filters:
         activity_filter = "all"
     before = request.args.get("before", type=int)
@@ -5310,55 +6029,54 @@ def render_settings_section(section, *, error=None, expanded_recipient='', new_r
             SELECT plex_id, plex_username, email, full_name, display_name,
                    can_remove_any, can_keep_indefinitely, can_delete_media, can_delete_any,
                    auth_type, status, password_hash,
-                   invite_expires_at, last_seen_at, plex_access, plex_checked_at
+                   invite_expires_at, last_seen_at, plex_access, plex_checked_at, session_version, local_sections, account_review, former_plex, plex_conflict
             FROM user_profiles
-            ORDER BY COALESCE(NULLIF(full_name, ''), NULLIF(display_name, ''), plex_username)
-            COLLATE NOCASE
-        """)]
-        libraries = [dict(row) for row in db.execute(
-            "SELECT * FROM media_libraries ORDER BY name COLLATE NOCASE, service")]
+            ORDER BY (plex_id = ?) DESC,
+                     COALESCE(NULLIF(full_name, ''), NULLIF(display_name, ''), plex_username)
+                     COLLATE NOCASE, plex_id
+        """, (owner,))]
+        policy = library_policy(db) if section == 'users' else {}
+        libraries = policy.get('roots', [])
         library_grants = {}
         for row in db.execute("SELECT user_id, library_key FROM user_library_permissions"):
             library_grants.setdefault(row["user_id"], set()).add(row["library_key"])
-        recipients = [dict(row) for row in db.execute(
-            "SELECT email, enabled FROM email_recipients ORDER BY email COLLATE NOCASE"
-        )]
-        recipient_users = {}
-        for user in users:
-            email_key = user["email"].strip().casefold()
-            if email_key:
-                recipient_users.setdefault(email_key, []).append(user)
-        subscriptions = db.execute("""SELECT email, collection_id FROM recipient_subscriptions
-            WHERE enabled = 1""").fetchall()
-        subscription_map = {}
-        for subscription in subscriptions:
-            subscription_map.setdefault(subscription["email"].casefold(), set()).add(
-                subscription["collection_id"])
-        for recipient in recipients:
-            recipient["subscriptions"] = subscription_map.get(recipient["email"].casefold(), set())
-            linked_users = recipient_users.get(recipient["email"].strip().casefold(), [])
-            names = {}
-            search_names = []
-            for user in linked_users:
-                aliases = [user[field].strip() for field in ("full_name", "display_name", "plex_username")
-                           if user[field].strip()]
-                if aliases:
-                    names.setdefault(aliases[0].casefold(), aliases[0])
-                    search_names.extend(aliases)
-            recipient["names"] = list(names.values())
-            recipient["search_text"] = " ".join([recipient["email"], *search_names])
-        condition = activity_where.removeprefix("WHERE ") or "1"
-        activities = [dict(row) for row in db.execute(f"""SELECT id, occurred_at, actor_id, actor_name,
-            action, description FROM activity_log WHERE ({condition}) AND id < ?
-            ORDER BY id DESC LIMIT ?""", (before or 2**63 - 1, activity_page_size + 1))]
-        more_activity = len(activities) > activity_page_size
-        activities = activities[:activity_page_size]
+        library_states = {
+            user['plex_id']: plex_user_library_editor_state(db, user, libraries, scope=policy['scope'])
+            for user in users if section == 'users' and user['auth_type'] == 'plex'
+            and user['plex_id'] != owner
+        }
+        activities, more_activity = [], False
+        if section == 'activity' and activity_filter in ('all', 'deliveries', 'review'):
+            try:
+                activities, cursor = notification_routes._delivery_rows(
+                    users, notification_actor(), activity=activity_filter != 'deliveries',
+                    review=activity_filter == 'review')
+            except ValueError:
+                return 'Invalid history position.', 400
+            more_activity = bool(cursor)
+            if cursor:
+                activities[-1]['cursor'] = cursor
+        elif section == 'activity':
+            condition = activity_where.removeprefix("WHERE ") or "1"
+            activities = [dict(row) for row in db.execute(f"""SELECT id, occurred_at, actor_id, actor_name,
+                action, description FROM activity_log WHERE ({condition}) AND id < ?
+                ORDER BY id DESC LIMIT ?""", (before or 2**63 - 1, activity_page_size + 1))]
+            more_activity = len(activities) > activity_page_size
+            activities = activities[:activity_page_size]
+        if any(a.get('action') in ('media-delete-unconfirmed','season-delete-unconfirmed') for a in activities):
+            pending = {r[0] for r in db.execute(f'SELECT id FROM activity_log WHERE {notifications.DELETION_REVIEW}')}
+            for event in activities:
+                if event.get('action') in ('media-delete-unconfirmed','season-delete-unconfirmed'):
+                    event['deletion_pending'] = event['id'] in pending
+                    # The badge conveys the current review state. Keep the audit record intact.
+                    event['description'] = re.sub(r'^(Season deletion|Deletion) needs review for ',
+                                                  r'\1 unconfirmed for ', event['description'])
         # Older API-key events recorded only an opaque ID and a different alias.
         # Improve their presentation without changing the original audit rows.
         verbs = {'api-key-create': 'Created', 'api-key-revoke': 'Revoked',
                  'api-key-rotate': 'Replaced', 'api-key-remove': 'Removed'}
         for activity in activities:
-            if activity['action'] not in verbs:
+            if activity.get('action') not in verbs:
                 continue
             match = re.fullmatch(r'API key ([0-9a-f]{32})', activity['description'])
             if not match:
@@ -5372,17 +6090,10 @@ def render_settings_section(section, *, error=None, expanded_recipient='', new_r
                 actor = (local_session_user(profile) if profile['auth_type'] == 'local' else
                          {'username': profile['plex_username']})
                 activity['actor_name'] = activity_actor(actor)[1]
-        pending = db.execute("SELECT COUNT(*) FROM notification_queue").fetchone()[0]
-        held = db.execute(
-            "SELECT COUNT(*) FROM notification_batches WHERE status = 'review'"
-        ).fetchone()[0]
-        newest = db.execute(
-            "SELECT MAX(received_at) FROM notification_queue WHERE batch_id IS NULL"
-        ).fetchone()[0]
-    for user in users:
+    for user in users if section=='users' else ():
         user["last_seen_label"] = relative_timestamp(user["last_seen_at"]) if user["last_seen_at"] else 'Never signed in'
         user["invite_label"] = invite_expiry_label(user["invite_expires_at"])
-        user["is_owner"] = str(user["plex_id"]) == owner_id()
+        user["is_owner"] = str(user["plex_id"]) == owner
         if user["is_owner"]:
             user["access_label"], user["access_tone"] = "Active", "on"
         elif user["status"] == "disabled":
@@ -5396,31 +6107,44 @@ def render_settings_section(section, *, error=None, expanded_recipient='', new_r
         user["library_grants"] = ({library["library_key"] for library in libraries}
                                   if user["is_owner"] else
                                   library_grants.get(user["plex_id"], set()))
+        user['version'] = editor_version(user, library_grants.get(user['plex_id'], set()))
+        user['conflict'] = json.loads(user['plex_conflict'] or '{}')
+        user['account_review'] = owner_review_summary().accounts.get(user['plex_id'], '')
+        user['expired'] = user['status']=='pending' and user['invite_label']=='Setup link expired'
+        if section == 'users' and user['auth_type']=='local':
+            user['library_grants'] = set(json.loads(user['local_sections'] or '[]'))
         user['plex_library_auto'] = False
         if user['auth_type'] == 'plex' and not user['is_owner']:
-            with closing(attribution_db()) as db:
-                library_state = plex_user_library_editor_state(db, user, libraries)
+            library_state = library_states[user['plex_id']]
             user['plex_library_auto'] = library_state['mode'] == 'auto'
             user['plex_library_state'] = library_state['generation']
-            user['library_grants'] |= library_state['automatic']
+            user['library_grants'] = user['library_grants'] | library_state['automatic']
             user['can_delete_media'] = bool(user['can_delete_media'] or library_state['automatic'])
     for activity in activities:
-        activity["when"] = relative_timestamp(activity["occurred_at"])
+        if 'occurred_at' in activity:
+            activity["when"] = relative_timestamp(activity["occurred_at"])
+        else:
+            # Match the creation time used to sort and paginate this timeline.
+            try:
+                created = datetime.fromtimestamp(activity['stamp'], timezone.utc)
+                activity['created_utc'] = created.strftime('%Y-%m-%d %H:%M UTC')
+                activity['relative'] = relative_timestamp(created.strftime('%Y-%m-%d %H:%M:%S'))
+            except (TypeError, ValueError, OverflowError, OSError):
+                activity['relative'] = activity['when']
     if section == 'activity' and request.headers.get('X-Keep-History') == 'activity':
-        return render_template('activity_history.html', activities=activities, activity_filter=activity_filter,
+        return render_template('activity_history.html', csrf_token=get_csrf_token(), activities=activities, activity_filter=activity_filter,
                                more_activity=more_activity), 200, {'Cache-Control': 'no-store'}
-    due_text = "No email pending"
-    if newest:
-        seconds = max(0, int(newest + DIGEST_QUIET_SECONDS - time.time()))
-        due_text = "Sending soon" if seconds == 0 else f"About {(seconds + 59) // 60} min remaining"
     notices = {
         "user": "User settings saved.",
         "recipient": "Recipient settings saved.",
         "local": "Local user created and setup email sent.",
         "invite": "A new password setup link was emailed.",
         "access": "User access updated.",
-        "deleted": "Local user deleted. Their recipient entry, if any, remains separate.",
+        "deleted": "Local user and email subscriptions removed.",
         "subscriptions": "Email collection preferences saved.",
+        "deletion-reviewed": "Deletion marked as reviewed.",
+        "delivery-discard": "Delivery discarded.",
+        "delivery-retry": "Delivery queued to resend.",
         "plex-sync": "Plex user sync queued.",
     }
     notice = notices.get(session.pop("settings_notice", None))
@@ -5588,81 +6312,67 @@ def render_settings_section(section, *, error=None, expanded_recipient='', new_r
 <body class="admin-ui">{% include 'shared_whats_new.html' %}<a class="skip-link" href="#main-content">Skip to content</a>
     {% include 'shared_header.html' %}
     <main class="page" id="main-content" tabindex="-1">
-    <div class="page-heading"><h2>{{ {'users':'Users', 'email':'Email', 'activity':'Activity'}[section] }}</h2><p class="subtitle">{{ {'users':'Manage accounts, library access, and Keep permissions.', 'email':'Manage digest recipients and the collections they follow.', 'activity':'Review account, library, and email activity.'}[section] }}</p></div>
+    <div class="page-heading"><h2>{{ {'users':'Users', 'email':'Email', 'activity':'Activity'}[section] }}</h2><p class="subtitle">{{ {'users':'Manage accounts, library access, and Keep permissions.', 'email':'Manage digest recipients and the collections they follow.', 'activity':'Review account changes, library actions and notification deliveries.'}[section] }}</p></div>
     {% include 'shared_admin_tabs.html' %}
     {% if notice %}<div class="notice" id="settings-saved-notice" role="status">{{ notice }}</div>{% endif %}
-    {% if settings_error %}<div class="settings-error" role="alert">{{ settings_error }}</div>{% endif %}
+    {% if settings_error %}<div class="settings-error" {% if section == "users" %}data-toast-error hidden{% endif %} role="alert">{{ settings_error }}</div>{% endif %}
     {% if section == "users" %}
+    {% if unmatched %}
+    <form class="review-note upgrade-summary" method="post" action="/settings/users/acknowledge-upgrade">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% include 'review_badge.html' %}
+      <span>Paused {{ unmatched }} email {{ 'subscription' if unmatched == 1 else 'subscriptions' }} without a unique account. Users can opt in again in Preferences.</span>
+      <button type="submit" class="secondary">Got it</button>
+    </form>
+    {% endif %}
+    {% set reviews = users|selectattr('account_review')|list|length %}
+    <div class="review-note review-summary" {% if not reviews %}hidden{% endif %}><strong data-review-count>{{ reviews }} {{ 'account needs' if reviews == 1 else 'accounts need' }} review</strong><button type="button" class="secondary" data-review-filter>Review accounts</button></div>
     {% include 'admin_toolbar.html' %}
-    <details class="panel creation-panel" hidden>
-        <summary><span>Add local user</span><svg class="creation-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
-        <div class="creation-content"><p class="help">{% if email_delivery_enabled %}Keep emails a single-use setup link.{% else %}Keep provides a private, single-use setup link for you to share.{% endif %} You never create or see the user’s password.</p>
-        <form class="add-user-form" method="post" action="/settings/users/local">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <label>Email<input type="email" name="email" maxlength="254" required placeholder="name@example.com"></label>
-            <label>Full name<input name="full_name" maxlength="120" required placeholder="Alex Johnson"></label>
-            <label>Display name<input name="display_name" maxlength="60" required placeholder="Alex J"></label>
-            <label class="permission"><input type="checkbox" name="add_recipient" value="1">
-                <span>Add to email recipients<small>Enable consolidated digest emails</small></span></label>
-            <button type="submit">Add and invite</button>
+    <section class="panel local-draft" id="local-draft" {% if not draft %}hidden{% endif %}>
+        <h3>New local user</h3>
+        <p class="help">{% if email_delivery_enabled %}Creating this user automatically emails them a single-use password setup link.{% else %}After you create this user, Keep shows a private, single-use setup link for you to copy and share.{% endif %} You never create or see the user’s password.</p>
+        <form class="fields local-fields" data-protect-unsaved method="post" action="/settings/users/local">
+            {% with user=draft or {'auth_type':'local', 'seerr_id':'', 'plex_id':''}, creating=true %}
+                {% include 'user_fields.html' %}
+            {% endwith %}
+            <div class="user-save-row">
+                <button type="button" class="secondary" data-cancel-draft>Cancel</button>
+                <button type="submit"{% if not policy.sections %} disabled{% endif %}>{{ 'Create and invite' if email_delivery_enabled else 'Create and get link' }}</button>
+            </div>
         </form>
-        </div>
-    </details>
+    </section>
     <section class="panel admin-card-list">
         {% for user in users %}
         {% set user_name = user.display_name or user.plex_username or "Local user" %}
-        <article class="user-card">
+        <article class="user-card" data-filters="{{ user.auth_type }} {{ user.status }}{% if user.account_review %} review{% endif %}{% if user.expired %} expired{% endif %}">
             <button type="button" class="admin-card-header" data-user-toggle aria-expanded="false" aria-controls="user-editor-{{ user.plex_id }}" aria-label="Edit {{ user_name }}" aria-describedby="user-address-{{ user.plex_id }} user-status-{{ user.plex_id }}">
             <span class="identity">
-                <span class="user-account"><strong>{{ user_name }}</strong><span class="source source-{{ user.auth_type }}">{{ user.auth_type }}</span>{% if user.is_owner %}<span class="source source-owner"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m12 3 8 3v6c0 4-5 7-8 9-3-2-8-5-8-9V6l8-3Z" stroke="currentColor" stroke-width="1.7"/><path d="m8 12 3 3 5-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Owner</span>{% endif %}</span>
+                <span class="user-account"><strong>{{ user_name }}</strong><span class="source source-{{ user.auth_type }}">{{ user.auth_type }}</span>{% if user.account_review %}{% include 'review_badge.html' %}{% endif %}{% if user.expired %}<span class="source review-tag">Invitation expired</span>{% endif %}{% if user.is_owner %}<span class="source source-owner"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m12 3 8 3v6c0 4-5 7-8 9-3-2-8-5-8-9V6l8-3Z" stroke="currentColor" stroke-width="1.7"/><path d="m8 12 3 3 5-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Owner</span>{% endif %}</span>
                 <span id="user-address-{{ user.plex_id }}"><!--email_off-->{{ user.email or "Not provided" }}<!--/email_off--></span>
                 <span id="user-status-{{ user.plex_id }}" class="status {{ user.access_tone }}">{{ user.access_label }}</span>
             </span>
             <span class="visually-hidden" data-edit-label>Edit</span>{% include "admin_chevron.html" %}</button>
-            <div class="user-editor" id="user-editor-{{ user.plex_id }}" hidden>
+            <div class="user-editor" id="user-editor-{{ user.plex_id }}" {% if expanded_user == user.plex_id %}data-reopen{% endif %} hidden>
+            {% set can_convert = not user.is_owner and user.auth_type == 'plex' and user.plex_access == 'revoked' %}
+            {% set converting = can_convert and converting_user == user.plex_id %}
+            {% if can_convert %}<div data-plex-editor{% if converting %} hidden{% endif %}>{% endif %}
             <div class="account-meta">
                 {% if user.auth_type == "plex" and user.plex_username %}<span>Plex username: {{ user.plex_username }}</span>{% endif %}
                 <span>Last sign-in: {{ user.last_seen_label }}</span>
                 {% if user.auth_type == "plex" %}<span>Plex access checked: {{ user.plex_checked_label }}</span>{% endif %}
                 {% if user.auth_type == "local" and user.status == "pending" %}<span>{{ user.invite_label }}</span>{% endif %}
             </div>
+            {% if user.conflict and not user.conflict.ignored %}
+                {% include 'account_conversion.html' %}
+            {% elif user.account_review %}<p class="review-note">{{ user.account_review }}</p>{% endif %}
             <form data-save-key="user-{{ user.plex_id }}" class="fields{% if user.auth_type == 'local' %} local-fields{% endif %}" method="post" action="/settings/users/{{ user.plex_id }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                {% if user.auth_type == "local" %}<label>Email<input type="email" name="email" maxlength="254" required value="{{ user.email }}"></label>{% endif %}
-                <label>Full name<input name="full_name" maxlength="120" value="{{ user.full_name }}" placeholder="Alex Morgan"></label>
-                <label>Display name<input name="display_name" maxlength="60" value="{{ user.display_name }}" placeholder="Alex M"></label>
-                <fieldset class="permissions"><legend>Permissions</legend>
-                {% if user.plex_library_auto %}
-                <input type="hidden" name="plex_library_state" value="{{ user.plex_library_state }}">
-                <label class="permission"><input type="checkbox" name="follow_plex_libraries" value="1" checked data-plex-auto-libraries>
-                    <span>Follow Plex library access<small>Uses verified shared Plex libraries. Turn off to choose access manually.</small></span></label>
-                {% endif %}
-                <label class="permission"><input type="checkbox" name="can_keep_indefinitely" value="1"
-                    {% if user.is_owner or user.can_keep_indefinitely %}checked{% endif %}
-                    {% if user.is_owner %}disabled{% endif %}>
-                    <span>Can keep titles indefinitely{% if user.is_owner %}<small>Owner permission is permanent</small>{% endif %}</span></label>
-                <label class="permission"><input type="checkbox" name="can_remove_any" value="1"
-                    {% if user.plex_id == owner_plex_id or user.can_remove_any %}checked{% endif %}
-                    {% if user.plex_id == owner_plex_id %}disabled{% endif %}>
-                    <span>Can manage anyone’s keeps<small>{% if user.plex_id == owner_plex_id %}Owner permission is permanent{% else %}Includes changing duration and removing the keep{% endif %}</small></span></label>
-                <label class="permission"><input type="checkbox" name="can_delete_media" value="1" data-library-permission-toggle data-plex-manual-permission
-                    {% if user.is_owner or user.can_delete_media %}checked{% endif %}
-                    {% if user.is_owner or user.plex_library_auto %}disabled{% endif %}>
-                    <span>Library access<small>{% if user.is_owner %}Owner permission is permanent{% else %}See and delete only movies and TV seasons requested exclusively by this user, within selected libraries{% endif %}</small></span></label>
-                <label class="permission"><input type="checkbox" name="can_delete_any" value="1" data-plex-manual-permission
-                    {% if user.is_owner or user.can_delete_any %}checked{% endif %}
-                    {% if user.is_owner or user.plex_library_auto %}disabled{% endif %}>
-                    <span>Delete any title<small>{% if user.is_owner %}Owner permission is permanent{% else %}Requires library access. Includes shared or unknown requests and whole series, within selected libraries only{% endif %}</small></span></label>
-                {% if libraries %}<div class="library-permissions" data-library-permissions aria-label="Libraries this user can manage">
-                    {% for library in libraries %}<label class="permission library-permission"><input type="checkbox" name="library_key" value="{{ library.library_key }}"
-                        {% if user.is_owner or library.library_key in user.library_grants %}checked{% endif %}
-                        {% if user.is_owner %}disabled{% endif %}>
-                        <span>{{ library.name }}<small>{{ library.service|title }}</small></span></label>{% endfor %}
-                </div>{% else %}<p class="help">Connect Radarr or Sonarr to discover libraries.</p>{% endif %}
-                </fieldset>
+                {% with creating=false %}{% include 'user_fields.html' %}{% endwith %}
                 <div class="user-save-row">
                     {% if not user.is_owner %}
                     <div class="account-actions">
+                        {% if can_convert %}
+                        <button type="button" class="secondary" data-conversion-start aria-controls="local-conversion-{{ user.plex_id }}">Convert to local</button>
+                        {% endif %}
                         {% if user.auth_type == "local" and user.status != "disabled" %}
                         <button form="user-{{ user.plex_id }}-invite" class="secondary" type="submit">{{ ("Send password reset" if user.password_hash else "Resend setup link") if email_delivery_enabled else ("Get password reset link" if user.password_hash else "Get setup link") }}</button>
                         {% endif %}
@@ -5676,9 +6386,10 @@ def render_settings_section(section, *, error=None, expanded_recipient='', new_r
                         {% endif %}
                     </div>
                     {% endif %}
-                    <button class="save-button" type="submit">Save</button>
+                    <button class="save-button" type="submit"{% if user.auth_type == 'local' and not policy.sections %} disabled{% endif %}{% if user.account_review and (not user.conflict or user.conflict.ignored) %} data-review{% endif %}>{{ 'Save and confirm' if user.account_review and not user.conflict else 'Save' }}</button>
                 </div>
             </form>
+            {% if can_convert %}</div>{% include 'account_conversion.html' %}{% endif %}
             {% if not user.is_owner %}
             {% if user.auth_type == "local" and user.status != "disabled" %}
             <form id="user-{{ user.plex_id }}-invite" method="post" action="/settings/users/{{ user.plex_id }}/access">
@@ -5700,7 +6411,7 @@ def render_settings_section(section, *, error=None, expanded_recipient='', new_r
             {% endif %}
             {% if user.auth_type == "local" %}
             <form id="user-{{ user.plex_id }}-delete" method="post" action="/settings/users/{{ user.plex_id }}/access"
-                  onsubmit="return confirm('Delete this local user? Their email recipient entry will remain separate.');">
+                  onsubmit="return confirm('Delete this local user? Their email subscriptions will also be removed.');">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <input type="hidden" name="action" value="delete">
             </form>
@@ -5711,74 +6422,19 @@ def render_settings_section(section, *, error=None, expanded_recipient='', new_r
         {% else %}<div class="empty">No users yet. Sync Plex users or add a local user.</div>{% endfor %}
     </section>
     {% endif %}
-    {% if section == "email" %}
-    {% include 'admin_toolbar.html' %}
-    <details class="panel creation-panel" hidden>
-        <summary><span>Add email recipient</span><svg class="creation-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
-        <div class="creation-content"><p class="help">Add an address to the consolidated Keep digest. New recipients receive all configured collection topics by default.</p>
-        <form class="add-form" method="post" action="/settings/recipients">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <input type="hidden" name="action" value="add">
-            <input type="email" name="email" maxlength="254" required placeholder="name@example.com" aria-label="New recipient email" value="{{ new_recipient_email }}">
-            <button type="submit">Add recipient</button>
-        </form>
-        </div>
-    </details>
-    <div class="summary">
-        <div class="stat"><div class="eyebrow">Active recipients</div><div class="stat-value">{{ active_recipients }}</div></div>
-        <div class="stat"><div class="eyebrow">Queued titles</div><div class="stat-value">{{ pending }}</div></div>
-        <div class="stat"><div class="eyebrow">Next digest</div><div class="stat-value">{{ due_text }}</div></div>
-    </div>
-    {% if held %}<div class="notice">{{ held }} email batch requires review before automatic delivery can continue.</div>{% endif %}
-    <section class="panel admin-card-list">
-        <div class="panel-head"><div><h2>Email recipients</h2><p class="help">Enabled recipients receive consolidated Keep emails. At least one must remain enabled.</p></div></div>
-        {% for recipient in recipients %}
-        {% set recipient_expanded = recipient.email == settings_error_email or recipient.email == expanded_recipient %}
-        {% set recipient_label = (recipient.names|join(', ') ~ ' (' ~ recipient.email ~ ')') if recipient.names else recipient.email %}
-        <div class="recipient-row" data-search-text="{{ recipient.search_text }}">
-                        <button type="button" class="admin-card-header" data-user-toggle data-edit-name="{{ recipient_label }}" aria-expanded="{{ 'true' if recipient_expanded else 'false' }}" aria-controls="recipient-editor-{{ loop.index }}" aria-label="{{ 'Close settings for' if recipient_expanded else 'Edit' }} {{ recipient_label }}">
-            <span>{% if recipient.names %}<span class="recipient-name">{{ recipient.names|join(', ') }}</span>{% endif %}<span class="recipient-address">{{ recipient.email }}</span>
-                <span class="status{% if recipient.enabled %} on{% endif %}">{{ "Enabled" if recipient.enabled else "Disabled" }} · {{ recipient.subscriptions|length }} topics</span></span>
-            <span class="visually-hidden" data-edit-label>{{ 'Close' if recipient_expanded else 'Edit' }}</span>{% include "admin_chevron.html" %}</button>
-            <div class="user-editor" id="recipient-editor-{{ loop.index }}" {% if not recipient_expanded %}hidden{% endif %}>
-            <form data-save-key="recipient-{{ loop.index }}" class="subscriptions{% if not recipient.enabled %} disabled{% endif %}{% if settings_error_email == recipient.email %} invalid{% endif %}" method="post" action="/settings/recipients/preferences" novalidate
-                {% if not recipient.enabled %}aria-disabled="true"{% endif %}>
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <input type="hidden" name="email" value="{{ recipient.email }}">
-                {% for collection_id, collection_name in collections.items() %}
-                <label class="subscription"><input type="checkbox" name="collection_id" value="{{ collection_id }}"
-                    {% if collection_id in recipient.subscriptions %}checked{% endif %}{% if not recipient.enabled %} disabled{% endif %}>
-                    {{ collection_name.replace(" Leaving Plex Soon", "") }}</label>
-                {% endfor %}
-                <button class="save-button" type="submit"{% if not recipient.enabled %} disabled{% endif %}>Save</button>
-                <p class="subscription-error" role="alert" aria-live="polite">Choose at least one email topic.</p>
-            </form>
-            <div class="recipient-actions">
-                <form method="post" action="/settings/recipients">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <input type="hidden" name="email" value="{{ recipient.email }}">
-                    <input type="hidden" name="action" value="{{ 'disable' if recipient.enabled else 'enable' }}">
-                    <button class="secondary" type="submit">{{ "Disable" if recipient.enabled else "Enable" }}</button>
-                </form>
-                <form method="post" action="/settings/recipients">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <input type="hidden" name="email" value="{{ recipient.email }}">
-                    <input type="hidden" name="action" value="remove">
-                    <button class="danger" type="submit">Remove</button>
-                </form>
-            </div>
-            </div>
-        </div>
-        {% endfor %}
-    </section>
-    {% endif %}
     {% if section == "activity" %}
+    {% if owner_review.activity and activity_filter != 'review' %}
+    <div class="review-note review-summary">
+        <strong>{{ owner_review.activity }} {{ 'item needs' if owner_review.activity == 1 else 'items need' }} review</strong>
+        <a class="secondary" href="/settings/activity?filter=review">Review activity</a>
+    </div>
+    {% endif %}
     <section class="panel">
-        <div class="panel-head"><div><h2>Recent activity</h2><p class="help">Security, user, recipient, email, and Keep actions.</p>
+        <div class="panel-head"><div><h2>Recent activity</h2>
             <label class="activity-mobile-filter">Activity type<select>{% for filter_key, filter_data in activity_filters.items() %}<option value="{{ filter_key }}" {% if activity_filter == filter_key %}selected{% endif %}>{{ filter_data[0] }}</option>{% endfor %}</select></label>
             <div class="activity-filters">
             {% for filter_key, filter_data in activity_filters.items() %}
-                <a href="/settings/activity?filter={{ filter_key }}" class="{% if activity_filter == filter_key %}active{% endif %}">{{ filter_data[0] }}</a>
+                <a href="/settings/activity?filter={{ filter_key }}" class="{% if activity_filter == filter_key %}active{% endif %}"{% if activity_filter == filter_key %} aria-current="page"{% endif %}>{{ filter_data[0] }}</a>
             {% endfor %}
             </div></div></div>
         {% include 'activity_history.html' %}
@@ -5801,40 +6457,72 @@ def render_settings_section(section, *, error=None, expanded_recipient='', new_r
             currentUrl.searchParams.delete("saved");
             window.history.replaceState({}, "", currentUrl);
         }
-        document.querySelectorAll(".subscriptions").forEach((form) => {
-            const topicInputs = [...form.querySelectorAll('input[name="collection_id"]')];
-            const validateTopics = () => {
-                const valid = topicInputs.some((input) => input.checked);
-                form.classList.toggle("invalid", !valid);
-                return valid;
-            };
-            topicInputs.forEach((input) => input.addEventListener("change", validateTopics));
-            form.addEventListener("submit", (event) => {
-                if (!validateTopics()) {
-                    event.preventDefault();
-                    form.querySelector(".subscription-error").scrollIntoView({behavior:"smooth", block:"center"});
-                }
-            });
-        });
     </script>
 </main></body></html>
     """, section=section, section_title={"users": "Users", "email": "Email",
                                           "activity": "Activity"}[section],
-        users=users, recipients=recipients, activities=activities,
+        users=users, unmatched=owner_review_summary().upgrade, activities=activities,
         activity_filters=activity_filters, activity_filter=activity_filter,
         more_activity=more_activity,
-        collections=get_collections(), active_recipients=sum(r["enabled"] for r in recipients),
-        pending=pending, held=held, due_text=due_text, notice=notice,
+        notice=notice,
         settings_error=settings_error, settings_error_email=settings_error_email,
         expanded_recipient=expanded_recipient, new_recipient_email=new_recipient_email,
         admin_active_path=f'/settings/{section}',
         owner_plex_id=owner_id(), email_delivery_enabled=email_enabled(), csrf_token=get_csrf_token(),
-        libraries=libraries, plex_sync=plex_sync)
+        policy=policy, libraries=libraries, plex_sync=plex_sync, draft=draft, invalid_field=invalid_field,
+        converting_user=converting_user,
+        expanded_user=session.pop('expanded_user', '') if section == 'users' else '',
+        requester=local_requester_options() if section == 'users' else None)
 
 
-def recipient_settings_error(message, address='', status=400, new_recipient_email=''):
-    return notification_routes.render_page(error=message, status=status,
-        expanded_recipient=address, new_recipient_email=new_recipient_email)
+LIBRARY_REQUIRED = 'Select at least one library for this user.'
+
+
+def local_requester_options():
+    store = seerr_store()
+    scope = seerr.namespace(connection_value)
+    snapshot = store.read(connection_value)
+    with closing(attribution_db()) as db:
+        links = dict(db.execute("SELECT keep_id,seerr_id FROM seerr_links WHERE scope=?", (scope,)))
+        plex = {row[0] for row in db.execute("SELECT plex_id FROM user_profiles WHERE auth_type='plex'")}
+    current = snapshot['state'] == 'current'
+    options = {str(u['id']): u['label'] for u in snapshot['users'] if current and u['plex_id'] not in plex}
+    return dict(scope=scope, current=current, links=links, options=options,
+                assigned={str(value) for value in links.values()})
+
+
+class RequesterError(ValueError):
+    pass
+
+
+def save_local_requester(db, store, uid):
+    """Change only this local account inside the profile write transaction."""
+    if 'seerr_id' not in request.form:
+        return False
+    scope = seerr.namespace(connection_value)
+    row = db.execute("SELECT seerr_id FROM seerr_links WHERE scope=? AND keep_id=?", (scope, uid)).fetchone()
+    previous = str(row[0]) if row else ''
+    selected = request.form['seerr_id']
+    if request.form.get('seerr_scope') != scope or request.form.get('previous_link', '') != previous:
+        raise RequesterError('Seerr settings or account links changed. Reload Users and try again.')
+    if selected == previous:
+        return False
+    if selected:
+        if not connection_settings.configured('seerr',connection_value):
+            raise RequesterError('Seerr is unavailable. Refresh Users and try again.')
+        snapshot = store.read(connection_value)
+        match = next((u for u in snapshot['users'] if str(u['id']) == selected), None)
+        if snapshot['state'] != 'current' or not match:
+            raise RequesterError('Refresh Seerr in Connections before linking this account.')
+        if db.execute("SELECT 1 FROM user_profiles WHERE auth_type='plex' AND plex_id=?",
+                      (match['plex_id'],)).fetchone() or db.execute(
+                "SELECT 1 FROM seerr_links WHERE scope=? AND seerr_id=?", (scope, match['id'])).fetchone():
+            raise RequesterError('This Seerr account is already linked to another user.')
+    db.execute("DELETE FROM seerr_links WHERE scope=? AND keep_id=?", (scope, uid))
+    if selected:
+        db.execute("INSERT INTO seerr_links(scope,keep_id,seerr_id) VALUES (?,?,?)",
+                   (scope, uid, match['id']))
+    return True
 
 
 @app.post("/settings/users/<plex_id>")
@@ -5852,11 +6540,15 @@ def save_user_settings(plex_id):
                              (str(plex_id),)).fetchone()
     if not profile:
         return "Plex user not found", 404
+    def editor_error(message, field, status=400):
+        session['expanded_user'] = str(plex_id)
+        return render_settings_section('users', error=message, invalid_field=field), status
+
     email_address = profile["email"]
     if profile["auth_type"] == "local":
         email_address = request.form.get("email", "").strip().lower()
         if not valid_email_address(email_address):
-            return "Enter a valid email address", 400
+            return editor_error('Enter a valid email address', 'email')
     can_remove_any = int(
         str(plex_id) != owner_id() and request.form.get("can_remove_any") == "1"
     )
@@ -5866,20 +6558,28 @@ def save_user_settings(plex_id):
     can_delete = int(
         str(plex_id) != owner_id() and request.form.get("can_delete_media") == "1"
     )
-    selected_libraries = set(request.form.getlist("library_key")) if can_delete else set()
+    selected_libraries = set(request.form.getlist("library_key")) if can_delete or profile["auth_type"] == "local" else set()
     can_delete_any = int(can_delete and request.form.get('can_delete_any') == '1')
     available_libraries = {library["library_key"] for library in media_libraries()}
-    if not selected_libraries.issubset(available_libraries):
+    if profile['auth_type'] == 'local' and not selected_libraries:
+        return editor_error(LIBRARY_REQUIRED, 'libraries')
+    if profile['auth_type'] != 'local' and not selected_libraries.issubset(available_libraries):
         return "Select configured media libraries", 400
     if len(full_name) > 120 or len(display_name) > 60:
         return "Name is too long", 400
+    store = seerr_store() if profile['auth_type'] == 'local' else None
+    if store is None and 'seerr_id' in request.form:
+        return 'Plex accounts match automatically', 400
     try:
         with closing(attribution_db()) as db, db:
             db.execute('BEGIN IMMEDIATE')
             profile = db.execute('SELECT * FROM user_profiles WHERE plex_id=?', (str(plex_id),)).fetchone()
             if not profile:
                 return 'User not found', 404
-            library_state = plex_user_library_editor_state(db, profile, media_libraries())
+            grants = {row[0] for row in db.execute('SELECT library_key FROM user_library_permissions WHERE user_id=?',(plex_id,))}
+            if 'editor_version' in request.form and request.form['editor_version'] != editor_version(profile, grants):
+                raise AccountError('Account settings changed. Reload Users to review before saving.', 'full_name')
+            library_state = plex_user_library_editor_state(db, profile, library_policy(db)['roots'])
             expected_state = request.form.get('plex_library_state', '')
             if ((library_state['mode'] == 'auto' or expected_state)
                     and not secrets.compare_digest(expected_state, library_state['generation'])):
@@ -5899,12 +6599,39 @@ def save_user_settings(plex_id):
                 plex_user_defaults.manual_library_override(db, str(plex_id))
                 db.execute("DELETE FROM user_library_permissions WHERE user_id = ?", (str(plex_id),))
                 db.executemany("""INSERT INTO user_library_permissions(user_id, library_key)
-                    VALUES (?, ?)""", ((str(plex_id), key) for key in selected_libraries))
+                    VALUES (?, ?)""", ((str(plex_id), key) for key in selected_libraries if store is None))
+            if not store and profile['account_review'].startswith('Review Manage Library'):
+                db.execute("UPDATE user_profiles SET account_review='' WHERE plex_id=?",(plex_id,))
+            linked = store is not None and save_local_requester(db, store, str(plex_id))
+            if store is not None:
+                check_local_save(db, plex_id, selected_libraries, can_delete, can_delete_any, email_address)
+                if profile['email'] != email_address:
+                    retire_email(db,profile['email'],email_address)
+                    conflict = json.loads(profile['plex_conflict'] or '{}')
+                    if not conflict.get('ignored') and not profile['former_plex']:
+                        db.execute('UPDATE user_profiles SET plex_conflict=NULL WHERE plex_id=?',(plex_id,))
+                    db.execute('UPDATE user_profiles SET session_version=session_version+1,invite_token_hash=NULL,invite_expires_at=NULL WHERE plex_id=?',(plex_id,))
+    except AccountError as exc:
+        return editor_error(str(exc),exc.field)
+    except RequesterError as exc:
+        return editor_error(str(exc), 'seerr_id', 409)
     except sqlite3.IntegrityError:
-        return "A local user with that email address already exists", 409
+        return editor_error('A local user with that email address already exists', 'email', 409)
     if not changed:
         return "Plex user not found", 404
+    label = display_name or full_name or email_address or plex_id
+    if linked:
+        log_activity('user-seerr', f'Updated Seerr link for {label}')
+    if profile['account_review']:
+        log_activity('user-reviewed', f'Reviewed access for {label}')
+    if (profile['can_remove_any'],profile['can_keep_indefinitely'],profile['can_delete_media'],profile['can_delete_any']) != (
+            can_remove_any,can_keep_forever,can_delete,can_delete_any):
+        log_activity('user-permissions', f'Changed permissions for {label}')
+    previous = set(json.loads(profile['local_sections'] or '[]')) if store else grants
+    if not follow_plex and selected_libraries != previous:
+        log_activity('user-libraries', f'Changed library selection for {label} ({len(selected_libraries)} selected)')
     log_activity("user-updated", f"Updated user profile for {display_name or full_name or email_address}")
+    session["expanded_user"] = str(plex_id)
     return redirect_to_settings_with_notice("user")
 
 
@@ -5929,26 +6656,61 @@ def create_local_user():
     email_address = request.form.get("email", "").strip().lower()
     full_name = " ".join(request.form.get("full_name", "").split())
     display_name = " ".join(request.form.get("display_name", "").split())
-    add_recipient = request.form.get("add_recipient") == "1"
+    add_recipient = email_enabled() and request.form.get("add_recipient") == "1"
+    libraries = set(request.form.getlist('library_key'))
+    permissions = {field: request.form.get(field) == '1' for field in
+                   ('can_remove_any', 'can_keep_indefinitely', 'can_delete_media', 'can_delete_any')}
+    if not permissions['can_delete_media']:
+        permissions['can_delete_any'] = False
+
+    def invalid(message, status=400, field='email'):
+        draft = dict(auth_type='local', plex_id='', email=email_address, full_name=full_name,
+                     display_name=display_name, library_grants=libraries, add_recipient=add_recipient,
+                     seerr_id=(request.form.get('seerr_id', '') if request.form.get('seerr_scope') ==
+                               seerr.namespace(connection_value) else ''), **permissions)
+        return render_settings_section('users', error=message, draft=draft, invalid_field=field), status
+
     if not valid_email_address(email_address):
-        return "Enter a valid email address", 400
+        return invalid("Enter a valid email address")
     if not full_name or not display_name:
-        return "Full name and display name are required", 400
+        return invalid("Full name and display name are required", field='full_name' if not full_name else 'display_name')
     if len(full_name) > 120 or len(display_name) > 60:
-        return "Name is too long", 400
+        return invalid("Name is too long", field='full_name' if len(full_name) > 120 else 'display_name')
+    if not libraries:
+        return invalid(LIBRARY_REQUIRED, field='libraries')
     local_id = f"local:{uuid.uuid4().hex}"
+    store = seerr_store()
     try:
         with closing(attribution_db()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
             db.execute("""INSERT INTO user_profiles
-                (plex_id, email, full_name, display_name, auth_type, status)
-                VALUES (?, ?, ?, ?, 'local', 'pending')""",
-                (local_id, email_address, full_name, display_name))
+                (plex_id, email, full_name, display_name, auth_type, status,
+                 can_remove_any, can_keep_indefinitely, can_delete_media, can_delete_any)
+                VALUES (:id, :email, :full_name, :display_name, 'local', 'pending',
+                        :can_remove_any, :can_keep_indefinitely, :can_delete_media, :can_delete_any)""",
+                dict(id=local_id, email=email_address, full_name=full_name, display_name=display_name,
+                     **permissions))
+            if not db.execute('SELECT 1 FROM user_profiles WHERE lower(email)=lower(?) AND plex_id<>?',(email_address,local_id)).fetchone():
+                retire_email(db,email_address)
+            db.execute('UPDATE user_profiles SET email_watermark=? WHERE plex_id=?',(queue_watermark(db),local_id))
+            save_local_requester(db, store, local_id)
+            allowed = check_local_save(db, local_id, libraries, permissions['can_delete_media'],
+                                       permissions['can_delete_any'], email_address)
             if add_recipient:
                 db.execute("""INSERT INTO email_recipients(email, enabled) VALUES (?, 1)
                     ON CONFLICT(email) DO UPDATE SET enabled = 1""", (email_address,))
-                ensure_recipient_subscriptions(db, email_address)
+                scope = plex_defaults_scope()
+                topics = plex_defaults_email.collection_mappings(db, scope, recipient_collection_ids())
+                db.executemany("""INSERT OR IGNORE INTO recipient_subscriptions
+                    (email, collection_id, enabled) VALUES (?, ?, 1)""",
+                    [(email_address, cid) for cid, sections in topics.items() if set(sections) <= allowed])
+    except RequesterError as exc:
+        return invalid(str(exc), 409, 'seerr_id')
+    except AccountError as exc:
+        return invalid(str(exc), 409 if exc.field=='email' else 400, exc.field)
     except sqlite3.IntegrityError:
-        return "A local user with that email address already exists", 409
+        return invalid("A local user with that email address already exists", 409)
+    session["expanded_user"] = local_id
     log_activity("user-created", f"Added local user {full_name}")
     if add_recipient:
         log_activity("recipient-added", f"Enabled digest email for {email_address}")
@@ -5958,8 +6720,126 @@ def create_local_user():
             return private_setup_link(token)
     except Exception:
         app.logger.error("Local account created but setup email failed for %s", local_id)
-        return "The account was created, but the setup email could not be sent. Use Resend setup link in Settings.", 502
+        return render_settings_section('users', error="The account was created, but the setup email could not be sent. Use Resend setup link."), 502
     return redirect_to_settings_with_notice("local")
+
+
+@app.post('/settings/users/<user_id>/convert')
+def convert_account(user_id):
+    denied = require_owner() or require_form_csrf()
+    if denied:
+        return denied
+    action = request.form.get('decision')
+    if user_id == owner_id() or action not in ('local', 'plex', 'keep'):
+        return 'Invalid conversion', 400
+    snapshot = get_plex_user_access_snapshot() if action != 'keep' else None
+    store = seerr_store()
+    proof, proof_scope = None, None
+    if action == 'plex' and _plex_snapshot_current(snapshot):
+        with closing(attribution_db()) as db:
+            source = db.execute("SELECT can_delete_media FROM user_profiles WHERE plex_id=?",(user_id,)).fetchone()
+        if source and source[0]:
+            proof,proof_scope,_ = get_plex_library_access_snapshot(snapshot)
+    new_id = user_id
+    try:
+        with closing(attribution_db()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            db.execute('PRAGMA defer_foreign_keys=ON')
+            row = db.execute('SELECT * FROM user_profiles WHERE plex_id=?',(user_id,)).fetchone()
+            grants = {r[0] for r in db.execute('SELECT library_key FROM user_library_permissions WHERE user_id=?',(user_id,))}
+            if not row or request.form.get('editor_version') != editor_version(row, grants):
+                raise ValueError('Account changed. Reload Users and review again.')
+            if action != 'keep' and not _plex_snapshot_current(snapshot):
+                raise ValueError('Plex access could not be verified. Try again after a successful sync.')
+            disabled = row['status'] == 'disabled'
+            conflict = json.loads(row['plex_conflict'] or '{}')
+            if action == 'local':
+                if row['auth_type'] != 'plex' or row['plex_access'] != 'revoked' or user_id in snapshot['authorized']:
+                    raise ValueError('Only accounts with confirmed loss of Plex access can convert to local.')
+                new_id = 'local:' + uuid.uuid4().hex
+                address = request.form.get('email','').strip().lower()
+                if not valid_email_address(address):
+                    raise ValueError('Enter a valid email address.')
+                manage = request.form.get('can_delete_media') == '1'
+                override = manage and request.form.get('can_delete_any') == '1'
+                save_local_requester(db, store, new_id)
+                db.execute("""UPDATE user_profiles SET plex_id=?, auth_type='local', former_plex=?,
+                    email=?, plex_username='', status=?, can_delete_media=?, can_delete_any=?,
+                    can_keep_indefinitely=?, can_remove_any=?, full_name=?, display_name=? WHERE plex_id=?""",
+                    (new_id,user_id,address,'disabled' if disabled else 'pending',manage,override,
+                     request.form.get('can_keep_indefinitely')=='1',request.form.get('can_remove_any')=='1',
+                     request.form.get('full_name','').strip()[:120], request.form.get('display_name','').strip()[:60],user_id))
+                check_local_save(db,new_id,set(request.form.getlist('library_key')),manage,override,address)
+            else:
+                if row['auth_type'] != 'local' or not conflict or conflict.get('ignored'):
+                    raise ValueError('There is no pending Plex account to review.')
+                if action == 'keep':
+                    conflict['ignored'] = True
+                    db.execute('UPDATE user_profiles SET plex_conflict=? WHERE plex_id=?',(json.dumps(conflict),user_id))
+                else:
+                    new_id = conflict['id']
+                    identity = snapshot['profiles'].get(new_id)
+                    if (new_id == owner_id() or not identity or identity['email'] != conflict['email']
+                            or identity['username'] != conflict['username']
+                            or db.execute('SELECT 1 FROM user_profiles WHERE plex_id=? OR (plex_id<>? AND lower(email)=lower(?) AND email<>?)',
+                                          (new_id,user_id,identity['email'],'')).fetchone()):
+                        raise ValueError('Plex identity changed. Sync Plex users and review again.')
+                    db.execute("""UPDATE user_profiles SET plex_id=?, auth_type='plex', former_plex=NULL,
+                        plex_conflict=NULL, email=?, plex_username=?, status=?, plex_access='active',
+                        plex_checked_at=CURRENT_TIMESTAMP, plex_sync_visible=1, local_sections=NULL,
+                        account_review='', can_delete_media=0, can_delete_any=0 WHERE plex_id=?""",
+                        (new_id,identity['email'],identity['username'],'disabled' if disabled else 'active',user_id))
+                    plex_user_defaults.manual_library_override(db,new_id)
+                    share = proof['users'].get(new_id) if proof and proof_scope == plex_defaults_scope() else None
+                    if row['can_delete_media'] and share and not share['restricted']:
+                        policy = library_policy(db)
+                        selected = set(json.loads(row['local_sections'] or '[]'))
+                        selected.intersection_update(section_key(k) for k in share['sections'])
+                        roots = mapped_roots(policy,selected)
+                        verified = bool(row['can_delete_any'])
+                        if not verified and policy['seerr']:
+                            feed = store.read(connection_value)
+                            linked = db.execute('SELECT seerr_id FROM seerr_links WHERE keep_id=? AND scope=?',
+                                                (user_id,seerr.namespace(connection_value))).fetchone()
+                            matches = [u['id'] for u in feed['users'] if str(u['plex_id'])==new_id]
+                            verified = feed['state']=='current' and linked and matches==[linked[0]]
+                        if roots and verified:
+                            db.execute('UPDATE user_profiles SET can_delete_media=1,can_delete_any=? WHERE plex_id=?',
+                                       (row['can_delete_any'],new_id))
+                            db.executemany('INSERT INTO user_library_permissions VALUES (?,?)',
+                                           ((new_id,key) for key in roots))
+                        else:
+                            db.execute('UPDATE user_profiles SET account_review=? WHERE plex_id=?',
+                                       ('Review Manage Library after converting this account.',new_id))
+            if new_id != user_id:
+                converted = db.execute('SELECT email FROM user_profiles WHERE plex_id=?',(new_id,)).fetchone()
+                retire_email(db,row['email'],converted['email'])
+                db.execute('UPDATE plex_defaults_email_links SET user_id=? WHERE user_id=?',(new_id,user_id))
+                db.execute("""UPDATE user_profiles SET password_hash='', invite_token_hash=NULL, invite_expires_at=NULL,
+                    session_version=session_version+1 WHERE plex_id=?""",(new_id,))
+                db.execute('UPDATE keep_attribution SET user_id=? WHERE user_id=?',(new_id,user_id))
+                db.execute('UPDATE user_feature_acknowledgements SET user_id=? WHERE user_id=?',(new_id,user_id))
+                db.execute('DELETE FROM user_library_permissions WHERE user_id=?',(user_id,))
+                db.execute('DELETE FROM seerr_links WHERE keep_id=?',(user_id,))
+                db.execute('UPDATE pushover_preferences SET user_id=? WHERE user_id=?',(new_id,user_id))
+                db.execute('DELETE FROM plex_user_default_modes WHERE user_id=?',(user_id,))
+    except (ValueError, RequesterError, sqlite3.IntegrityError) as exc:
+        session['expanded_user'] = user_id
+        message = 'Account details conflict with another user.' if isinstance(exc,sqlite3.Error) else str(exc)
+        return render_settings_section('users', error=message,
+            converting_user=user_id if action == 'local' else None), 409
+    label = {'local':'Converted Plex account to local','plex':'Converted local account to Plex',
+             'keep':'Kept local account and blocked matching Plex login'}[action]
+    log_activity('user-updated', f"{label} for {row['display_name'] or row['plex_username'] or user_id}")
+    session['expanded_user'] = new_id
+    if action=='local' and not disabled:
+        try:
+            token = issue_local_setup(new_id)
+            if not email_enabled():
+                return private_setup_link(token)
+        except Exception:
+            return render_settings_section('users',error='Converted to local. Use Resend setup link to retry delivery.'),502
+    return redirect_to_settings_with_notice('user')
 
 
 @app.post("/settings/users/<path:user_id>/access")
@@ -5997,20 +6877,44 @@ def update_user_access(user_id):
             return "Plex users cannot be deleted manually", 400
         label = profile["full_name"] or profile["display_name"] or profile["email"]
         with closing(attribution_db()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            current = db.execute("SELECT * FROM user_profiles WHERE plex_id=? AND auth_type='local'",
+                                 (user_id,)).fetchone()
+            if not current or current['session_version'] != profile['session_version'] or current['email'] != profile['email']:
+                return 'Account changed. Refresh Users and try again.', 409
             db.execute("DELETE FROM user_library_permissions WHERE user_id = ?", (user_id,))
+            retire_email(db, current['email'])
             db.execute("DELETE FROM user_feature_acknowledgements WHERE user_id = ?", (user_id,))
             db.execute("DELETE FROM pushover_preferences WHERE user_id = ?", (user_id,))
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='seerr_links'").fetchone():
+                db.execute("DELETE FROM seerr_links WHERE keep_id=?", (user_id,))
             db.execute("DELETE FROM user_profiles WHERE plex_id = ?", (user_id,))
         log_activity("user-deleted", f"Deleted local user {label}")
         return redirect_to_settings_with_notice("deleted")
+    if action == 'enable' and profile['auth_type']=='local':
+        seerr_store()
     if action not in ("disable", "enable"):
         return "Invalid access action", 400
     with closing(attribution_db()) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        current = db.execute("SELECT * FROM user_profiles WHERE plex_id=?",(user_id,)).fetchone()
+        if not current or current['session_version'] != profile['session_version']:
+            return 'Account changed. Refresh Users and try again.',409
+        profile = current
         if action == "disable":
             db.execute("""UPDATE user_profiles SET status = 'disabled',
                 invite_token_hash = NULL, invite_expires_at = NULL,
                 session_version = session_version + 1 WHERE plex_id = ?""", (user_id,))
         else:
+            if profile['auth_type']=='local':
+                linked = db.execute('SELECT 1 FROM seerr_links WHERE keep_id=? AND scope=?',
+                                    (user_id,seerr.namespace(connection_value))).fetchone()
+                problem = local_problem(library_policy(db), set(json.loads(profile['local_sections'] or '[]')),
+                                        profile['can_delete_media'], profile['can_delete_any'], linked)
+                if problem:
+                    session['expanded_user'] = user_id
+                    db.rollback()
+                    return render_settings_section('users', error=problem), 400
             next_status = ("active" if profile["auth_type"] == "plex" or profile["password_hash"]
                            else "pending")
             db.execute("UPDATE user_profiles SET status = ? WHERE plex_id = ?",
@@ -6022,91 +6926,9 @@ def update_user_access(user_id):
 
 
 @app.post("/settings/recipients")
-def save_recipient_settings():
-    denied = require_owner()
-    if denied:
-        return denied
-    csrf_error = require_form_csrf()
-    if csrf_error:
-        return csrf_error
-    action = request.form.get("action")
-    address = request.form.get("email", "").strip().lower()
-    if not valid_email_address(address):
-        return recipient_settings_error('Enter a valid email address',
-            new_recipient_email=address if action == 'add' else '')
-    validation_error, error_status = None, 400
-    with closing(attribution_db()) as db, db:
-        db.execute("BEGIN IMMEDIATE")
-        if action == "add":
-            db.execute("""INSERT INTO email_recipients(email, enabled) VALUES (?, 1)
-                          ON CONFLICT(email) DO UPDATE SET enabled = 1""", (address,))
-            ensure_recipient_subscriptions(db, address)
-        elif action == "enable":
-            if not db.execute("UPDATE email_recipients SET enabled = 1 WHERE email = ?", (address,)).rowcount:
-                validation_error, error_status = 'Recipient not found', 404
-        elif action in ("disable", "remove"):
-            recipient = db.execute(
-                "SELECT enabled FROM email_recipients WHERE email = ?", (address,)
-            ).fetchone()
-            if not recipient:
-                validation_error, error_status = 'Recipient not found', 404
-            else:
-                if action == "disable":
-                    db.execute("UPDATE email_recipients SET enabled = 0 WHERE email = ?", (address,))
-                else:
-                    db.execute("DELETE FROM email_recipients WHERE email = ?", (address,))
-                    db.execute("DELETE FROM recipient_subscriptions WHERE email = ?", (address,))
-        else:
-            validation_error = 'Invalid recipient action'
-        if not validation_error:
-            try:
-                plex_defaults_email.manual_override(db, address)
-            except ValueError as failure:
-                db.rollback()
-                validation_error = str(failure)
-    if validation_error:
-        return recipient_settings_error(validation_error, address, error_status)
-    action_words = {"add": "Added", "enable": "Enabled", "disable": "Disabled", "remove": "Removed"}
-    log_activity(f"recipient-{action}", f"{action_words[action]} email recipient {address}")
-    return redirect_to_settings_with_notice("recipient")
-
-
 @app.post("/settings/recipients/preferences")
-def save_recipient_preferences():
-    denied = require_owner()
-    if denied:
-        return denied
-    csrf_error = require_form_csrf()
-    if csrf_error:
-        return csrf_error
-    address = request.form.get("email", "").strip().lower()
-    try:
-        selected = {int(value) for value in request.form.getlist("collection_id")}
-    except ValueError:
-        return redirect_to_settings_with_error("Choose at least one valid email topic.", address)
-    if not selected or not selected.issubset(set(recipient_collection_ids())):
-        return redirect_to_settings_with_error(
-            "Choose at least one email topic for this recipient.", address
-        )
-    with closing(attribution_db()) as db, db:
-        if not db.execute("SELECT 1 FROM email_recipients WHERE email = ?", (address,)).fetchone():
-            return "Recipient not found", 404
-        try:
-            plex_defaults_email.manual_override(db, address)
-        except ValueError as failure:
-            db.rollback()
-            return recipient_settings_error(str(failure), address)
-        ensure_recipient_subscriptions(db, address)
-        db.execute("UPDATE recipient_subscriptions SET enabled = 0 WHERE email = ?",
-                   (address,))
-        db.executemany("""UPDATE recipient_subscriptions SET enabled = 1
-            WHERE email = ? AND collection_id = ?""",
-            ((address, collection_id) for collection_id in selected))
-    labels = ", ".join(get_collections()[cid].replace(" Leaving Plex Soon", "")
-                       for cid in sorted(selected))
-    log_activity("subscriptions-updated", f"Set {address} email topics to {labels}")
-    return redirect_to_settings_with_notice("subscriptions")
-
+def retired_recipient_editor():
+    return require_owner() or require_form_csrf() or ('Manage your email subscriptions in Preferences.', 410)
 
 
 def require_csrf():
@@ -6157,7 +6979,7 @@ def remove_kept():
     try:
         exclusion = next((item for item in get_collection_exclusions(collection_id).get("items", [])
                           if str(item.get("id")) == str(exclusion_id)), None)
-        if exclusion is None:
+        if exclusion is None or not title_access(only_id=exclusion.get("mediaServerId")).allows(exclusion.get("mediaServerId")):
             return jsonify({"error": "exclusion not found in collection"}), 404
 
         media_id = str(exclusion["mediaServerId"])
@@ -6199,7 +7021,7 @@ def update_keep():
     try:
         exclusion = next((item for item in get_collection_exclusions(collection_id).get("items", [])
                           if str(item.get("mediaServerId")) == media_id), None)
-        if exclusion is None:
+        if exclusion is None or not title_access(only_id=exclusion.get("mediaServerId")).allows(exclusion.get("mediaServerId")):
             return jsonify({"error": "exclusion not found in collection"}), 404
         if not current_account_session():
             return jsonify(error="Account access changed. Sign in again."), 403
@@ -6271,10 +7093,8 @@ def health():
 @app.get("/api/counts")
 def media_counts():
     try:
-        counts = {
-            "leaving": sum(len(get_collection_media(cid).get("items", [])) for cid in get_collections()),
-            "kept": sum(len(get_collection_exclusions(cid).get("items", [])) for cid in get_collections()),
-        }
+        leaving, kept = browse_lists()
+        counts = {"leaving": sum(map(len, leaving.values())), "kept": sum(map(len, kept.values()))}
     except requests.RequestException:
         return jsonify({"error": "Counts temporarily unavailable"}), 502
     response = jsonify(counts)
@@ -6285,14 +7105,15 @@ def media_counts():
 @app.get("/api/media")
 def media():
     result = {}
-
+    leaving, = visible_collections(collection_items(get_collection_media))
     for collection_id, collection_name in get_collections().items():
-        data = get_collection_media(collection_id)
-
+        items = leaving[collection_id]
+        if not items and not is_owner():
+            continue
         result[str(collection_id)] = {
             "name": collection_name,
-            "total": data.get("totalSize", 0),
-            "items": data.get("items", []),
+            "total": len(items),
+            "items": items,
         }
 
     return jsonify(result)
@@ -6323,7 +7144,7 @@ def keep():
         for item in collection_data.get("items", [])
     }
 
-    if str(media_id) not in valid_media_ids:
+    if str(media_id) not in valid_media_ids or not title_access(only_id=media_id).allows(media_id):
         return {"error": "Media item is not eligible for KEEP"}, 400
     media_item = next(item for item in collection_data.get("items", [])
                       if str(item.get("mediaServerId")) == str(media_id))
@@ -6441,7 +7262,13 @@ def _background_maintenance_once(state):
 
 
 def background_maintenance_once(state):
-    return _background_maintenance_once(state)
+    # Each pass installs its own settings. Don't leak that snapshot into a
+    # later discovery or other work on the same thread, even after a failure.
+    token = _settings_snapshot.set(None)
+    try:
+        return _background_maintenance_once(state)
+    finally:
+        _settings_snapshot.reset(token)
 
 
 def run_maintenance_job(jobs, job_id, callback, *, fallback=None, **options):
@@ -6764,7 +7591,7 @@ def notification_runtime():
         reconcile=lambda: reconcile_reminder_queue(), resolve=lambda events: resolve_digest(events),
         build_email=lambda items, url: build_digest_email(items, url),
         filter_email_items=lambda target, items: filter_plex_email_items(target, items),
-        email_generation=lambda address: plex_email_generation(address),
+        email_watermark=email_watermark, email_generation=lambda address: plex_email_generation(address),
         build_event_email=lambda title, message, url: email_templates.notification_email(title, message, url),
         send_email=lambda addresses, subject, body, plain: send_notification_email(addresses, subject, body, plain)))
 
@@ -6993,7 +7820,7 @@ def connection_monitor_once():
         force = jobs.requested('connection-monitor', first_attempt=True)
         jobs.run('connection-monitor', lambda:
             connection_monitor.run_due(connection_settings, getter, test_smtp_connection, app.logger,
-                                       jobs=jobs, force=force),
+                                       jobs=jobs, force=force, refresh_libraries=refresh_media_libraries),
                  result_fn=lambda passed: ('success', 'Completed') if passed
                      else ('failed', 'Connection unavailable'))
     except Exception:
@@ -7088,6 +7915,12 @@ def _initialize_application_schema():
         if "can_remove_any" not in profile_columns:
             db.execute("ALTER TABLE user_profiles ADD COLUMN can_remove_any INTEGER NOT NULL DEFAULT 0")
         profile_migrations = {
+            "local_sections": "TEXT",
+            "email_scope": "TEXT",
+            "email_watermark": "INTEGER NOT NULL DEFAULT 0",
+            "account_review": "TEXT NOT NULL DEFAULT ''",
+            "former_plex": "TEXT",
+            "plex_conflict": "TEXT",
             "can_keep_indefinitely": "INTEGER NOT NULL DEFAULT 0",
             "can_delete_media": "INTEGER NOT NULL DEFAULT 0",
             "can_delete_any": "INTEGER NOT NULL DEFAULT 0",
@@ -7158,14 +7991,13 @@ def _initialize_application_schema():
             PRIMARY KEY(user_id, feature_key)
         )""")
         plex_defaults_email.init_schema(db)
-        for recipient in db.execute("SELECT email FROM email_recipients").fetchall():
-            if db.execute('SELECT 1 FROM plex_defaults_email_links WHERE email=? COLLATE NOCASE',
-                          (recipient['email'],)).fetchone():
-                continue
-            db.executemany("""INSERT OR IGNORE INTO recipient_subscriptions
-                (email, collection_id, enabled) VALUES (?, ?, 1)""",
-                ((recipient["email"], collection_id)
-                 for collection_id in recipient_collection_ids()))
+        db.execute("CREATE TABLE IF NOT EXISTS personal_email_choices(email TEXT PRIMARY KEY COLLATE NOCASE)")
+        db.execute("""CREATE TABLE IF NOT EXISTS account_upgrade (
+            id INTEGER PRIMARY KEY, unmatched INTEGER NOT NULL, reviewed INTEGER NOT NULL DEFAULT 0)""")
+        if not db.execute('SELECT 1 FROM account_upgrade').fetchone():
+            unmatched = db.execute("""UPDATE email_recipients SET enabled=0 WHERE enabled=1 AND
+                (SELECT count(*) FROM user_profiles WHERE user_profiles.email=email_recipients.email COLLATE NOCASE)<>1""").rowcount
+            db.execute('INSERT INTO account_upgrade VALUES (1,?,0)',(unmatched,))
         # Migrate names cached by the former Seerr integration, if present.
         old_names = db.execute(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'keeper_names'"
@@ -7206,9 +8038,22 @@ def _initialize_application_schema():
         )""")
         db.execute("""CREATE INDEX IF NOT EXISTS notification_pending
                       ON notification_queue(batch_id, received_at)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS reviewed_deletions (
+            activity_id INTEGER PRIMARY KEY REFERENCES activity_log(id) ON DELETE CASCADE,
+            reviewed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+        db.execute("""CREATE INDEX IF NOT EXISTS activity_timeline ON activity_log(unixepoch(occurred_at))""")
+        db.execute(f"""CREATE INDEX IF NOT EXISTS unconfirmed_deletions ON activity_log(action)
+                       WHERE {notifications.UNCONFIRMED}""")
         plex_user_defaults.init_schema(db)
         plex_defaults_email.init_schema(db)
     notification_settings_store(initialize=True)
+    with closing(attribution_db()) as db, db:
+        db.execute("CREATE INDEX IF NOT EXISTS delivery_timeline ON notification_dispatches(created_at)")
+        db.execute("CREATE INDEX IF NOT EXISTS test_timeline ON notification_test_attempts(user_id,reserved_at)")
+        db.execute("""CREATE INDEX IF NOT EXISTS pending_delivery_review ON notification_dispatches(state)
+                      WHERE state IN ('review','rejected')""")
+        db.execute("""CREATE INDEX IF NOT EXISTS pending_test_review ON notification_test_attempts(user_id,state,reserved_at)
+                      WHERE state IN ('review','reserved')""")
     job_store()
     api_v1.ApiV1(sys.modules[__name__])
 
@@ -7219,13 +8064,14 @@ def initialize_application_schema():
 initialize_application_schema()
 
 notification_routes = notifications_routes.register_routes(app, SimpleNamespace(
+    setup_pending=lambda: onboarding.pending(),
     require_owner=lambda: require_owner(), require_csrf=lambda: require_form_csrf(),
     current_account_session=lambda: current_account_session(), actor=lambda: notification_actor(),
     settings_store=lambda **kwargs: notification_settings_store(**kwargs),
     core_store=lambda **kwargs: notification_store(**kwargs), db=lambda: attribution_db(),
     collections=lambda: get_collections(), csrf_token=lambda: get_csrf_token(),
     log_activity=lambda action, description: log_activity(action, description),
-    connections=connection_settings, quiet_seconds=DIGEST_QUIET_SECONDS,
+    email_fields=connection_editor_fields, connections=connection_settings, quiet_seconds=DIGEST_QUIET_SECONDS,
     send_email_test=lambda address: send_notification_email_test(address),
     send_push_test=lambda credentials: send_notification_push_test(credentials)))
 # Keep browser recovery branded after the API installs its HTTP error handlers.
