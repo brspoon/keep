@@ -1,8 +1,8 @@
 {% if owner %}<nav class="admin-nav" aria-label="Admin sections">
-<button type="button" class="admin-section-toggle" aria-controls="admin-sections" aria-expanded="false" hidden></button>
+<button type="button" class="admin-section-toggle"{% if review_sections %} data-owner-review{% endif %} aria-controls="admin-sections" aria-expanded="false" hidden></button>
 <div id="admin-sections">
 {% for path, label in [('/settings/general', 'General'), ('/settings/users', 'Users'), ('/settings/notifications', 'Notifications'), ('/settings/connections', 'Connections'), ('/settings/activity', 'Activity'), ('/settings/jobs', 'Jobs'), ('/settings/api-keys', 'API keys'), ('/settings/api-reference', 'API reference'), ('/settings/about', 'About')] %}
-<a href="{{ path }}"{% if (admin_active_path|default(request.path)) == path %} class="active" aria-current="page"{% endif %}>{{ label }}</a>
+<a href="{{ path }}"{% if review_sections and path.split('/')[-1] in review_sections %} data-owner-review aria-label="{{ label }}, needs review"{% endif %}{% if (admin_active_path|default(request.path)) == path %} class="active" aria-current="page"{% endif %}>{{ label }}</a>
 {% endfor %}
 </div>
 </nav>{% endif %}

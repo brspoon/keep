@@ -100,12 +100,12 @@ class NotificationSessionRaceTests(TestCase):
             db.execute("UPDATE user_profiles SET email='' WHERE plex_id='8'")
         self.login('8')
         before = self.query("SELECT theme_mode FROM user_profiles WHERE plex_id='8'")
-        collections = keep.recipient_collection_ids
+        collections = keep.get_collections
         def revoked():
             result = collections()
             self.revoke('8')
             return result
-        with patch.object(keep, 'recipient_collection_ids', revoked):
+        with patch.object(keep, 'get_collections', revoked):
             response = self.post('/preferences?fragment=1', action='email', theme_mode='light')
         self.assertEqual(response.status_code, 403)
         self.assertEqual(self.query("SELECT theme_mode FROM user_profiles WHERE plex_id='8'"), before)

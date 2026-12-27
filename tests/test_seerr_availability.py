@@ -1,5 +1,6 @@
 import fcntl
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -23,7 +24,7 @@ class AvailabilityTests(unittest.TestCase):
         self.addCleanup(patch.stopall)
 
     def rows(self):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             return db.execute('SELECT generation,due,failures FROM seerr_availability_queue').fetchall()
 
     def test_burst_is_durable_coalesced_and_delayed(self):

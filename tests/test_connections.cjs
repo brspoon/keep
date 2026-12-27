@@ -86,3 +86,36 @@ test('submission sends only the current open service IDs, including an explicitl
  panels.forEach(panel=>{panel.open=false;}); f.form.listeners.submit();
  assert.equal(f.form.children.length,1); assert.equal(f.form.children[0].value,'');
 });
+
+test('Review mappings opens affected panels and focuses the first unresolved folder', () => {
+  const calls=[], controls=[], panels=[];
+  const button=service=>({dataset:{reviewMappings:service},addEventListener(k,fn){this[k]=fn;}});
+  for (const id of ['radarr','sonarr']) {
+    panels.push({id,open:false});
+    controls.push(button(id));
+  }
+  const all=button('');
+  const rows=panels.map(panel=>({
+    closest:()=>panel,
+    querySelector:()=>({focus:()=>calls.push('focus '+panel.id)}),
+    scrollIntoView:()=>calls.push('scroll '+panel.id)
+  }));
+  const document={
+    querySelectorAll:selector=>({
+      '#review-mappings':[{}], '[data-review-mappings]':[all,...controls], '[data-mapping-issue]':rows
+    }[selector]||[]),
+    getElementById:()=>null, addEventListener(){}
+  };
+  const window={location:{hash:'#review-mappings'},addEventListener(k,fn){this[k]=fn;}};
+  vm.runInNewContext(fs.readFileSync('static/keep-connections.js','utf8'),
+    {document,window,requestAnimationFrame:fn=>fn()});
+  window.load();
+  assert.ok(panels.every(p=>p.open));
+  assert.deepEqual(calls,['focus radarr','scroll radarr']);
+  calls.length=0;
+  controls[1].click();
+  assert.deepEqual(calls,['focus sonarr','scroll sonarr']);
+  calls.length=0;
+  all.click();
+  assert.deepEqual(calls,['focus radarr','scroll radarr']);
+});

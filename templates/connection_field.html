@@ -1,0 +1,29 @@
+{% macro field(name) %}
+{% set f = fields[name] %}
+{% if name in url_parts %}
+{% set address = url_parts[name] %}
+<div class="connection-address" data-service-address="{{ name }}">
+<div class="connection-field connection-host">
+<div class="field-heading"><label for="{{ name }}_host">{{ f.label.replace(' URL', '') }} host</label>{% if f.managed %}<span class="badge">Environment</span>{% endif %}</div>
+<div class="address-control"><select id="{{ name }}_scheme" {% if not f.managed %}name="{{ name }}_scheme"{% endif %} aria-label="{{ f.label.replace(' URL', '') }} protocol" {% if f.managed %}disabled{% endif %}>{% for scheme in ['http', 'https'] %}<option value="{{ scheme }}" {% if address.scheme == scheme %}selected{% endif %}>{{ scheme }}://</option>{% endfor %}</select><input id="{{ name }}_host" {% if not f.managed %}name="{{ name }}_host"{% endif %} value="{{ address.host }}" type="text" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="Host or IP" {% if f.managed %}readonly{% endif %}></div>
+{% if f.managed %}<small>Deployment override. Remove the environment setting to edit this value in Keep.</small>{% endif %}
+</div>
+<div class="connection-field connection-port"><div class="field-heading"><label for="{{ name }}_port">Port</label></div><input id="{{ name }}_port" {% if not f.managed %}name="{{ name }}_port"{% endif %} value="{{ address.port }}" type="text" inputmode="numeric" pattern="[0-9]{1,5}" maxlength="5" autocomplete="off" {% if f.managed %}readonly{% endif %}></div>
+<div class="connection-field connection-path"><div class="field-heading"><label for="{{ name }}_path">URL base path</label></div><input id="{{ name }}_path" {% if not f.managed %}name="{{ name }}_path"{% endif %} value="{{ address.path }}" type="text" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="Optional, e.g. /{{ name.split('_')[0]|lower }}" {% if f.managed %}readonly{% endif %}></div>
+</div>
+{% else %}
+<div class="connection-field" {% if f.secret %}data-credential="{{ name }}" data-configured="{{ 'true' if f.configured else 'false' }}"{% endif %}>
+<div class="field-heading"><label for="{{ name }}">{{ f.label }}</label>{% if f.managed %}<span class="badge">Environment</span>{% endif %}</div>
+{% if f.secret %}
+<div class="credential-control"><input id="{{ name }}" {% if not f.managed %}name="{{ name }}"{% endif %} type="password" autocomplete="new-password" spellcheck="false" placeholder="{{ '••••••••••••' if f.configured else 'Not configured' }}" {% if f.managed %}readonly{% endif %} aria-describedby="{{ name }}_hint"><button type="button" class="secondary reveal" hidden aria-label="Show {{ f.label }}" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+<small id="{{ name }}_hint">{{ 'Managed by your deployment. Reveal to view.' if f.managed else 'Leave blank to keep the saved value.' }}</small>
+<p class="credential-error" role="alert" hidden>Unable to reveal the credential. Refresh the page and try again.</p>
+{% elif name == 'EMAIL_ENABLED' %}
+<label class="check-choice"><input id="{{ name }}" name="{{ name }}" type="checkbox" value="true" {% if f.value == 'true' %}checked{% endif %} {% if f.managed %}disabled{% endif %}>Enable email delivery</label>
+{% elif name == 'SMTP_SECURITY' %}
+<div class="security-choices" role="radiogroup" aria-label="SMTP encryption">{% for value, label in [('ssl', 'TLS (usually 465)'), ('starttls', 'STARTTLS (usually 587)')] %}<label class="check-choice"><input id="{{ name }}{{ '' if loop.first else '_starttls' }}" type="radio" name="{{ name }}" value="{{ value }}" {% if f.value == value %}checked{% endif %} {% if f.managed %}disabled{% endif %}>{{ label }}</label>{% endfor %}</div>
+{% else %}<input id="{{ name }}" {% if not f.managed %}name="{{ name }}"{% endif %} value="{{ f.value }}" type="text" {% if name == 'SMTP_PORT' %}inputmode="numeric" pattern="[0-9]{1,5}" maxlength="5"{% endif %} {% if f.managed %}readonly{% endif %} autocomplete="off" spellcheck="false">{% endif %}
+{% if f.managed and not f.secret %}<small>Deployment override. Remove the environment setting to edit this value in Keep.</small>{% endif %}
+</div>
+{% endif %}
+{% endmacro %}

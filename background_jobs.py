@@ -54,6 +54,42 @@ EDITABLE_JOBS = frozenset(('plex-access-sync', 'reminder-scan', 'seerr-history')
 INTERVAL_SECONDS = (300, 600, 900, 1200, 1800, 3600, 7200, 21600, 43200, 86400)
 
 
+def job_issues(db, settings, getter, connections, providers, *, heartbeat_path, grace):
+    # Don't signal during first startup. Once established, a stalled worker
+    # needs one intervention, regardless of how many checks become overdue.
+    try:
+        last_seen = os.stat(heartbeat_path).st_mtime
+    except OSError:
+        last_seen = db.execute("SELECT max(started) FROM background_jobs").fetchone()[0]
+    if last_seen and time.time() - last_seen > 300:
+        return ['worker']
+    # Existing failure episodes survive an upgrade. Also track tasks which
+    # cannot send notifications about themselves, such as delivery itself.
+    rows = db.execute("""SELECT b.job_id, b.scope, b.status, b.result FROM background_jobs b
+        LEFT JOIN notification_transitions t ON t.kind='job' AND t.entity=b.job_id
+              AND t.scope=coalesce(b.scope, '')
+        WHERE b.status='review' OR (b.status IN ('failed','running','interrupted')
+              AND (t.state='failed' OR b.finished-b.first_failure>=?))""", (grace,))
+    active = set()
+    for name, scope, status, result in rows:
+        if name.startswith('probe-') or (name == 'connection-monitor' and result != 'Failed; will retry'):
+            continue
+        if name == 'email-digest' and (status == 'review' or providers or getter('EMAIL_ENABLED') != 'true'):
+            continue
+        if name.startswith('seerr-') and (not settings.configured('seerr', getter)
+                or scope != seerr.namespace(getter) or 'seerr' in connections):
+            continue
+        if name == 'plex-access-sync' and (not settings.configured('plex', getter) or 'plex' in connections):
+            continue
+        if name in ('keep-expiry', 'reminder-scan', 'reminder-reconcile', 'queue-cleanup') and (
+                not settings.configured('maintainerr', getter) or 'maintainerr' in connections):
+            continue
+        if name == 'reminder-scan' and (not settings.configured('email', getter) or 'email' in providers):
+            continue
+        active.add(name)
+    return [job[0] for job in JOBS if job[0] in active]
+
+
 def timestamp(value):
     if value is None or not isinstance(value, (int, float)) or not math.isfinite(value):
         return None
@@ -119,6 +155,8 @@ class Store:
             columns = {row[1] for row in db.execute('PRAGMA table_info(background_jobs)')}
             if 'scope' not in columns:
                 db.execute('ALTER TABLE background_jobs ADD COLUMN scope TEXT')
+            if 'first_failure' not in columns:
+                db.execute('ALTER TABLE background_jobs ADD COLUMN first_failure REAL')
             db.execute('''CREATE TABLE IF NOT EXISTS background_job_requests (
                 job_id TEXT PRIMARY KEY, request_token TEXT NOT NULL,
                 claimed_token TEXT, attempted INTEGER NOT NULL DEFAULT 0, scope TEXT
@@ -382,6 +420,8 @@ class Store:
                 ON CONFLICT(job_id) DO UPDATE SET run_token=excluded.run_token,
                 last_success=CASE WHEN background_jobs.scope IS excluded.scope
                     THEN background_jobs.last_success ELSE NULL END,
+                first_failure=CASE WHEN background_jobs.scope IS excluded.scope
+                    THEN background_jobs.first_failure ELSE NULL END,
                 finished=CASE WHEN background_jobs.scope IS excluded.scope
                     THEN background_jobs.finished ELSE NULL END,
                 duration=CASE WHEN background_jobs.scope IS excluded.scope
@@ -403,9 +443,10 @@ class Store:
                 interval = saved[0]
         next_run = finished + interval if interval is not None and status != 'disabled' else None
         db.execute('''UPDATE background_jobs SET finished=?,duration=?,status=?,result=?,
+            first_failure=CASE WHEN ?='failed' THEN coalesce(first_failure,?) ELSE NULL END,
             last_success=CASE WHEN ?='success' THEN ? ELSE last_success END,next_run=?
             WHERE job_id=? AND run_token=?''',
-            (finished, duration, status, result, status, finished, next_run, job_id, token))
+            (finished, duration, status, result, status, finished, status, finished, next_run, job_id, token))
 
     def run(self, job_id, callback, interval=30, result_fn=None, scope=None):
         if job_id not in JOB_IDS:
@@ -642,6 +683,8 @@ class Store:
             row.update(status=status, label=labels.get(status, 'Unknown'), result=record['result'],
                        last_run=timestamp(record['finished']), last_success=timestamp(record['last_success']),
                        next_run=timestamp(record['next_run']))
+            if job_id == 'keep-expiry' and record['result'] == 'Some Keeps will be retried':
+                row['result'] = 'Keep couldn’t release all expired Keeps. It will try again automatically.'
             if record['finished'] is not None and status in RESULT_STATUSES:
                 row['last_attempt_status'] = status
             if status != 'running' and record['duration'] is not None:

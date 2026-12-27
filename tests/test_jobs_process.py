@@ -51,9 +51,13 @@ class JobsProcessTests(unittest.TestCase):
             def do_GET(self):
                 with fixture_lock:
                     fixture_requests.append((self.path, self.headers.get('X-Api-Key')))
-                status = 200 if (self.path == '/api/v3/system/status' and
+                responses = {
+                    '/api/v3/system/status': {'version': 'synthetic-process-fixture'},
+                    '/api/v3/rootfolder': [{'id': 1, 'path': self.server.movie_path}],
+                }
+                status = 200 if (self.path in responses and
                                  self.headers.get('X-Api-Key') == 'synthetic-radarr-key') else 404
-                payload = json.dumps({'version': 'synthetic-process-fixture'}).encode()
+                payload = json.dumps(responses.get(self.path) if status == 200 else {}).encode()
                 self.send_response(status)
                 self.send_header('Content-Type', 'application/json')
                 self.send_header('Content-Length', str(len(payload)))
@@ -67,6 +71,7 @@ class JobsProcessTests(unittest.TestCase):
             self.fixture = ThreadingHTTPServer(('127.0.0.1', 0), RadarrFixture)
         except PermissionError:
             self.skipTest('This environment does not permit loopback HTTP listeners')
+        self.fixture.movie_path = '/media/Movies'
         self.fixture_thread = threading.Thread(target=self.fixture.serve_forever,
                                                name='synthetic-radarr', daemon=True)
         self.fixture_thread.start()
@@ -205,7 +210,12 @@ class JobsProcessTests(unittest.TestCase):
                                 'Actual worker did not complete initial Radarr probe', process=worker)
         self.stop_process(worker)
         initial_count = self.fixture_count()
-        self.assertEqual(initial_count, 1)
+        probe_requests = [('/api/v3/system/status', 'synthetic-radarr-key'),
+                          ('/api/v3/rootfolder', 'synthetic-radarr-key')]
+        self.assertEqual(self.fixture_requests, probe_requests)
+        folder = "SELECT path FROM media_libraries WHERE library_key='radarr:1'"
+        self.assertEqual(self.row(folder)['path'], self.fixture.movie_path)
+        self.fixture.movie_path = '/storage/Movies'
 
         self.assertEqual(self.action('schedule', interval='600').status_code, 200)
         next_check = self.row("SELECT * FROM automatic_connection_checks WHERE service='radarr'")
@@ -235,13 +245,12 @@ class JobsProcessTests(unittest.TestCase):
         worker = self.spawn('worker-restarted', [str(ROOT / 'app.py'), '--digest-worker'])
         completed = self.wait_until(lambda: self.successful_probe(first['run_token']),
                                     'Restarted actual worker did not consume the manual request', process=worker)
-        self.assertEqual(self.fixture_count(), initial_count + 1)
+        self.assertEqual(self.row(folder)['path'], self.fixture.movie_path)
         automatic = self.row("SELECT * FROM automatic_connection_checks WHERE service='radarr'")
         self.assertAlmostEqual(automatic['next_attempt'] - automatic['checked'], 600, delta=0.001)
         self.assertAlmostEqual(completed['next_run'] - completed['finished'], 600, delta=0.001)
         self.assertEqual(self.row("SELECT interval_seconds FROM background_job_settings WHERE job_id='probe-radarr'")['interval_seconds'], 600)
-        self.assertEqual(self.fixture_requests,
-                         [('/api/v3/system/status', 'synthetic-radarr-key')] * 2)
+        self.assertEqual(self.fixture_requests, probe_requests * 2)
         self.assertNotEqual(web.pid, worker.pid)
         self.stop_process(worker)
         self.stop_process(web)

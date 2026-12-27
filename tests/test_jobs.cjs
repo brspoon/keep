@@ -197,6 +197,54 @@ test('Run now sends CSRF once, prevents duplicates and follows queued work to co
   assert.equal(f.row.nodes['[data-job-announcement]'].textContent, 'Plex account access: Completed. Updated 3 accounts');
 });
 
+test('polling reserves badges for problems while keeping routine status text accessible', async () => {
+  const f = fixture(), status = f.row.nodes['[data-job-status]'];
+  for (const [state, label] of [
+    ['waiting', 'Not run yet'], ['queued', 'Queued'], ['running', 'Running'],
+    ['failed', 'Retrying'], ['success', 'Completed'], ['interrupted', 'Interrupted'],
+    ['waiting', 'Waiting'], ['stale', 'Overdue'], ['success', 'Healthy'], ['disabled', 'Setup needed']
+  ]) {
+    f.setJob({status: state, label, queued: state === 'queued'});
+    await f.poll();
+    assert.equal(status.textContent, label);
+    const problem = ['Retrying', 'Interrupted', 'Overdue'].includes(label);
+    assert.equal(status.className, problem ? `job-status job-status-${state}` : 'visually-hidden', label);
+    if (state === 'running' || state === 'queued') {
+      assert.equal(f.row.nodes['[data-run-label]'].textContent, label);
+      assert.equal(f.runButton.disabled, true);
+    }
+  }
+});
+
+test('a persistent job keeps its review badge through a retry until recovery is confirmed', async () => {
+  const f = fixture(), status = f.row.nodes['[data-job-status]'];
+  const id = f.row.dataset.jobId;
+  let job = {id, status: 'failed', label: 'Retrying', result: 'Failed', can_run: true};
+  f.setGet(() => ({ok: true, json: async () => ({
+    jobs: [job], review_jobs: job.status === 'success' ? [] : [id]
+  })}));
+  await f.poll();
+  assert.equal(status.textContent, 'NEEDS REVIEW');
+  assert.equal(status.dataset.status, 'warn');
+  assert.equal(f.row.nodes['[data-job-result]'].classList.contains('review-note'), true);
+  f.row.setAttribute('data-review-target', '');
+  job = {id, status: 'queued', label: 'Queued', queued: true};
+  await f.runForm.fire('submit');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(f.row.nodes['[data-run-label]'].textContent, 'Queued');
+  assert.equal(status.textContent, 'NEEDS REVIEW');
+  job = {id, status: 'running', label: 'Running'};
+  await f.poll();
+  assert.equal(f.row.nodes['[data-run-label]'].textContent, 'Running');
+  assert.equal(status.textContent, 'NEEDS REVIEW');
+  job = {id, status: 'success', label: 'Completed', result: 'Completed', can_run: true};
+  await f.poll();
+  assert.equal(status.textContent, 'Completed');
+  assert.equal(status.className, 'visually-hidden');
+  assert.equal(status.dataset.status, undefined);
+  assert.equal(f.row.nodes['[data-job-result]'].classList.contains('review-note'), false);
+});
+
 test('a rejected run shows the server reason and allows a retry', async () => {
   const f = fixture();
   f.setPost(async () => ({ok: false, json: async () => ({error: 'Configure Plex before running this job.'})}));

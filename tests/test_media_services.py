@@ -121,7 +121,15 @@ class MediaServiceClientTests(unittest.TestCase):
 
 class LibraryManagementTests(unittest.TestCase):
     def setUp(self):
+        services = patch.dict('os.environ', RADARR_URL='http://radarr', RADARR_API_KEY='test',
+                              SONARR_URL='http://sonarr', SONARR_API_KEY='test')
+        services.start()
+        self.addCleanup(services.stop)
         test_keep.KeepTests.setUp(self)
+        test_keep.seed_local_sections(movies='/mnt/synology/Movies')
+        access = test_keep.grant_test_titles(self, 42)
+        access.library_sections = {'radarr:4': ['1']}
+        access.providers[('1', 'tmdb', '100')] = '42'
         keep.library_artwork_cache().forget('')
         with closing(keep.attribution_db()) as db, db:
             db.execute("DELETE FROM user_library_permissions")
@@ -135,6 +143,11 @@ class LibraryManagementTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             session['plex_user'] = {'id': 8, 'username': 'Basic', 'thumb': ''}
             session['csrf_token'] = 'test-csrf'
+
+    def test_disconnected_service_cannot_use_cached_library_grants(self):
+        self.grant()
+        with patch.dict('os.environ', RADARR_API_KEY=''):
+            self.assertEqual(self.client.get('/library').status_code, 403)
 
     def grant(self):
         with closing(keep.attribution_db()) as db, db:
@@ -173,7 +186,7 @@ class LibraryManagementTests(unittest.TestCase):
     def test_library_page_groups_downloaded_media_and_preserves_shared_ui(self, inventory):
         self.grant()
         inventory.return_value = [
-            {'id': 22, 'title': 'Example Movie', 'year': 2026, 'hasFile': True,
+            {'id': 22, 'tmdbId': 100, 'title': 'Example Movie', 'year': 2026, 'hasFile': True,
              'path': '/mnt/synology/Movies/Example Movie (2026)',
              'rootFolderPath': '/mnt/synology/Movies', 'statistics': {'sizeOnDisk': 5 * 1024**3}},
             {'id': 23, 'title': 'Missing Movie', 'hasFile': False,
@@ -201,12 +214,12 @@ class LibraryManagementTests(unittest.TestCase):
     @patch.object(keep.media_services, 'list_media')
     def test_inventory_seeds_metadata_and_expiry_rechecks_moved_title(self, inventory, get_media, artwork):
         self.grant()
-        inventory.return_value = [{'id': 22, 'title': 'Example', 'hasFile': True,
+        inventory.return_value = [{'id': 22, 'tmdbId': 100, 'title': 'Example', 'hasFile': True,
                                    'rootFolderPath': '/mnt/synology/Movies'}]
         self.assertEqual(self.client.get('/library').status_code, 200)
         self.assertEqual(self.client.get('/library/artwork/radarr/22').status_code, 200)
         get_media.assert_not_called()
-        get_media.return_value = {'id': 22, 'rootFolderPath': '/private'}
+        get_media.return_value = {'id': 22, 'tmdbId': 100, 'rootFolderPath': '/private'}
         with closing(keep.library_artwork_cache().connect()) as db, db:
             db.execute("UPDATE entries SET expires=0 WHERE kind='application/json'")
         self.assertEqual(self.client.get('/library/artwork/radarr/22').status_code, 404)
@@ -215,7 +228,7 @@ class LibraryManagementTests(unittest.TestCase):
     @patch.object(keep.media_services, 'artwork', return_value=(b'poster', 'image/jpeg'))
     @patch.object(keep.media_services, 'get_media')
     def test_artwork_proxy_rechecks_library_and_uses_inventory_poster(self, get_media, artwork):
-        item = {'id': 22, 'rootFolderPath': '/mnt/synology/Movies',
+        item = {'id': 22, 'tmdbId': 100, 'rootFolderPath': '/mnt/synology/Movies',
                 'images': [{'coverType': 'poster', 'url': '/MediaCover/22/poster.jpg'}]}
         get_media.return_value = item
         self.assertEqual(self.client.get('/library/artwork/radarr/22').status_code, 404)
@@ -239,7 +252,7 @@ class LibraryManagementTests(unittest.TestCase):
     def test_delete_revalidates_library_and_logs_success(self, get_media, delete_media, kept):
         self.grant()
         get_media.return_value = {
-            'id': 22, 'title': 'Example Movie', 'hasFile': True,
+            'id': 22, 'tmdbId': 100, 'title': 'Example Movie', 'hasFile': True,
             'path': '/mnt/synology/Movies/Example Movie',
             'rootFolderPath': '/mnt/synology/Movies',
         }
@@ -258,7 +271,7 @@ class LibraryManagementTests(unittest.TestCase):
         self.assertEqual(self.post_delete().status_code, 403)
         self.grant()
         self.assertEqual(self.client.post('/api/library/delete', json={}).status_code, 403)
-        item = {'id': 22, 'title': 'Example Movie', 'hasFile': True,
+        item = {'id': 22, 'tmdbId': 100, 'title': 'Example Movie', 'hasFile': True,
                 'path': '/mnt/synology/Movies/Example Movie',
                 'rootFolderPath': '/mnt/synology/Movies'}
         with patch.object(keep.media_services, 'get_media', return_value=item), \

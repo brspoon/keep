@@ -1,0 +1,46 @@
+{% set explanations = {
+    'email_uncertain': 'The mail server did not confirm delivery.',
+    'response_uncertain': 'The provider did not confirm delivery.',
+    'configuration': 'Check the provider settings in Notifications.',
+    'connect_failed': 'Keep could not reach the provider.',
+    'quota': 'The provider’s delivery limit was reached.',
+    'worker_interrupted': 'Delivery was interrupted before confirmation.',
+    'rejected': 'The provider declined the notification.',
+    'preparation_failed': 'Keep could not prepare this notification.',
+    'preferences_changed': 'Notification preferences changed.'
+} %}
+<article class="activity-row delivery-event">
+  <span class="activity-when" title="{{ delivery.created_utc|default(delivery.when) }}">{{ delivery.relative }}</span>
+  <span class="activity-actor">{{ 'Pushover' if delivery.provider == 'pushover' else 'Email' }}</span>
+  <div class="delivery-detail">
+    <div class="notification-delivery-title">
+      <span>{{ delivery.event_label }} · {{ delivery.destination }}</span>
+      {% if delivery.review_needed %}
+        {% include 'review_badge.html' %}
+      {% elif delivery.tone == 'success' %}
+        <span class="visually-hidden">{{ delivery.label }}</span>
+      {% else %}
+        <span class="notification-delivery-state status-badge" data-status="{{ {'warning':'warn', 'error':'error'}.get(delivery.tone, 'neutral') }}">{{ delivery.label }}</span>
+      {% endif %}
+    </div>
+    {% if delivery.error_code in explanations %}
+      <p class="{{ 'review-note' if delivery.review_needed else 'help' }}">{{ explanations[delivery.error_code] }}</p>
+    {% elif delivery.review_needed %}
+      <p class="review-note">{{ 'Delivery failed.' if delivery.tone == 'error' else 'Keep couldn’t confirm delivery.' }}</p>
+    {% endif %}
+    {% if delivery.review_needed %}
+    <form class="notification-review" method="post" action="/settings/notifications/review" data-delivery-review>
+      {% if activity_filter == 'review' %}<input type="hidden" name="return_review" value="1">{% endif %}
+      <input type="hidden" name="return_activity" value="1">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="batch_id" value="{{ delivery.batch_id }}">
+      <input type="hidden" name="provider" value="{{ delivery.provider }}">
+      <input type="hidden" name="destination_id" value="{{ delivery.destination_id }}">
+      <input type="hidden" name="request_id" value="{{ delivery.request_id }}">
+      {% if delivery.can_retry %}<label class="notification-review-confirm"><input type="checkbox" name="confirm_duplicate" value="1" data-review-confirm><span>I understand the recipient may get a duplicate.</span></label>{% endif %}
+      <div class="notification-actions"><button class="notification-button secondary" name="action" value="discard" type="submit">Discard</button>{% if delivery.can_retry %}<button class="notification-button secondary" name="action" value="retry" type="submit" data-review-retry>Resend</button>{% endif %}</div>
+      <p class="notification-review-error" role="alert" hidden>Confirm the possible duplicate before resending.</p>
+    </form>
+    {% endif %}
+  </div>
+</article>

@@ -63,7 +63,7 @@ class NotificationRoutesTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.path = Path(self.directory.name) / 'routes.sqlite3'
         self.connections = ConnectionSettings(self.path)
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.executescript('''
                 CREATE TABLE user_profiles(plex_id TEXT PRIMARY KEY,email TEXT,full_name TEXT,
                     display_name TEXT,plex_username TEXT,status TEXT,auth_type TEXT,plex_access TEXT);
@@ -107,7 +107,9 @@ class NotificationRoutesTests(unittest.TestCase):
         def csrf():
             return None if request.form.get('csrf_token') == session.get('csrf_token') else ('Invalid request token', 403)
 
-        self.adapter = SimpleNamespace(require_owner=lambda: None if session.get('user_id') == 'owner' else ('Owner only', 403),
+        self.adapter = SimpleNamespace(setup_pending=lambda: False, email_fields=lambda: {name:dict(value='',label=name) for name in
+            'EMAIL_ENABLED SMTP_HOST SMTP_PORT SMTP_SECURITY SMTP_USER SMTP_PASSWORD SMTP_FROM SMTP_SENDER_NAME'.split()},
+            require_owner=lambda: None if session.get('user_id') == 'owner' else ('Owner only', 403),
             require_csrf=csrf, current_account_session=active,
             actor=lambda: notification_settings.Actor(session.get('user_id', ''), active(), session.get('user_id') == 'owner'),
             settings_store=lambda initialize=False: notification_settings.Settings(self.path, initialize=initialize,
@@ -160,11 +162,11 @@ class NotificationRoutesTests(unittest.TestCase):
             key_mode='replace', user_key='B' * 30, now=200)
 
     def query(self, statement, values=()):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             return db.execute(statement, values).fetchall()
 
     def held_delivery(self, state='review', provider='email', destination='viewer@example.test', batch='held'):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("INSERT OR IGNORE INTO notification_batches VALUES (?,'review',100,NULL)", (batch,))
             db.execute('INSERT OR IGNORE INTO notification_runs(batch_id) VALUES (?)', (batch,))
             db.execute('''INSERT INTO notification_dispatches
@@ -174,22 +176,15 @@ class NotificationRoutesTests(unittest.TestCase):
     def test_history_loads_older_deliveries_with_tied_dates(self):
         for index in range(29):
             self.held_delivery(batch=f'row-{index}', destination=f'user{index}@example.test')
-        first = self.client.get('/settings/notifications')
-        self.assertEqual(first.text.count('class="notification-delivery"'), 25)
-        self.assertIn('Load older deliveries', first.text)
-        cursor = first.text.split('/settings/notifications?before=')[1].split('#')[0]
+        first, cursor = self.core.history('owner')
+        self.assertEqual(len(first),25)
         self.held_delivery(batch='new', destination='new@example.test')
-        second = self.client.get('/settings/notifications?before=' + cursor,
-                                 headers={'X-Keep-History': 'deliveries'})
-        self.assertEqual(second.text.count('class="notification-delivery"'), 4)
-        self.assertNotIn('Load older deliveries', second.text)
-        self.assertIn('user0@example.test', second.text)
-        self.assertNotIn('new@example.test', second.text)
-        self.assertNotIn('user4@example.test', second.text)
-        self.assertIn('data-delivery-review', second.text)
+        second, end = self.core.history('owner',cursor)
+        self.assertIsNone(end)
+        self.assertEqual([r['destination_id'] for r in second],[f'user{i}@example.test' for i in range(3,-1,-1)])
 
     def test_history_includes_older_owner_tests_but_no_other_users_or_credentials(self):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.executemany("""INSERT INTO notification_test_attempts
                 (id,user_id,kind,credential_scope,destination_generation,reserved_at,state)
                 VALUES (?,?,'notification','sensitive-value','generation',100,'review')""",
@@ -199,7 +194,8 @@ class NotificationRoutesTests(unittest.TestCase):
         self.assertEqual((len(first), len(second), end), (25, 2, None))
         self.assertEqual({r['batch_id'] for r in first + second}, {f'{i:032x}' for i in range(27)})
         self.assertNotIn('sensitive-value', str(first + second))
-        self.assertEqual(self.client.get('/settings/notifications?before=invalid').status_code, 400)
+        with self.assertRaises(ValueError):
+            self.core.history('owner','invalid')
 
     def test_owner_page_and_preferences_reads_do_not_send_or_write_storage(self):
         self.install()
@@ -217,41 +213,34 @@ class NotificationRoutesTests(unittest.TestCase):
         self.push_send.assert_not_called()
         self.assertNotIn('A' * 30, response.text)
         self.assertNotIn('B' * 30, response.text)
-        self.assertIn('&lt;b&gt;Viewer&lt;/b&gt;', response.text)
+        self.assertNotIn('&lt;b&gt;Viewer&lt;/b&gt;', response.text)
 
-    def test_email_summary_precedes_collapsed_providers_and_recipient_controls(self):
+    def test_email_configuration_replaces_summary_and_recipients(self):
         response = self.client.get('/settings/notifications')
         self.assertEqual(response.status_code, 200)
         markup = NotificationProviderMarkup(response.text)
         self.assertEqual(set(markup.providers), {'notification-email', 'notification-pushover'})
         self.assertEqual(markup.opened(), set())
-        self.assertIn('aria-label="Email delivery summary"', response.text)
-        positions = [response.text.index(label) for label in (
-            'Active email recipients', 'Queued titles', 'Next email digest',
-            'id="notification-email"', 'id="notification-pushover"',
-            '>Email recipients</h2>', 'placeholder="Search email recipients"',
-            'class="recipient-row"', 'id="recent-deliveries"')]
-        self.assertEqual(positions, sorted(positions))
+        for text in ('Active email recipients','Next email digest','Email recipients','id="recent-deliveries"'):
+            self.assertNotIn(text,response.text)
+        self.assertIn('SMTP_HOST',response.text)
 
-    def test_collapsed_headers_explain_provider_setup_and_owner_delivery_state(self):
+    def test_collapsed_headers_show_one_description_and_the_provider_state(self):
         markup = NotificationProviderMarkup(self.client.get('/settings/notifications').text)
         self.assertIn('Enabled', markup.summary('email'))
-        self.assertIn('SMTP configured in Connections.', markup.summary('email'))
-        self.assertIn('Disabled', markup.summary('pushover'))
-        self.assertIn('App token needed.', markup.summary('pushover'))
-        self.assertIn('Your delivery is off.', markup.summary('pushover'))
+        self.assertNotIn('SMTP configured in Connections.', markup.summary('email'))
+        self.assertEqual(markup.summary('pushover'), 'Pushover Disabled Push notifications for the Keep owner.')
         self.connections.save({'SMTP_HOST': ''})
         markup = NotificationProviderMarkup(self.client.get('/settings/notifications').text)
-        self.assertIn('SMTP setup needed in Connections.', markup.summary('email'))
+        self.assertNotIn('SMTP setup needed in Connections.', markup.summary('email'))
         self.install()
         self.push_preferences()
         markup = NotificationProviderMarkup(self.client.get('/settings/notifications').text)
-        self.assertIn('App token saved.', markup.summary('pushover'))
-        self.assertIn('Your delivery is enabled.', markup.summary('pushover'))
+        self.assertEqual(markup.summary('pushover'), 'Pushover Enabled Push notifications for the Keep owner.')
         self.assertEqual(markup.opened(), set())
         self.settings.save_installation(notification_settings.Actor('owner', True, True), enabled=False)
         markup = NotificationProviderMarkup(self.client.get('/settings/notifications').text)
-        self.assertIn('Your delivery needs setup.', markup.summary('pushover'))
+        self.assertEqual(markup.summary('pushover'), 'Pushover Disabled Push notifications for the Keep owner.')
         self.assertEqual(markup.opened(), set())
 
     def test_provider_configuration_error_remains_visible_in_its_collapsed_header(self):
@@ -259,8 +248,8 @@ class NotificationRoutesTests(unittest.TestCase):
             response = self.client.get('/settings/notifications')
         markup = NotificationProviderMarkup(response.text)
         self.assertEqual(markup.opened(), set())
-        self.assertIn('Needs attention', markup.summary('pushover'))
-        self.assertIn('Pushover configuration needs attention.', markup.summary('pushover'))
+        self.assertIn('NEEDS REVIEW', markup.summary('pushover'))
+        self.assertIn('Check the Pushover settings and app token.', markup.summary('pushover'))
         self.assertNotIn('invalid-private-token', response.text)
 
     def test_native_provider_validation_errors_open_only_the_affected_disclosure(self):
@@ -327,17 +316,9 @@ class NotificationRoutesTests(unittest.TestCase):
         self.email_send.assert_called_once()
         self.push_send.assert_called_once()
 
-    def test_delivery_review_warning_is_visible_above_providers_and_links_to_history(self):
+    def test_delivery_reviews_stay_off_configuration_page(self):
         self.held_delivery()
-        response = self.client.get('/settings/notifications')
-        self.assertEqual(response.status_code, 200)
-        self.assertLess(response.text.index('class="notification-held"'), response.text.index('id="notification-email"'))
-        self.assertIn('href="#recent-deliveries"', response.text)
-        self.assertIn('id="recent-deliveries"', response.text)
-        self.assertIn('Delivery needs review', response.text)
-        self.assertEqual(NotificationProviderMarkup(response.text).opened(), set())
-        self.email_send.assert_not_called()
-        self.push_send.assert_not_called()
+        self.assertNotIn('data-delivery-review',self.client.get('/settings/notifications').text)
 
     def test_only_current_owner_can_read_or_change_owner_notifications(self):
         for user in ('viewer', 'missing'):
@@ -346,7 +327,7 @@ class NotificationRoutesTests(unittest.TestCase):
             self.assertEqual(self.post('/settings/notifications/email', enabled='1').status_code, 403)
             self.assertEqual(self.post('/settings/notifications/test/email').status_code, 403)
         self.login('owner')
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE user_profiles SET auth_type='local' WHERE plex_id='owner'")
         self.assertEqual(self.client.get('/settings/notifications').status_code, 403)
         self.assertEqual(self.post('/settings/notifications/review').status_code, 403)
@@ -430,7 +411,7 @@ class NotificationRoutesTests(unittest.TestCase):
         reserve = notification_settings.Settings.reserve_test
         def changed(store, *args, **kwargs):
             reservation = reserve(store, *args, **kwargs)
-            with sqlite3.connect(self.path) as db:
+            with closing(sqlite3.connect(self.path)) as db, db:
                 db.execute("UPDATE pushover_preferences SET user_key=?,generation='new-generation' WHERE user_id='owner'", ('C' * 30,))
             return reservation
         with patch.object(notification_settings.Settings, 'reserve_test', changed):
@@ -443,7 +424,7 @@ class NotificationRoutesTests(unittest.TestCase):
         reserve = notification_settings.Settings.reserve_test
         def changed(store, *args, **kwargs):
             reservation = reserve(store, *args, **kwargs)
-            with sqlite3.connect(self.path) as db:
+            with closing(sqlite3.connect(self.path)) as db, db:
                 db.execute("UPDATE user_profiles SET plex_access='revoked' WHERE plex_id='owner'")
             return reservation
         with patch.object(notification_settings.Settings, 'reserve_test', changed):
@@ -612,13 +593,13 @@ class NotificationRoutesTests(unittest.TestCase):
 
     def test_readonly_availability_does_not_create_missing_attempt_table_and_rechecks_access(self):
         owner = notification_settings.Actor('owner', True, True)
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute('DROP TABLE notification_test_attempts')
         before = self.path.read_bytes()
         self.assertTrue(self.settings.test_availability(owner, 'email', now=1000)['can_test'])
         self.assertEqual(self.path.read_bytes(), before)
         self.assertEqual(self.query("SELECT name FROM sqlite_master WHERE name='notification_test_attempts'"), [])
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE user_profiles SET status='disabled' WHERE plex_id='owner'")
         with self.assertRaises(PermissionError):
             self.settings.test_availability(owner, 'email', now=1000)
@@ -627,13 +608,15 @@ class NotificationRoutesTests(unittest.TestCase):
         self.install()
         self.push_preferences('viewer')
         self.held_delivery(provider='pushover', destination='viewer')
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE notification_dispatches SET error_code='private-token',request_id=?", ('B' * 30,))
-        response = self.client.get('/settings/notifications')
-        self.assertIn('Pushover · Viewer', response.text)
-        self.assertIn('Delivery needs review', response.text)
-        self.assertNotIn('private-token', response.text)
-        self.assertNotIn('B' * 30, response.text)
+        with self.app.test_request_context('/settings/activity'):
+            session['user_id']='owner'
+            rows,_ = self.routes._delivery_rows([dict(plex_id='viewer',display_name='Viewer')],self.adapter.actor())
+            self.assertEqual(rows[0]['destination'],'Viewer')
+            self.assertTrue(rows[0]['review_needed'])
+            self.assertNotIn('private-token',str(rows))
+            self.assertNotIn('B'*30,str(rows))
 
     def test_owner_push_save_is_independent_and_retains_disabled_selections(self):
         self.install()

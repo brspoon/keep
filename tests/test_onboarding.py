@@ -5,7 +5,7 @@ import sqlite3
 import tempfile
 import time
 import unittest
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 from unittest.mock import patch
 from connection_settings import ConnectionSettings
 from onboarding import Onboarding, digest
@@ -39,7 +39,7 @@ class BootstrapTests(unittest.TestCase):
         old = self.store.issue()
         code = self.store.issue()
         self.assertFalse(self.store.valid_code(old))
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             self.assertNotIn(code, str(db.execute('SELECT * FROM bootstrap').fetchall()))
         self.store.claim(digest(code), '7')
         self.assertEqual(self.store.owner(), '7')
@@ -80,7 +80,7 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual(Onboarding(self.path).owner(), '7')
 
     def test_legacy_profiles_prevent_bootstrap(self):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute('CREATE TABLE user_profiles (id TEXT)')
             db.execute("INSERT INTO user_profiles VALUES ('retained')")
         with self.assertRaises(ValueError):
@@ -88,7 +88,7 @@ class BootstrapTests(unittest.TestCase):
 
     def test_profiles_added_after_code_issuance_prevent_claim(self):
         code = self.store.issue()
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute('CREATE TABLE user_profiles (id TEXT)')
             db.execute("INSERT INTO user_profiles VALUES ('retained')")
         with self.assertRaises(ValueError):
@@ -206,7 +206,7 @@ class FirstRunJourneyTests(unittest.TestCase):
         self.client = keep.app.test_client()
         with self.client.session_transaction() as session:
             session['csrf_token'] = 'bootstrap-csrf'
-        with keep.attribution_db() as db:
+        with closing(keep.attribution_db()) as db, db:
             db.execute("DELETE FROM user_profiles WHERE plex_id='12345'")
             db.commit()
 
@@ -247,7 +247,7 @@ class FirstRunJourneyTests(unittest.TestCase):
             stack.enter_context(patch.object(keep, 'COLLECTIONS', {}))
             stack.enter_context(patch.object(keep, 'connection_settings', settings))
             # Reset saved fields so each subtest starts with its own configuration.
-            with sqlite3.connect(settings.path) as db:
+            with closing(sqlite3.connect(settings.path)) as db, db:
                 db.execute('DELETE FROM connection_settings')
                 db.execute('DELETE FROM plex_connection_overrides')
             settings.save(values, plex_override=True)
@@ -279,7 +279,7 @@ class FirstRunJourneyTests(unittest.TestCase):
             self.assertIn(f'href="/static/{stylesheet}?v={keep.APP_VERSION}"', page)
 
     def assert_owner_appearance(self, theme):
-        with keep.attribution_db() as db:
+        with closing(keep.attribution_db()) as db, db:
             saved = db.execute("SELECT theme_mode FROM user_profiles WHERE plex_id='12345'").fetchone()
         self.assertIsNotNone(saved)
         self.assertEqual(saved[0], theme)
@@ -310,6 +310,14 @@ class FirstRunJourneyTests(unittest.TestCase):
                 self.assertIn(expected_status, plex_status.group(1))
                 self.assertTrue(self.store.pending())
 
+    def test_setup_links_to_email_configuration_and_back(self):
+        self.callback(self.store.issue())
+        self.assertIn('/settings/notifications?provider=email#notification-email', self.client.get('/setup').text)
+        page = self.client.get('/settings/notifications?provider=email')
+        self.assertEqual(page.status_code, 200)
+        self.assertRegex(page.text, r'id="notification-email"[^>]* open')
+        self.assertIn('href="/setup">Return to Setup', page.text)
+
     def test_email_requires_host_and_sender_only_when_enabled(self):
         self.callback(self.store.issue())
         email_missing = 'Email: save an SMTP host and sender email address, or disable email.'
@@ -324,6 +332,18 @@ class FirstRunJourneyTests(unittest.TestCase):
                 response = self.client.get('/setup')
                 self.assertEqual(response.status_code, 200)
                 self.assert_setup_finish_control(response.get_data(as_text=True), missing=missing)
+
+    def test_optional_library_discovery_runs_after_setup_without_blocking_completion(self):
+        self.callback(self.store.issue())
+        with self.saved_setup_configuration(SONARR_URL='http://sonarr', SONARR_API_KEY='test'), \
+                patch.object(keep, 'test_plex'), patch.object(keep, 'discover_collections', return_value={1:'Movies'}), \
+                patch.object(keep, 'job_store') as jobs, patch.object(keep.media_services, 'discover_libraries') as read:
+            response = self.client.post('/setup', data={'csrf_token': 'bootstrap-csrf'})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(self.store.pending())
+        read.assert_not_called()
+        self.assertEqual([call.args[0] for call in jobs.return_value.request_run.call_args_list],
+                         ['probe-sonarr', 'plex-access-sync'])
 
     def test_saved_configuration_enables_button_but_does_not_replace_live_verification(self):
         self.callback(self.store.issue())
@@ -505,7 +525,7 @@ class CallbackSessionTests(unittest.TestCase):
     def test_revoked_owner_session_cannot_finish_reconnect(self):
         client = keep.app.test_client()
         owner = keep.owner_id()
-        with keep.attribution_db() as db:
+        with closing(keep.attribution_db()) as db, db:
             row = db.execute('SELECT session_version FROM user_profiles WHERE plex_id=?', (owner,)).fetchone()
         key = keep.onboarding.put_flow('revoked-browser', 'connect', {'pin': 1, 'code': 'code', 'owner': owner})
         with client.session_transaction() as session:

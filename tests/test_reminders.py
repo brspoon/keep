@@ -137,6 +137,14 @@ class ReminderTests(unittest.TestCase):
         self.assertEqual(self.rows()[0]['media_id'], 'movie')
 
     def test_warning_batch_send_retains_claim_and_cannot_resend(self):
+        # This transport fixture already supplies synthetic, authorized destinations.
+        for attr, value in [('email_watermark', 0), ('plex_email_generation', '')]:
+            stub = patch.object(keep, attr, return_value=value)
+            stub.start()
+            self.addCleanup(stub.stop)
+        filtering = patch.object(keep,'filter_plex_email_items',side_effect=lambda target,items: items)
+        filtering.start()
+        self.addCleanup(filtering.stop)
         self.items = {1: {'movie': self.item(4)}}
         keep.queue_due_reminders(self.now)
         with patch.object(keep, 'get_recipient_delivery_preferences', return_value={'a@example.com': {1}}), \

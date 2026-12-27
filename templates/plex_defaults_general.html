@@ -9,17 +9,17 @@
       <div>
         <label class="plex-default-choice" for="plex-default-email">
           <input type="checkbox" id="plex-default-email" name="email_enabled" value="1" aria-describedby="plex-default-email-help"{% if plex_defaults.email_enabled %} checked{% endif %}>
-          <span>Automatically add email recipients</span>
+          <span>Automatically enable email notifications</span>
         </label>
         <p class="general-help plex-choice-help" id="plex-default-email-help">Send updates only for titles in the user's Plex libraries. Users can turn email off.</p>
       </div>
-      <div>
+      {% if library_available %}<div>
         <label class="plex-default-choice" for="plex-default-library">
           <input type="checkbox" id="plex-default-library" name="library_enabled" value="1" aria-describedby="plex-default-library-help"{% if plex_defaults.library_enabled %} checked{% endif %}>
           <span>Automatically enable Manage Library</span>
         </label>
         <p class="general-help plex-choice-help" id="plex-default-library-help">Allow deletion only of movies and TV seasons requested exclusively by the user, within their Plex libraries. Kept titles stay protected.</p>
-      </div>
+      </div>{% endif %}
     </div>
     <p class="general-help">Existing owner choices and user opt-outs are preserved.</p>
     <button class="general-save save-button" type="submit">Save changes</button>

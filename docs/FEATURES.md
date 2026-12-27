@@ -12,6 +12,8 @@ Keep periodically rechecks Plex server access. Non-owner Plex accounts need curr
 
 ## Leaving and Kept
 
+**Leaving** and **Kept** follow each viewer’s library access. Plex users see titles shared with their Plex account. For local users, the owner selects at least one Plex library in **Admin → Users**. Changing library access preserves existing Keeps.
+
 **Leaving** shows titles in the Maintainerr collections selected by the owner. Countdown badges show the time before possible removal. A title's details can show its current status, request history, and watch information when the relevant integrations and data are available.
 
 Choose **Keep** to protect a title from scheduled removal. You can also start a Keep or manage an existing one from title details when the same action is available on the card. A temporary Keep lasts 30 days by default. The owner can choose **1–365 days** under **Admin → General**. New temporary Keeps, extensions, and changes from indefinite to temporary protection use the current duration. Saving a different duration does not change existing expiry dates or extension availability.
@@ -63,9 +65,9 @@ Plex and Maintainerr must already be running and reachable from Keep. Optional c
 
 ## Notifications and personal preferences
 
-Viewers can turn emails on or off and choose collections in Preferences. Opting in includes Leaving summaries and seven-day reminders. Keep sends new-entry summaries and reminders when titles have seven days or less remaining; missed updates can make a reminder arrive later. Kept titles are excluded. Preferences also provide system, light, and dark appearance choices.
+Viewers can turn emails on or off and choose collections in Preferences. Choose Leaving summaries, seven-day reminders or both. Keep sends new-entry summaries and reminders when titles have seven days or less remaining; missed updates can make a reminder arrive later. Kept titles are excluded. Preferences also provide system, light, and dark appearance choices.
 
-Under **Admin → Notifications**, the owner enables providers, configures their own Pushover user key, device, events, and collections, tests their saved destination, and reviews recent deliveries. Pushover is available only to the owner. SMTP settings remain in Connections. Email recipient cards show the corresponding account's full name, with a display name or Plex username as a fallback. Search matches email addresses, full names, display names, and Plex usernames. Addresses without an associated account remain independent email recipients.
+In **Admin → Notifications**, the owner sets up SMTP and Pushover and tests delivery. Pushover is available only to the owner. Use **Admin → Users** to manage each account’s email subscription. Check **Admin → Activity → Notification deliveries** for past deliveries and any messages that need review.
 
 The owner can opt into connection failures and recovery, failed jobs and recovery, and available Keep updates. These events are unavailable to other accounts. A failed connection alert follows two failed automatic checks. Notifications use recorded results; they do not start extra service checks.
 
@@ -75,7 +77,7 @@ An uncertain delivery stays available for review while other destinations contin
 
 ## Owner controls and API access
 
-The owner manages accounts, indefinite-Keep and Keep-management permissions, deletion capabilities, library grants, and Seerr account links. Under Admin, the owner also manages selected Maintainerr collections, service connections, email recipients, jobs, and activity records.
+The owner manages accounts, indefinite-Keep and Keep-management permissions, deletion capabilities, library grants, and Seerr account links. Under Admin, the owner also manages selected Maintainerr collections, service connections, email subscriptions, jobs, and activity records.
 
 Plex account sync discovers users with verified library access to the selected
 server before they sign in to Keep. **Admin → Users → Sync Plex users**
@@ -91,9 +93,15 @@ exclusive-request deletion rules and Kept protections; indefinite Keeps,
 management of anyone's Keeps, and Delete any title remain separate permissions.
 Existing permissions and email opt-outs are preserved. Queued automatic emails
 recheck each title's Plex library before sending.
-Manually added recipients that have never used Plex defaults keep their saved
-delivery settings. Once an account uses automatic email, its library scope stays
-attached to that account across preference and email-address changes.
+When upgrading, Keep pauses enabled subscriptions that do not match exactly
+one account. Users can opt in again in Preferences. Follow the dots on the
+account menu, Admin and the affected tab to find items marked **NEEDS REVIEW**.
+Only the owner sees these indicators.
+
+In **Admin → Users**, the owner can resolve a matching Plex sign-in by keeping
+the local account or converting it to Plex. A Plex account can be converted
+to a local account after it loses server access. Both conversions preserve Keeps.
+
 Seerr requester names use the linked user's display name, falling back to their
 Plex username. Custom names and existing access choices are preserved.
 

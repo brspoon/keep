@@ -130,5 +130,30 @@ test('disabled recipient topics cannot produce an enabled saved subscription',()
   const f=fixture({disabledTopics:true});assert.equal(f.submit(f.subscriptions,f.topicSave),true);assert.equal(f.topicSave.disabled,false);assert.equal(f.topics[0].focusSettings,undefined);
 });
 test('invalid collection guidance respects reduced motion while preserving focus',()=>{
-  const f=fixture({noTopics:true,reducedMotion:true});f.submit(f.subscriptions,f.topicSave);assert.equal(f.topicError.scrollSettings.behavior,'instant');assert.equal(f.topics[0].focusSettings.preventScroll,true);
+  const f=fixture({noTopics:true,reducedMotion:true});f.submit(f.subscriptions,f.topicSave);assert.equal(f.subscriptions.scrollSettings.behavior,'instant');assert.equal(f.topics[0].focusSettings.preventScroll,true);
+});
+test('Pushover missing collection uses one toast and clears the border on correction',()=>{
+  const attributes=new Map(), listeners={}, toasts=[];
+  const error={hidden:true,dataset:{media:'Select a collection.'}};
+  let selected=false;
+  const group={
+    querySelector:selector=>selector.startsWith('#')?error:selector.includes(':checked')?selected:{focus(){}},
+    setAttribute:(k,v)=>attributes.set(k,v),getAttribute:k=>attributes.get(k),
+    removeAttribute:k=>attributes.delete(k),scrollIntoView(){}
+  };
+  const form={
+    querySelector:selector=>selector.startsWith('#')?group:selector==='[data-channel-toggle]'?{checked:true}:
+      selector.includes('"media"')?{dataset:{collectionEvent:'media'}}:null,
+    addEventListener:(name,listener)=>{listeners[name]=listener;}
+  };
+  const document={body:{classList:{contains:()=>true}},getElementById:()=>null,querySelector:()=>null,
+    querySelectorAll:selector=>selector==='.notification-owner-preferences'?[form]:[]};
+  vm.runInNewContext(fs.readFileSync('static/keep-notifications.js','utf8'),{document,window:{showToast:(...args)=>toasts.push(args),addEventListener(){}}});
+  let blocked=false;
+  listeners.submit({preventDefault(){blocked=true;}});
+  assert.ok(blocked && error.hidden);
+  assert.equal(attributes.get('aria-invalid'),'true');
+  assert.deepEqual(toasts,[['Select a collection.','error']]);
+  selected=true;listeners.change();
+  assert.ok(!attributes.has('aria-invalid'));
 });

@@ -1,0 +1,53 @@
+{% set mapping = mapping_editors[key] %}
+{% if mapping.roots %}
+<section class="collections library-mapping" id="{{ key }}-mapping">
+  <h3>Library mapping</h3>
+  {% if mapping.ready %}
+  <p class="help">{% if mapping.choices %}Choose the Plex library that contains the entire folder, or exclude it from mapping.{% else %}No compatible Plex libraries were found. Exclude the folder or sync Plex users after adding a library.{% endif %}</p>
+  <form method="post" action="/settings/connections#{{ key }}-mapping" data-protect-unsaved>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="mapping_version" value="{{ mapping.version }}">
+    {% for root in mapping.roots %}
+    <div class="mapping-row"{% if root.issue %} data-mapping-issue="{{ root.issue }}"{% endif %}>
+      {% if root.issue %}
+      <p class="review-note mapping-reason" id="issue-{{ root.library_key }}">{{ {
+        'missing': 'Keep couldn’t match this folder to a Plex library.',
+        'ambiguous': 'More than one Plex library overlaps this folder.',
+        'changed': 'The saved mapping is no longer valid. Choose a new mapping.',
+        'multiple': 'This folder has several saved libraries. Choose one to replace them.'
+      }[root.issue] }}</p>
+      {% endif %}
+      <div class="mapping-source">
+        <div class="field-heading">{{ key|title }} root folder</div>
+        <div class="mapping-folder">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round">
+            <path d="M3 18V6a2 2 0 0 1 2-2h5l2.5 3H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>
+          </svg>
+          <div><strong>{{ root.name }}</strong><bdi>{{ root.path }}</bdi></div>
+        </div>
+      </div>
+      <div class="connection-field">
+        <label class="field-heading" for="map-{{ root.library_key }}">Plex library</label>
+        <select id="map-{{ root.library_key }}" name="map.{{ root.library_key }}"{% if root.automatic %} data-automatic="true"{% endif %}
+                {% if root.issue %}aria-describedby="issue-{{ root.library_key }}"{% endif %}
+                aria-label="Plex library for {{ key|title }} root folder {{ root.path }}">
+          {% if root.mode == 'review' %}<option value="review" selected>Choose a library</option>{% endif %}
+          <option value="auto" {% if root.mode == 'auto' %}selected{% endif %}>Automatic · {{ root.automatic or ('Multiple matches' if root.issue == 'ambiguous' else 'No match') }}</option>
+          {% for item in mapping.choices %}<option value="{{ item.id }}" {% if item.id == root.mode %}selected{% endif %}>Manual · {{ mapping.labels[item.id] }}</option>{% endfor %}
+          <option value="blocked" {% if root.mode == 'blocked' %}selected{% endif %}>Exclude from mapping</option>
+        </select>
+      </div>
+    </div>
+    {% endfor %}
+    <div class="service-actions">
+      <button type="submit" name="action" value="map-{{ key }}" class="save-button">Save mapping</button>
+      {% for other, editor in mapping_editors.items() if other != key and editor.reviews %}
+      <button type="button" class="secondary" data-review-mappings="{{ other }}">Review {{ other|title }} mappings</button>
+      {% endfor %}
+    </div>
+  </form>
+  {% else %}
+  <p {% if mapping.reviews %}class="review-note" data-mapping-issue="pending"{% else %}class="help"{% endif %}>Waiting for verified Plex libraries. <a href="/settings/users">Sync Plex users</a> to refresh them now.</p>
+  {% endif %}
+</section>
+{% endif %}

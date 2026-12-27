@@ -190,10 +190,13 @@ class ApiV1:
             response.headers['Allow'] = ', '.join(error.valid_methods or [])
         return response
 
+    def key_owner_allowed(self, user_id):
+        return user_id == self.keep.owner_id()
+
     def identity(self, db, secret_hash):
         key = db.execute('SELECT * FROM api_keys WHERE secret_hash=?', (secret_hash,)).fetchone()
         profile = db.execute('SELECT * FROM user_profiles WHERE plex_id=?', (key['user_id'],)).fetchone() if key else None
-        if (not self.keep.owner_id() or not key or key['revoked_at'] is not None or
+        if (not self.keep.owner_id() or not key or not self.key_owner_allowed(key['user_id']) or key['revoked_at'] is not None or
                 key_expired(key['expires_at']) or not profile or profile['status'] != 'active' or
                 profile['session_version'] != key['account_version'] or
                 not self.keep.plex_account_access_active(profile)):
@@ -303,6 +306,13 @@ class ApiV1:
         with closing(self.keep.attribution_db()) as db:
             self.current(db, 'collections:read')
         values, selected = self.parameters(('limit', 'offset', 'collection_id'))
+        access = self.keep.title_access(g.api_user_id)
+        if not access.owner:
+            with closing(self.keep.attribution_db()) as db:
+                mapped = self.keep.plex_defaults_email.collection_mappings(
+                    db, self.keep.plex_defaults_scope(), selected)
+            selected = {cid: name for cid, name in selected.items()
+                        if access.sections.intersection(mapped.get(cid, ()))}
         return self.page([{'collection_id': cid, 'name': name} for cid, name in sorted(selected.items())], values)
 
     def feed(self, collection_id, kind, deadline):
@@ -363,6 +373,7 @@ class ApiV1:
 
     def media_rows(self, selected, state, search='', *, exact_id=None, provider=None,
                    provider_id=None, media_type=None):
+        access = self.keep.title_access(g.api_user_id)
         rows, deadline = [], time.monotonic() + 20
         for cid in sorted(selected):
             kept = self.feed(cid, 'exclusions', deadline)
@@ -373,6 +384,8 @@ class ApiV1:
                     continue
                 for item in source:
                     media_id = str(item['mediaServerId'])
+                    if not access.allows(media_id):
+                        continue
                     if label == 'leaving' and media_id in kept_ids:
                         continue
                     if exact_id is not None and media_id != exact_id:
@@ -484,7 +497,8 @@ class ApiV1:
         rows = db.execute('''SELECT s.*, a.user_id FROM keep_schedules s LEFT JOIN keep_attribution a
             ON a.collection_id=s.collection_id AND a.media_id=s.media_id
             ORDER BY s.collection_id, s.media_id''').fetchall()
-        return [row for row in rows if int(row['collection_id']) in selected and
+        access = self.keep.title_access(profile['plex_id'])
+        return [row for row in rows if int(row['collection_id']) in selected and access.allows(row['media_id']) and
                 (self.manager(profile, self.keep.owner_id()) or row['user_id'] == profile['plex_id'])]
 
     def keeps(self):
@@ -656,6 +670,8 @@ class ApiV1:
             raise ApiProblem(404, 'not_found', 'Collection not available.')
         try:
             with self.keep.keep_mutation_lock():
+                if not self.keep.title_access(g.api_user_id).allows(media_id):
+                    raise ApiProblem(404, "not_found", "Title not available.")
                 replay = self.claim_request(request_key_hash, request_hash)
                 if replay is not None:
                     return replay

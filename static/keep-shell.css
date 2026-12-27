@@ -29,6 +29,42 @@ body.preferences-ui { display:block; padding:0; }
 .preferences-ui main { width:min(1440px,100%); padding:0 40px 40px; margin:0 auto; border:0; border-radius:0; background:none; box-shadow:none; }
 .preferences-ui main > form, .preferences-ui main > .page-heading, .preferences-ui main > .back, .preferences-ui main > .email, .preferences-ui main > .notice, .preferences-ui main > .error { max-width:600px; margin-left:auto; margin-right:auto; }
 .app-header .account-toggle[aria-expanded="true"] { border-color:var(--accent); }
+.app-header .account-toggle { position:relative; }
+.app-header .account-toggle[data-owner-review]::after {
+  content:""; box-sizing:border-box;
+  position:absolute; top:-3px; right:-3px;
+  width:11px; height:11px; border-radius:50%;
+  background:var(--accent-ink); border:2px solid var(--bg);
+}
+.app-header .user-links a[data-owner-review]::after,
+.admin-nav a[data-owner-review]::before,
+.admin-nav .admin-section-toggle[data-owner-review]::before {
+  content:""; flex:none; width:8px; height:8px; margin-inline-start:8px;
+  background:var(--accent-ink); border-radius:50%;
+}
+.admin-nav a[data-owner-review]::before { order:1; }
+.admin-ui .admin-nav.compact a[data-owner-review] { justify-content:flex-start; }
+.admin-nav.compact a.active[data-owner-review]::after { order:2; margin-inline-start:auto; }
+.admin-nav .admin-section-toggle[data-owner-review]::before { order:1; margin-inline-start:auto; margin-inline-end:14px; }
+.admin-nav .admin-section-toggle[aria-expanded="true"]::before { visibility:hidden; }
+.admin-nav .admin-section-toggle[data-owner-review]::after { order:2; }
+.admin-ui .review-note .secondary { flex-shrink:0; }
+.admin-ui .review-summary :is(a,button).secondary {
+  display:inline-flex; align-items:center; text-decoration:none; min-height:var(--target-size);
+  padding:10px 16px; font-size:var(--text-label); font-weight:600;
+  background:var(--surface); color:var(--text); border:1px solid var(--border);
+  border-radius:var(--radius-control);
+}
+.admin-ui .review-summary :is(a,button).secondary:hover { background:var(--surface-hover); }
+.admin-ui .review-detail { display:grid; gap:10px; justify-items:start; min-width:0; }
+.admin-ui .review-detail form { margin:0; }
+.admin-ui [data-review-target] { scroll-margin-block:20px; }
+.admin-ui .review-summary[hidden] { display:none; }
+@media (forced-colors: active) {
+  .app-header [data-owner-review]::after, .admin-nav [data-owner-review]::before {
+    forced-color-adjust:none; background:CanvasText;
+  }
+}
 .welcome-dialog h2 { font-size:28px; margin:0; letter-spacing:-.7px; }
 .app-tagline { white-space:nowrap; }
 .library-ui .browse-controls { position:sticky; top:0; z-index:30; background:var(--background); padding:8px 0; margin-bottom:18px; }
@@ -262,13 +298,18 @@ button:disabled { cursor:default; }
 .admin-ui .user-edit-label { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:38px; max-width:none; padding:7px 12px; border:1px solid var(--border); border-radius:9px; background:var(--surface-2); color:var(--muted); font-size:12px; font-weight:600; transition:color 160ms ease,border-color 160ms ease; }
 .admin-ui .user-summary { cursor:default; }
 .admin-ui .user-edit-label:hover, .admin-ui .user-card.is-editing .user-edit-label { color:var(--text); border-color:var(--border-hover); }
-.admin-ui .user-card.is-editing .user-editor { padding:20px; margin-bottom:16px; background:var(--surface-2); border:1px solid var(--border); border-radius:14px; }
+.admin-ui .user-card.is-editing .user-editor { padding:20px; margin-bottom:16px; background:var(--surface); border:1px solid var(--border); border-radius:14px; }
 .admin-ui .user-editor[hidden] { display:none; }
 .admin-ui .permissions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; padding:16px; background:transparent; }
 .admin-ui .permissions > .permission { grid-column:auto; margin:0; height:100%; align-items:flex-start; }
 .admin-ui .permissions > .permission span { min-width:0; overflow-wrap:anywhere; }
 .admin-ui .permissions > .help { grid-column:1 / -1; }
 .admin-ui .library-permissions { grid-column:1 / -1; grid-template-columns:repeat(2,minmax(0,1fr)); margin:4px 0 0; padding-top:14px; gap:8px; }
+.admin-ui .library-visibility { min-width:0; }
+.admin-ui .library-visibility > .help { margin:0; }
+.admin-ui .fields .library-visibility > .draft-email { grid-column:1 / -1; }
+.admin-ui .fields .permission:has(input:enabled) { cursor:pointer; }
+.admin-ui .fields .permission:has(input:disabled) { color:var(--muted); cursor:not-allowed; }
 .admin-ui .library-permissions .permission { grid-column:auto; margin:0; }
 .admin-ui .permission small { line-height:1.5; font-weight:400; }
 .admin-ui .account-actions { margin-top:0; }
@@ -440,4 +481,69 @@ dialog.season-dialog .season-footer {
 @media(max-width:520px) {
   .admin-ui .user-editor .account-actions { display:grid; width:100%; }
   .admin-ui .user-editor .user-save-row button { width:100%; min-height:var(--target-size); }
+}
+
+.admin-ui .local-draft[hidden] { display:none!important; }
+.admin-ui .local-draft, .admin-ui .user-card { scroll-margin-top:16px; }
+.admin-ui .local-draft h3 { margin:0; }
+.admin-ui .local-draft .fields { margin-top:16px; }
+.admin-ui .requester-field { grid-column:1 / -1; }
+.admin-ui .requester-field > .keep-select { margin-top:var(--space-2); }
+.admin-ui .requester-field select { display:block; width:100%; min-width:0; margin-top:7px; padding:12px; border:1px solid var(--border); border-radius:10px; color:var(--text); background:var(--surface-2); font:inherit; }
+.admin-ui .requester-field small { display:block; margin-top:6px; font-weight:400; }
+.admin-ui .local-draft .user-save-row { justify-content:flex-end; }
+
+.admin-ui .user-filter { flex:0 1 210px; min-width:170px; }
+.admin-ui :is(.review-note,.review-tag) {
+  background:var(--accent-soft); color:var(--accent-ink); border:1px solid var(--option-accent-border);
+}
+.admin-ui .review-note { padding:14px 16px; border-radius:var(--radius-control); margin:0 0 16px; }
+.admin-ui :is(p,span).review-note { font-size:var(--text-label); line-height:1.5; overflow-wrap:anywhere; }
+.admin-ui :is(.notification-provider-info,.review-detail) .review-note { margin:0; }
+.admin-ui :is(.delivery-detail,.job-summary) .review-note { margin:10px 0 0; }
+.admin-ui .review-summary:not([hidden]) { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
+.admin-ui .upgrade-summary { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; }
+.admin-ui .upgrade-summary span:not(.review-badge) { flex:1 1 25rem; }
+.admin-ui .permissions > .permission:not(:has(small)) { align-items:center; }
+.admin-ui .user-editor .account-actions button { width:auto; }
+.admin-ui .user-editor .save-button[data-review] { width:auto; }
+.admin-ui .local-draft .user-save-row { padding-top:16px; border-top:1px solid var(--border); }
+.admin-ui .user-filter .keep-select-trigger { min-height:var(--control-height); }
+@media(max-width:760px) { .admin-ui .user-filter { flex:auto; width:100%; } }
+
+
+.admin-ui .permissions.plex-match {
+  grid-template-columns:minmax(0,1fr);
+  border-color:var(--option-accent-border);
+  margin:0 0 20px;
+}
+.admin-ui .plex-match legend { color:var(--accent-ink); }
+.admin-ui .plex-match p { margin:0; overflow-wrap:anywhere; }
+.admin-ui .plex-match .match-identity { font-size:var(--text-body); }
+.admin-ui .account-conversion .user-save-row {
+  justify-content:flex-end;
+  margin:0;
+  border:0;
+  padding-top:6px;
+}
+.admin-ui [data-local-conversion] h3 { margin:0; }
+.admin-ui [data-local-conversion] > .help { margin:8px 0 18px; }
+.admin-ui [data-local-conversion] .user-save-row { padding-top:16px; border-top:1px solid var(--border); }
+@media(max-width:700px) {
+  .admin-ui .user-editor .account-actions { display:grid; width:100%; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .admin-ui .account-actions button:first-child:nth-last-child(odd) { grid-column:1/-1; }
+  .admin-ui .user-editor .user-save-row > .save-button,
+  .admin-ui .user-editor .account-actions button { width:100%; }
+  .admin-ui .review-summary:not([hidden]) { gap:8px; padding:10px 12px; font-size:14px; }
+  .admin-ui .review-summary :is(button,a.secondary) {
+    flex:1 0 100%; justify-content:center; min-height:var(--control-height);
+    padding:8px 12px; font-size:14px; box-sizing:border-box;
+  }
+  .admin-ui .permissions { padding:12px; }
+  .admin-ui .user-editor .account-conversion .user-save-row > button { flex:1 1 148px; padding-inline:10px; }
+  .admin-ui .user-editor .account-conversion .user-save-row > button.secondary { flex-basis:118px; }
+}
+@media(max-width:380px) {
+  .admin-ui .user-editor .account-actions { grid-template-columns:1fr; }
+  .admin-ui .local-draft .user-save-row button { flex:1 1 100%; }
 }

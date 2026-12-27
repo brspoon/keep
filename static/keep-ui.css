@@ -270,7 +270,6 @@ body.auth-ui, body.setup-ui, body.preferences-ui {
 .preferences-ui .topics:disabled .choice { background: var(--surface-2); border-color: var(--border); }
 .library-ui .keep-button[data-confirming="true"] { background: #4b3322; color: #ffe0af; border: 1px solid #b18a50; }
 .library-ui .toast.error { background: #301f23; border-color: #684047; color: #ffb4b7; }
-.library-ui .toast.error .toast-check { color: #ffb4b7; }
 
 /* One vector mark across authentication, library and owner pages. */
 body img.brand-mark, body img.mark {
@@ -446,11 +445,10 @@ html.preferences-open, html.preferences-open body { overflow: hidden; }
 @media(max-width:520px) { .preferences-dialog .topics { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 
 /* Shared saved-action feedback on library and settings pages. */
-.toast { position: fixed; left: 50%; bottom: 24px; z-index: 1000; transform: translate(-50%,20px); display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100vw - 32px); padding: 12px 17px; border: 1px solid rgba(55,214,122,.25); border-radius: 12px; background: rgba(20,31,25,.94); color: #dff9e9; box-shadow: 0 18px 50px #0007; font-size: var(--text-label); font-weight: 600; opacity: 0; pointer-events: none; transition: opacity var(--motion-dialog) var(--ease-out), transform var(--motion-dialog) var(--ease-out); }
+.toast { box-sizing: border-box; overflow-wrap: anywhere; position: fixed; left: 50%; bottom: 24px; z-index: 1000; transform: translate(-50%,20px); display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100vw - 32px); padding: 12px 17px; border: 1px solid rgba(55,214,122,.25); border-radius: 12px; background: rgba(20,31,25,.94); color: #dff9e9; box-shadow: 0 18px 50px #0007; font-size: var(--text-label); font-weight: 600; opacity: 0; pointer-events: none; transition: opacity var(--motion-dialog) var(--ease-out), transform var(--motion-dialog) var(--ease-out); }
 .toast.visible { opacity: 1; transform: translate(-50%,0); }
 .toast .toast-check { color: #6cd594; }
 .toast.error { background: #301f23; border-color: #684047; color: #ffb4b7; }
-.toast.error .toast-check { color: #ffb4b7; }
 @media(prefers-reduced-motion:reduce) { .toast { transition: none; } }
 
 .preferences-dialog .preferences-cancel { display: block; margin: 8px auto 0; min-height: var(--target-size); padding: 8px 20px; border: 0; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
@@ -468,3 +466,18 @@ html.preferences-open, html.preferences-open body { overflow: hidden; }
 
 .dialog-retry{padding:12px 20px;justify-self:start;border:1px solid #555;border-radius:10px;background:#262930;color:white;cursor:pointer}
 .preferences-dialog .dialog-retry { display:block; margin-top:12px; }
+
+/* Preserve control dimensions and keyboard focus while indicating invalid values. */
+html { --validation-border:#ce626a; }
+html[data-appearance="light"] { --validation-border:#ad323e; }
+html body :is([data-validation-error], .permissions[aria-invalid="true"],
+              .subscriptions[aria-invalid="true"], #push-collections[aria-invalid="true"]),
+html body .preference-section:has([data-validation-error]) {
+  border-color:var(--validation-border) !important;
+  scroll-margin-block:24px;
+}
+html body :is(input, select, button, label, form)[data-validation-error],
+html body .subscriptions[aria-invalid="true"],
+html body .notification-topics[data-validation-error] {
+  box-shadow:inset 0 0 0 1px var(--validation-border);
+}

@@ -8,6 +8,10 @@ from test_keep import keep
 
 class ErrorPageTests(unittest.TestCase):
     def setUp(self):
+        services = patch.dict('os.environ', RADARR_URL='http://radarr', RADARR_API_KEY='test',
+                              SONARR_URL='http://sonarr', SONARR_API_KEY='test')
+        services.start()
+        self.addCleanup(services.stop)
         test_keep.KeepTests.setUp(self)
         with closing(keep.attribution_db()) as db, db:
             db.execute("INSERT INTO media_libraries(library_key,service,external_id,name,path) VALUES ('radarr:4','radarr','4','Movies','/movies')")

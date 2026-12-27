@@ -81,7 +81,7 @@ test('recipient creation retains its error and retry behavior', async () => {
   assert.deepEqual(f.toasts, []);
 });
 
-test('notification recipient creation errors show a red toast and retain dialog guidance for retry', async () => {
+test('notification recipient creation errors show a red toast without duplicate inline feedback', async () => {
   const f = fixture(false, {ok: false, url: 'https://keep.example.com/settings/recipients', text: async () => 'Rejected'}, {notificationsPage: true});
   f.open.listeners.click();
   await f.form.listeners.submit({preventDefault() {}});
@@ -90,7 +90,7 @@ test('notification recipient creation errors show a red toast and retain dialog 
   assert.equal(f.dialog.children.includes(f.toast), true);
   assert.equal(f.body.children.includes(f.toast), false);
   assert.equal(f.toast.classList.contains('visible'), true);
-  assert.equal(f.content.error.hidden, false);
+  assert.equal(f.content.error.hidden, true);
   assert.equal(f.submit.disabled, false);
   assert.equal(f.submit.textContent, 'Add and invite');
   assert.equal(f.form.elements[0].value, 'test-csrf');
@@ -133,7 +133,7 @@ test('a failed Add response after the dialog closes leaves the red toast on the 
   assert.equal(f.dialog.children.includes(f.toast), false);
   assert.equal(f.body.children.filter(child => child === f.toast).length, 1);
   assert.equal(f.toast.classList.contains('visible'), true);
-  assert.equal(f.content.error.hidden, false);
+  assert.equal(f.content.error.hidden, true);
   assert.equal(f.submit.disabled, false);
 });
 

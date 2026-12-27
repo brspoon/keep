@@ -81,7 +81,7 @@ class NotificationAppRoutesTests(TestCase):
         self.directory = TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.path = Path(self.directory.name) / 'app-routes.sqlite3'
-        with sqlite3.connect(keep.KEEP_DB_PATH) as source, sqlite3.connect(self.path) as destination:
+        with closing(sqlite3.connect(keep.KEEP_DB_PATH)) as source, closing(sqlite3.connect(self.path)) as destination:
             source.backup(destination)
         self.connections = ConnectionSettings(self.path)
         for target, name, value in ((keep, 'KEEP_DB_PATH', str(self.path)),
@@ -106,6 +106,14 @@ class NotificationAppRoutesTests(TestCase):
                 (plex_id,plex_username,email,auth_type,status,plex_access,plex_checked_at)
                 VALUES ('8','Viewer','viewer@example.com','plex','active','active',CURRENT_TIMESTAMP),
                        ('local-test','Local','local@example.com','local','active','active',CURRENT_TIMESTAMP)""")
+        # Give the synthetic viewer a verified movie library and topics.
+        test_keep.seed_local_sections()
+        with closing(keep.attribution_db()) as db,db:
+            scope = keep.plex_defaults_scope()
+            proof = keep.plex_user_defaults._proof(db,scope)
+            proof['users']['8']=dict(sections=['1'],restricted=False)
+            keep.plex_user_defaults.reconcile(db,scope=scope,proof=proof,owner_id='7')
+            keep.plex_defaults_email.save_collection_mappings(db,{cid:['1'] for cid in keep.get_collections()},scope,keep.recipient_collection_ids())
         self.clock = 1000
         mocked = patch.object(keep.notification_routes.adapter, 'now', lambda: self.clock, create=True)
         mocked.start()
@@ -288,13 +296,13 @@ class NotificationAppRoutesTests(TestCase):
                     channels = [form for form in forms if 'data-notification-channel' in form['attrs']]
                     self.assertEqual([form['attrs']['data-notification-channel'] for form in channels], ['email'])
                     self.assertNotIn('Pushover', html)
-                    self.assertEqual(any(field.get('name') == 'email_event_present' for field in channels[0]['fields']), user_id == '7')
+                    self.assertEqual(any(field.get('name') == 'email_event_present' for field in channels[0]['fields']), True)
                     self.assertNotIn('A' * 30, html)
                     self.assertNotIn('B' * 30, html)
                     self.assertTrue(all('value' not in field for form in forms for field in form['fields'] if field.get('type') == 'password'))
                     self.assertEqual('value="JOB_FAILED"' in html, user_id == '7')
                     shown_events = {field.get('value') for field in channels[0]['fields'] if field.get('name') == 'email_event'}
-                    self.assertEqual(shown_events, notifications.EVENTS if user_id == '7' else set())
+                    self.assertEqual(shown_events, notifications.EVENTS if user_id == '7' else notifications.MEDIA_EVENTS)
                     if 'fragment' in path:
                         self.assertNotIn('<html', html)
                     else:
@@ -338,7 +346,7 @@ class NotificationAppRoutesTests(TestCase):
                     response = self.client.get(path)
                     self.assertEqual(response.status_code, 200)
                     sections = PreferenceSections(response.text).sections
-                    self.assertEqual(len(sections), 2 if user_id == '7' else 1)
+                    self.assertEqual(len(sections), 2)
                     names = []
                     for section in sections:
                         self.assertNotIn('open', section['attrs'])
@@ -351,17 +359,14 @@ class NotificationAppRoutesTests(TestCase):
                         expected = 'None selected' if not count else f'All {count} selected' if count == len(fields) else f'{count} selected'
                         self.assertEqual(''.join(section['selection']).strip(), expected)
                         self.assertIn('Events' if name == 'email_event' else 'Collections', ''.join(section['summary']))
-                    self.assertEqual(names, ['email_event', 'collection_id'] if user_id == '7' else ['collection_id'])
+                    self.assertEqual(names, ['email_event', 'collection_id'])
 
     def test_empty_collection_section_has_a_useful_initial_summary(self):
         with patch.object(keep, 'get_collections', return_value={}):
             response = self.client.get('/preferences?fragment=1')
         self.assertEqual(response.status_code, 200)
-        collections = PreferenceSections(response.text).sections[-1]
-        self.assertNotIn('open', collections['attrs'])
-        self.assertEqual(collections['fields'], [])
-        self.assertEqual(''.join(collections['selection']).strip(), 'None available')
-        self.assertIn('No collections available.', response.text)
+        self.assertEqual(PreferenceSections(response.text).sections,[])
+        self.assertIn('theme_mode', response.text)
 
     def test_email_theme_and_events_save_atomically_without_changing_push(self):
         self.install()
@@ -420,7 +425,7 @@ class NotificationAppRoutesTests(TestCase):
         self.assertEqual(self.query("SELECT device FROM pushover_preferences WHERE user_id='7'"), [('phone',)])
         self.assertEqual(self.settings().email_event_preferences('owner@example.com')['events'], notifications.MEDIA_EVENTS)
 
-    def test_viewer_pushover_is_forbidden_and_forged_email_events_use_the_fixed_media_policy(self):
+    def test_viewer_pushover_is_forbidden_and_only_media_events_can_be_selected(self):
         self.install()
         self.push('8')
         self.login('8')
@@ -431,8 +436,11 @@ class NotificationAppRoutesTests(TestCase):
         for events in ([], [notifications.ADDED], [notifications.REMINDER], sorted(notifications.OPERATIONAL_EVENTS), ['unknown']):
             response = self.post('/preferences?fragment=1', action='email', receive_email='1',
                 collection_id=str(self.cid), email_event_present='1', email_event=events)
-            self.assertEqual(response.status_code, 302)
-            self.assertEqual(self.settings().email_event_preferences('viewer@example.com')['events'], notifications.MEDIA_EVENTS)
+            if len(events)==1 and events[0] in notifications.MEDIA_EVENTS:
+                self.assertEqual(response.status_code,302)
+                self.assertEqual(self.settings().email_event_preferences('viewer@example.com')['events'],set(events))
+            else:
+                self.assertIn('role="alert"',response.text)
         self.assertEqual(self.query('SELECT * FROM pushover_preferences'), before)
 
     def test_regular_user_saves_appearance_optin_and_lists_without_event_fields(self):
@@ -462,33 +470,16 @@ class NotificationAppRoutesTests(TestCase):
             self.assertEqual(page.status_code, 200)
             self.assertNotIn('name="email_event"', page.text)
             self.assertNotIn('name="email_event_present"', page.text)
-            self.assertIn('Receive email notifications', page.text)
-            self.assertIn('name="collection_id"', page.text)
+            self.assertNotIn('Receive email notifications', page.text)
+            self.assertNotIn('name="collection_id"', page.text)
             self.assertEqual(self.settings().email_event_preferences('owner@example.com')['events'], notifications.MEDIA_EVENTS)
         self.assertEqual({table: self.query('SELECT * FROM ' + table) for table in before}, before)
 
-    def test_recipient_create_errors_and_notices_use_notifications_and_preserve_edit_state(self):
-        response = self.post('/settings/recipients', action='add', email='bad-address')
-        self.assertEqual(response.status_code, 400)
-        self.assertIn('href="/settings/notifications" class="active"', response.text)
-        self.assertIn('data-refresh-url="/settings/notifications"', response.text)
-        self.assertIn('value="bad-address"', response.text)
-        response = self.post('/settings/recipients', action='add', email='friend@example.com')
-        self.assertEqual(response.headers['Location'], '/settings/notifications')
-        self.assertIn('Recipient settings saved.', self.client.get(response.headers['Location']).text)
-        response = self.post('/settings/recipients/preferences', email='friend@example.com')
-        self.assertEqual(response.headers['Location'], '/settings/notifications')
-        page = self.client.get(response.headers['Location']).text
-        self.assertIn('Close settings for friend@example.com', page)
-        self.assertIn('Choose at least one email topic', page)
-
-    def test_last_enabled_email_recipient_can_be_disabled_and_removed(self):
-        response = self.post('/settings/recipients', action='disable', email='owner@example.com')
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(self.query('SELECT COUNT(*) FROM email_recipients WHERE enabled=1'), [(0,)])
-        response = self.post('/settings/recipients', action='remove', email='owner@example.com')
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(self.query('SELECT * FROM email_recipients'), [])
+    def test_owner_cannot_create_standalone_email_recipient(self):
+        before = self.query('SELECT * FROM email_recipients')
+        response = self.post('/settings/recipients',action='add',email='new@example.com')
+        self.assertEqual(response.status_code,410)
+        self.assertEqual(self.query('SELECT * FROM email_recipients'),before)
 
     def test_owner_tests_and_personal_push_actions_require_csrf(self):
         self.install()
@@ -540,7 +531,7 @@ class NotificationAppRoutesTests(TestCase):
         self.push_send.assert_not_called()
         self.assertEqual(self.query('SELECT state,error_code FROM notification_test_attempts'), [('cancelled','preferences_changed')])
 
-    def test_deleting_local_account_removes_push_key_but_retains_standalone_email_recipient(self):
+    def test_deleting_local_account_removes_push_key_and_email_subscriptions(self):
         self.install()
         self.push('local-test')
         with closing(keep.attribution_db()) as db, db:
@@ -550,7 +541,7 @@ class NotificationAppRoutesTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self.query("SELECT * FROM user_profiles WHERE plex_id='local-test'"), [])
         self.assertEqual(self.query("SELECT * FROM pushover_preferences WHERE user_id='local-test'"), [])
-        self.assertEqual(self.query("SELECT enabled FROM email_recipients WHERE email='local@example.com'"), [(1,)])
+        self.assertEqual(self.query("SELECT enabled FROM email_recipients WHERE email='local@example.com'"), [])
 
 
 if __name__ == '__main__':

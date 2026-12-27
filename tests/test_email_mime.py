@@ -62,6 +62,14 @@ class EmailMimeTests(unittest.TestCase):
                 self.assertIn('https://keep.example/auth/local/setup/synthetic-token', body)
 
     def test_digest_and_reminder_delivery_embed_the_same_logo(self):
+        # This transport fixture already supplies synthetic, authorized destinations.
+        for attr, value in [('email_watermark', 0), ('plex_email_generation', '')]:
+            stub = patch.object(keep, attr, return_value=value)
+            stub.start()
+            self.addCleanup(stub.stop)
+        filtering = patch.object(keep,'filter_plex_email_items',side_effect=lambda target,items: items)
+        filtering.start()
+        self.addCleanup(filtering.stop)
         item = dict(collection_id=1, media_id='synthetic-title', collection='Movies', title='Example', year=2026,
                     days=2, urgent=True)
         tables = ('notification_dispatches', 'notification_runs',

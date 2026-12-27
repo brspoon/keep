@@ -4,7 +4,7 @@ import unittest
 from contextlib import closing
 from html.parser import HTMLParser
 from unittest.mock import Mock, patch
-from test_keep import keep
+from test_keep import keep, seed_local_sections
 
 
 class SettingsTests(unittest.TestCase):
@@ -34,11 +34,17 @@ class SettingsTests(unittest.TestCase):
     def form(self, path, **data):
         return self.client.post(path, data={'csrf_token': 'test-csrf', **data})
 
+    def subscription_library(self):
+        with closing(keep.attribution_db()) as db, db:
+            db.execute("INSERT OR IGNORE INTO media_libraries (library_key,service,external_id,name,path) VALUES ('radarr:1','radarr',1,'Movies','/movies')")
+        return seed_local_sections()
+
     def create_local(self, email='local@example.com', add_recipient=False):
         with patch.object(keep, 'send_local_setup_email') as mail:
             fields = dict(email=email, full_name='Local Person', display_name='Local P')
             if add_recipient:
                 fields['add_recipient'] = '1'
+            fields['library_key'] = self.subscription_library()
             response = self.form('/settings/users/local', **fields)
         self.assertEqual(response.status_code, 302)
         token = mail.call_args.args[1]
@@ -73,9 +79,9 @@ class SettingsTests(unittest.TestCase):
         for enabled in (False, True):
             with patch.object(keep, 'email_enabled', return_value=enabled):
                 body = self.client.get('/settings/users').get_data(as_text=True)
-            self.assertIn('<article class="user-card">', body)
-            self.assertIn('Keep emails a single-use setup link.' if enabled else
-                          'Keep provides a private, single-use setup link for you to share.', body)
+            self.assertIn('<article class="user-card" data-filters=', body)
+            self.assertIn('Creating this user automatically emails them a single-use password setup link.' if enabled else
+                          'After you create this user, Keep shows a private, single-use setup link for you to copy and share.', body)
             self.assertIn('Resend setup link' if enabled else 'Get setup link', body)
             parser = Forms()
             parser.feed(body)
@@ -102,8 +108,9 @@ class SettingsTests(unittest.TestCase):
         self.assertIn('class="status on">Active</span>', body)
         self.assertIn('Can manage anyone’s keeps', body)
         self.assertIn('Can keep titles indefinitely', body)
-        self.assertIn('Library access', body)
-        self.assertIn('Delete any title', body)
+        self.assertIn('<legend>Library visibility</legend>', body)
+        self.assertNotIn('name="can_delete_media"', body)
+        self.assertNotIn('name="can_delete_any"', body)
         self.assertIn('Owner permission is permanent', body)
         response = self.form('/settings/users/7', full_name=' Alex Ray Morgan ',
                              display_name=' Alex W ')
@@ -173,7 +180,9 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertFalse(keep.can_remove_any_keep({'id': 8}))
 
+    @patch.dict('os.environ', RADARR_URL='http://radarr',RADARR_API_KEY='test')
     def test_owner_can_grant_indefinite_and_scoped_library_permissions(self):
+        seed_local_sections(movies='/media/movies')
         with closing(keep.attribution_db()) as db, db:
             db.execute("INSERT INTO user_profiles(plex_id, plex_username) VALUES ('8', 'friend')")
             db.execute("""INSERT INTO media_libraries
@@ -282,7 +291,7 @@ class SettingsTests(unittest.TestCase):
         with patch.dict(os.environ, {'EMAIL_ENABLED': 'false', 'KEEP_URL': 'https://keep.example.com'}), \
                 patch.object(keep, 'send_email') as mail:
             response = self.form('/settings/users/local', email='manual@example.com',
-                                 full_name='Manual Person', display_name='Manual', add_recipient='1')
+                                 full_name='Manual Person', display_name='Manual', add_recipient='1', library_key=self.subscription_library())
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.headers['Cache-Control'], 'no-store')
             self.assertEqual(response.headers['Referrer-Policy'], 'no-referrer')
@@ -301,8 +310,9 @@ class SettingsTests(unittest.TestCase):
             self.assertEqual(profile['invite_token_hash'], keep.token_digest(token))
             self.assertNotEqual(profile['invite_token_hash'], token)
             self.assertEqual(actions.count('user-created'), 1)
-            self.assertEqual(actions.count('recipient-added'), 1)
-            self.assertIn('manual@example.com', keep.get_email_recipients())
+            # An obsolete form posting add_recipient cannot opt in while email is disabled.
+            self.assertEqual(actions.count('recipient-added'), 0)
+            self.assertNotIn('manual@example.com', keep.get_email_recipients())
 
             setup_path = '/auth/local/setup/' + token
             self.assertEqual(self.client.get(setup_path).status_code, 200)
@@ -334,7 +344,7 @@ class SettingsTests(unittest.TestCase):
         with patch.dict(os.environ, {'EMAIL_ENABLED': 'true'}), \
                 patch.object(keep, 'send_local_setup_email') as mail:
             response = self.form('/settings/users/local', email='emailed@example.com',
-                                 full_name='Emailed Person', display_name='Emailed')
+                                 full_name='Emailed Person', display_name='Emailed', library_key=self.subscription_library())
         self.assertEqual(response.status_code, 302)
         self.assertTrue(response.headers['Location'].startswith('/settings/users'))
         mail.assert_called_once()
@@ -346,7 +356,7 @@ class SettingsTests(unittest.TestCase):
         with patch.dict(os.environ, {'EMAIL_ENABLED': 'true'}), \
                 patch.object(keep, 'send_local_setup_email', side_effect=RuntimeError('SMTP unavailable')) as mail:
             response = self.form('/settings/users/local', email='retry@example.com',
-                                 full_name='Retry Person', display_name='Retry', add_recipient='1')
+                                 full_name='Retry Person', display_name='Retry', add_recipient='1', library_key=self.subscription_library())
         self.assertEqual(response.status_code, 502)
         self.assertIn('account was created', response.get_data(as_text=True))
         mail.assert_called_once()
@@ -512,99 +522,21 @@ class SettingsTests(unittest.TestCase):
         profile, token = self.create_local()
         with patch.object(keep, 'send_local_setup_email'):
             duplicate = self.form('/settings/users/local', email='LOCAL@example.com',
-                                  full_name='Other Person', display_name='Other P')
+                                  full_name='Other Person', display_name='Other P', library_key=self.subscription_library())
         self.assertEqual(duplicate.status_code, 409)
         with closing(keep.attribution_db()) as db, db:
             db.execute("UPDATE user_profiles SET invite_expires_at=? WHERE plex_id=?",
                        (keep.time.time() - 1, profile['plex_id']))
         self.assertEqual(self.client.get('/auth/local/setup/' + token).status_code, 400)
 
-    def test_recipient_add_disable_enable_remove_including_last_enabled(self):
-        self.assertEqual(self.form('/settings/recipients', action='add', email='TWO@Example.com').status_code, 302)
-        self.assertEqual(self.form('/settings/recipients', action='disable', email='two@example.com').status_code, 302)
-        self.assertEqual(keep.get_email_recipients(), ['one@example.com'])
-        self.assertEqual(self.form('/settings/recipients', action='disable', email='one@example.com').status_code, 302)
-        self.assertEqual(keep.get_email_recipients(), [])
-        self.assertEqual(self.form('/settings/recipients', action='enable', email='two@example.com').status_code, 302)
-        self.assertEqual(self.form('/settings/recipients', action='remove', email='one@example.com').status_code, 302)
-        self.assertEqual(keep.get_email_recipients(), ['two@example.com'])
+    def test_standalone_recipient_routes_are_retired(self):
+        for path in ('/settings/recipients','/settings/recipients/preferences'):
+            for action in ('add','enable','disable','remove'):
+                self.assertEqual(self.form(path,action=action,email='one@example.com').status_code,410)
+        with closing(keep.attribution_db()) as db:
+            self.assertEqual(db.execute('SELECT enabled FROM email_recipients WHERE email=?',('one@example.com',)).fetchone()[0],1)
 
-    def test_recipient_collection_preferences(self):
-        response = self.form('/settings/recipients/preferences', email='one@example.com',
-                             collection_id=['1', '6'])
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(keep.get_recipient_delivery_preferences(),
-                         {'one@example.com': {1, 6}})
-        response = self.form('/settings/recipients/preferences', email='one@example.com')
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.headers['Location'], '/settings/notifications')
-        page = self.client.get('/settings/notifications').get_data(as_text=True)
-        self.assertIn('Choose at least one email topic for this recipient.', page)
-        self.assertIn('class="subscriptions invalid"', page)
-        self.assertIn('/static/keep-notifications.js?v=' + keep.APP_VERSION, page)
-        self.assertEqual(keep.get_recipient_delivery_preferences(),
-                         {'one@example.com': {1, 6}})
-
-    def test_last_enabled_recipient_can_be_disabled_or_removed_in_each_appearance(self):
-        with closing(keep.attribution_db()) as db, db:
-            db.execute("INSERT INTO email_recipients(email,enabled) VALUES ('two@example.com',0)")
-            keep.ensure_recipient_subscriptions(db, 'two@example.com')
-        for theme in ('light', 'dark', 'system'):
-            with closing(keep.attribution_db()) as db, db:
-                db.execute("UPDATE user_profiles SET theme_mode=? WHERE plex_id='7'", (theme,))
-            for action in ('disable', 'remove'):
-                with self.subTest(theme=theme, action=action), patch.object(keep, 'send_email') as mail:
-                    with closing(keep.attribution_db()) as db, db:
-                        db.execute("INSERT INTO email_recipients(email,enabled) VALUES ('one@example.com',1) ON CONFLICT(email) DO UPDATE SET enabled=1")
-                        keep.ensure_recipient_subscriptions(db, 'one@example.com')
-                    response = self.form('/settings/recipients', action=action, email='ONE@Example.com')
-                    self.assertEqual(response.status_code, 302)
-                    self.assertEqual(response.headers['Location'], '/settings/notifications')
-                    body = self.client.get(response.headers['Location']).get_data(as_text=True)
-                    self.assertIn(f'data-theme="{theme}"', body)
-                    self.assertIn('class="admin-ui notifications-ui"', body)
-                    self.assertIn('href="/settings/notifications" class="active" aria-current="page"', body)
-                    self.assertIn('/static/keep-ui.css', body)
-                    self.assertIn('/static/keep-theme.css', body)
-                    self.assertIn('/static/keep-icon.svg?v=' + keep.APP_VERSION, body)
-                    self.assertNotIn('At least one email recipient must remain enabled', body)
-                    self.assertEqual(keep.get_email_recipients(), [])
-                    with closing(keep.attribution_db()) as db:
-                        row = db.execute("SELECT enabled FROM email_recipients WHERE email='one@example.com'").fetchone()
-                    self.assertEqual(row['enabled'] if row else None, 0 if action == 'disable' else None)
-                    mail.assert_not_called()
-
-    def test_recipient_validation_errors_preserve_context_and_escape_add_input(self):
-        address = 'not-an-address"><script>alert(1)</script>'
-        response = self.form('/settings/recipients', action='add', email=address)
-        body = response.get_data(as_text=True)
-        self.assertEqual(response.status_code, 400)
-        self.assertIn('class="settings-error" id="settings-error-notice" role="alert">Enter a valid email address', body)
-        self.assertIn('value="not-an-address&#34;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"', body)
-        self.assertNotIn('<script>alert(1)</script>', body)
-        self.assertEqual(keep.get_email_recipients(), ['one@example.com'])
-        for action, expected_status in (('enable', 404), ('disable', 404), ('remove', 404), ('invalid', 400)):
-            with self.subTest(action=action):
-                response = self.form('/settings/recipients', action=action, email='missing@example.com')
-                self.assertEqual(response.status_code, expected_status)
-                self.assertIn('class="admin-ui notifications-ui"', response.get_data(as_text=True))
-                self.assertEqual(keep.get_email_recipients(), ['one@example.com'])
-
-    def test_disabled_recipient_topics_reflect_preferences_and_are_greyed_out(self):
-        self.form('/settings/recipients/preferences', email='one@example.com',
-                  collection_id=['1', '6'])
-        with closing(keep.attribution_db()) as db, db:
-            db.execute("UPDATE email_recipients SET enabled=0 WHERE email='one@example.com'")
-        page = self.client.get('/settings/notifications').get_data(as_text=True)
-        self.assertIn('class="subscriptions disabled"', page)
-        self.assertIn('aria-disabled="true"', page)
-        self.assertRegex(page, r'value="1"\s+checked disabled')
-        self.assertRegex(page, r'value="3"\s+disabled')
-        self.assertRegex(page, r'value="5"\s+disabled')
-        self.assertRegex(page, r'value="6"\s+checked disabled')
-        self.assertIn('type="submit" disabled>Save</button>', page)
-        self.assertIn('/static/keep-notifications.css?v=' + keep.APP_VERSION, page)
-
+    @patch.object(keep, 'email_scope', lambda db,profile: set(keep.get_collections()))
     def test_user_can_manage_only_their_own_email_preferences(self):
         with closing(keep.attribution_db()) as db, db:
             db.execute("""INSERT INTO user_profiles
@@ -614,10 +546,13 @@ class SettingsTests(unittest.TestCase):
             session['plex_user'] = {'id': 8, 'username': 'friend', 'email': 'friend@example.com'}
             session['csrf_token'] = 'test-csrf'
 
-        page = self.client.get('/preferences')
-        self.assertEqual(page.status_code, 200)
-        self.assertIn('friend@example.com', page.get_data(as_text=True))
-        self.assertNotIn('one@example.com', page.get_data(as_text=True))
+        for path in ('/preferences', '/preferences?fragment=1'):
+            page = self.client.get(path)
+            self.assertEqual(page.status_code, 200)
+            html = page.get_data(as_text=True)
+            self.assertRegex(html, r'<h3>Email</h3>\s*<p>friend@example\.com</p>')
+            self.assertNotIn('Account email', html)
+            self.assertNotIn('one@example.com', html)
         response = self.form('/preferences', email='one@example.com', receive_email='1',
                              collection_id=['3', '6'])
         self.assertEqual(response.status_code, 302)
@@ -704,7 +639,7 @@ class SettingsTests(unittest.TestCase):
             session['plex_user'] = {'id': 8, 'username': 'friend'}
             session['csrf_token'] = 'test-csrf'
         page = self.client.get('/preferences')
-        self.assertIn('No email address available', page.get_data(as_text=True))
+        self.assertNotIn('Receive email notifications', page.get_data(as_text=True))
         response = self.form('/preferences', receive_email='1', collection_id='1')
         self.assertEqual(response.status_code, 200)
         self.assertIn('does not have an email address', response.get_data(as_text=True))
@@ -763,7 +698,7 @@ class SettingsTests(unittest.TestCase):
         page = self.client.get('/preferences').get_data(as_text=True)
         self.assertNotRegex(page, r'id="email-topics"[^>]* disabled')
 
-    def test_owner_can_delete_local_user_without_removing_recipient(self):
+    def test_owner_deletes_local_user_and_recipient(self):
         profile, _ = self.create_local(email='delete@example.com', add_recipient=True)
         with closing(keep.attribution_db()) as db, db:
             db.execute("""INSERT INTO media_libraries
@@ -779,7 +714,7 @@ class SettingsTests(unittest.TestCase):
         with closing(keep.attribution_db()) as db:
             self.assertIsNone(db.execute("SELECT 1 FROM user_profiles WHERE plex_id=?",
                                          (profile['plex_id'],)).fetchone())
-            self.assertIsNotNone(db.execute("SELECT 1 FROM email_recipients WHERE email=?",
+            self.assertIsNone(db.execute("SELECT 1 FROM email_recipients WHERE email=?",
                                             ('delete@example.com',)).fetchone())
             self.assertEqual(db.execute("SELECT COUNT(*) FROM user_library_permissions WHERE user_id=?",
                                         (profile['plex_id'],)).fetchone()[0], 0)
@@ -798,18 +733,9 @@ class SettingsTests(unittest.TestCase):
 
         email_page = self.client.get('/settings/notifications').get_data(as_text=True)
         self.assertIn('href="/settings/notifications" class="active"', email_page)
-        self.assertIn('Active email recipients', email_page)
-        self.assertIn('Queued titles', email_page)
-        self.assertIn('Next email digest', email_page)
-        self.assertLess(email_page.index('aria-label="Email delivery summary"'),
-                        email_page.index('id="notification-email"'))
-        self.assertLess(email_page.index('id="notification-pushover"'),
-                        email_page.index('id="notification-recipients-title"'))
-        self.assertLess(email_page.index('id="notification-recipients-title"'),
-                        email_page.index('id="recent-deliveries"'))
-        self.assertIn('Email recipients', email_page)
-        self.assertIn('Add email recipient', email_page)
-        self.assertIn('New recipients follow all collections.', email_page)
+        self.assertIn('SMTP_HOST', email_page)
+        for text in ('Active email recipients','Queued titles','Next email digest','Add email recipient','Recent deliveries'):
+            self.assertNotIn(text,email_page)
         self.assertNotIn('Add local user', email_page)
         self.assertNotIn('Recent activity', email_page)
 
@@ -864,7 +790,7 @@ class SettingsTests(unittest.TestCase):
         page = FilterOptions()
         page.feed(self.client.get('/settings/activity?filter=javascript:alert(1)').get_data(as_text=True))
         self.assertEqual([option['value'] for option in page.options],
-                         ['all', 'users', 'api', 'email', 'keeps', 'library'])
+                         ['all', 'users', 'api', 'deliveries', 'email', 'keeps', 'library'])
         self.assertEqual([option['value'] for option in page.options if 'selected' in option], ['all'])
 
     def test_persistent_rate_limit_survives_requests(self):
@@ -877,13 +803,13 @@ class SettingsTests(unittest.TestCase):
         self.assertIn('Retry-After', limited.headers)
 
     def test_invalid_recipient_and_unknown_user_rejected(self):
-        self.assertEqual(self.form('/settings/recipients', action='add', email='not-an-email').status_code, 400)
+        self.assertEqual(self.form('/settings/recipients', action='add', email='not-an-email').status_code, 410)
         self.assertEqual(self.form('/settings/users/999', full_name='Nobody', display_name='N').status_code, 404)
 
     def test_email_validation_is_shared_by_local_users_and_recipients(self):
         address = 'a' * 250 + '@b.c'
         profile, _ = self.create_local(email=address)
-        self.assertEqual(self.form('/settings/recipients', action='add', email=address).status_code, 302)
+        self.assertEqual(self.form('/settings/recipients', action='add', email=address).status_code, 410)
         for invalid in ('a' * 251 + '@b.c', 'a@' + '.' * 250 + ' a',
                         'a@' + 'b.' * 120 + '@c', 'a@b.\u00a0c'):
             with self.subTest(address=invalid):
@@ -891,12 +817,12 @@ class SettingsTests(unittest.TestCase):
                     full_name='Invalid Person', display_name='Invalid').status_code, 400)
                 self.assertEqual(self.form('/settings/users/' + profile['plex_id'],
                     email=invalid, full_name='Invalid Person', display_name='Invalid').status_code, 400)
-                self.assertEqual(self.form('/settings/recipients', action='add', email=invalid).status_code, 400)
+                self.assertEqual(self.form('/settings/recipients', action='add', email=invalid).status_code, 410)
         with closing(keep.attribution_db()) as db:
             self.assertEqual(db.execute('SELECT email FROM user_profiles WHERE plex_id=?',
                              (profile['plex_id'],)).fetchone()[0], address)
         self.assertEqual(self.form('/settings/users/' + profile['plex_id'],
-            email='updated+local@example.com', full_name='Local Person', display_name='Local P').status_code, 302)
+            email='updated+local@example.com', library_key=self.subscription_library(), full_name='Local Person', display_name='Local P').status_code, 302)
 
     def test_login_observation_preserves_owner_managed_names(self):
         keep.remember_plex_user({'id': 7, 'username': 'updated-handle', 'email': 'new@example.com'})

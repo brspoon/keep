@@ -91,6 +91,19 @@ test('large lists search and keyboard commit while Tab, outside click and outsid
   f.fire(f.trigger,'click'); f.fire(f.document,'pointerdown',{target:f.form}); assert.equal(f.panel.hidden,true);
   f.fire(f.trigger,'click'); f.fire(f.document,'focusin',{target:f.form}); assert.equal(f.panel.hidden,true);
 });
+test('pressing a dialog option keeps focus in the combobox until the selection commits',()=>{
+  const f=fixture(['Every 5 minutes','Every 15 minutes','Every 30 minutes'],{inDialog:true});
+  f.fire(f.trigger,'click');
+  const target=f.list.children[2];
+  assert.ok(!f.fire(f.list,'mousedown',{target,button:2}).prevented);
+  const press=f.fire(f.list,'mousedown',{target,button:0});
+  if (!press.prevented) f.fire(f.document,'focusin',{target:f.modal});
+  assert.equal(f.panel.hidden,false);
+  assert.equal(f.select.selectedIndex,1);
+  f.fire(target,'click');
+  assert.equal(f.select.selectedIndex,2);
+  assert.equal(f.document.activeElement,f.trigger);
+});
 test('dialog selects keep their popup in the modal, support keyboard and click selection, and close with the dialog',()=>{
   const f=fixture(undefined,{inDialog:true});
   assert.equal(f.panel.parentElement,f.modal);

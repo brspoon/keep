@@ -24,6 +24,7 @@ class PlexAccessLeaseTests(unittest.TestCase):
 
     def setUp(self):
         test_api_v1.ApiV1Tests.setUp(self)
+        test_api_v1.test_keep.grant_test_titles(self, 42)
         # Lease tests isolate library sharing, which has separate provider tests.
         library_proof = patch.object(keep, 'get_plex_library_access_snapshot', return_value=(None, None, []))
         library_proof.start()
@@ -66,7 +67,7 @@ class PlexAccessLeaseTests(unittest.TestCase):
         self.assertEqual(profile['plex_checked_at'], before)
         self.assertEqual(self.client.get('/settings/api-keys').status_code, 403)
         self.assertEqual(self.client.get('/help').status_code, 200)
-        self.assertEqual(self.auth(token, path='/api/v1/keeps').status_code, 200)
+        self.assertEqual(self.auth(token, path='/api/v1/keeps').status_code, 401)
 
     def test_expired_omitted_account_is_revoked_and_version_changes(self):
         self.expire()

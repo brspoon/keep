@@ -28,7 +28,7 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label for="keep-duration-days">Temporary Keep duration</label>
     <div class="general-number-field">
-      <input type="number" id="keep-duration-days" name="keep_duration_days" min="1" max="365" step="1" required value="{{ duration_value }}" aria-describedby="keep-duration-range keep-duration-effect{% if error %} general-error{% endif %}"{% if error %} aria-invalid="true"{% endif %}>
+      <input type="number" id="keep-duration-days" name="keep_duration_days" min="1" max="365" step="1" required value="{{ duration_value }}" aria-describedby="keep-duration-range keep-duration-effect{% if error %} general-error{% endif %}"{% if error %} aria-invalid="true" data-server-invalid{% endif %}>
       <span>days</span>
     </div>
     <p class="general-help" id="keep-duration-range">1–365 days. Default: 30 days.</p>

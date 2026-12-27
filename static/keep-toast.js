@@ -18,12 +18,22 @@
   }
   let timer;
   window.showToast = (message, status = false) => {
+    // Modal dialogs render above the document, including fixed-position elements.
+    const dialog = document.querySelector?.('dialog[open]');
+    if (dialog?.append && toast.parentNode !== dialog) {
+      dialog.append(toast);
+      dialog.addEventListener('close', () => {
+        if (toast.parentNode === dialog) document.body.append(toast);
+      }, {once:true});
+    }
     const tone = status === true || status === 'error' ? 'error' : status === 'neutral' ? 'neutral' : 'ok';
     const isError = tone === 'error';
     document.getElementById('toast-message').textContent = message;
     toast.setAttribute('data-status', tone);
     toast.classList.toggle('error', isError);
-    toast.querySelector('.toast-check').textContent = isError ? '!' : tone === 'neutral' ? 'i' : '✓';
+    const icon = toast.querySelector('.toast-check');
+    icon.hidden = isError;
+    icon.textContent = isError ? '' : tone === 'neutral' ? 'i' : '✓';
     toast.classList.add('visible');
     clearTimeout(timer);
     timer = setTimeout(() => toast.classList.remove('visible'), isError ? 6000 : 4000);
@@ -37,9 +47,12 @@
     pending = JSON.parse(sessionStorage.getItem(key) || 'null');
     sessionStorage.removeItem(key);
   } catch (_) {}
-  const error = document.querySelector('#settings-error-notice, .settings-error, .preferences-ui .error, #about-feedback[data-feedback-status="error"]:not([hidden])');
-  const notice = document.querySelector('#settings-saved-notice, .preferences-ui .notice, .connections-ui .notice, #about-feedback:is([data-feedback-status="ok"],[data-feedback-status="neutral"]):not([hidden])');
-  if (!error && notice) {
+  const error = document.querySelector('#settings-error-notice, .settings-error, #general-error, #plex-defaults-error, .preferences-ui .error, .error[data-toast-error], #about-feedback[data-feedback-status="error"]:not([hidden])');
+  const notice = document.querySelector('#settings-saved-notice, .api-keys-ui .notice:not([data-persistent]), .preferences-ui .notice, .connections-ui .notice, #about-feedback:is([data-feedback-status="ok"],[data-feedback-status="neutral"]):not([hidden])');
+  if (error?.hasAttribute?.('data-toast-error') || error?.matches?.('#general-error, .connections-ui .settings-error, .api-keys-ui .settings-error, #plex-defaults-error')) {
+    error.hidden = true;
+    window.showToast(error.textContent.trim(), 'error');
+  } else if (!error && notice) {
     window.showToast(notice.textContent.trim(), notice.getAttribute?.('data-feedback-status') || 'ok');
     notice.hidden = true;
   } else if (!error && pending && pending.path === location.pathname && Date.now() - pending.at < 30000 && typeof pending.message === 'string') {

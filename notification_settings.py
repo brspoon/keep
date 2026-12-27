@@ -87,22 +87,24 @@ class Settings:
     def _has_table(db, name):
         return bool(db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone())
 
-    def _effective(self, name, fallback=''):
+    def _effective(self, name, fallback='', *, db=None):
         if name not in PUSHOVER_FIELDS:
             raise ValueError('Unknown notification setting')
         if name in os.environ:
             return validate(name, os.environ[name])
-        try:
-            self.path.stat()
-        except FileNotFoundError:
-            return fallback
-        with closing(self._connect(read_only=True)) as db:
-            row = db.execute('SELECT value FROM connection_settings WHERE name=?', (name,)).fetchone() if self._has_table(db, 'connection_settings') else None
+        if db is None:
+            try:
+                self.path.stat()
+            except FileNotFoundError:
+                return fallback
+            with closing(self._connect(read_only=True)) as connection:
+                return self._effective(name, fallback, db=connection)
+        row = db.execute('SELECT value FROM connection_settings WHERE name=?', (name,)).fetchone() if self._has_table(db, 'connection_settings') else None
         return validate(name, row[0]) if row else fallback
 
-    def _effective_provider(self):
-        enabled = self._effective('PUSHOVER_ENABLED', 'false') == 'true'
-        token = self._effective('PUSHOVER_APP_TOKEN')
+    def _effective_provider(self, *, db=None):
+        enabled = self._effective('PUSHOVER_ENABLED', 'false', db=db) == 'true'
+        token = self._effective('PUSHOVER_APP_TOKEN', db=db)
         fingerprint = hashlib.sha256(json.dumps((enabled, token), separators=(',', ':')).encode()).hexdigest()
         return enabled, token, fingerprint
 
@@ -110,13 +112,13 @@ class Settings:
     def _credential_scope(token):
         return hashlib.sha256(json.dumps(('pushover', token), separators=(',', ':')).encode()).hexdigest()
 
-    def installation_view(self):
+    def installation_view(self, *, db=None):
         configuration_error = ''
         try:
-            enabled, token, _ = self._effective_provider()
+            enabled, token, _ = self._effective_provider(db=db)
         except ValueError:
             enabled, token = False, ''
-            configuration_error = 'Pushover configuration needs attention. Check the provider settings.'
+            configuration_error = 'Check the Pushover settings and app token.'
         return {'enabled': enabled, 'configured': bool(token), 'ready': enabled and bool(token), 'app_token': '',
                 'configuration_error': configuration_error,
                 'fields': {name: {'managed': name in os.environ, 'secret': name == 'PUSHOVER_APP_TOKEN',
@@ -555,7 +557,11 @@ class Settings:
             events = frozenset(json.loads(row[0])) & notifications.EVENTS if row else notifications.MEDIA_EVENTS
         except (TypeError, ValueError, RecursionError):
             events = frozenset()
-        return {'events': events if owner else notifications.MEDIA_EVENTS,
+        personal = self._has_table(db, 'personal_email_choices') and db.execute(
+            'SELECT 1 FROM personal_email_choices WHERE email=?',(email,)).fetchone()
+        if not owner:
+            events = (events & notifications.MEDIA_EVENTS) if personal else notifications.MEDIA_EVENTS
+        return {'events': events,
                 'owner_verified': owner, 'generation': self.email_generation(email)}
 
     def save_email_events(self, actor, email_address, events, *, db=None, now=None):
@@ -577,12 +583,14 @@ class Settings:
         recipient = next((row for row in db.execute('SELECT email FROM email_recipients') if self._email_id(row[0]) == email), None)
         if not recipient:
             raise ValueError('Notification recipient is unavailable')
+        personal = self._has_table(db, 'personal_email_choices') and db.execute(
+            'SELECT 1 FROM personal_email_choices WHERE email=?',(email,)).fetchone()
         if not owner:
-            selected = notifications.MEDIA_EVENTS
+            selected = (selected & notifications.MEDIA_EVENTS) if personal else notifications.MEDIA_EVENTS
         if selected & notifications.OPERATIONAL_EVENTS and (not owner or email != self._active_owner_email(db)):
             raise PermissionError('Operational email alerts require the active owner account address.')
         if email != self._active_owner_email(db):
-            selected = notifications.MEDIA_EVENTS
+            selected = selected & notifications.MEDIA_EVENTS if personal else notifications.MEDIA_EVENTS
         previous = db.execute('SELECT owner_alerts_activated_at FROM notification_email_events WHERE email=?', (email,)).fetchone()
         activated_at = previous[0] if previous else None
         if selected & notifications.OPERATIONAL_EVENTS and activated_at is None:

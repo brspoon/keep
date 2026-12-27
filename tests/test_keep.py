@@ -25,6 +25,27 @@ def set_keep_duration_days(days):
             ON CONFLICT(id) DO UPDATE SET keep_duration_days=excluded.keep_duration_days""", (days,))
 
 
+def seed_local_sections(*, movies='/movies', shows='/tv'):
+    import time
+    proof = dict(machine=keep.connection_value('PLEX_MACHINE_IDENTIFIER'), checked_at=time.time(), users={},
+                 sections={'1': dict(key='1', name='Movies', kind='movie', locations=[movies]),
+                           '2': dict(key='2', name='TV Shows', kind='show', locations=[shows])})
+    with closing(keep.attribution_db()) as db, db:
+        assert keep.plex_user_defaults.reconcile(db, proof=proof, scope=keep.plex_defaults_scope(),
+                                                 owner_id='7')['verified']
+    return keep.section_key('1')
+
+
+def grant_test_titles(case, *ids):
+    """Supply the visible inventory for tests isolating other permission checks."""
+    access = keep.plex_library_access.TitleAccess()
+    access.titles.update(map(str, ids))
+    fixture = patch.object(keep, 'title_access', return_value=access)
+    fixture.start()
+    case.addCleanup(fixture.stop)
+    return access
+
+
 class KeepTests(unittest.TestCase):
     def setUp(self):
         keep.app.config.update(TESTING=True)
@@ -203,6 +224,7 @@ class KeepTests(unittest.TestCase):
     @patch.object(keep, 'get_collection_media')
     @patch.object(keep.requests, 'post')
     def test_attribution_persistence_badge_and_removal(self, post, media):
+        grant_test_titles(self, 42, 43)
         media.return_value = {'items': [self.item]}
         self.assertEqual(self.keep_title().status_code, 200)
         with closing(keep.attribution_db()) as db, db:
@@ -260,6 +282,7 @@ class KeepTests(unittest.TestCase):
     @patch.object(keep.requests, 'delete')
     @patch.object(keep, 'get_collection_exclusions')
     def test_only_keeper_or_manager_can_remove(self, exclusions, delete, post):
+        grant_test_titles(self, 42, 43)
         exclusions.return_value = {'items': [self.item]}
         keep.record_keeper(self.cid, '42', {'id': 8, 'username': 'Alice'})
         with closing(keep.attribution_db()) as db, db:
@@ -283,6 +306,7 @@ class KeepTests(unittest.TestCase):
     @patch.object(keep, 'get_collection_media', return_value={'items': []})
     @patch.object(keep, 'get_collection_exclusions')
     def test_kept_removal_controls_follow_server_permissions(self, exclusions, media, poster):
+        grant_test_titles(self, 42, 43)
         from html.parser import HTMLParser
         class Buttons(HTMLParser):
             def __init__(self):
@@ -324,6 +348,7 @@ class KeepTests(unittest.TestCase):
     @patch.object(keep.requests, 'delete')
     @patch.object(keep, 'get_collection_exclusions')
     def test_keeper_can_remove_own_item(self, exclusions, delete, post):
+        grant_test_titles(self, 42, 43)
         exclusions.return_value = {'items': [self.item]}
         keep.record_keeper(self.cid, '42', {'id': 8, 'username': 'Alice'})
         keep.remember_plex_user({'id': 8, 'username': 'Alice'}, access_verified=True)
@@ -558,6 +583,7 @@ class KeepTests(unittest.TestCase):
     @patch.object(keep, 'get_collection_media')
     @patch.object(keep.requests, 'post')
     def test_basic_user_cannot_create_indefinite_keep(self, post, media):
+        grant_test_titles(self, 42, 43)
         media.return_value = {'items': [self.item]}
         with closing(keep.attribution_db()) as db, db:
             db.execute("INSERT INTO user_profiles(plex_id, plex_username, plex_checked_at) VALUES ('8', 'Basic', CURRENT_TIMESTAMP)")
@@ -568,6 +594,7 @@ class KeepTests(unittest.TestCase):
 
     @patch.object(keep, 'get_collection_exclusions')
     def test_other_viewer_cannot_change_keep_duration(self, exclusions):
+        grant_test_titles(self, 42, 43)
         exclusions.return_value = {'items': [self.item]}
         keep.record_keeper(self.cid, '42', {'id': 8, 'username': 'Alice'})
         with closing(keep.attribution_db()) as db, db:
@@ -593,6 +620,7 @@ class KeepTests(unittest.TestCase):
     @patch.object(keep, 'get_collection_media', return_value={'items': []})
     @patch.object(keep, 'get_collection_exclusions')
     def test_basic_users_see_only_actions_for_their_own_temporary_keeps(self, exclusions, media, poster):
+        grant_test_titles(self, 42, 43)
         exclusions.side_effect = lambda cid: {'items': [copy.deepcopy(self.item)] if cid == self.cid else []}
         keep.record_keeper(self.cid, '42', {'id': 8, 'username': 'Basic'})
         keep.remember_plex_user({'id': 8, 'username': 'Basic'}, access_verified=True)

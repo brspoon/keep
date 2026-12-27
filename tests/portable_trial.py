@@ -201,6 +201,9 @@ def seed(app):
     # App import initialized all current schemas. Initialize Seerr's durable store too.
     app.seerr_store()
     now = NOTIFICATION_TIME
+    # Keep the notification history deterministic. Schedule offline probes
+    # relative to the trial so a later run won't start with overdue work.
+    checked_at = time.time()
     with closing(sqlite3.connect(path)) as db, db:
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("CREATE TABLE portable_trial_marker (fixture_id TEXT PRIMARY KEY NOT NULL)")
@@ -240,20 +243,20 @@ def seed(app):
         for service in ("plex", "maintainerr", "radarr", "sonarr", "seerr", "tautulli", "email"):
             fingerprint = app.connection_settings.connection_fingerprint(service, app.connection_value)
             db.execute("INSERT OR REPLACE INTO connection_checks(service,fingerprint,passed,checked) VALUES (?,?,1,?)",
-                       (service, fingerprint, now))
+                       (service, fingerprint, checked_at))
             db.execute("INSERT OR REPLACE INTO automatic_connection_checks(service,fingerprint,checked,last_success,failures,next_attempt) VALUES (?,?,?, ?,0,?)",
-                       (service, fingerprint, now, now, now + 3600))
+                       (service, fingerprint, checked_at, checked_at, checked_at + 3600))
         db.execute("INSERT OR REPLACE INTO seerr_links(scope,keep_id,seerr_id) VALUES (?, ?, 777)",
                    (SEERR_SCOPE, LOCAL_ID))
-        cache = {"users": [{"id": 777, "name": "Trial Seerr User", "plex_id": None}],
+        cache = {"users": [{"id": 777, "label": "Trial Seerr User", "plex_id": ""}],
                  "requests": [{"id": 778, "kind": "movie", "tmdb": 779,
                                "tvdb": None, "user": 777, "status": 2, "seasons": [], "is4k": False}]}
         db.execute("INSERT OR REPLACE INTO seerr_cache(scope,payload,updated,failed) VALUES (?,?,?,0)",
-                   (SEERR_SCOPE, json.dumps(cache, sort_keys=True), now))
+                   (SEERR_SCOPE, json.dumps(cache, sort_keys=True), checked_at))
         db.execute("INSERT OR REPLACE INTO seerr_refresh(scope,next_attempt,failures) VALUES (?,?,0)",
-                   (SEERR_SCOPE, now + 900))
+                   (SEERR_SCOPE, checked_at + 900))
         db.execute("INSERT OR REPLACE INTO seerr_availability_queue(scope,generation,due,failures) VALUES (?,2,?,1)",
-                   (SEERR_SCOPE, now + 300))
+                   (SEERR_SCOPE, checked_at + 3600))
         db.execute("INSERT OR REPLACE INTO notification_batches(id,status,created_at,detail) VALUES ('trial-held-batch','review',?,'Synthetic recovery review state')",
                    (now,))
         db.execute("INSERT OR REPLACE INTO notification_queue(id,collection_id,media_id,kind,received_at,batch_id) VALUES (88001,901,'991001','MEDIA_ABOUT_TO_BE_HANDLED',?,NULL)",
@@ -446,7 +449,7 @@ def seed_api_credentials(db):
         'Recovery Trial Disabled','local','disabled','',0,'active')""")
     for name, token in RECOVERY_BEARERS.items():
         db.execute('INSERT INTO api_keys VALUES (?,?,?,?,?,?,?,?,?,?,NULL)', (
-            'recovery-api-' + name, 'local-api-disabled' if name == 'disabled' else LOCAL_ID,
+            'recovery-api-' + name, 'local-api-disabled' if name == 'disabled' else '7',
             'Recovery trial ' + name, token[:13], hashlib.sha256(token.encode()).hexdigest(),
             json.dumps(['collections:read', 'keeps:read', 'keeps:write'] if name == 'active' else ['collections:read']),
             9 if name == 'changed' else 0, now - 3600,
@@ -470,6 +473,15 @@ def verify_api_credentials(app):
         return 'pre-API image'
     blocked = TrialError('API recovery verification attempted upstream I/O')
     with patch('api_v1.requests.get', side_effect=blocked), patch('api_v1.requests.post', side_effect=blocked), patch('api_v1.requests.delete', side_effect=blocked):
+        if hasattr(app, 'title_access'):
+            # The offline fixture has no Plex server. Scope the simulated
+            # viewer to the restored IDs while testing ownership and replay.
+            access = app.plex_library_access.TitleAccess()
+            access.titles.update(('991001', '991002', '991003'))
+            access.sections = frozenset({'1', '2'})
+            with patch.object(app, 'title_access', return_value=access), \
+                 patch.object(app.plex_defaults_email, 'collection_mappings', return_value={901: ['1'], 902: ['2']}):
+                return verify_api_credential_state(app)
         return verify_api_credential_state(app)
 
 
@@ -499,8 +511,8 @@ def verify_api_credential_state(app):
         require(response.headers.get('Cache-Control') == 'no-store', 'API response is cacheable')
     headers = {'Authorization':'Bearer ' + RECOVERY_BEARERS['active']}
     response = client.get('/api/v1/keeps', headers=headers)
-    require(response.status_code == 200 and len(response.json['data']) == 1 and
-            response.json['data'][0]['id'] == '901:991001', 'restored API object ownership differs')
+    require(response.status_code == 200 and {item['id'] for item in response.json['data']} ==
+            {'901:991001', '902:991002'}, 'restored API object ownership differs')
     # Both calls must resolve from their restored ledger without any upstream I/O.
     for key, media_id, expected in (('portable-api-saved-response', '991001', 201),
                                     ('portable-api-uncertain-request', '991003', 409)):
@@ -565,7 +577,7 @@ def assert_saved_state(app, *, worker_started=False):
                 "trial Seerr link is missing")
         cached = db.execute("SELECT payload,failed FROM seerr_cache WHERE scope=?", (SEERR_SCOPE,)).fetchone()
         expected_cache = json.dumps({
-            "users": [{"id": 777, "name": "Trial Seerr User", "plex_id": None}],
+            "users": [{"id": 777, "label": "Trial Seerr User", "plex_id": ""}],
             "requests": [{"id": 778, "kind": "movie", "tmdb": 779, "tvdb": None,
                           "user": 777, "status": 2, "seasons": [], "is4k": False}],
         }, sort_keys=True)
@@ -637,8 +649,15 @@ def test_auth_and_permissions(app):
             "local account has unexpected owner or Keep permissions")
     require(caps["delete_media"] and not caps["delete_any"],
             "local library permissions do not match fixture")
-    require(app.granted_library_keys(local_user) == {"radarr:trial-700"},
-            "local account library grant was not restored")
+    if hasattr(app, "library_policy"):
+        # The stored grant was checked above. Without a verified Plex catalog
+        # this fixture must not authorize the user to manage any folders.
+        require(not app.granted_library_keys(local_user) and client.get("/library").status_code == 403,
+                "unverified library unexpectedly granted management access")
+    else:
+        # The same fixture verifies the previous image before upgrade and after restore.
+        require(app.granted_library_keys(local_user) == {"radarr:trial-700"},
+                "local account library grant was not restored")
 
     owner_client = app.app.test_client()
     with owner_client.session_transaction() as state:

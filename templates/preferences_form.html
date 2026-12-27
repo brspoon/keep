@@ -9,7 +9,7 @@
 <form class="notification-preferences" method="post" action="/preferences" data-save-key="preferences-email" data-notification-channel="email">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="action" value="email">
-  {% if owner|default(false) %}<input type="hidden" name="email_event_present" value="1">{% endif %}
+  {% if show_email %}<input type="hidden" name="email_event_present" value="1">{% endif %}
   <div class="preferences-fields">
   <fieldset class="appearance-options" aria-describedby="{{ prefix }}appearance-help">
     <legend>Appearance</legend>
@@ -20,10 +20,13 @@
     </div>
     <p id="{{ prefix }}appearance-help" class="appearance-help">System follows your device setting.</p>
   </fieldset>
-  <h3>Email</h3>
-  <div class="email">Account email<br><strong>{{ email or 'No email address available' }}</strong></div>
+  {% if show_email %}
+  <div class="preference-email-heading">
+    <h3>Email</h3>
+    <p>{{ email or 'No email address available' }}</p>
+  </div>
   <label class="choice"><input id="{{ prefix }}receive-email" type="checkbox" name="receive_email" value="1" data-channel-toggle {% if enabled %}checked{% endif %}>Receive email notifications</label>
-  {% if owner|default(false) %}<details class="preference-section" data-preference-section>
+  <details class="preference-section" data-preference-section>
     <summary><span>Events</span><span class="preference-selection" data-selection-summary>{{ selection_summary(labels|select('in', chosen_email_events)|list|length, labels|length) }}</span><svg class="row-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
     <fieldset class="topics notification-events" data-channel-options {% if not enabled %}disabled{% endif %}>
     <legend>Events</legend>
@@ -31,7 +34,7 @@
     <label class="choice"><input type="checkbox" name="email_event" value="{{ event }}" {% if event in chosen_email_events %}checked{% endif %}>{{ label }}</label>
     {% endfor %}
     </fieldset>
-  </details>{% endif %}
+  </details>
   <details class="preference-section" data-preference-section>
     <summary><span>Collections</span><span class="preference-selection" data-selection-summary>{{ selection_summary(collections|select('in', selected)|list|length, collections|length) }}</span><svg class="row-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
   <fieldset class="topics" id="{{ prefix }}email-topics" data-channel-options {% if not enabled %}disabled{% endif %}>
@@ -41,6 +44,7 @@
     {% else %}<p class="help">No collections available.</p>{% endfor %}
   </fieldset>
   </details>
+  {% elif email_unavailable %}<p class="help">Library access is temporarily unavailable. Your email choices are saved.</p>{% endif %}
   </div>
   <div class="preferences-actions"><button class="save-button" type="submit">Save preferences</button></div>
 </form>
