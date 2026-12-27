@@ -292,6 +292,16 @@ test('mobile library picker uses the visible initials for its own section',()=>{
   f.sections[0].cards[3].hidden=true;f.search.fire('input');
   assert.equal(moviesPicker.hidden,true);
 });
+test('changing library sort hides the desktop index while keeping its space reserved',()=>{
+  const f=fixture(movies(),{management:true});
+  for(const enabled of [true,false,true]){
+    f.window.KeepAlphabet.setEnabled(enabled);
+    f.flush();
+    assert.equal(f.side().hidden,!enabled);
+    assert.ok(f.document.body.classList.contains('alphabet-scroller-ready'));
+  }
+});
+
 test('mobile letter selection is limited to long alphabetical management sections',()=>{
   for(const opts of [{mobile:true},{management:true}])
     assert.equal(fixture(movies(),opts).document.querySelector('.alphabet-jump'),null);

@@ -19,6 +19,7 @@
   side.className = 'alphabet-side-navigation'; side.hidden = true;
   const index = document.createElement('nav'); index.className = 'alphabet-side-letters';
   side.append(index); document.body.append(side);
+  // Reserve the desktop column even when a different sort hides the letters.
   document.body.classList.add('alphabet-scroller-ready');
   document.documentElement.classList.add('alphabet-scroller-ready');
 
@@ -206,7 +207,6 @@
   mobile.addEventListener?.('change', sync);
   window.KeepAlphabet = {refresh, setEnabled(value) {
     enabled = value;
-    document.body.classList.toggle('alphabet-scroller-ready', enabled);
     if (enabled) refresh();
     else {
       if (library) controls.forEach(syncPicker);

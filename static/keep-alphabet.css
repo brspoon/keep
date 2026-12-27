@@ -5,6 +5,11 @@ html.alphabet-scroller-ready { scroll-padding-top:var(--browse-offset,80px); }
   position:sticky; top:max(0px, var(--browse-offset,80px) - 1px); z-index:25;
   gap:6px 12px; padding:6px 0; background:var(--background);
 }
+/* Paint across both gutters without widening the sticky rows or clipping focus rings. */
+.library-ui .browse-controls,
+.library-ui section[data-alphabet-section] > .section-header {
+  border-image:linear-gradient(var(--background),var(--background)) 0 fill / 0 / 0 100vw;
+}
 .library-ui .alphabet-side-navigation {
   position:fixed; right:max(6px,env(safe-area-inset-right)); width:44px; z-index:35;
   padding-bottom:env(safe-area-inset-bottom);
