@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 
-function fixture(navigationType = 'navigate', controlsHeight = null) {
+function fixture(navigationType = 'navigate', controlsHeight = null, position = 'sticky') {
   const handlers = {}, classes = new Set(), attributes = new Set();
   const search = {value:'Example', dispatchEvent:()=>{}};
   const storage = new Map();
@@ -19,9 +19,11 @@ function fixture(navigationType = 'navigate', controlsHeight = null) {
     scrollTo:(x,y)=>{restored=y;}};
   const location = {origin:'https://keep.example',href:'https://keep.example/',pathname:'/',hash:''};
   vm.runInNewContext(fs.readFileSync('static/keep-navigation.js','utf8'), {document,window,location,URL,
+    getComputedStyle:()=>({position}),
     sessionStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)},
     requestAnimationFrame:fn=>fn(), Event:class {}});
-  return {handlers,classes,attributes,search,styles,restored:()=>restored,click:extra=>handlers.click({target:{closest:()=>link},button:0,...extra})};
+  return {handlers,classes,attributes,search,styles,restored:()=>restored,click:extra=>handlers.click({target:{closest:()=>link},button:0,...extra}),
+    resize(nextPosition){position=nextPosition;handlers.resize();}};
 }
 test('normal navigation gives immediate feedback; modified clicks do not',()=>{
   const f=fixture(); f.click({ctrlKey:true}); assert.equal(f.classes.size,0);
@@ -42,5 +44,14 @@ test('sticky section headers start at the bottom of the measured browse controls
 
 test('oversized toolbars scroll away without reserving space above headings',()=>{
   const f=fixture('navigate',230);
+  assert.equal(f.styles['--browse-offset'],'0px');
+});
+
+test('mobile library headings reserve space only while the toolbar is sticky',()=>{
+  const f=fixture('navigate',154,'static');
+  assert.equal(f.styles['--browse-offset'],'0px');
+  f.resize('sticky');
+  assert.equal(f.styles['--browse-offset'],'154px');
+  f.resize('static');
   assert.equal(f.styles['--browse-offset'],'0px');
 });

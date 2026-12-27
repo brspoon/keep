@@ -2,7 +2,7 @@
 html.alphabet-scroller-ready { scroll-padding-top:var(--browse-offset,80px); }
 .library-ui section[data-alphabet-section] { scroll-margin-top:0; }
 .library-ui section[data-alphabet-section] > .section-header {
-  position:sticky; top:calc(var(--browse-offset,80px) - 1px); z-index:25;
+  position:sticky; top:max(0px, var(--browse-offset,80px) - 1px); z-index:25;
   gap:6px 12px; padding:6px 0; background:var(--background);
 }
 .library-ui .alphabet-side-navigation {
