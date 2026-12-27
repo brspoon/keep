@@ -144,6 +144,28 @@ test('first click shares pending lookup and returning to title prevents a late r
   f.choose('soonest');assert.equal(f.order(),'ba');assert.equal(f.calls(),2);
 });
 
+test('known dates sort immediately and a slow forecast respects the latest selection', async () => {
+  const f = sortFixture([{state:'pending'}, ready]);
+  const [a, b] = f.cards;
+  Object.assign(a.dataset, {state:'leaving', timestamp:'30', bytes:'100'});
+  Object.assign(b.dataset, {state:'leaving', timestamp:'10', bytes:'20'});
+  f.cards.push({dataset:{mediaKey:'c', state:'', bytes:'50'}, querySelector:()=>null});
+  const loading = f.choose('soonest');
+  await flush();
+  assert.equal(f.order(),'bac');
+  assert.match(f.message.textContent,/order may change/);
+  f.choose('large');
+  assert.equal(f.order(),'acb');
+  assert.equal(f.message.textContent,'');
+  f.choose('latest');
+  assert.equal(f.order(),'abc');
+  assert.equal(f.calls(),1);
+  f.timers.shift().fn();
+  await loading;
+  assert.equal(f.order(),'abc');
+  assert.equal(f.message.textContent,'');
+});
+
 test('a failed background lookup stays quiet and a manual sort retries',async()=>{
   const f=sortFixture([{state:'unavailable'},ready]);
   f.paint();f.paint();await flush();assert.equal(f.message.textContent,'');

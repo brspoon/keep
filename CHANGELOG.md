@@ -4,6 +4,7 @@
 
 - See how much space the visible titles use in Leaving, Kept, and Manage Library. Check the combined size of selected seasons before deleting them.
 - Sort Manage Library by size and filter by file size, status, resolution, date added, your Seerr requests, or titles no one has watched.
+- Reduce delays when sorting and scrolling large libraries in Safari. Leaving sorts show known dates while estimates load.
 - Search Activity by name, action, title, or recipient and combine categories. Loading older entries keeps your search and filters.
 - Hide email options in Preferences until email is enabled and a mail server and sender are set.
 - Close the account menu when opening Preferences and return focus to the profile button when you’re done.

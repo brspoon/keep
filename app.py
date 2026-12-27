@@ -4395,7 +4395,8 @@ def library_bytes(service, item):
 
 
 def build_library_sections(*, forecast_inputs=None, filter_items=None):
-    cache = library_artwork_cache() if filter_items is None else None
+    render_cards = forecast_inputs is None and filter_items is None
+    cache = library_artwork_cache() if render_cards else None
     capabilities = user_capabilities()
     allowed = granted_library_keys(capabilities=capabilities)
     all_libraries = media_libraries()
@@ -4432,7 +4433,7 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None):
                 raise
 
     retention = {}
-    if filter_items is None:
+    if render_cards:
         with closing(attribution_db()) as db:
             schedules = {(row['collection_id'], row['media_id']): row['expires_at']
                          for row in db.execute('SELECT collection_id, media_id, expires_at FROM keep_schedules')}
@@ -4440,7 +4441,7 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None):
     sections = []
     snapshot, identities = None, None
     requested = None
-    if not unrestricted or (forecast_inputs is None and filter_items is None and
+    if not unrestricted or (render_cards and
                             (session.get('plex_user') or {}).get('id') is not None and
                             connection_value('SEERR_URL') and connection_value('SEERR_API_KEY')):
         store = seerr_store()
@@ -4472,17 +4473,21 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None):
             if filter_items is not None:
                 filter_items[f'{service}:{item["id"]}'] = item
                 continue
-            stats = item.get("statistics") or {}
             kind = 'movie' if service == 'radarr' else 'tv'
             external_id = item.get('tmdbId' if service == 'radarr' else 'tvdbId')
+            if forecast_inputs is not None:
+                # Visibility and membership must be current on every poll. The
+                # page already has the dates for Leaving and Kept titles.
+                if external_id and (kind, str(external_id)) not in membership:
+                    tmdb_id = item.get('tmdbId') if kind == 'tv' else None
+                    forecast_inputs.append((service, item['id'], kind, str(external_id), item.get('added'),
+                                            tmdb_id if type(tmdb_id) in (str, int) else None))
+                continue
+            stats = item.get("statistics") or {}
             match = membership.get((kind, str(external_id))) if external_id else None
             ambiguous = match is None and (kind, str(external_id)) in membership
             badge = None
             sort_time = None
-            if forecast_inputs is not None and external_id and (kind, str(external_id)) not in membership:
-                tmdb_id = item.get('tmdbId') if kind == 'tv' else None
-                forecast_inputs.append((service, item['id'], kind, str(external_id), item.get('added'),
-                                        tmdb_id if type(tmdb_id) in (str, int) else None))
             if match:
                 cid, row = match['collection_id'], match['row']
                 if match['state'] == 'leaving':
@@ -4519,6 +4524,8 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None):
                 "can_delete": can_delete,
                 "badge": badge, "sort_time": sort_time,
             })
+        if forecast_inputs is not None:
+            continue
         for library in service_libraries:
             items = sorted(grouped[library["library_key"]],
                            key=lambda item: (item["title"].casefold(), str(item["year"])))
@@ -4528,6 +4535,9 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None):
             sections.append({**library, "items": items, "error": error,
                              "storage": storage, "can_filter_requests": requested is not None,
                              "access_unavailable": access_unavailable})
+    if forecast_inputs is not None:
+        return []
+
     def label(name):
         return name.replace(" Leaving Plex Soon", "").replace("TV Shows", "Shows").casefold()
     order = {label(name): index for index, name in enumerate(get_collections().values())}

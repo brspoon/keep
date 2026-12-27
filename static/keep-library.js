@@ -64,7 +64,7 @@
   if (sort) {
     const message = document.getElementById('library-sort-status');
     const retry = document.getElementById('library-sort-retry');
-    const loading = 'Loading Leaving estimates…';
+    const loading = 'Loading Leaving estimates… The order may change as dates arrive.';
     const dateFormat = new Intl.DateTimeFormat(undefined, {month:'short', day:'numeric', year:'numeric'});
     const original = new Map([...view.querySelectorAll('.card')].map((card, i) => [card, i]));
     let dates = {}, loadedUntil = 0, activeRequest = null, notice = '';
