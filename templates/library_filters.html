@@ -1,0 +1,42 @@
+<div id="filter-summary">
+  <div id="applied" hidden></div>
+  <div id="search-status" class="search-status" aria-live="polite"></div>
+</div>
+<div id="shade" data-no-pull-refresh hidden></div>
+<div id="filter-feedback" hidden><span role="status"></span> <button id="filter-retry" hidden>Try again</button></div>
+<div id="filters" aria-labelledby="filter-title" role="region" data-no-pull-refresh hidden>
+  <div class="sheet-title"><h2 id="filter-title">Filters</h2><button class="x" id="dismiss" aria-label="Close filters">×</button></div>
+  <div class="filter-body">
+    <div class="group status" role="group" aria-labelledby="status-title">
+      <div class="field-label" id="status-title">Status</div>
+      <div class="choices" id="states">
+        <button value="all" aria-pressed="true">All</button><button value="leaving" aria-pressed="false">Leaving</button><button value="kept" aria-pressed="false">Kept</button><button value="neither" aria-pressed="false" title="Neither Leaving nor Kept">Neither</button>
+      </div>
+    </div>
+    <div class="group size" role="group" aria-labelledby="size-title">
+      <div class="field-label" id="size-title">File size</div>
+      <div class="range"><label><input type="number" inputmode="decimal" min="0" step="any" placeholder="Min" aria-label="Minimum size in GB" id="min"><span>GB</span></label><span>–</span><label><input type="number" inputmode="decimal" min="0" step="any" placeholder="Max" aria-label="Maximum size in GB" id="max"><span>GB</span></label></div>
+      <div id="size-error" role="alert" hidden>Enter a valid size range.</div>
+    </div>
+    <div class="group resolution" role="group" aria-labelledby="res-title">
+      <div class="field-label" id="res-title">Resolution</div>
+      <div class="choices" id="res">
+        <button value="4K" title="2160p" aria-pressed="false">4K</button><button value="1080p" aria-pressed="false">1080p</button><button value="720p" aria-pressed="false">720p</button><button value="SD" title="576p and below" aria-pressed="false">SD</button>
+      </div>
+    </div>
+    <div class="group added">
+      <label for="added" class="field-label">Date added</label>
+      <div class="pick"><select id="added" data-keep-select="native" autocomplete="off"><option value="">Any time</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="6m">Older than 6 months</option><option value="1y">Older than 1 year</option><option value="2y">Older than 2 years</option><option value="range">Custom range</option></select></div>
+      <div class="dates" hidden><label>From<input id="from" type="date"></label><label>To<input id="to" type="date"></label></div>
+      <div id="date-error" role="alert" hidden>Choose an end date on or after the start date.</div>
+    </div>
+    <div class="extras">
+      {% if can_filter_requests %}<label><input type="checkbox" id="mine"><span>Requested by me<small>Only my Seerr requests</small></span></label>{% endif %}
+      <label><input type="checkbox" id="unseen"><span>Never watched<small>No one on this server has watched it</small></span></label>
+      <div id="filter-actions">
+        <button class="clear" id="clear-desk"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4v6h6M4 10a8.5 8.5 0 1 1 1.9 8"/></svg>Clear filters</button>
+      </div>
+    </div>
+  </div>
+  <div class="sheet-foot"><button class="clear" id="clear-phone"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4v6h6M4 10a8.5 8.5 0 1 1 1.9 8"/></svg>Clear filters</button><button id="show-results" aria-live="polite">Show titles</button></div>
+</div>

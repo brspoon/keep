@@ -770,28 +770,55 @@ class SettingsTests(unittest.TestCase):
         self.assertNotIn('Load older activity', second)
         self.assertNotIn('New Keep', second)
 
-    def test_mobile_activity_options_are_filter_keys_and_unknown_filters_use_all(self):
-        class FilterOptions(HTMLParser):
-            def __init__(self):
-                super().__init__()
-                self.in_select = False
-                self.options = []
+    def test_activity_categories_and_search_work_across_pages(self):
+        import html
+        import re
+        with closing(keep.attribution_db()) as db, db:
+            db.executemany("""INSERT INTO activity_log(actor_name, action, description)
+                VALUES ('Zoë', ?, ?)""", [('keep-added' if i % 2 else 'user-created', f'Match %_ & {i:02d}')
+                                         for i in range(55)])
+            db.executemany("INSERT INTO activity_log(action, description) VALUES ('keep-added', ?)",
+                           [(f'Match XX & {i}',) for i in range(65)])
+            db.execute("INSERT INTO activity_log(action, description) VALUES ('api-key-create', 'Match %_ & excluded')")
+        query = [('filter', 'users'), ('filter', 'keeps'), ('filter', 'keeps'), ('q', ' MATCH %_ & ')]
+        first = self.client.get('/settings/activity', query_string=query).text
+        self.assertIn('value="users" checked', first)
+        self.assertIn('value="keeps" checked', first)
+        older = html.unescape(re.search(r'data-older href="([^"]+)"', first)[1])
+        self.assertEqual(older.count('filter='), 2)
+        second = self.client.get(older, headers={'X-Keep-History': 'activity'}).text
+        self.assertEqual(re.findall(r'Match %_ &amp; (\d+)', first + second),
+                         [f'{i:02d}' for i in reversed(range(55))])
+        self.assertNotIn('excluded', first + second)
+        self.assertNotIn('Match XX', first + second)
+        self.assertNotIn('data-older', second)
+        self.assertIn('Match %_ &amp; 54', self.client.get('/settings/activity?q=ZOË').text)
+        self.assertIn('No activity matches', self.client.get('/settings/activity?q=absent').text)
+        self.assertEqual(self.client.get('/settings/activity?filter=users&before=bad').status_code, 400)
 
-            def handle_starttag(self, tag, attrs):
-                if tag == 'select':
-                    self.in_select = True
-                if tag == 'option' and self.in_select:
-                    self.options.append(dict(attrs))
+    def test_activity_unknown_filters_use_all_and_all_clears_categories(self):
+        for query in ('filter=javascript:alert(1)', 'filter=all&filter=users'):
+            page = self.client.get('/settings/activity?' + query).text
+            controls = page.split('id="activity-filters"', 1)[1].split('</div>', 1)[0]
+            self.assertIn('aria-current="true">All activity', controls)
+            self.assertNotIn(' checked', controls)
+            self.assertNotIn('javascript:', controls)
 
-            def handle_endtag(self, tag):
-                if tag == 'select':
-                    self.in_select = False
-
-        page = FilterOptions()
-        page.feed(self.client.get('/settings/activity?filter=javascript:alert(1)').get_data(as_text=True))
-        self.assertEqual([option['value'] for option in page.options],
-                         ['all', 'users', 'api', 'deliveries', 'email', 'keeps', 'library'])
-        self.assertEqual([option['value'] for option in page.options if 'selected' in option], ['all'])
+    def test_preferences_hide_email_unless_enabled_and_configured(self):
+        read = keep.connection_value
+        for suffix in ('', '?fragment=1'):
+            path = '/preferences' + suffix
+            self.assertIn('name="receive_email"', self.client.get(path).text)
+            for key, value in [('EMAIL_ENABLED','false'), ('SMTP_HOST',''), ('SMTP_FROM',' ')]:
+                with self.subTest(path=path, key=key), patch.object(
+                        keep, 'connection_value', side_effect=lambda name: value if name == key else read(name)):
+                    page = self.client.get(path).text
+                    self.assertIn('name="theme_mode"', page)
+                    self.assertNotIn('name="receive_email"', page)
+                    self.assertNotIn('name="email_event_present"', page)
+                    self.assertNotIn('name="collection_id"', page)
+                    self.assertNotIn('Leaving lists to follow', page)
+                    self.assertIn('Email preferences are unavailable', self.form(path, receive_email='1', collection_id='1').text)
 
     def test_persistent_rate_limit_survives_requests(self):
         with self.client.application.test_request_context('/auth/local',

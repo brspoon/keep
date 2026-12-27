@@ -3,12 +3,15 @@
         data-version="{{ announcement_version }}" data-csrf="{{ csrf_token }}">
   <button type="button" class="welcome-close" aria-label="Close what's new">×</button>
   <div class="whats-new-eyebrow">NEW IN KEEP</div>
-  <h2 id="whats-new-title" tabindex="-1" autofocus>Library access and notifications</h2>
+  <h2 id="whats-new-title" tabindex="-1" autofocus>See how much space your titles use</h2>
   <ul class="whats-new-list">
-    <li>Leaving and Kept now show titles from the libraries you can access.</li>
-    <li>When email is available, choose which Leaving lists to follow in Preferences.</li>
-    {% if capabilities.delete_media and granted_libraries %}<li>Manage Library shows the titles you have permission to remove.</li>{% endif %}
-    {% if owner %}<li>Follow the dots from your account menu to Admin to review accounts, library mappings and other items marked Needs review.</li>{% endif %}
+    <li>Leaving and Kept show the total size of the titles in each library.</li>
+    <li>Search for a title or switch to My Keeps to see the total for just those results.</li>
+    {% if capabilities.delete_media and granted_libraries %}
+    <li>Sort Manage Library by size or filter by resolution, status, date added, and more.</li>
+    <li>See how much space the seasons you select take up before deleting them.</li>
+    {% endif %}
+    {% if owner %}<li>Search Activity and select multiple categories to narrow the results.</li>{% endif %}
   </ul>
   <p class="whats-new-error" role="alert" hidden>Couldn’t save. Select Got it to retry, or close for now.</p>
   <div class="whats-new-actions">

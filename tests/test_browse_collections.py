@@ -185,6 +185,41 @@ class BrowseCollectionsTests(unittest.TestCase):
                 keep._settings_snapshot.reset(token)
         self.assertEqual([bool(section['error']) for section in sections], [False, True])
 
+    def test_forecast_inventory_rechecks_visibility_without_rebuilding_cards(self):
+        libraries = [dict(service='radarr', library_key='movies', path='/movies', name='Movies')]
+        movies = [dict(id=i, tmdbId=i, path=f'/movies/{i}', hasFile=True, added='2026-01-01')
+                  for i in range(1, 6)]
+        membership = {
+            ('movie', '1'): dict(state='leaving', collection_id=1, row={}),
+            ('movie', '2'): dict(state='kept', collection_id=1, row={}),
+            ('movie', '3'): None,  # Ambiguous membership cannot be estimated.
+        }
+        with (
+            keep.app.test_request_context('/api/library/forecasts'),
+            patch.object(keep, 'media_libraries', return_value=libraries),
+            patch.object(keep, 'granted_library_keys', return_value={'movies'}),
+            patch.object(keep, 'user_capabilities', return_value={'delete_media': True, 'delete_any': True}),
+            patch.object(keep, 'title_access') as access,
+            patch.object(keep.media_services, 'list_media', return_value=movies),
+            patch.object(keep, 'leaving_membership', return_value=membership) as membership_check,
+            patch.object(keep, 'library_artwork_cache') as artwork,
+            patch.object(keep, 'get_collection_delete_after_days') as retention,
+            patch.object(keep, 'library_bytes') as sizes,
+        ):
+            access.return_value.allows_item.side_effect = lambda service, key, item: item['id'] != 5
+            inputs = []
+            keep.build_library_sections(forecast_inputs=inputs)
+            self.assertEqual(inputs, [('radarr', 4, 'movie', '4', '2026-01-01', None)])
+            membership[('movie', '4')] = dict(state='leaving', collection_id=1, row={})
+            inputs = []
+            keep.build_library_sections(forecast_inputs=inputs)
+            self.assertEqual(inputs, [])
+            self.assertEqual(membership_check.call_count, 2)
+            self.assertEqual(access.return_value.allows_item.call_count, 10)
+            artwork.assert_not_called()
+            retention.assert_not_called()
+            sizes.assert_not_called()
+
     def test_forecasts_reuse_only_current_visible_inputs_and_rules(self):
         rows = [('radarr', 1, 'movie', '10', '2026-01-01', None)]
         rules = {1: {'sections': [[('views', 0)]]}}

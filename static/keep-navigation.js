@@ -11,7 +11,9 @@
     // Long toolbars must leave enough space to read and operate the grid.
     const scrollAway = height > window.innerHeight / 4;
     controls.toggleAttribute('data-scroll-away', scrollAway);
-    document.documentElement.style.setProperty('--browse-offset', `${scrollAway ? 0 : height}px`);
+    // Manage Library also lets its toolbar scroll away on narrow screens.
+    const sticky = !scrollAway && getComputedStyle(controls).position === 'sticky';
+    document.documentElement.style.setProperty('--browse-offset', `${sticky ? height : 0}px`);
   };
   resize();
   window.addEventListener('resize', resize);

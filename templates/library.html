@@ -10,10 +10,13 @@
 <link rel="stylesheet" href="/static/keep-library.css?v={{ app_version }}">
 <script defer src="/static/keep-toast.js?v={{ app_version }}"></script>
 <script defer src="/static/keep-interactions.js?v={{ app_version }}"></script>
+<script defer src="/static/keep-storage.js?v={{ app_version }}"></script>
+<script defer src="/static/keep-filters.js?v={{ app_version }}"></script>
 <script defer src="/static/keep-library.js?v={{ app_version }}"></script>
 <script defer src="/static/keep-seasons.js?v={{ app_version }}"></script>
 <script defer src="/static/keep-artwork.js?v={{ app_version }}"></script>
 {% include 'shared_assets.html' %}
+<link rel="stylesheet" href="/static/keep-filters.css?v={{ app_version }}">
 </head>
 <body class="library-ui library-management-ui">
 <a class="skip-link" href="#main-content">Skip to content</a>
@@ -31,17 +34,21 @@
     <input id="media-search" class="keep-search-input" type="search" placeholder="Search by title or year" aria-label="Search your media libraries" autocomplete="off" spellcheck="false">
     <button id="search-clear" class="search-clear keep-search-clear" type="button" aria-label="Clear search" hidden>{% include 'shared_search_clear_icon.html' %}</button>
   </div>
-    <select id="library-sort" aria-label="Sort titles within each library" autocomplete="off">
+    <div class="pick sortbox"><select id="library-sort" data-keep-select="native" aria-label="Sort titles within each library" autocomplete="off">
       <option value="title">Title A–Z</option>
       <option value="soonest">Leaving soonest</option>
       <option value="latest">Leaving latest</option>
-    </select>
+      <option value="large">Largest first</option>
+      <option value="small">Smallest first</option>
+    </select></div>
+    <button id="filter" aria-controls="filters" aria-expanded="false"><svg aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" stroke-linecap="round"><path d="M3 6h4m5 0h9M3 17h10m5 0h3"/><circle cx="9.5" cy="6" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg><span>Filters</span><svg class="chev" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
   </div>
   <div id="library-sort-status" role="status"></div>
   <button type="button" id="library-sort-retry" hidden>Retry estimates</button>
-  <div id="search-status" class="search-status" aria-live="polite"></div></div>
   </div>
-  <div id="search-empty" class="empty search-empty" hidden>No titles match your search. Try a different title or clear your search.</div>
+  </div>
+  {% include 'library_filters.html' %}
+  <div id="search-empty" class="empty search-empty" hidden>No matching titles. Try changing your search or filters.</div>
   {% if library_errors %}<div class="library-error" role="alert">Could not load {{ library_errors|join(', ') }}. Deletion is unavailable for these libraries until the connection recovers. <a href="/library">Try again</a></div>{% endif %}
   {% if access_unavailable %}<div class="empty" role="status">Your requests can’t be verified right now, so no titles are shown. Try again shortly, or ask the owner for help. <a href="/library">Try again</a></div>{% endif %}
   {% set empty_title = 'A little breathing room' %}
@@ -51,15 +58,15 @@
 
   <div class="media-view active" data-library-unavailable="{{ 'true' if library_errors or access_unavailable else 'false' }}">
   {% for section in sections %}<section id="library-{{ loop.index }}" data-library-key="{{ section.library_key }}" data-alphabet-section>
-    <div class="section-header"><h2>{{ section.name }}</h2><span class="count">{{ section['items']|length }}</span></div>
+    <div class="section-header"><h2>{{ section.name }}</h2><span class="storage"><span><span class="count">{{ section['items']|length }}</span> <span class="unit">{{ 'title' if section['items']|length == 1 else 'titles' }}</span></span><i aria-hidden="true"></i><strong>{{ section.storage }}</strong></span></div>
     {% if section['items'] %}<div class="grid">
-      {% for item in section['items'] %}<article class="card" data-media-key="{{ item.service }}:{{ item.id }}" data-state="{{ item.badge.state if item.badge else '' }}" data-timestamp="{{ item.sort_time if item.sort_time is number else '' }}" data-title="{{ item.title }}" data-year="{{ item.year }}">
+      {% for item in section['items'] %}<article class="card" data-media-key="{{ item.service }}:{{ item.id }}" data-state="{{ item.badge.state if item.badge else '' }}" data-timestamp="{{ item.sort_time if item.sort_time is number else '' }}" data-bytes="{{ item.bytes if item.bytes is number else '' }}" data-added="{{ item.added }}"{% if item.requested %} data-requested="true"{% endif %}{% if item.status_unavailable %} data-status-unavailable="true"{% endif %} data-title="{{ item.title }}" data-year="{{ item.year }}">
         <div class="poster-wrap"><button class="title-details-trigger" type="button" data-details-url="/api/title-details/{{ item.service }}/{{ item.id }}" aria-label="Details for {{ item.title }}" aria-haspopup="dialog"></button><span class="poster-placeholder" aria-hidden="true"><span>Artwork unavailable</span></span>
           <img class="poster" src="/library/artwork/{{ item.service }}/{{ item.id }}{% if item.plex_id %}?plex_id={{ item.plex_id }}{% endif %}" alt="{{ item.title }}" loading="lazy" decoding="async" width="333" height="500" onerror="this.hidden=true;this.parentElement.classList.add('poster-unavailable')">
           {% if item.badge %}<span class="library-status-badge {{ item.badge.state }}">{{ item.badge.state|capitalize }}</span>{% if item.badge.days is not none %}<span class="days-left-badge{{ ' keep-policy-badge indefinite' if item.badge.days == '∞' else '' }}" aria-label="{{ 'Kept indefinitely' if item.badge.days == '∞' else item.badge.days ~ ' days ' ~ ('until possible removal' if item.badge.state == 'leaving' else 'until Keep expires') }}">{{ '∞' if item.badge.days == '∞' else item.badge.days ~ 'd' }}</span>{% endif %}{% endif %}
         </div>
         <div class="card-body"><div class="title"><button class="title-details-name" type="button" data-details-url="/api/title-details/{{ item.service }}/{{ item.id }}" aria-haspopup="dialog">{{ item.title }}</button></div><div class="year">{{ item.year }}{% if item.episode_count is not none %} · {{ item.episode_count }} {{ 'episode' if item.episode_count == 1 else 'episodes' }}{% endif %} · {{ item.size }}</div>
-          {% if not item.badge %}<span class="library-estimate" hidden></span>{% endif %}
+          {% if not item.badge %}<span class="library-estimate"></span>{% endif %}
           {% if item.service == 'sonarr' and item.can_delete %}<button type="button" class="keep-button season-manage-button"
             data-item-id="{{ item.id }}" data-library-key="{{ item.library_key }}" data-title="{{ item.title }}"
             aria-label="Manage seasons for {{ item.title }}" aria-haspopup="dialog" aria-controls="season-dialog">Seasons</button>{% endif %}
@@ -95,6 +102,7 @@
   </div>
   <div class="season-confirmation" hidden>
     <p class="season-confirm-summary"></p>
+    <p class="season-confirm-total"></p>
     <p>These files will be permanently deleted. Automatic downloads will be turned off for the selected seasons. The series and other seasons will stay.</p>
     <p><strong>This cannot be undone.</strong></p>
     <button type="button" class="confirm-delete season-delete">Delete selected seasons</button>

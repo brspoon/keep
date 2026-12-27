@@ -10,10 +10,16 @@
   let opener = null, generation = 0, plan = null, pending = false;
   const chosen = () => [...options.querySelectorAll('input:checked')].map(input => Number(input.value));
   const label = n => n === 0 ? 'Specials' : `Season ${n}`;
+  function totals(numbers) {
+    const rows = plan.seasons.filter(row => numbers.includes(row.number));
+    const episodes = rows.reduce((total, row) => total + row.episodes, 0);
+    const bytes = rows.reduce((total, row) => total + row.bytes, 0);
+    return `${rows.length} ${rows.length === 1 ? 'season' : 'seasons'} · ${episodes} ${episodes === 1 ? 'episode' : 'episodes'} · ${window.KeepStorage.format(bytes)}`;
+  }
   function update() {
-    const count = chosen().length;
-    summary.textContent = count ? `${count} ${count === 1 ? 'season' : 'seasons'} selected` : 'No seasons selected';
-    review.disabled = !count;
+    const seasons = chosen();
+    summary.textContent = seasons.length ? totals(seasons) : 'No seasons selected';
+    review.disabled = !seasons.length;
   }
   function failure(message, needsReload = false) {
     error.textContent = message; error.hidden = false; reload.hidden = !needsReload;
@@ -56,6 +62,7 @@
   review.addEventListener('click', () => {
     const seasons = chosen(); if (!seasons.length || !plan || pending) return;
     confirmSummary.textContent = `${seasons.map(label).join(', ')} — ${opener.dataset.title}`;
+    find('.season-confirm-total').textContent = totals(seasons);
     remove.textContent = `Delete ${seasons.length} ${seasons.length === 1 ? 'season' : 'seasons'}`;
     selection.hidden = true; confirmation.hidden = false; error.hidden = true;
     back.focus();

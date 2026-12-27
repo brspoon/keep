@@ -32,7 +32,8 @@ function fixture({ draft = null, reduced = true, success = false, error = false,
     addEventListener: (n, f) => documentListeners[n] = f,
     querySelectorAll: selector => selector === '[data-user-toggle]' ? (editor ? [editor.querySelector(selector)] : []) : selector.startsWith('form') ? (form ? [formElement] : []) : cards.filter(c => c.isConnected),
     querySelector: selector => selector === '[aria-controls="local-draft"]' ? draft.add : selector.startsWith('#settings') ? (success ? {} : null) : (error ? {} : null),
-    getElementById: id => id === 'local-draft' ? draft : id === 'back-to-top' ? topButton : id === 'account-menu' ? accountMenu : null
+    getElementById: id => id === 'local-draft' ? draft : id === 'back-to-top' ? topButton :
+      id === 'account-menu' ? accountMenu : id === 'preferences-open' ? accountMenu?.preferences : null
   };
   const window = {
     innerHeight: 800, matchMedia: () => ({ matches: reduced }),
@@ -315,7 +316,12 @@ test('account navigation toggles explicitly and preserves link clicks and dialog
   const links = { hidden: true };
   const child = { closest: () => null };
   const accountMenu = { querySelector: selector => selector === '.account-toggle' ? toggle : links, contains: target => target === child || target === toggle };
+  accountMenu.preferences = {addEventListener(name, handler) { handlers.preferences = handler; }};
   const f = fixture({ accountMenu });
+  handlers.click();
+  handlers.preferences();
+  assert.equal(links.hidden, true);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
   handlers.click();
   assert.equal(links.hidden, false);
   assert.equal(toggle.getAttribute('aria-expanded'), 'true');

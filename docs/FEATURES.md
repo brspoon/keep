@@ -38,6 +38,15 @@ If Keep can’t verify a title, its rules, or the required history, the estimate
 
 Manage Library uses Radarr and Sonarr to show downloaded media, file sizes, and available cleanup actions. The owner must grant deletion capability and access to specific libraries before a viewer can use it.
 
+Leaving, Kept, and Manage Library show a count and storage total for each library. Search, My Keeps, and filters update the totals. A missing file size makes the total unavailable. Selecting TV seasons also updates the season count, episode count, and combined size in the deletion preview and confirmation.
+
+**Largest first** and **Smallest first** sort within each library. For shows, Keep counts the combined size of downloaded episodes. Use **Filters** with any sort order or search. Clear filters leaves the search and sort in place.
+
+- Enter a minimum or maximum in GB, or both. **Date added** uses the date the movie or series was added to Radarr or Sonarr, regardless of when new episodes arrived.
+- Select one or more statuses or resolutions. A title can match any choice in a group and must match each selected group. **Neither** means outside Leaving and Kept. A show matches if any downloaded episode has the chosen resolution. **SD** includes 576p and below. Files without a recognized resolution stay visible when no resolution is selected.
+- **Requested by me** includes shared requests when Keep can verify your Seerr link. This option stays hidden for accounts limited to their own requests. It does not change deletion rights.
+- **Never watched** checks Plex history across all accounts. One play of any episode excludes a show. Keep excludes titles with incomplete history. Resolution and watch history are checked on demand.
+
 Choose **Leaving soonest** or **Leaving latest** to sort each library by date. Titles in Leaving come first, followed by estimated qualification dates, temporary Keeps by expiration, indefinite Keeps, and titles without estimates. Changing direction reverses dates within each group.
 
 When sorting by title, use the side index on desktop or the **A–Z** picker on phones to jump through a long library. Search narrows the available letters. Sorting by date hides the index and picker.
@@ -78,6 +87,8 @@ An uncertain delivery stays available for review while other destinations contin
 ## Owner controls and API access
 
 The owner manages accounts, indefinite-Keep and Keep-management permissions, deletion capabilities, library grants, and Seerr account links. Under Admin, the owner also manages selected Maintainerr collections, service connections, email subscriptions, jobs, and activity records.
+
+In **Admin → Activity**, search names, actions, titles and notification recipients across the full history. Choose one or more categories to see matching entries from any of them. **All activity** clears the category selection. Loading older entries keeps the search and categories.
 
 Plex account sync discovers users with verified library access to the selected
 server before they sign in to Keep. **Admin → Users → Sync Plex users**

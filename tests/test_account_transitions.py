@@ -179,3 +179,16 @@ class AccountTransitions(TestCase):
         filtered = self.client.get('/settings/activity?filter=deliveries').get_data(as_text=True)
         self.assertIn('jamie@example.org', filtered)
         self.assertNotIn('Created account 52', filtered)
+        for keyword in ('Jamie@EXAMPLE', 'Leaving summary', 'Email', 'mail server did not confirm', 'needs review'):
+            matched = self.client.get('/settings/activity', query_string={
+                'filter': ['users', 'deliveries'], 'q': keyword},
+                headers={'X-Keep-History': 'activity'}).text
+            self.assertIn('jamie@example.org', matched)
+            self.assertNotIn('Created account 52', matched)
+        combined = self.client.get('/settings/activity?filter=users&filter=review').text
+        self.assertIn('jamie@example.org', combined)
+        self.assertIn('Created account 52', combined)
+        self.assertIn('No activity matches', self.client.get(
+            '/settings/activity?q=generation&filter=deliveries').text)
+        self.assertIn('Created account 00', self.client.get(
+            '/settings/activity?filter=users&filter=deliveries&q=account+00').text)

@@ -3426,6 +3426,7 @@ def home():
     </style>
 <link rel="stylesheet" href="/static/keep-ui.css?v={{ app_version }}">
 <script defer src="/static/keep-toast.js?v={{ app_version }}"></script>
+<script defer src="/static/keep-storage.js?v={{ app_version }}"></script>
 <script defer src="/static/keep-interactions.js?v={{ app_version }}"></script>
 <script defer src="/static/keep-duration.js?v={{ app_version }}"></script>
 <style>
@@ -3483,13 +3484,15 @@ def home():
                             {{ collection.name }}
                         {% endif %}
                     </h2>
-                    <span class="count">{{ collection["items"]|length }}</span>
+                    <span class="storage"><span><span class="count">{{ collection["items"]|length }}</span>
+                        <span class="unit">{{ 'title' if collection["items"]|length == 1 else 'titles' }}</span></span>
+                        <i aria-hidden="true"></i><strong>Checking size…</strong></span>
                 </div>
 
                 {% if collection["items"] %}
                 <div class="grid">
                     {% for item in collection["items"] %}
-                    <article class="card" data-title="{{ item.mediaData.title or 'Untitled' }}"{% if is_kept_view %} data-kept-by-viewer="{{ 'true' if item.kept_by_viewer else 'false' }}"{% endif %}>
+                    <article class="card" data-plex-id="{{ item.mediaServerId }}" data-title="{{ item.mediaData.title or 'Untitled' }}"{% if is_kept_view %} data-kept-by-viewer="{{ 'true' if item.kept_by_viewer else 'false' }}"{% endif %}>
                         <div class="poster-wrap{% if not item.image_path %} poster-unavailable{% endif %}">
                             <button class="title-details-trigger" type="button" data-details-url="{{ url_for('get_title_details', source='kept' if is_kept_view else 'leaving', item_id=item.mediaServerId, collection=collection.id) }}" aria-label="Details for {{ item.mediaData.title }}" aria-haspopup="dialog"></button>
                             <span class="poster-placeholder" aria-hidden="true"><span>Artwork unavailable</span></span>
@@ -3648,6 +3651,7 @@ def home():
         let countsGeneration = 0;
 
         const mediaSearch = document.getElementById("media-search");
+        let browseSizes = null;
         const searchClear = document.getElementById("search-clear");
         const searchStatus = document.getElementById("search-status");
         const searchEmpty = document.getElementById("search-empty");
@@ -3667,7 +3671,7 @@ def home():
             let totalMatches = 0;
             document.querySelectorAll(".media-view section").forEach((section) => {
                 const cards = [...section.querySelectorAll(".card")];
-                let sectionMatches = 0;
+                let sectionMatches = 0, bytes = 0;
                 cards.forEach((card) => {
                     const title = card.querySelector(".title")?.textContent || "";
                     const year = card.querySelector(".year")?.textContent || "";
@@ -3675,7 +3679,10 @@ def home():
                     const matchesScope = !myKeeps || card.dataset.keptByViewer === "true";
                     const matches = matchesSearch && matchesScope;
                     card.hidden = !matches;
-                    if (matches) sectionMatches += 1;
+                    if (matches) {
+                        sectionMatches += 1;
+                        if (browseSizes) bytes += browseSizes[card.dataset.plexId] ?? NaN;
+                    }
                 });
                 section.hidden = sectionMatches === 0;
                 sectionLinks.forEach((link) => {
@@ -3683,6 +3690,7 @@ def home():
                 });
                 const count = section.querySelector(".count");
                 if (count) count.textContent = filtering ? sectionMatches : cards.length;
+                if (browseSizes) window.KeepStorage?.heading(section, sectionMatches, bytes);
                 totalMatches += sectionMatches;
             });
             if (sectionNav) sectionNav.hidden = sectionLinks.filter((link) => !link.hidden).length < 2;
@@ -3752,6 +3760,19 @@ def home():
                 if (countsRequest === controller) countsRequest = null;
             }
         }
+
+        window.addEventListener("pageshow", async () => {
+            if (!document.querySelector(".media-view .card")) return;
+            try {
+                const response = await fetch("/api/browse/storage/{{ 'kept' if is_kept_view else 'leaving' }}",
+                    {cache:"no-store"});
+                if (!response.ok || response.redirected) throw new Error();
+                browseSizes = (await response.json()).sizes || {};
+            } catch {
+                browseSizes = {};
+            }
+            applyMediaSearch();
+        });
 
         setInterval(refreshCounts, 30000);
         document.addEventListener("visibilitychange", () => {
@@ -3902,7 +3923,7 @@ def current_account_session():
 
 
 # Change this only for a meaningful user-facing announcement, not every app version.
-ANNOUNCEMENT_VERSION = "library-access-and-notifications"
+ANNOUNCEMENT_VERSION = "library-storage-and-filters"
 
 
 def announcement_seen(user_id):
@@ -4205,7 +4226,8 @@ def human_size(value):
         size = 0
     for unit in ("B", "KB", "MB", "GB", "TB"):
         if size < 1024 or unit == "TB":
-            return f"{size:.0f} {unit}" if unit in ("B", "KB") else f"{size:.1f} {unit}"
+            decimals = 0 if unit in ("B", "KB") else 2 if unit == "TB" else 1
+            return f"{size:.{decimals}f} {unit}"
         size /= 1024
 
 
@@ -4361,8 +4383,20 @@ def library_item_visible(service, item, *, only_id=None):
     return library_deletion_access(service, item, snapshot, identities)[0]
 
 
-def build_library_sections(*, forecast_inputs=None):
-    cache = library_artwork_cache()
+def library_bytes(service, item):
+    stats = item.get('statistics') or {}
+    sizes = [stats.get('sizeOnDisk')]
+    if service == 'radarr':
+        movie_file = item.get('movieFile')
+        if isinstance(movie_file, dict):
+            sizes.insert(0, movie_file.get('size'))
+        sizes.append(item.get('sizeOnDisk'))
+    return next((n for n in sizes if type(n) is int and n >= 0), None)
+
+
+def build_library_sections(*, forecast_inputs=None, filter_items=None):
+    render_cards = forecast_inputs is None and filter_items is None
+    cache = library_artwork_cache() if render_cards else None
     capabilities = user_capabilities()
     allowed = granted_library_keys(capabilities=capabilities)
     all_libraries = media_libraries()
@@ -4389,28 +4423,37 @@ def build_library_sections(*, forecast_inputs=None):
         access = None
         if by_service and not capabilities.get('owner') and getattr(g, 'keep_account_type', None) != 'local':
             access = title_access()
+        status_unavailable = False
         try:
-            membership = leaving_membership()
+            membership = leaving_membership() if filter_items is None else {}
         except (ValueError, requests.RequestException):
             membership = {}
+            status_unavailable = True
             if forecast_inputs is not None:
                 raise
 
     retention = {}
-    with closing(attribution_db()) as db:
-        schedules = {(row['collection_id'], row['media_id']): row['expires_at']
-                     for row in db.execute('SELECT collection_id, media_id, expires_at FROM keep_schedules')}
+    if render_cards:
+        with closing(attribution_db()) as db:
+            schedules = {(row['collection_id'], row['media_id']): row['expires_at']
+                         for row in db.execute('SELECT collection_id, media_id, expires_at FROM keep_schedules')}
     unrestricted = capabilities['delete_any']
     sections = []
     snapshot, identities = None, None
-    if not unrestricted:
+    requested = None
+    if not unrestricted or (render_cards and
+                            (session.get('plex_user') or {}).get('id') is not None and
+                            connection_value('SEERR_URL') and connection_value('SEERR_API_KEY')):
         store = seerr_store()
         snapshot = store.read(connection_value)
         identities = store.identities(connection_value, snapshot, seerr_profiles())
+        if unrestricted:
+            requested = seerr.requested_titles(snapshot, identities, session['plex_user'].get('id'))
     for service, service_libraries in by_service.items():
         try:
             inventory = inventories[service].result()
-            cache.remember_inventory(artwork_cache.namespace(service, connection_value), inventory)
+            if cache is not None:
+                cache.remember_inventory(artwork_cache.namespace(service, connection_value), inventory)
             error = ""
         except (ValueError, requests.RequestException):
             inventory, error = [], f"Could not load {service.title()} right now."
@@ -4427,16 +4470,24 @@ def build_library_sections(*, forecast_inputs=None):
             can_delete = library_deletion_access(service, item, snapshot, identities, capabilities=capabilities)[0]
             if not unrestricted and not can_delete:
                 continue
-            stats = item.get("statistics") or {}
+            if filter_items is not None:
+                filter_items[f'{service}:{item["id"]}'] = item
+                continue
             kind = 'movie' if service == 'radarr' else 'tv'
             external_id = item.get('tmdbId' if service == 'radarr' else 'tvdbId')
+            if forecast_inputs is not None:
+                # Visibility and membership must be current on every poll. The
+                # page already has the dates for Leaving and Kept titles.
+                if external_id and (kind, str(external_id)) not in membership:
+                    tmdb_id = item.get('tmdbId') if kind == 'tv' else None
+                    forecast_inputs.append((service, item['id'], kind, str(external_id), item.get('added'),
+                                            tmdb_id if type(tmdb_id) in (str, int) else None))
+                continue
+            stats = item.get("statistics") or {}
             match = membership.get((kind, str(external_id))) if external_id else None
+            ambiguous = match is None and (kind, str(external_id)) in membership
             badge = None
             sort_time = None
-            if forecast_inputs is not None and external_id and (kind, str(external_id)) not in membership:
-                tmdb_id = item.get('tmdbId') if kind == 'tv' else None
-                forecast_inputs.append((service, item['id'], kind, str(external_id), item.get('added'),
-                                        tmdb_id if type(tmdb_id) in (str, int) else None))
             if match:
                 cid, row = match['collection_id'], match['row']
                 if match['state'] == 'leaving':
@@ -4458,22 +4509,35 @@ def build_library_sections(*, forecast_inputs=None):
             # A poster URL carries only a lookup hint. Recheck its section
             # and provider identity with the viewer credential on every read.
             hint = access.item_key(service, library['library_key'], item) if access is not None else None
+            size = library_bytes(service, item)
+            added = leaving_forecast.parse_date(item.get('added'))
             grouped[library["library_key"]].append({
                 "plex_id": hint,
                 "id": item["id"], "title": item.get("title") or "Untitled",
                 "year": item.get("year") or "", "service": service,
                 "library_key": library["library_key"],
-                "size": human_size(stats.get("sizeOnDisk")),
+                "size": human_size(size) if size is not None else 'Size unavailable',
+                "bytes": size, "added": added.date().isoformat() if added else '',
+                "requested": bool(requested and external_id and (kind, external_id) in requested),
+                "status_unavailable": status_unavailable or ambiguous,
                 "episode_count": stats.get("episodeFileCount") if service == "sonarr" else None,
                 "can_delete": can_delete,
                 "badge": badge, "sort_time": sort_time,
             })
+        if forecast_inputs is not None:
+            continue
         for library in service_libraries:
             items = sorted(grouped[library["library_key"]],
                            key=lambda item: (item["title"].casefold(), str(item["year"])))
             access_unavailable = not unrestricted and snapshot['state'] != 'current'
+            storage = (human_size(sum(row['bytes'] for row in items))
+                       if all(row['bytes'] is not None for row in items) else 'Size unavailable')
             sections.append({**library, "items": items, "error": error,
+                             "storage": storage, "can_filter_requests": requested is not None,
                              "access_unavailable": access_unavailable})
+    if forecast_inputs is not None:
+        return []
+
     def label(name):
         return name.replace(" Leaving Plex Soon", "").replace("TV Shows", "Shows").casefold()
     order = {label(name): index for index, name in enumerate(get_collections().values())}
@@ -4603,6 +4667,130 @@ def library_forecasts():
     return reply('ready' if len(visible) == len(inputs) else 'partial', visible)
 
 
+# Cache only derived values. Rebuild the visible inventory before every response
+# carrying title data, even on a warm cache or after a background lookup.
+_filter_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix='library-filter')
+_filter_lock = threading.Lock()
+_filter_jobs = {}
+
+
+def library_filter_values(field, rows, settings):
+    deadline = time.monotonic() + 120
+    if field == 'unseen':
+        targets = {}
+        for kind, external in rows.values():
+            if external:
+                targets.setdefault(kind, set()).add(external)
+        flags = plex_watch_history.never_watched(settings, targets, deadline)
+        return {key: flags[target] for key, target in rows.items() if target in flags}
+
+    values, missing = {}, []
+    for key, (service, item_id, label) in rows.items():
+        if label is not None:
+            values[key] = [label]
+        else:
+            missing.append((key, service, item_id))
+
+    def resolve(task):
+        key, service, item_id = task
+        if time.monotonic() < deadline:
+            try:
+                return key, media_services.file_resolutions(service, item_id, settings)
+            except (ValueError, requests.RequestException):
+                pass
+        return key, None
+
+    with ThreadPoolExecutor(max_workers=3, thread_name_prefix='library-files') as pool:
+        for key, bins in pool.map(resolve, missing, buffersize=6):
+            if bins:
+                values[key] = bins
+    return values
+
+
+@app.get('/api/library/filters/<field>')
+def library_filter(field):
+    if field not in ('unseen', 'resolution'):
+        return '', 404
+    capabilities = user_capabilities()
+    libraries = granted_library_keys(capabilities=capabilities)
+    if not capabilities['delete_media'] or not libraries:
+        return '', 403
+
+    def reply(state, values=None):
+        response = jsonify(state=state, values=values or {})
+        response.headers['Cache-Control'] = 'private, no-store'
+        return response
+
+    config = {key: connection_value(key) for key in (
+        'RADARR_URL', 'RADARR_API_KEY', 'SONARR_URL', 'SONARR_API_KEY', 'PLEX_SERVER_URL', 'PLEX_ADMIN_TOKEN')}
+    scope = (field, str(session['plex_user']['id']), tuple(sorted(libraries)), capabilities['delete_any'],
+             hashlib.sha256(repr(config).encode()).digest())
+    with _filter_lock:
+        for key, (started, job, _) in list(_filter_jobs.items()):
+            if job.done() and time.monotonic() - started > 300:
+                del _filter_jobs[key]
+        current = _filter_jobs.get(scope)
+        if current and not current[1].done():
+            return reply('pending')
+
+    inventory = {}
+    sections = build_library_sections(filter_items=inventory)
+    incomplete = any(s.get('error') or s.get('access_unavailable') for s in sections)
+    rows, identity = {}, []
+    for key, item in inventory.items():
+        service = key.split(':')[0]
+        movie = service == 'radarr'
+        external = str(item.get('tmdbId' if movie else 'tvdbId') or '')
+        if field == 'unseen':
+            rows[key] = ('movie' if movie else 'show', external)
+        else:
+            file = item.get('movieFile') if movie else None
+            label = media_services.resolution_label(file) if file else None
+            rows[key] = (service, item['id'], label)
+        identity.append((key, external, item.get('movieFileId'), library_bytes(service, item),
+                         (item.get('statistics') or {}).get('episodeFileCount'), rows[key]))
+    if not rows:
+        return reply('partial' if incomplete else 'ready')
+    fingerprint = hashlib.sha256(json.dumps(sorted(identity)).encode()).digest()
+    with _filter_lock:
+        current = _filter_jobs.get(scope)
+        if current and not current[1].done():
+            return reply('pending')
+        if not current or current[2] != fingerprint:
+            if len(_filter_jobs) >= 24:
+                oldest = next((key for key, (_, job, _) in _filter_jobs.items() if job.done()), None)
+                if oldest is not None:
+                    del _filter_jobs[oldest]
+            if sum(not job.done() for _, job, _ in _filter_jobs.values()) >= 4:
+                return reply('pending')
+            job = _filter_pool.submit(library_filter_values, field, rows, config.get)
+            _filter_jobs[scope] = time.monotonic(), job, fingerprint
+            return reply('pending')
+        job = current[1]
+        if job.exception():
+            del _filter_jobs[scope]
+            return reply('unavailable')
+        cached = job.result()
+        values = {key: cached[key] for key in rows if key in cached}
+        if incomplete or len(values) != len(rows):
+            del _filter_jobs[scope]
+            return reply('partial', values)
+    return reply('ready', values)
+
+
+@app.get('/api/browse/storage/<view>')
+def browse_storage(view):
+    if view not in ('leaving', 'kept'):
+        return '', 404
+    leaving, kept = browse_lists()
+    visible = kept if view == 'kept' else leaving
+    keys = {str(item.get('mediaServerId')) for group in visible.values() for item in group}
+    sizes = plex_watch_history.browse_sizes(connection_value, keys, time.monotonic() + 15)
+    response = jsonify(sizes=sizes)
+    response.headers['Cache-Control'] = 'private, no-store'
+    return response
+
+
 @app.get("/library")
 def library_management():
     capabilities = user_capabilities()
@@ -4618,6 +4806,7 @@ def library_management():
     access_unavailable = any(section.get("access_unavailable") for section in all_sections)
     response = app.make_response(render_template(
         "library.html", sections=sections, library_errors=library_errors,
+        can_filter_requests=any(section.get('can_filter_requests') for section in sections),
         access_unavailable=access_unavailable, plex_user=session["plex_user"],
         owner=is_owner(), csrf_token=get_csrf_token(), capabilities=capabilities,
     ))
@@ -4724,7 +4913,8 @@ def library_seasons(item_id):
         token = season_plan_signer().dumps({**season_plan_identity(item, library['library_key']),
                                            'seasons': {str(n): row['fingerprint'] for n, row in eligible.items()}})
         response = jsonify(title=item.get('title', 'Series'), libraryKey=library['library_key'], token=token,
-                           seasons=[{'number': n, 'episodes': row['episodes'], 'size': human_size(row['bytes'])}
+                           seasons=[{'number': n, 'episodes': row['episodes'], 'bytes': row['bytes'],
+                                     'size': human_size(row['bytes'])}
                                     for n, row in sorted(eligible.items())])
         response.headers['Cache-Control'] = 'private, no-store'
         return response
@@ -4978,7 +5168,8 @@ def email_preferences_page():
         account = email_account(db,email_address)
         eligible = email_scope(db,account)
     choices = {cid:name for cid,name in available_collections.items() if cid in (eligible or set())}
-    show_email = bool(email_enabled() and choices and account and account['plex_id']==str(user.get('id')))
+    mail_ready = email_enabled() and all((connection_value(key) or '').strip() for key in ('SMTP_HOST', 'SMTP_FROM'))
+    show_email = bool(mail_ready and choices and account and account['plex_id']==str(user.get('id')))
     theme = profile['theme_mode'] if profile else 'system'
     error = None
     test_feedback = None
@@ -5105,7 +5296,7 @@ def email_preferences_page():
 
     try:
         notification_context = notification_routes.preferences_context(email_address)
-        notification_context.update(show_email=show_email, email_unavailable=email_enabled() and eligible is None)
+        notification_context.update(show_email=show_email, email_unavailable=mail_ready and eligible is None)
     except PermissionError:
         return render_auth_page(title='Sign in again',
             message='Your account changed. Sign in again to continue.',
@@ -5997,6 +6188,61 @@ def settings_job_schedule(job_id):
     return jobs_action_response('Schedule saved.')
 
 
+def activity_history(db, users):
+    labels = {
+        'review': 'Needs review', 'users': 'Users & access', 'api': 'API keys',
+        'deliveries': 'Notification deliveries', 'email': 'Email preferences',
+        'keeps': 'Keeps', 'library': 'Library deletion',
+    }
+    requested = set(request.args.getlist('filter'))
+    if 'review' not in requested and not owner_review_summary().activity:
+        del labels['review']
+    selected = [] if 'all' in requested else [key for key in labels if key in requested]
+    query = request.args.get('q', '').strip()[:160]
+    term = query.casefold()
+    profiles = {user['plex_id']: user for user in users}
+    verbs = {'api-key-create': 'Created', 'api-key-revoke': 'Revoked',
+             'api-key-rotate': 'Replaced', 'api-key-remove': 'Removed'}
+
+    def display(action, actor_id, actor, description):
+        if action in ('media-delete-unconfirmed', 'season-delete-unconfirmed'):
+            description = re.sub(r'^(Season deletion|Deletion) needs review for ',
+                                 r'\1 unconfirmed for ', description)
+        # Old API events stored an opaque key id. Search the same name and
+        # actor we render, never the underlying id or an obsolete alias.
+        if action in verbs and (match := re.fullmatch(r'API key ([0-9a-f]{32})', description)):
+            key = db.execute('SELECT name FROM api_keys WHERE id=? AND user_id=?',
+                             (match[1], actor_id)).fetchone()
+            description = verbs[action] + ' API key' + (f' “{key[0]}”' if key else '')
+            profile = profiles.get(actor_id)
+            if profile:
+                user = (local_session_user(profile) if profile['auth_type'] == 'local' else
+                        {'username': profile['plex_username']})
+                actor = activity_actor(user)[1]
+        return actor or 'System', description
+
+    def matches(action, actor_id, actor, description):
+        name, text = display(action, actor_id, actor, description)
+        return term in name.casefold() or term in text.casefold()
+
+    activities, cursor = notification_routes._delivery_rows(
+        users, notification_actor(), activity=True, categories=selected,
+        search=term, match_activity=matches if term else None)
+    for event in activities:
+        if 'action' not in event:
+            continue
+        event['actor_name'], event['description'] = display(
+            event['action'], event['actor_id'], event['actor_name'], event['description'])
+        if event['action'] in ('media-delete-unconfirmed', 'season-delete-unconfirmed'):
+            event['deletion_pending'] = not db.execute(
+                'SELECT 1 FROM reviewed_deletions WHERE activity_id=?', (event['id'],)).fetchone()
+    older = url_for('settings_activity', filter=selected or ['all'], q=query or None,
+                    before=cursor) if cursor else None
+    return dict(activities=activities, activity_filters=labels, selected_filters=selected,
+                activity_query=query, older_activity=older,
+                activity_filter='review' if selected == ['review'] else 'all')
+
+
 def render_settings_section(section, *, error=None, draft=None, invalid_field='', expanded_recipient='', new_recipient_email='', converting_user=None):
     denied = require_owner()
     if denied:
@@ -6004,26 +6250,7 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
     owner = owner_id()
     # A completed job marker must never describe users read before its imports.
     plex_sync = plex_user_sync_snapshot() if section == 'users' else None
-    activity_filters = {
-        "all": ("All activity", ""),
-        "review": ("Needs review", ""),
-        "users": ("Users & access", "WHERE action LIKE 'user-%' OR action LIKE 'password-%' OR action IN ('login', 'plex-access-changed', 'plex-user-discovered')"),
-        "api": ("API keys", "WHERE action LIKE 'api-key-%'"),
-        "deliveries": ("Notification deliveries", ""),
-        "email": ("Email preferences", "WHERE action LIKE 'recipient-%' OR action LIKE 'digest-%' OR action IN ('subscriptions-updated', 'personal-preferences-updated')"),
-        "keeps": ("Keeps", "WHERE action LIKE 'keep-%' OR action LIKE 'api-keep-%'"),
-        "library": ("Library deletion", "WHERE action LIKE 'media-%' OR action LIKE 'season%-%'"),
-    }
-    activity_filter = request.args.get("filter", "all")
-    if section == 'activity' and activity_filter != 'review' and not owner_review_summary().activity:
-        del activity_filters['review']
-    if activity_filter not in activity_filters:
-        activity_filter = "all"
-    before = request.args.get("before", type=int)
-    if before is not None and not 0 < before < 2**63:
-        before = None
-    activity_page_size = 50
-    activity_where = activity_filters[activity_filter][1]
+    activity_context = {}
     with closing(attribution_db()) as db:
         users = [dict(row) for row in db.execute("""
             SELECT plex_id, plex_username, email, full_name, display_name,
@@ -6045,51 +6272,11 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
             for user in users if section == 'users' and user['auth_type'] == 'plex'
             and user['plex_id'] != owner
         }
-        activities, more_activity = [], False
-        if section == 'activity' and activity_filter in ('all', 'deliveries', 'review'):
+        if section == 'activity':
             try:
-                activities, cursor = notification_routes._delivery_rows(
-                    users, notification_actor(), activity=activity_filter != 'deliveries',
-                    review=activity_filter == 'review')
+                activity_context = activity_history(db, users)
             except ValueError:
                 return 'Invalid history position.', 400
-            more_activity = bool(cursor)
-            if cursor:
-                activities[-1]['cursor'] = cursor
-        elif section == 'activity':
-            condition = activity_where.removeprefix("WHERE ") or "1"
-            activities = [dict(row) for row in db.execute(f"""SELECT id, occurred_at, actor_id, actor_name,
-                action, description FROM activity_log WHERE ({condition}) AND id < ?
-                ORDER BY id DESC LIMIT ?""", (before or 2**63 - 1, activity_page_size + 1))]
-            more_activity = len(activities) > activity_page_size
-            activities = activities[:activity_page_size]
-        if any(a.get('action') in ('media-delete-unconfirmed','season-delete-unconfirmed') for a in activities):
-            pending = {r[0] for r in db.execute(f'SELECT id FROM activity_log WHERE {notifications.DELETION_REVIEW}')}
-            for event in activities:
-                if event.get('action') in ('media-delete-unconfirmed','season-delete-unconfirmed'):
-                    event['deletion_pending'] = event['id'] in pending
-                    # The badge conveys the current review state. Keep the audit record intact.
-                    event['description'] = re.sub(r'^(Season deletion|Deletion) needs review for ',
-                                                  r'\1 unconfirmed for ', event['description'])
-        # Older API-key events recorded only an opaque ID and a different alias.
-        # Improve their presentation without changing the original audit rows.
-        verbs = {'api-key-create': 'Created', 'api-key-revoke': 'Revoked',
-                 'api-key-rotate': 'Replaced', 'api-key-remove': 'Removed'}
-        for activity in activities:
-            if activity.get('action') not in verbs:
-                continue
-            match = re.fullmatch(r'API key ([0-9a-f]{32})', activity['description'])
-            if not match:
-                continue
-            key = db.execute('SELECT name FROM api_keys WHERE id=? AND user_id=?',
-                             (match[1], activity['actor_id'])).fetchone()
-            activity['description'] = verbs[activity['action']] + ' API key' + (f' “{key[0]}”' if key else '')
-            profile = db.execute('SELECT * FROM user_profiles WHERE plex_id=?',
-                                 (activity['actor_id'],)).fetchone()
-            if profile:
-                actor = (local_session_user(profile) if profile['auth_type'] == 'local' else
-                         {'username': profile['plex_username']})
-                activity['actor_name'] = activity_actor(actor)[1]
     for user in users if section=='users' else ():
         user["last_seen_label"] = relative_timestamp(user["last_seen_at"]) if user["last_seen_at"] else 'Never signed in'
         user["invite_label"] = invite_expiry_label(user["invite_expires_at"])
@@ -6120,7 +6307,7 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
             user['plex_library_state'] = library_state['generation']
             user['library_grants'] = user['library_grants'] | library_state['automatic']
             user['can_delete_media'] = bool(user['can_delete_media'] or library_state['automatic'])
-    for activity in activities:
+    for activity in activity_context.get('activities', ()):
         if 'occurred_at' in activity:
             activity["when"] = relative_timestamp(activity["occurred_at"])
         else:
@@ -6132,8 +6319,8 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
             except (TypeError, ValueError, OverflowError, OSError):
                 activity['relative'] = activity['when']
     if section == 'activity' and request.headers.get('X-Keep-History') == 'activity':
-        return render_template('activity_history.html', csrf_token=get_csrf_token(), activities=activities, activity_filter=activity_filter,
-                               more_activity=more_activity), 200, {'Cache-Control': 'no-store'}
+        return render_template('activity_history.html', csrf_token=get_csrf_token(),
+                               **activity_context), 200, {'Cache-Control': 'no-store'}
     notices = {
         "user": "User settings saved.",
         "recipient": "Recipient settings saved.",
@@ -6270,12 +6457,6 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
             padding:13px 0; border-top:1px solid var(--border); font-size:13px; }
         .activity-row:first-child { border-top:0; }
         .activity-when,.activity-actor { color:var(--muted); }
-        .activity-filters { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
-        .activity-filters a { padding:8px 11px; border:1px solid var(--border);
-            border-radius:9px; color:var(--muted); background:var(--surface-2);
-            text-decoration:none; font-size:11px; font-weight:750; }
-        .activity-filters a.active { border-color:rgba(245,166,35,.45); color:#ffc45f;
-            background:rgba(245,166,35,.1); }
         .add-form { display:grid; grid-template-columns:1fr auto; gap:12px; margin-top:16px; }
         .add-form input { margin:0; }
         .account-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
@@ -6423,20 +6604,14 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
     </section>
     {% endif %}
     {% if section == "activity" %}
-    {% if owner_review.activity and activity_filter != 'review' %}
-    <div class="review-note review-summary">
+    {% if owner_review.activity %}
+    <div class="review-note review-summary" data-activity-summary{% if activity_filter == 'review' %} hidden{% endif %}>
         <strong>{{ owner_review.activity }} {{ 'item needs' if owner_review.activity == 1 else 'items need' }} review</strong>
         <a class="secondary" href="/settings/activity?filter=review">Review activity</a>
     </div>
     {% endif %}
     <section class="panel">
-        <div class="panel-head"><div><h2>Recent activity</h2>
-            <label class="activity-mobile-filter">Activity type<select>{% for filter_key, filter_data in activity_filters.items() %}<option value="{{ filter_key }}" {% if activity_filter == filter_key %}selected{% endif %}>{{ filter_data[0] }}</option>{% endfor %}</select></label>
-            <div class="activity-filters">
-            {% for filter_key, filter_data in activity_filters.items() %}
-                <a href="/settings/activity?filter={{ filter_key }}" class="{% if activity_filter == filter_key %}active{% endif %}"{% if activity_filter == filter_key %} aria-current="page"{% endif %}>{{ filter_data[0] }}</a>
-            {% endfor %}
-            </div></div></div>
+        {% include 'activity_filters.html' %}
         {% include 'activity_history.html' %}
     </section>
     {% endif %}
@@ -6461,9 +6636,7 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
 </main></body></html>
     """, section=section, section_title={"users": "Users", "email": "Email",
                                           "activity": "Activity"}[section],
-        users=users, unmatched=owner_review_summary().upgrade, activities=activities,
-        activity_filters=activity_filters, activity_filter=activity_filter,
-        more_activity=more_activity,
+        users=users, unmatched=owner_review_summary().upgrade, **activity_context,
         notice=notice,
         settings_error=settings_error, settings_error_email=settings_error_email,
         expanded_recipient=expanded_recipient, new_recipient_email=new_recipient_email,

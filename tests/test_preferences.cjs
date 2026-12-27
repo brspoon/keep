@@ -60,7 +60,8 @@ function fixture(fetcher, options={}) {
     querySelector:s=>s==='.welcome-close'?close:cancel,
     querySelectorAll:selector=>[close,forms.email.toggle,forms.key.mode,...forms.email.sections.flatMap(section=>[...(selector.includes('summary')?[section.summary]:[]),...section.group.inputs]),forms.email.button,cancel].filter(control=>!control.disabled)});
   const window=el({location:{href:'http://localhost/',origin:'http://localhost'},keepApplyTheme(choice){themeCalls.push(choice);document.documentElement.dataset.theme=choice;}});
-  const account={querySelector:s=>s==='.user-links'?{hidden:true}:trigger};
+  const profile=el();
+  const account={querySelector:s=>s==='.account-toggle'?profile:null};
   document={activeElement:{},documentElement:{dataset:{theme:'system'},classList:{add(){},remove(){}}},
     getElementById:id=>({'preferences-open':options.fullPage?null:trigger,'preferences-dialog':dialog,'preferences-content':content,'preferences-title':title,'account-menu':account}[id]),
     querySelectorAll:s=>options.fullPage||dialog.open?content.querySelectorAll(s):[],createElement:()=>el()};
@@ -75,11 +76,24 @@ function fixture(fetcher, options={}) {
   vm.runInNewContext(fs.readFileSync('static/keep-preferences.js','utf8'),{document,window,URL,fetch:(...args)=>{calls.push(args);return fetcher(...args);},FormData:TestFormData,showToast:m=>toasts.push(m)});
   const click=()=>trigger.fire('click',{preventDefault(){}});
   const submit=form=>content.fire('submit',{target:form,preventDefault(){}});
-  return {document,window,dialog,content,calls,click,submit,close,cancel,title,themeCalls,toasts,
+  return {document,window,dialog,content,calls,click,submit,close,cancel,title,themeCalls,toasts,profile,
     get forms(){return forms;},get error(){return error;},data:form=>new TestFormData(form)};
 }
 const response=(html='form')=>({ok:true,url:'http://localhost/preferences?fragment=1',text:async()=>html});
 const success=()=>Promise.resolve(response());
+
+test('closing preferences returns focus to the profile without scrolling',async()=>{
+  for(const action of ['close','cancel','escape','save']){
+    const f=fixture(()=>Promise.resolve(response('saved')));
+    await f.click();
+    if(action==='save') await f.submit(f.forms.email);
+    else if(action==='escape') f.dialog.close();
+    else await f[action].fire('click',{});
+    assert.equal(f.dialog.open,false,action);
+    assert.equal(f.document.activeElement,f.profile);
+    assert.equal(f.profile.focusSettings.preventScroll,true);
+  }
+});
 test('first and repeated Preferences clicks open only the authenticated fragment',async()=>{
   const f=fixture(success);await f.click();assert.equal(f.dialog.open,true);assert.equal(f.content.innerHTML,'form');assert.equal(f.calls[0][0],'/preferences?fragment=1');
   f.cancel.emit('click');await f.click();assert.equal(f.calls.length,2);assert.equal(f.dialog.open,true);

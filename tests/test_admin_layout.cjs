@@ -156,41 +156,86 @@ test('the hidden action control does not replace the recipient submission URL', 
   assert.equal(f.calls[0][1].body.form, f.form);
 });
 
-function activityNavigation(value) {
-  const navigations = [];
-  const select = {value, addEventListener(name, handler) { this[name] = handler; }};
-  vm.runInNewContext(fs.readFileSync('static/keep-admin-layout.js', 'utf8'), {
-    document: {body: {classList: {contains: () => true}},
-      querySelector: selector => selector === '.activity-mobile-filter select' ? select : null,
-      querySelectorAll: () => []},
-    URLSearchParams,
-    location: {assign: url => navigations.push(url), set href(url) { navigations.push(url); }},
+function activityFixture() {
+  const listeners = () => ({
+    addEventListener(name, fn) { this[name] = fn; },
+    setAttribute(key, value) { this[key] = value; },
+    getAttribute(key) { return this[key]; },
+    removeAttribute(key) { delete this[key]; },
   });
-  select.change();
-  assert.equal(navigations.length, 1);
-  return new URL(navigations[0], 'https://keep.example.com');
+  const list = {...listeners(), dataset:{history:'activity'},
+    replaceChildren(...nodes) { this.nodes = nodes; }, querySelector() { return null; }};
+  const search = {...listeners(), value:'', focus() { this.focused = true; }};
+  const filters = ['users', 'keeps'].map(value => ({...listeners(), value, checked:false}));
+  const all = listeners(), clear = listeners(), toggle = listeners(), submit = {}, status = {};
+  const fields = {'[name=q]':search, '.keep-search-clear':clear, '.activity-filters a':all,
+    '.activity-toggle':toggle, '[type=submit]':submit, '[role=status]':status};
+  const form = {...listeners(), querySelector: key => fields[key], querySelectorAll: () => filters};
+  const document = {body:{classList:{contains:()=>false}},getElementById:()=>null,
+    querySelector: key => key === '.activity-tools' ? form : null,
+    querySelectorAll: key => key === '[data-history]' ? [list] : []};
+  const requests = [], urls = [];
+  let queued;
+  vm.runInNewContext(fs.readFileSync('static/keep-notifications.js', 'utf8'), {
+    document, window:{addEventListener() {}}, URLSearchParams, AbortController,
+    setTimeout: fn => { queued = fn; }, clearTimeout: () => { queued = null; },
+    location:{protocol:'https:'}, history:{replaceState:(_, __, url) => urls.push(url)},
+    fetch: (url, options) => new Promise(resolve => requests.push({url, options,
+      finish: body => resolve({ok:!!body,text:async()=>body})})),
+    DOMParser:class {
+      parseFromString(body) { return {querySelector: () => ({
+        dataset:{history:'activity'}, children:[body], querySelectorAll:()=>[]
+      })}; }
+    }
+  });
+  return {search, filters, clear, all, toggle, status, list, urls, submit, requests, run:()=>queued()};
 }
 
-test('mobile activity filters navigate locally and reset pagination', () => {
-  for (const filter of ['all', 'users', 'api', 'email', 'keeps', 'library']) {
-    const destination = activityNavigation(filter);
-    assert.equal(destination.origin, 'https://keep.example.com');
-    assert.equal(destination.pathname, '/settings/activity');
-    assert.deepEqual([...destination.searchParams], [['filter', filter]]);
-    assert.equal(destination.hash, '');
-  }
+test('activity combines categories and escapes values in a local URL without the old cursor', async () => {
+  const f = activityFixture();
+  f.search.value = '  50% & Jo  ';
+  f.filters[0].value = '//other.example/?x&before=2#fragment';
+  for (const filter of f.filters) { filter.checked = true; filter.change(); }
+  const pending = f.run();
+  const next = new URL(f.requests[0].url, 'https://keep.example.org');
+  assert.equal(next.origin, 'https://keep.example.org');
+  assert.equal(next.pathname, '/settings/activity');
+  assert.deepEqual([...next.searchParams], [['q','50% & Jo'],['filter',f.filters[0].value],['filter','keeps']]);
+  assert.equal(f.requests[0].options.headers['X-Keep-History'],'activity');
+  f.requests[0].finish('matches');
+  await pending;
+  assert.equal(f.urls[0], next.pathname + next.search);
+  f.all.click({preventDefault() {}});
+  assert.ok(f.filters.every(filter => !filter.checked));
+  assert.equal(f.search.value.trim(), '50% & Jo');
+  f.clear.click();
+  assert.equal(f.search.value, '');
+  assert.ok(f.search.focused);
+  assert.equal(f.all.href, '/settings/activity');
 });
 
-test('DOM-controlled activity values cannot supply a URL or extra parameters', () => {
-  for (const value of ['javascript:alert(1)', 'data:text/html,<script>alert(1)</script>',
-    'https://other.example/', '//other.example/', 'keeps&page=2#fragment',
-    '%26page%3D2', '\n javascript:alert(1)']) {
-    const destination = activityNavigation(value);
-    assert.equal(destination.origin, 'https://keep.example.com');
-    assert.equal(destination.pathname, '/settings/activity');
-    assert.deepEqual([...destination.searchParams], [['filter', value]]);
-    assert.equal(destination.hash, '');
-  }
+test('activity discards stale results and offers a retry after an error', async () => {
+  const f = activityFixture();
+  f.search.value = 'Film';
+  f.search.input({});
+  const old = f.run();
+  f.search.value = 'Film club';
+  f.search.input({});
+  const latest = f.run();
+  assert.equal(f.requests[0].options.signal.aborted, true);
+  f.requests[1].finish('new');
+  await latest;
+  f.requests[0].finish('old');
+  await old;
+  assert.deepEqual(f.list.nodes, ['new']);
+  assert.deepEqual(f.urls, ['/settings/activity?q=Film+club']);
+  f.clear.click();
+  const retry = f.run();
+  f.requests[2].finish(null);
+  await retry;
+  assert.equal(f.submit.hidden,false);
+  assert.match(f.status.textContent,/previous results/);
+  assert.deepEqual(f.list.nodes, ['new']);
 });
 
 test('Admin collapses overflowing links and restores focus after Escape or interrupted navigation', () => {

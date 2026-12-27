@@ -175,6 +175,6 @@
     window.keepApplyTheme(savedTheme);
     document.documentElement.classList.remove('preferences-open');
     const account = document.getElementById('account-menu');
-    (account.querySelector('.user-links').hidden ? account.querySelector('.account-toggle') : trigger).focus({ preventScroll: true });
+    account.querySelector('.account-toggle').focus({ preventScroll: true });
   });
 })();

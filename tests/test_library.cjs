@@ -106,7 +106,7 @@ function sortFixture(results, now = Date.now) {
   const frames=[], timers=[], events={}, message={textContent:''};
   const retry={hidden:true,addEventListener(name,fn){this[name]=fn;}};
   const sort={value:'title',closest:()=>null,focus(){this.focused=true;},addEventListener(name,fn){events[name]=fn;}};
-  const cards=['a','b'].map(mediaKey=>({dataset:{mediaKey,state:''},label:{hidden:true}}));
+  const cards=['a','b'].map(mediaKey=>({dataset:{mediaKey,state:''},label:{textContent:''}}));
   for (const card of cards) card.querySelector=()=>card.label;
   const grid={children:cards,querySelectorAll:()=>cards,contains:()=>false,
     append(card){cards.splice(cards.indexOf(card),1);cards.push(card);}};
@@ -144,6 +144,28 @@ test('first click shares pending lookup and returning to title prevents a late r
   f.choose('soonest');assert.equal(f.order(),'ba');assert.equal(f.calls(),2);
 });
 
+test('known dates sort immediately and a slow forecast respects the latest selection', async () => {
+  const f = sortFixture([{state:'pending'}, ready]);
+  const [a, b] = f.cards;
+  Object.assign(a.dataset, {state:'leaving', timestamp:'30', bytes:'100'});
+  Object.assign(b.dataset, {state:'leaving', timestamp:'10', bytes:'20'});
+  f.cards.push({dataset:{mediaKey:'c', state:'', bytes:'50'}, querySelector:()=>null});
+  const loading = f.choose('soonest');
+  await flush();
+  assert.equal(f.order(),'bac');
+  assert.match(f.message.textContent,/order may change/);
+  f.choose('large');
+  assert.equal(f.order(),'acb');
+  assert.equal(f.message.textContent,'');
+  f.choose('latest');
+  assert.equal(f.order(),'abc');
+  assert.equal(f.calls(),1);
+  f.timers.shift().fn();
+  await loading;
+  assert.equal(f.order(),'abc');
+  assert.equal(f.message.textContent,'');
+});
+
 test('a failed background lookup stays quiet and a manual sort retries',async()=>{
   const f=sortFixture([{state:'unavailable'},ready]);
   f.paint();f.paint();await flush();assert.equal(f.message.textContent,'');
@@ -162,7 +184,7 @@ test('failed date sort can retry without changing the selection or losing focus'
   assert.equal(f.order(),'ba');
   assert.match(f.cards[0].label.textContent,/May qualify/);
   f.choose('title');
-  assert.ok(f.cards.every(card=>card.label.hidden));
+  assert.ok(f.cards.every(card=>card.label.textContent===''));
 });
 
 test('a failed refresh leaves expired estimates out of the labels and sort order',async()=>{
@@ -170,12 +192,12 @@ test('a failed refresh leaves expired estimates out of the labels and sort order
   const f=sortFixture([ready,{state:'unavailable'}],()=>now);
   await f.choose('soonest');
   assert.equal(f.order(),'ba');
-  assert.ok(f.cards.every(card=>!card.label.hidden));
+  assert.ok(f.cards.every(card=>card.label.textContent.startsWith('May qualify')));
   now+=60000;
   await f.events.pageshow();
   assert.equal(f.retry.hidden,false);
   assert.equal(f.order(),'ab');
-  assert.ok(f.cards.every(card=>card.label.hidden));
+  assert.ok(f.cards.every(card=>card.label.textContent===''));
 });
 
 test('returning to alphabetical order hides retry',async()=>{
@@ -184,4 +206,52 @@ test('returning to alphabetical order hides retry',async()=>{
   f.choose('title');
   assert.equal(f.retry.hidden,true);
   assert.equal(f.message.textContent,'');
+});
+
+test('size sorts use exact bytes, put unknowns last, and never load estimates', () => {
+  const f = sortFixture([]);
+  const [a,b] = f.cards;
+  a.dataset.bytes = '99';
+  b.dataset.bytes = '100';
+  f.choose('large');
+  assert.equal(f.order(), 'ba');
+  f.choose('small');
+  assert.equal(f.order(), 'ab');
+  a.dataset.bytes = '';
+  for (const order of ['large','small']) {
+    f.choose(order);
+    assert.equal(f.order(), 'ba');
+  }
+  f.choose('title');
+  assert.equal(f.order(), 'ab');
+  assert.equal(f.calls(), 0);
+});
+
+test('finishing a forecast does not replace a size sort or show estimates', async () => {
+  const f = sortFixture([ready]);
+  f.cards[0].dataset.bytes = '22';
+  f.cards[1].dataset.bytes = '2';
+  const request = f.choose('soonest');
+  f.choose('large');
+  await request;
+  assert.equal(f.order(), 'ab');
+  assert.ok(f.cards.every(card => card.label.textContent === ''));
+});
+
+test('reversing date order reuses estimates and switching to size clears them', async () => {
+  const f = sortFixture([{state:'partial', dates:{a:20}}]);
+  await f.choose('soonest');
+  const [dated, missing] = f.cards;
+  assert.match(dated.label.textContent, /^May qualify /);
+  assert.equal(missing.label.textContent, '');
+  let writes = 0;
+  let text = dated.label.textContent;
+  Object.defineProperty(dated.label, 'textContent', {
+    get: () => text, set(value) { text = value; writes++; }
+  });
+  f.choose('latest');
+  assert.equal(writes, 0);
+  f.choose('large');
+  assert.equal(writes, 1);
+  assert.equal(text, '');
 });

@@ -1,0 +1,20 @@
+<form class="activity-tools" role="search" aria-label="Recent activity" method="get" action="/settings/activity">
+  <div class="panel-head">
+    <h2>Recent activity</h2>
+    <button type="button" class="secondary activity-toggle" aria-expanded="false" aria-controls="activity-filters" hidden>Filters</button>
+    <div class="keep-search-control">
+      {% include 'shared_search_icon.html' %}
+      <input class="keep-search-input" type="search" name="q" value="{{ activity_query }}" maxlength="160"
+             placeholder="Search activity" aria-label="Search activity" autocomplete="off" spellcheck="false">
+      <button class="keep-search-clear" type="button" aria-label="Clear search" hidden>{% include 'shared_search_clear_icon.html' %}</button>
+    </div>
+  </div>
+  <div class="activity-filters" id="activity-filters" role="group" aria-label="Activity types">
+    <a href="{{ url_for('settings_activity', q=activity_query or None) }}"{% if not selected_filters %} aria-current="true"{% endif %}>All activity</a>
+    {% for key, label in activity_filters.items() %}
+    <label><input type="checkbox" name="filter" value="{{ key }}"{% if key in selected_filters %} checked{% endif %}><span>{{ label }}</span></label>
+    {% endfor %}
+    <button type="submit">Search</button>
+  </div>
+  <span class="visually-hidden" role="status"></span>
+</form>

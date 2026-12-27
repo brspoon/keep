@@ -292,6 +292,16 @@ test('mobile library picker uses the visible initials for its own section',()=>{
   f.sections[0].cards[3].hidden=true;f.search.fire('input');
   assert.equal(moviesPicker.hidden,true);
 });
+test('changing library sort hides the desktop index while keeping its space reserved',()=>{
+  const f=fixture(movies(),{management:true});
+  for(const enabled of [true,false,true]){
+    f.window.KeepAlphabet.setEnabled(enabled);
+    f.flush();
+    assert.equal(f.side().hidden,!enabled);
+    assert.ok(f.document.body.classList.contains('alphabet-scroller-ready'));
+  }
+});
+
 test('mobile letter selection is limited to long alphabetical management sections',()=>{
   for(const opts of [{mobile:true},{management:true}])
     assert.equal(fixture(movies(),opts).document.querySelector('.alphabet-jump'),null);
@@ -304,4 +314,19 @@ test('mobile letter selection is limited to long alphabetical management section
   f.window.KeepAlphabet.setEnabled(true);assert.equal(picker.hidden,false);
   f.setMobile(false);assert.equal(picker.hidden,true);assert.equal(f.side().hidden,false);
   f.setMobile(true);assert.equal(picker.hidden,false);assert.equal(f.side().hidden,true);
+});
+
+test('library index skips filtered cards and restores their letters when cleared', () => {
+  const f = fixture(movies());
+  f.sections[0].cards[0].classList.add('filtered-out');
+  f.sections[0].cards[2].classList.add('filtered-out');
+  f.window.KeepAlphabet.refresh();
+  f.flush();
+  assert.deepEqual(f.visible(), ['A','Z']);
+  f.button('A').fire('click');
+  assert.equal(f.document.activeElement, f.sections[0].cards[1]);
+  f.sections[0].cards.forEach(card => card.classList.remove('filtered-out'));
+  f.window.KeepAlphabet.refresh();
+  f.flush();
+  assert.deepEqual(f.visible(), ['A','B','Z']);
 });

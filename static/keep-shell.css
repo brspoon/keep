@@ -154,16 +154,12 @@ body.preferences-ui { display:block; padding:0; }
 .service-summary .help { display:block; margin:4px 0 0; font-size:13px; }
 .service-editor { border-top:1px solid var(--border); margin-top:20px; padding-top:16px; }
 .service-panel[open] > summary .creation-chevron { transform:rotate(180deg); }
-.activity-mobile-filter { display:none; }
 .admin-ui .activity-row { grid-template-columns:150px 160px minmax(0,1fr); padding:16px 0; }
 .admin-ui .activity-when, .admin-ui .activity-actor { color:var(--muted); font-size:13px; }
 @media(max-width:700px) {
   .admin-ui .panel { padding:18px; }
   .admin-toolbar { flex-direction:column-reverse; gap:12px; }
   .admin-toolbar .creation-panel, .admin-toolbar .creation-panel[open], .admin-toolbar .admin-list-search { width:100%; }
-  .admin-ui .activity-filters { display:none; }
-  .activity-mobile-filter { display:grid; gap:8px; margin-top:16px; }
-  .activity-mobile-filter select { min-height:44px; padding:10px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--text); font:inherit; }
   .admin-ui .activity-row { display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; }
   .admin-ui .activity-row > :last-child { grid-column:1/-1; grid-row:1; }
 }
@@ -547,3 +543,14 @@ dialog.season-dialog .season-footer {
   .admin-ui .user-editor .account-actions { grid-template-columns:1fr; }
   .admin-ui .local-draft .user-save-row button { flex:1 1 100%; }
 }
+
+/* Library totals follow the visible titles in each section. */
+.library-ui .media-view .section-header {display:flex;align-items:center;flex-wrap:wrap;column-gap:14px;row-gap:4px;margin:0 0 14px}
+.library-ui .media-view .storage {display:inline-flex;align-items:center;gap:9px;color:var(--muted);font-size:14px;font-weight:500;line-height:1.45;white-space:nowrap;font-variant-numeric:tabular-nums}
+.storage strong {font-weight:620;color:var(--text)}
+.storage i {height:3px;width:3px;border-radius:50%;background:var(--muted);opacity:.72}
+@media(max-width:760px){
+  .library-ui .media-view .section-header {column-gap:12px;margin:0 0 12px}
+  .library-ui .media-view .storage{font-size:13px;gap:8px}
+}
+.library-ui .media-view .section-header .storage .count {display:inline;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit}

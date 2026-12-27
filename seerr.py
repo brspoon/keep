@@ -346,6 +346,17 @@ class Store:
                     raise ValueError('Seerr account is already linked') from None
 
 
+def requested_titles(snapshot, identities, keep_id):
+    """Index approved requests, including shared titles. This never grants deletion."""
+    if snapshot['state'] != 'current' or keep_id is None:
+        return None
+    linked = [key for key, profile in identities.items() if str(profile['plex_id']) == str(keep_id)]
+    if len(linked) != 1:
+        return None
+    return {(row['kind'], row['tmdb' if row['kind'] == 'movie' else 'tvdb'])
+            for row in snapshot['requests'] if row['user'] == linked[0] and row['status'] in (2, 5)}
+
+
 def attribution(snapshot, identities, kind, external_id, *, season=None):
     """Historical approved/completed requests, NOT proof of download ownership."""
     field = 'tmdb' if kind == 'movie' else 'tvdb'

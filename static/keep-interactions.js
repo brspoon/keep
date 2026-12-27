@@ -19,6 +19,7 @@
       toggle.setAttribute('aria-expanded', String(open));
     };
     toggle.addEventListener('click', () => setOpen(links.hidden));
+    document.getElementById('preferences-open')?.addEventListener('click', () => setOpen(false));
     document.addEventListener('click', event => {
       if (!account.contains(event.target) && !event.target.closest('dialog')) setOpen(false);
     });

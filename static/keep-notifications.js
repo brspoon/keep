@@ -87,28 +87,109 @@
       showError(error.textContent?.trim() || 'Confirm the possible duplicate before resending.');
       confirm.focus({ preventScroll: true });
     });
-    window.addEventListener('pageshow', () => { error.hidden = true; });
   };
+  window.addEventListener('pageshow', () => {
+    document.querySelectorAll('[data-delivery-review]').forEach(form => {
+      const error = form.querySelector('.notification-review-error');
+      if (error) error.hidden = true;
+    });
+  });
   document.querySelectorAll('[data-delivery-review]').forEach(bindReview);
+  const historyPage = async (url, history, signal) => {
+    const response = await fetch(url, {
+      headers: { 'X-Keep-History': history }, redirect: 'error', cache: 'no-store', signal
+    });
+    if (!response.ok) throw new Error();
+    const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+    const next = doc.querySelector('[data-history]');
+    if (!next || next.dataset.history !== history) throw new Error();
+    return next;
+  };
+  const bindActivity = (form, list) => {
+    const search = form.querySelector('[name=q]');
+    const clear = form.querySelector('.keep-search-clear');
+    const filters = [...form.querySelectorAll('[name=filter]')];
+    const all = form.querySelector('.activity-filters a');
+    const toggle = form.querySelector('.activity-toggle');
+    const status = form.querySelector('[role=status]');
+    const summary = document.querySelector('[data-activity-summary]');
+    const submit = form.querySelector('[type=submit]');
+    let timer, current;
+    const sync = () => {
+      const selected = filters.filter(input => input.checked);
+      const params = new URLSearchParams();
+      if (search.value.trim()) params.set('q', search.value.trim());
+      clear.hidden = !search.value;
+      all.href = '/settings/activity' + (params.toString() ? '?' + params : '');
+      if (selected.length) all.removeAttribute('aria-current');
+      else all.setAttribute('aria-current', 'true');
+      toggle.textContent = selected.length ? 'Filters (' + selected.length + ')' : 'Filters';
+      for (const input of selected) params.append('filter', input.value);
+      return '/settings/activity' + (params.toString() ? '?' + params : '');
+    };
+    const refresh = (delay = 0) => {
+      clearTimeout(timer);
+      current?.abort();
+      const controller = new AbortController();
+      current = controller;
+      const url = sync();
+      list.setAttribute('aria-busy', 'true');
+      timer = setTimeout(async () => {
+        try {
+          const next = await historyPage(url, 'activity', controller.signal);
+          if (controller.signal.aborted) return;
+          next.querySelectorAll('[data-delivery-review]').forEach(bindReview);
+          list.replaceChildren(...next.children);
+          if (summary) summary.hidden = filters.every(input => input.checked === (input.value === 'review'));
+          if (location.protocol === 'https:' || location.protocol === 'http:') {
+            history.replaceState(history.state, '', url);
+          }
+          status.textContent = list.querySelector('.empty')?.textContent || 'Activity updated.';
+          submit.hidden = true;
+        } catch {
+          if (controller.signal.aborted) return;
+          submit.hidden = false;
+          const message = 'Could not refresh activity. Showing previous results. Select Search to retry.';
+          if (!showError(message)) status.textContent = message;
+        } finally {
+          if (!controller.signal.aborted) list.removeAttribute('aria-busy');
+        }
+      }, delay);
+    };
+    toggle.addEventListener('click', () => {
+      toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
+    });
+    form.addEventListener('submit', event => { event.preventDefault(); refresh(); });
+    search.addEventListener('input', event => { if (!event.isComposing) refresh(220); });
+    clear.addEventListener('click', () => { search.value = ''; search.focus(); refresh(); });
+    filters.forEach(input => input.addEventListener('change', () => refresh()));
+    all.addEventListener('click', event => {
+      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      event.preventDefault();
+      filters.forEach(input => { input.checked = false; });
+      refresh();
+    });
+    sync();
+    submit.hidden = true;
+    toggle.hidden = false;
+  };
+
   document.querySelectorAll('[data-history]').forEach(list => {
+    const form = list.dataset.history === 'activity' && document.querySelector('.activity-tools');
+    if (form) bindActivity(form, list);
     let loading = false;
     list.addEventListener('click', async event => {
       const link = event.target.closest('a[data-older]');
       if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
-      if (loading) return;
+      if (loading || list.hasAttribute('aria-busy')) return;
       loading = true;
       const label = link.textContent;
       link.textContent = 'Loading…';
       link.setAttribute('aria-disabled', 'true');
       try {
-        const response = await fetch(link.href, {
-          headers: { 'X-Keep-History': list.dataset.history }, redirect: 'error', cache: 'no-store'
-        });
-        if (!response.ok) throw new Error();
-        const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
-        const next = doc.querySelector('[data-history]');
-        if (!next || next.dataset.history !== list.dataset.history) throw new Error();
+        const next = await historyPage(link.href, list.dataset.history);
+        if (!list.contains(link)) return;
         const first = next.firstElementChild;
         next.querySelectorAll('[data-delivery-review]').forEach(bindReview);
         const focus = document.activeElement === link;
@@ -118,6 +199,7 @@
           first.focus({ preventScroll: true });
         }
       } catch {
+        if (!list.contains(link)) return;
         link.textContent = label;
         link.removeAttribute('aria-disabled');
         const message = 'Could not load older entries. Please try again.';

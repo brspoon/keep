@@ -19,6 +19,7 @@
   side.className = 'alphabet-side-navigation'; side.hidden = true;
   const index = document.createElement('nav'); index.className = 'alphabet-side-letters';
   side.append(index); document.body.append(side);
+  // Reserve the desktop column even when a different sort hides the letters.
   document.body.classList.add('alphabet-scroller-ready');
   document.documentElement.classList.add('alphabet-scroller-ready');
 
@@ -35,7 +36,7 @@
   const rebuild = control => {
     control.targets.clear();
     if (!control.section.hidden) control.section.querySelectorAll('.card').forEach(card => {
-      if (card.hidden || card.isConnected === false) return;
+      if (card.hidden || card.classList.contains('filtered-out') || card.isConnected === false) return;
       const title = card.dataset.title || card.querySelector('.title')?.textContent.trim() || 'Untitled';
       const letter = initial(title);
       if (!control.targets.has(letter)) control.targets.set(letter, card);
@@ -68,7 +69,7 @@
   };
   const jump = (control, letter) => {
     const card = control.targets.get(letter);
-    if (!card || card.hidden || control.section.hidden || card.isConnected === false) return;
+    if (!card || card.hidden || card.classList.contains('filtered-out') || control.section.hidden || card.isConnected === false) return;
     card.tabIndex = -1; card.setAttribute('data-alphabet-target', '');
     card.focus({preventScroll:true});
     const top = Math.max(0, window.scrollY + card.getBoundingClientRect().top - offset() - control.header.getBoundingClientRect().height - 8);
@@ -206,7 +207,6 @@
   mobile.addEventListener?.('change', sync);
   window.KeepAlphabet = {refresh, setEnabled(value) {
     enabled = value;
-    document.body.classList.toggle('alphabet-scroller-ready', enabled);
     if (enabled) refresh();
     else {
       if (library) controls.forEach(syncPicker);

@@ -35,11 +35,33 @@ function fixture() {
     querySelectorAll:selector => selector === '.media-view section' ? sections
       : selector === '.section-nav a' ? links : [scopeAll, scopeMine]
   };
-  const context = {document, window:{addEventListener() {}}};
+  const context = {document, window:{addEventListener() {}, KeepStorage:{
+    heading(section, count, bytes) { section.storage = {count, bytes}; }
+  }}};
   vm.runInNewContext(controls, context);
   return {search, clear, status, searchEmpty, browseEmpty, emptyTitle, emptyDescription, nav,
-    scopeAll, scopeMine, movies, shows, links, apply:context.applyMediaSearch};
+    scopeAll, scopeMine, movies, shows, links, apply:context.applyMediaSearch,
+    sizes(values) {
+      context.values = values;
+      vm.runInNewContext('browseSizes = values; applyMediaSearch();', context);
+    }};
 }
+
+test('storage follows My Keeps, search and missing size data', () => {
+  const f = fixture();
+  f.movies.cards[0].dataset.plexId = '3';
+  f.movies.cards[1].dataset.plexId = '4';
+  f.shows.cards[0].dataset.plexId = '5';
+  f.sizes({3:100, 4:210});
+  assert.deepEqual(f.movies.storage, {count:2, bytes:310});
+  assert.equal(Number.isNaN(f.shows.storage.bytes), true);
+  f.scopeMine.listeners.click();
+  assert.deepEqual(f.movies.storage, {count:1, bytes:100});
+  f.scopeAll.listeners.click();
+  f.search.value = 'Beta';
+  f.search.listeners.input();
+  assert.deepEqual(f.movies.storage, {count:1, bytes:210});
+});
 
 test('My Keeps hides sections and jump links with no personal keeps, then restores All Keeps', () => {
   const f = fixture(); f.scopeMine.listeners.click();
