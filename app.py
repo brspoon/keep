@@ -5158,7 +5158,8 @@ def email_preferences_page():
         account = email_account(db,email_address)
         eligible = email_scope(db,account)
     choices = {cid:name for cid,name in available_collections.items() if cid in (eligible or set())}
-    show_email = bool(email_enabled() and choices and account and account['plex_id']==str(user.get('id')))
+    mail_ready = email_enabled() and all((connection_value(key) or '').strip() for key in ('SMTP_HOST', 'SMTP_FROM'))
+    show_email = bool(mail_ready and choices and account and account['plex_id']==str(user.get('id')))
     theme = profile['theme_mode'] if profile else 'system'
     error = None
     test_feedback = None
@@ -5285,7 +5286,7 @@ def email_preferences_page():
 
     try:
         notification_context = notification_routes.preferences_context(email_address)
-        notification_context.update(show_email=show_email, email_unavailable=email_enabled() and eligible is None)
+        notification_context.update(show_email=show_email, email_unavailable=mail_ready and eligible is None)
     except PermissionError:
         return render_auth_page(title='Sign in again',
             message='Your account changed. Sign in again to continue.',
@@ -6177,6 +6178,61 @@ def settings_job_schedule(job_id):
     return jobs_action_response('Schedule saved.')
 
 
+def activity_history(db, users):
+    labels = {
+        'review': 'Needs review', 'users': 'Users & access', 'api': 'API keys',
+        'deliveries': 'Notification deliveries', 'email': 'Email preferences',
+        'keeps': 'Keeps', 'library': 'Library deletion',
+    }
+    requested = set(request.args.getlist('filter'))
+    if 'review' not in requested and not owner_review_summary().activity:
+        del labels['review']
+    selected = [] if 'all' in requested else [key for key in labels if key in requested]
+    query = request.args.get('q', '').strip()[:160]
+    term = query.casefold()
+    profiles = {user['plex_id']: user for user in users}
+    verbs = {'api-key-create': 'Created', 'api-key-revoke': 'Revoked',
+             'api-key-rotate': 'Replaced', 'api-key-remove': 'Removed'}
+
+    def display(action, actor_id, actor, description):
+        if action in ('media-delete-unconfirmed', 'season-delete-unconfirmed'):
+            description = re.sub(r'^(Season deletion|Deletion) needs review for ',
+                                 r'\1 unconfirmed for ', description)
+        # Old API events stored an opaque key id. Search the same name and
+        # actor we render, never the underlying id or an obsolete alias.
+        if action in verbs and (match := re.fullmatch(r'API key ([0-9a-f]{32})', description)):
+            key = db.execute('SELECT name FROM api_keys WHERE id=? AND user_id=?',
+                             (match[1], actor_id)).fetchone()
+            description = verbs[action] + ' API key' + (f' “{key[0]}”' if key else '')
+            profile = profiles.get(actor_id)
+            if profile:
+                user = (local_session_user(profile) if profile['auth_type'] == 'local' else
+                        {'username': profile['plex_username']})
+                actor = activity_actor(user)[1]
+        return actor or 'System', description
+
+    def matches(action, actor_id, actor, description):
+        name, text = display(action, actor_id, actor, description)
+        return term in name.casefold() or term in text.casefold()
+
+    activities, cursor = notification_routes._delivery_rows(
+        users, notification_actor(), activity=True, categories=selected,
+        search=term, match_activity=matches if term else None)
+    for event in activities:
+        if 'action' not in event:
+            continue
+        event['actor_name'], event['description'] = display(
+            event['action'], event['actor_id'], event['actor_name'], event['description'])
+        if event['action'] in ('media-delete-unconfirmed', 'season-delete-unconfirmed'):
+            event['deletion_pending'] = not db.execute(
+                'SELECT 1 FROM reviewed_deletions WHERE activity_id=?', (event['id'],)).fetchone()
+    older = url_for('settings_activity', filter=selected or ['all'], q=query or None,
+                    before=cursor) if cursor else None
+    return dict(activities=activities, activity_filters=labels, selected_filters=selected,
+                activity_query=query, older_activity=older,
+                activity_filter='review' if selected == ['review'] else 'all')
+
+
 def render_settings_section(section, *, error=None, draft=None, invalid_field='', expanded_recipient='', new_recipient_email='', converting_user=None):
     denied = require_owner()
     if denied:
@@ -6184,26 +6240,7 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
     owner = owner_id()
     # A completed job marker must never describe users read before its imports.
     plex_sync = plex_user_sync_snapshot() if section == 'users' else None
-    activity_filters = {
-        "all": ("All activity", ""),
-        "review": ("Needs review", ""),
-        "users": ("Users & access", "WHERE action LIKE 'user-%' OR action LIKE 'password-%' OR action IN ('login', 'plex-access-changed', 'plex-user-discovered')"),
-        "api": ("API keys", "WHERE action LIKE 'api-key-%'"),
-        "deliveries": ("Notification deliveries", ""),
-        "email": ("Email preferences", "WHERE action LIKE 'recipient-%' OR action LIKE 'digest-%' OR action IN ('subscriptions-updated', 'personal-preferences-updated')"),
-        "keeps": ("Keeps", "WHERE action LIKE 'keep-%' OR action LIKE 'api-keep-%'"),
-        "library": ("Library deletion", "WHERE action LIKE 'media-%' OR action LIKE 'season%-%'"),
-    }
-    activity_filter = request.args.get("filter", "all")
-    if section == 'activity' and activity_filter != 'review' and not owner_review_summary().activity:
-        del activity_filters['review']
-    if activity_filter not in activity_filters:
-        activity_filter = "all"
-    before = request.args.get("before", type=int)
-    if before is not None and not 0 < before < 2**63:
-        before = None
-    activity_page_size = 50
-    activity_where = activity_filters[activity_filter][1]
+    activity_context = {}
     with closing(attribution_db()) as db:
         users = [dict(row) for row in db.execute("""
             SELECT plex_id, plex_username, email, full_name, display_name,
@@ -6225,51 +6262,11 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
             for user in users if section == 'users' and user['auth_type'] == 'plex'
             and user['plex_id'] != owner
         }
-        activities, more_activity = [], False
-        if section == 'activity' and activity_filter in ('all', 'deliveries', 'review'):
+        if section == 'activity':
             try:
-                activities, cursor = notification_routes._delivery_rows(
-                    users, notification_actor(), activity=activity_filter != 'deliveries',
-                    review=activity_filter == 'review')
+                activity_context = activity_history(db, users)
             except ValueError:
                 return 'Invalid history position.', 400
-            more_activity = bool(cursor)
-            if cursor:
-                activities[-1]['cursor'] = cursor
-        elif section == 'activity':
-            condition = activity_where.removeprefix("WHERE ") or "1"
-            activities = [dict(row) for row in db.execute(f"""SELECT id, occurred_at, actor_id, actor_name,
-                action, description FROM activity_log WHERE ({condition}) AND id < ?
-                ORDER BY id DESC LIMIT ?""", (before or 2**63 - 1, activity_page_size + 1))]
-            more_activity = len(activities) > activity_page_size
-            activities = activities[:activity_page_size]
-        if any(a.get('action') in ('media-delete-unconfirmed','season-delete-unconfirmed') for a in activities):
-            pending = {r[0] for r in db.execute(f'SELECT id FROM activity_log WHERE {notifications.DELETION_REVIEW}')}
-            for event in activities:
-                if event.get('action') in ('media-delete-unconfirmed','season-delete-unconfirmed'):
-                    event['deletion_pending'] = event['id'] in pending
-                    # The badge conveys the current review state. Keep the audit record intact.
-                    event['description'] = re.sub(r'^(Season deletion|Deletion) needs review for ',
-                                                  r'\1 unconfirmed for ', event['description'])
-        # Older API-key events recorded only an opaque ID and a different alias.
-        # Improve their presentation without changing the original audit rows.
-        verbs = {'api-key-create': 'Created', 'api-key-revoke': 'Revoked',
-                 'api-key-rotate': 'Replaced', 'api-key-remove': 'Removed'}
-        for activity in activities:
-            if activity.get('action') not in verbs:
-                continue
-            match = re.fullmatch(r'API key ([0-9a-f]{32})', activity['description'])
-            if not match:
-                continue
-            key = db.execute('SELECT name FROM api_keys WHERE id=? AND user_id=?',
-                             (match[1], activity['actor_id'])).fetchone()
-            activity['description'] = verbs[activity['action']] + ' API key' + (f' “{key[0]}”' if key else '')
-            profile = db.execute('SELECT * FROM user_profiles WHERE plex_id=?',
-                                 (activity['actor_id'],)).fetchone()
-            if profile:
-                actor = (local_session_user(profile) if profile['auth_type'] == 'local' else
-                         {'username': profile['plex_username']})
-                activity['actor_name'] = activity_actor(actor)[1]
     for user in users if section=='users' else ():
         user["last_seen_label"] = relative_timestamp(user["last_seen_at"]) if user["last_seen_at"] else 'Never signed in'
         user["invite_label"] = invite_expiry_label(user["invite_expires_at"])
@@ -6300,7 +6297,7 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
             user['plex_library_state'] = library_state['generation']
             user['library_grants'] = user['library_grants'] | library_state['automatic']
             user['can_delete_media'] = bool(user['can_delete_media'] or library_state['automatic'])
-    for activity in activities:
+    for activity in activity_context.get('activities', ()):
         if 'occurred_at' in activity:
             activity["when"] = relative_timestamp(activity["occurred_at"])
         else:
@@ -6312,8 +6309,8 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
             except (TypeError, ValueError, OverflowError, OSError):
                 activity['relative'] = activity['when']
     if section == 'activity' and request.headers.get('X-Keep-History') == 'activity':
-        return render_template('activity_history.html', csrf_token=get_csrf_token(), activities=activities, activity_filter=activity_filter,
-                               more_activity=more_activity), 200, {'Cache-Control': 'no-store'}
+        return render_template('activity_history.html', csrf_token=get_csrf_token(),
+                               **activity_context), 200, {'Cache-Control': 'no-store'}
     notices = {
         "user": "User settings saved.",
         "recipient": "Recipient settings saved.",
@@ -6450,12 +6447,6 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
             padding:13px 0; border-top:1px solid var(--border); font-size:13px; }
         .activity-row:first-child { border-top:0; }
         .activity-when,.activity-actor { color:var(--muted); }
-        .activity-filters { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
-        .activity-filters a { padding:8px 11px; border:1px solid var(--border);
-            border-radius:9px; color:var(--muted); background:var(--surface-2);
-            text-decoration:none; font-size:11px; font-weight:750; }
-        .activity-filters a.active { border-color:rgba(245,166,35,.45); color:#ffc45f;
-            background:rgba(245,166,35,.1); }
         .add-form { display:grid; grid-template-columns:1fr auto; gap:12px; margin-top:16px; }
         .add-form input { margin:0; }
         .account-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
@@ -6603,20 +6594,14 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
     </section>
     {% endif %}
     {% if section == "activity" %}
-    {% if owner_review.activity and activity_filter != 'review' %}
-    <div class="review-note review-summary">
+    {% if owner_review.activity %}
+    <div class="review-note review-summary" data-activity-summary{% if activity_filter == 'review' %} hidden{% endif %}>
         <strong>{{ owner_review.activity }} {{ 'item needs' if owner_review.activity == 1 else 'items need' }} review</strong>
         <a class="secondary" href="/settings/activity?filter=review">Review activity</a>
     </div>
     {% endif %}
     <section class="panel">
-        <div class="panel-head"><div><h2>Recent activity</h2>
-            <label class="activity-mobile-filter">Activity type<select>{% for filter_key, filter_data in activity_filters.items() %}<option value="{{ filter_key }}" {% if activity_filter == filter_key %}selected{% endif %}>{{ filter_data[0] }}</option>{% endfor %}</select></label>
-            <div class="activity-filters">
-            {% for filter_key, filter_data in activity_filters.items() %}
-                <a href="/settings/activity?filter={{ filter_key }}" class="{% if activity_filter == filter_key %}active{% endif %}"{% if activity_filter == filter_key %} aria-current="page"{% endif %}>{{ filter_data[0] }}</a>
-            {% endfor %}
-            </div></div></div>
+        {% include 'activity_filters.html' %}
         {% include 'activity_history.html' %}
     </section>
     {% endif %}
@@ -6641,9 +6626,7 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
 </main></body></html>
     """, section=section, section_title={"users": "Users", "email": "Email",
                                           "activity": "Activity"}[section],
-        users=users, unmatched=owner_review_summary().upgrade, activities=activities,
-        activity_filters=activity_filters, activity_filter=activity_filter,
-        more_activity=more_activity,
+        users=users, unmatched=owner_review_summary().upgrade, **activity_context,
         notice=notice,
         settings_error=settings_error, settings_error_email=settings_error_email,
         expanded_recipient=expanded_recipient, new_recipient_email=new_recipient_email,

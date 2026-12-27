@@ -177,7 +177,10 @@ class SharedNavigationTests(unittest.TestCase):
         for service in ('plex', 'radarr', 'sonarr', 'maintainerr'):
             self.assertIn(f'/static/service-icons/{service}.svg', page)
         page = self.client.get('/settings/activity').get_data(as_text=True)
-        self.assertIn('class="activity-mobile-filter"', page)
+        self.assertIn('class="activity-tools"', page)
+        self.assertIn('type="search" name="q"', page)
+        self.assertIn('type="checkbox" name="filter" value="users"', page)
+        self.assertIn('<button type="submit">Search</button>', page)
 
     def test_connections_setup_return_is_only_available_to_pending_owner(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -90,6 +90,8 @@ class HelpFaqTests(unittest.TestCase):
             self.assertNotIn('Why titles appear in Leaving', announcement)
             self.assertIn('Leaving and Kept show the total size', announcement)
             self.assertIn('See how much space the seasons you select', announcement)
+            self.assertIn('Search Activity and select multiple categories', announcement)
+            self.assertNotIn('When email is available', announcement)
 
     def test_faq_and_announcement_follow_current_permissions(self):
         with closing(keep.attribution_db()) as db, db:
@@ -101,6 +103,7 @@ class HelpFaqTests(unittest.TestCase):
         self.assertIn('What does a Leaving estimate mean?', basic)
         self.assertIn('A rule based only on dates needs no watch history.', basic)
         self.assertIn('Leaving and Kept show the total size', basic)
+        self.assertNotIn('Search Activity and select multiple categories', basic)
         self.assertNotIn('See how much space the seasons you select', basic)
         self.assertNotIn('API access', basic)
         self.assertNotIn('id="api"', basic)

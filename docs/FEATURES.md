@@ -88,6 +88,8 @@ An uncertain delivery stays available for review while other destinations contin
 
 The owner manages accounts, indefinite-Keep and Keep-management permissions, deletion capabilities, library grants, and Seerr account links. Under Admin, the owner also manages selected Maintainerr collections, service connections, email subscriptions, jobs, and activity records.
 
+In **Admin → Activity**, search names, actions, titles and notification recipients across the full history. Choose one or more categories to see matching entries from any of them. **All activity** clears the category selection. Loading older entries keeps the search and categories.
+
 Plex account sync discovers users with verified library access to the selected
 server before they sign in to Keep. **Admin → Users → Sync Plex users**
 queues a sync through the worker. Imported users show **Never signed in** and

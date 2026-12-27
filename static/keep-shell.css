@@ -154,16 +154,12 @@ body.preferences-ui { display:block; padding:0; }
 .service-summary .help { display:block; margin:4px 0 0; font-size:13px; }
 .service-editor { border-top:1px solid var(--border); margin-top:20px; padding-top:16px; }
 .service-panel[open] > summary .creation-chevron { transform:rotate(180deg); }
-.activity-mobile-filter { display:none; }
 .admin-ui .activity-row { grid-template-columns:150px 160px minmax(0,1fr); padding:16px 0; }
 .admin-ui .activity-when, .admin-ui .activity-actor { color:var(--muted); font-size:13px; }
 @media(max-width:700px) {
   .admin-ui .panel { padding:18px; }
   .admin-toolbar { flex-direction:column-reverse; gap:12px; }
   .admin-toolbar .creation-panel, .admin-toolbar .creation-panel[open], .admin-toolbar .admin-list-search { width:100%; }
-  .admin-ui .activity-filters { display:none; }
-  .activity-mobile-filter { display:grid; gap:8px; margin-top:16px; }
-  .activity-mobile-filter select { min-height:44px; padding:10px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--text); font:inherit; }
   .admin-ui .activity-row { display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; }
   .admin-ui .activity-row > :last-child { grid-column:1/-1; grid-row:1; }
 }

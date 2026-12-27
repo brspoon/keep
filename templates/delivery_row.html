@@ -1,14 +1,3 @@
-{% set explanations = {
-    'email_uncertain': 'The mail server did not confirm delivery.',
-    'response_uncertain': 'The provider did not confirm delivery.',
-    'configuration': 'Check the provider settings in Notifications.',
-    'connect_failed': 'Keep could not reach the provider.',
-    'quota': 'The provider’s delivery limit was reached.',
-    'worker_interrupted': 'Delivery was interrupted before confirmation.',
-    'rejected': 'The provider declined the notification.',
-    'preparation_failed': 'Keep could not prepare this notification.',
-    'preferences_changed': 'Notification preferences changed.'
-} %}
 <article class="activity-row delivery-event">
   <span class="activity-when" title="{{ delivery.created_utc|default(delivery.when) }}">{{ delivery.relative }}</span>
   <span class="activity-actor">{{ 'Pushover' if delivery.provider == 'pushover' else 'Email' }}</span>
@@ -23,10 +12,8 @@
         <span class="notification-delivery-state status-badge" data-status="{{ {'warning':'warn', 'error':'error'}.get(delivery.tone, 'neutral') }}">{{ delivery.label }}</span>
       {% endif %}
     </div>
-    {% if delivery.error_code in explanations %}
-      <p class="{{ 'review-note' if delivery.review_needed else 'help' }}">{{ explanations[delivery.error_code] }}</p>
-    {% elif delivery.review_needed %}
-      <p class="review-note">{{ 'Delivery failed.' if delivery.tone == 'error' else 'Keep couldn’t confirm delivery.' }}</p>
+    {% if delivery.explanation %}
+      <p class="{{ 'review-note' if delivery.review_needed else 'help' }}">{{ delivery.explanation }}</p>
     {% endif %}
     {% if delivery.review_needed %}
     <form class="notification-review" method="post" action="/settings/notifications/review" data-delivery-review>

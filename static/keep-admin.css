@@ -41,7 +41,6 @@
   .admin-toolbar-controls { width:100%; }
   .admin-toolbar-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
   .admin-ui .admin-toolbar-actions :is(.admin-sync-button,.admin-add-button) { width:100%; padding:10px 6px; font-size:14px; }
-  .admin-ui .panel-head:has(.activity-mobile-filter) > div { width:100%; }
   .admin-toolbar-feedback { justify-content:flex-start; max-width:none; }
 }
 @media(prefers-reduced-motion:reduce) { .admin-ui .admin-nav a { transition:none; } }
@@ -70,7 +69,36 @@
 .admin-ui .activity-row { padding-block:13px; }
 .admin-ui .activity-when { color:var(--muted); font-size:13px; }
 .admin-ui .activity-actor { font-weight:600; }
-.admin-ui .activity-filters a { display:inline-flex; align-items:center; min-height:44px; box-sizing:border-box; }
+.admin-ui .activity-tools { margin:0 0 18px; }
+.admin-ui .activity-tools .panel-head { align-items:center; flex-wrap:wrap; gap:12px; margin:0; }
+.admin-ui .activity-tools h2 { margin:0; }
+.admin-ui .activity-tools .keep-search-control { max-width:400px; flex:1 1 260px; margin-left:auto; }
+.admin-ui .activity-filters { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
+.admin-ui .activity-filters label { position:relative; display:flex; margin:0; cursor:pointer; }
+.admin-ui .activity-filters input { position:absolute; width:1px; height:1px; opacity:0; }
+.admin-ui .activity-filters :is(a,span) {
+  display:inline-flex; align-items:center; box-sizing:border-box; min-height:44px;
+  padding:8px 11px; border:1px solid var(--border); border-radius:9px;
+  color:var(--muted); background:var(--surface-2); text-decoration:none;
+  font-size:13px; font-weight:600; line-height:1.3;
+}
+.admin-ui .activity-filters :is(a[aria-current],input:checked + span) {
+  color:var(--accent-ink,#ffc45f); background:var(--accent-soft,rgba(245,166,35,.1));
+  border-color:var(--option-accent-border,rgba(245,166,35,.45));
+}
+.admin-ui .activity-filters input:focus-visible + span { outline:2px solid var(--focus,var(--accent)); outline-offset:2px; }
+@media (hover:hover) {
+  .admin-ui .activity-filters :is(label:hover span,a:hover) { border-color:var(--accent); color:var(--accent-ink,var(--accent)); }
+}
+.admin-ui .activity-tools [hidden],
+.admin-ui .activity-tools .activity-toggle { display:none; }
+@media (max-width:700px) {
+  .admin-ui .activity-tools .keep-search-control { order:3; flex-basis:100%; max-width:none; }
+  .admin-ui .activity-tools .activity-toggle:not([hidden]) { display:inline-flex; align-items:center; gap:8px; min-height:44px; width:auto; margin-left:auto; }
+  .admin-ui .activity-tools:has(.activity-toggle[aria-expanded=false]:not([hidden])) .activity-filters { display:none; }
+  .admin-ui .activity-filters { gap:6px; margin-top:12px; }
+  .admin-ui .activity-filters :is(a,span) { padding-inline:9px; }
+}
 .admin-ui :is(.activity-row,.job-row):is(:hover,:focus-within) { background:var(--surface-hover); }
 .admin-ui .job-row { padding-block:18px; }
 .admin-ui .job-details small { font-size:12px; }

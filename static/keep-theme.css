@@ -172,9 +172,6 @@ html[data-appearance="light"] :is(.admin-ui .status.on, .setup-state.ready) { co
 html[data-appearance="light"] :is(.admin-ui .status.off, .subscription-error,
  .clear-warning, .whats-new-error, .welcome-dialog .welcome-error) { color:var(--negative); }
 html[data-appearance="light"] .admin-ui .status.warn { color:var(--accent-ink); }
-html[data-appearance="light"] .admin-ui .activity-filters a.active {
- background:var(--accent-soft); color:var(--accent-ink); border-color:var(--option-accent-border);
-}
 html[data-appearance="light"] .library-ui .poster-placeholder {
  background:var(--surface-2); color:var(--muted);
 }

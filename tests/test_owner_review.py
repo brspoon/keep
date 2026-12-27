@@ -208,6 +208,10 @@ class OwnerReviewTests(TestCase):
         self.assertEqual(self.review().activity,2)
         page = self.client.get('/settings/activity?filter=review').text
         self.assertEqual(page.count('data-delivery-review'),2)
+        matches = self.client.get('/settings/activity?filter=review&q=needs+review',
+                                  headers={'X-Keep-History': 'activity'}).text
+        self.assertEqual(matches.count('data-delivery-review'), 2)
+        self.assertIn('Test notification', matches)
         self.assertEqual(page.count('>NEEDS REVIEW</span>'),2)
         self.assertEqual(page.count('>Resend</button>'),1)
 

@@ -18,9 +18,15 @@
                   {% else %}<span class="help">Reviewed</span>{% endif %}
                 </div>
                 {% else %}<span>{{ activity.description }}</span>{% endif %}</div>{% endif %}
-        {% else %}<div class="empty">{{ 'No activity needs review.' if activity_filter == 'review' else 'No activity has been recorded yet.' }}</div>{% endfor %}
+        {% else %}
+            <div class="empty">
+              {% if activity_filter == 'review' and not activity_query %}No activity needs review.
+              {% elif activity_query or selected_filters %}No activity matches your search or filters.
+              {% else %}No activity has been recorded yet.{% endif %}
+            </div>
+        {% endfor %}
 
-        {% if more_activity %}
-        <div class="history-more"><a class="notification-button secondary" data-older href="/settings/activity?filter={{ activity_filter }}&amp;before={{ activities[-1].cursor|default(activities[-1].id)|urlencode }}">Load older activity</a></div>
+        {% if older_activity %}
+        <div class="history-more"><a class="notification-button secondary" data-older href="{{ older_activity }}">Load older activity</a></div>
         {% endif %}
         </div>

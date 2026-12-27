@@ -24,6 +24,13 @@ DELETION_REVIEW = UNCONFIRMED + """ AND NOT EXISTS
 DELIVERY_REVIEW = "d.state IN ('review','rejected')"
 TEST_OWNER = "user_id=:actor AND kind IN ('notification','email')"
 TEST_REVIEW = "(state='review' OR (state='reserved' AND reserved_at<:expired))"
+ACTIVITY_CATEGORIES = {
+    'users': "action LIKE 'user-%' OR action LIKE 'password-%' OR action IN ('login','plex-access-changed','plex-user-discovered')",
+    'api': "action LIKE 'api-key-%'",
+    'email': "action LIKE 'recipient-%' OR action LIKE 'digest-%' OR action IN ('subscriptions-updated','personal-preferences-updated')",
+    'keeps': "action LIKE 'keep-%' OR action LIKE 'api-keep-%'",
+    'library': "action LIKE 'media-%' OR action LIKE 'season%-%'",
+}
 
 
 def review_params(user_id, now=None):
@@ -844,20 +851,45 @@ class Store:
         self._settle(batch_id, now)
         return bool(changed)
 
-    def history(self, user_id, before=None, *, activity=False, review=False, now=None):
+    def history(self, user_id, before=None, *, activity=False, review=False, now=None,
+                categories=(), match_activity=None, match_delivery=None):
         """Merge owner tests and dispatches by creation time with stable ties."""
         with closing(self._connect(read_only=True)) as db:
             tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             queries = []
+            selected = {'review'} if review else set(categories)
+            review = 'review' in selected
+            include_deliveries = not selected or 'deliveries' in selected or review
             params = review_params(user_id, now) if review else {}
-            if activity and 'activity_log' in tables:
+            actions = [condition for key, condition in ACTIVITY_CATEGORIES.items() if key in selected]
+            if review:
+                actions.append(DELETION_REVIEW)
+            # Filter each source before applying its page limit. The matchers use
+            # the same public labels as the rendered rows, including aliases.
+            if match_delivery:
+                db.create_function('matches_delivery', 6, match_delivery)
+            if activity and (not selected or actions) and 'activity_log' in tables:
                 queries.append("""SELECT unixepoch(occurred_at) AS stamp, 2 AS test, id AS seq,
                     NULL AS batch_id, NULL AS provider, NULL AS destination_id, NULL AS state,
                     NULL AS request_id, NULL AS last_attempt, NULL AS accepted_at, NULL AS event_kind,
                     actor_name,description,occurred_at,NULL AS error_code,actor_id,action FROM activity_log""")
-                if review:
-                    queries[-1] += ' WHERE ' + DELETION_REVIEW
-            if 'notification_dispatches' in tables:
+                conditions = []
+                if actions:
+                    conditions.append('(' + ' OR '.join(actions) + ')')
+                if match_activity:
+                    db.create_function('matches_activity', 4, match_activity)
+                    conditions.append('matches_activity(action, actor_id, actor_name, description)')
+                # Older single-category links used an activity id as the cursor.
+                if before and not include_deliveries and str(before).isdecimal():
+                    if len(str(before)) > 19 or not 0 < int(before) < 2**63:
+                        raise ValueError('Invalid history cursor')
+                    conditions.append('id < :previous_id')
+                    params['previous_id'] = int(before)
+                    before = None
+                if conditions:
+                    queries[-1] += ' WHERE ' + ' AND '.join(conditions)
+            review_deliveries = review and 'deliveries' not in selected
+            if include_deliveries and 'notification_dispatches' in tables:
                 queries.append("""SELECT d.created_at AS stamp, 0 AS test, d.rowid AS seq,
                     d.batch_id, d.provider, d.destination_id, d.state, d.request_id,
                     d.last_attempt, d.accepted_at, e.kind AS event_kind,
@@ -865,16 +897,23 @@ class Store:
                     NULL AS actor_id,NULL AS action
                     FROM notification_dispatches d LEFT JOIN notification_operational_events e
                     ON e.batch_id=d.batch_id""")
-                if review:
+                if review_deliveries:
                     queries[-1] += ' WHERE ' + DELIVERY_REVIEW
-            if 'notification_test_attempts' in tables:
+                if match_delivery:
+                    queries[-1] += (' AND ' if review_deliveries else ' WHERE ') + (
+                        'matches_delivery(d.provider, d.destination_id, e.kind, d.state, 0, d.error_code)')
+            if include_deliveries and 'notification_test_attempts' in tables:
                 queries.append("""SELECT reserved_at AS stamp, 1 AS test, rowid AS seq,
                     id AS batch_id, kind AS provider, user_id AS destination_id, state, request_id,
                     reserved_at AS last_attempt, finished_at AS accepted_at, NULL AS event_kind,
                     NULL AS actor_name,NULL AS description,NULL AS occurred_at,NULL AS error_code,
                     NULL AS actor_id,NULL AS action FROM notification_test_attempts WHERE """ + TEST_OWNER)
-                if review:
+                if review_deliveries:
                     queries[-1] += ' AND ' + TEST_REVIEW
+                if match_delivery:
+                    params['expired'] = review_params(user_id, now)['expired']
+                    queries[-1] += (f" AND matches_delivery(kind, NULL, NULL, CASE WHEN {TEST_REVIEW}"
+                                    " THEN 'review' ELSE state END, 1, NULL)")
                 params['actor'] = user_id
             if not queries:
                 return [], None

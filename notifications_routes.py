@@ -50,6 +50,17 @@ STATE_LABELS = {
     'retry': ('Waiting to retry', 'neutral'), 'rejected': ('Delivery failed', 'error'),
     'review': ('Delivery needs review', 'warning'), 'cancelled': ('Discarded', 'neutral'),
 }
+DELIVERY_EXPLANATIONS = {
+    'email_uncertain': 'The mail server did not confirm delivery.',
+    'response_uncertain': 'The provider did not confirm delivery.',
+    'configuration': 'Check the provider settings in Notifications.',
+    'connect_failed': 'Keep could not reach the provider.',
+    'quota': 'The provider’s delivery limit was reached.',
+    'worker_interrupted': 'Delivery was interrupted before confirmation.',
+    'rejected': 'The provider declined the notification.',
+    'preparation_failed': 'Keep could not prepare this notification.',
+    'preferences_changed': 'Notification preferences changed.'
+}
 STORAGE_ERROR = 'Keep could not read notification settings. Try again shortly.'
 ACCESS_ERROR = 'Your account is unavailable. Sign in again.'
 TEST_ID = re.compile(r'[0-9a-f]{32}\Z')
@@ -176,12 +187,39 @@ class Routes:
                        row['state'] == 'reserved' and self.now() - row['reserved_at'] > pushover.REQUEST_BUDGET + 30)]
         return {'push_preferences': view, 'event_labels': EVENT_LABELS, 'test_reviews': reviews}
 
-    def _delivery_rows(self, profiles, actor, *, activity=False, review=False):
+    def _delivery_rows(self, profiles, actor, *, activity=False, review=False,
+                       categories=(), search='', match_activity=None):
         names = {row['plex_id']: row['display_name'] or row['full_name'] or row['plex_username'] or 'Keep user'
                  for row in profiles}
+
+        def destination(provider, recipient):
+            if recipient == 'legacy-held':
+                return 'Legacy email delivery'
+            return names.get(recipient, 'Former user') if provider == 'pushover' else recipient
+
+        def explanation(state, error_code):
+            if error_code in DELIVERY_EXPLANATIONS:
+                return DELIVERY_EXPLANATIONS[error_code]
+            if state == 'rejected':
+                return 'Delivery failed.'
+            return 'Keep couldn’t confirm delivery.' if state == 'review' else ''
+
+        def match_delivery(provider, recipient, kind, state, test, error_code):
+            # Match visible fields only. Test destinations, internal IDs and
+            # provider credentials must never become searchable.
+            push = provider == 'pushover' or (test and provider != 'email')
+            fields = ('Pushover' if push else 'Email',
+                      'Your account' if test else destination(provider, recipient),
+                      'Test notification' if test else PUSH_LABELS.get(kind, 'Leaving summary'),
+                      'Needs review' if state in ('review', 'rejected') else STATE_LABELS.get(state, STATE_LABELS['review'])[0],
+                      explanation(state, error_code))
+            return any(search in field.casefold() for field in fields)
+
         rows = []
         records, cursor = self._core().history(actor.user_id, request.args.get('before'),
-                                               activity=activity, review=review, now=self.now())
+                                               activity=activity, review=review, now=self.now(),
+                                               categories=categories, match_activity=match_activity,
+                                               match_delivery=match_delivery if search else None)
         for row in records:
             if row['test'] == 2:
                 rows.append(dict(id=row['seq'], actor_name=row['actor_name'], description=row['description'],
@@ -192,16 +230,16 @@ class Routes:
                                            request_id=row['request_id'], reserved_at=row['last_attempt'],
                                            finished_at=row['accepted_at']), actor.user_id)
                 test['stamp'] = row['stamp']
+                test['explanation'] = explanation('review' if test['review_needed'] else row['state'], None)
                 rows.append(test)
                 continue
             label, tone = STATE_LABELS.get(row['state'], STATE_LABELS['review'])
-            destination = ('Legacy email delivery' if row['destination_id'] == 'legacy-held' else
-                           names.get(row['destination_id'], 'Former user') if row['provider'] == 'pushover' else row['destination_id'])
             rows.append({'batch_id': row['batch_id'], 'provider': row['provider'],
-                         'destination_id': row['destination_id'], 'destination': destination,
+                         'destination_id': row['destination_id'],
+                         'destination': destination(row['provider'], row['destination_id']),
                          'label': label, 'tone': tone, 'stamp': row['stamp'],
                          'when': self._when(row['accepted_at'] or row['last_attempt'] or row['stamp']),
-                         'error_code': row['error_code'] if row['error_code'] in notifications.SAFE_CODES else '',
+                         'explanation': explanation(row['state'], row['error_code']),
                          'event_label': PUSH_LABELS.get(row['event_kind'], 'Leaving summary'),
                          'review_needed': row['state'] in ('review', 'rejected'),
                          'can_retry': row['destination_id'] != 'legacy-held',
