@@ -4724,7 +4724,8 @@ def library_seasons(item_id):
         token = season_plan_signer().dumps({**season_plan_identity(item, library['library_key']),
                                            'seasons': {str(n): row['fingerprint'] for n, row in eligible.items()}})
         response = jsonify(title=item.get('title', 'Series'), libraryKey=library['library_key'], token=token,
-                           seasons=[{'number': n, 'episodes': row['episodes'], 'size': human_size(row['bytes'])}
+                           seasons=[{'number': n, 'episodes': row['episodes'], 'bytes': row['bytes'],
+                                     'size': human_size(row['bytes'])}
                                     for n, row in sorted(eligible.items())])
         response.headers['Cache-Control'] = 'private, no-store'
         return response

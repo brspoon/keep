@@ -10,7 +10,7 @@ function fixture(fetcher) {
     focus(){document.activeElement=this;},getClientRects(){return this.hidden?[]:[{}];}});
   const document={activeElement:null,createElement:()=>element()};
   const selectors=['h2','.season-loading','.season-selection','.season-options','.season-summary','.season-review',
-    '.season-confirmation','.season-confirm-summary','.season-delete','.season-back','.season-close','.season-error','.season-reload'];
+    '.season-confirmation','.season-confirm-summary','.season-confirm-total','.season-delete','.season-back','.season-close','.season-error','.season-reload'];
   const els=Object.fromEntries(selectors.map(s=>[s,element()]));
   const dialog=Object.assign(element(),{open:false,dataset:{csrf:'csrf'},showModal(){this.open=true;},close(){this.open=false;this.listeners.close();},
     querySelector:s=>els[s],querySelectorAll:()=>Object.values(els)});
@@ -19,12 +19,24 @@ function fixture(fetcher) {
   document.getElementById=()=>dialog;document.querySelectorAll=()=>[opener];
   let calls=[],reloads=0;
   const window={location:{reload(){reloads++;}}};
-  const data={token:'signed-preview',seasons:[{number:0,episodes:2,size:'1 GB'},{number:1,episodes:8,size:'8 GB'}]};
+  vm.runInNewContext(fs.readFileSync('static/keep-storage.js','utf8'),{window});
+  const data={token:'signed-preview',seasons:[{number:0,episodes:2,size:'1 GB',bytes:2**30},{number:1,episodes:8,size:'8 GB',bytes:8*2**30}]};
   vm.runInNewContext(fs.readFileSync('static/keep-seasons.js','utf8'),{document,window,fetch:async(url,options)=>{
     calls.push({url,options});return fetcher?fetcher(url,options):{ok:true,json:async()=>options.method?{status:'seasons-deleted'}:data};}});
   const select=n=>{const input=els['.season-options'].children[n].children[0];input.checked=!input.checked;input.listeners.change();};
   return {els,dialog,opener,document,calls,data,select,reloads:()=>reloads};
 }
+
+test('combined episode and byte totals follow selections and repeat on review',async()=>{
+  const f=fixture();await f.opener.listeners.click();
+  f.select(0);f.select(1);
+  assert.equal(f.els['.season-summary'].textContent,'2 seasons · 10 episodes · 9.0 GB');
+  f.select(1);
+  assert.equal(f.els['.season-summary'].textContent,'1 season · 2 episodes · 1.0 GB');
+  f.els['.season-review'].listeners.click();
+  assert.equal(f.els['.season-confirm-total'].textContent,f.els['.season-summary'].textContent);
+  assert.equal(f.calls.length,1);
+});
 
 test('switches select only; separate review and confirmation precede deletion',async()=>{
   const f=fixture();await f.opener.listeners.click();

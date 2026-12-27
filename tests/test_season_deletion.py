@@ -174,6 +174,7 @@ class SeasonRouteTests(unittest.TestCase):
         queued=self.mock(keep,'queue_seerr_availability')
         preview=self.preview()
         self.assertEqual([s['number'] for s in preview['seasons']],[0,1])
+        self.assertEqual([s['bytes'] for s in preview['seasons']], [100,100])
         self.live.assert_not_called()
         response=self.post(preview['token'])
         self.assertEqual(response.status_code,200,response.json)
