@@ -16,28 +16,42 @@
   const focusable = () => [...dialog.querySelectorAll('button:not(:disabled), [href], input:not(:disabled), [tabindex]:not([tabindex="-1"])')]
     .filter(element => !element.hidden && element.getClientRects().length);
 
+  const filters = window.KeepLibraryFilters?.(() => {
+    applySearch();
+    window.KeepAlphabet?.refresh();
+  });
   function applySearch() {
+    const match = filters?.predicate();
     const query = search.value.trim().toLocaleLowerCase();
     clear.hidden = !search.value;
-    let matches = 0;
+    const filtering = Boolean(query || match);
+    let matches = 0, total = 0;
     document.querySelectorAll('.media-view section').forEach(section => {
-      let sectionMatches = 0;
+      let sectionMatches = 0, bytes = 0;
       const cards = [...section.querySelectorAll('.card')];
       cards.forEach(card => {
-        const visible = !query || `${card.dataset.title} ${card.dataset.year}`.toLocaleLowerCase().includes(query);
-        card.hidden = !visible; if (visible) sectionMatches++;
+        const visible = (!match || match(card.dataset)) && (!query || `${card.dataset.title} ${card.dataset.year}`.toLocaleLowerCase().includes(query));
+        // WebKit recalculates relationships on each hidden attribute change.
+        card.classList.toggle('filtered-out', !visible);
+        if (visible) {
+          sectionMatches++;
+          bytes += card.dataset.bytes ? Number(card.dataset.bytes) : NaN;
+        }
       });
       section.hidden = sectionMatches === 0;
       sectionLinks.forEach(link => {
         if (link.getAttribute('href') === `#${section.id}`) link.hidden = section.hidden;
       });
-      section.querySelector('.count').textContent = query ? sectionMatches : cards.length;
+      section.querySelector('.count').textContent = sectionMatches;
+      window.KeepStorage?.heading(section, sectionMatches, bytes);
+      total += bytes;
       matches += sectionMatches;
     });
-    empty.hidden = !query || matches > 0;
+    empty.hidden = !filtering || matches > 0;
     if (sectionNav) sectionNav.hidden = sectionLinks.every(link => link.hidden);
-    if (browseEmpty) browseEmpty.hidden = Boolean(query) || matches > 0 || view?.dataset.libraryUnavailable === 'true';
-    status.textContent = query ? `${matches} ${matches === 1 ? 'title' : 'titles'} found` : '';
+    if (browseEmpty) browseEmpty.hidden = filtering || matches > 0 || view?.dataset.libraryUnavailable === 'true';
+    status.textContent = filtering ? `${matches} ${matches === 1 ? 'title' : 'titles'} found` : '';
+    filters?.results(matches, total);
   }
   search?.addEventListener('input', applySearch);
   clear?.addEventListener('click', () => { search.value = ''; applySearch(); search.focus({preventScroll:true}); });
@@ -54,6 +68,7 @@
     const dateFormat = new Intl.DateTimeFormat(undefined, {month:'short', day:'numeric', year:'numeric'});
     const original = new Map([...view.querySelectorAll('.card')].map((card, i) => [card, i]));
     let dates = {}, loadedUntil = 0, activeRequest = null, notice = '';
+    const byLeaving = () => sort.value === 'soonest' || sort.value === 'latest';
     function rank(card) {
       const {state, timestamp, mediaKey} = card.dataset;
       const time = timestamp ? Number(timestamp) : null;
@@ -70,12 +85,18 @@
           const label = card.querySelector('.library-estimate');
           if (!label) continue;
           const estimate = dates[card.dataset.mediaKey];
-          label.hidden = alphabetical || !Number.isFinite(estimate);
+          const hidden = !byLeaving() || !Number.isFinite(estimate);
+          if (label.hidden !== hidden) label.hidden = hidden;
           if (!label.hidden) label.textContent = `May qualify ${dateFormat.format(estimate * 1000)}`;
         }
         cards.sort((a, b) => {
           const tie = original.get(a) - original.get(b);
           if (alphabetical) return tie;
+          if (!byLeaving()) {
+            const x = a.dataset.bytes, y = b.dataset.bytes;
+            if (!x || !y) return Boolean(y) - Boolean(x) || tie;
+            return (sort.value === 'large' ? y - x : x - y) || tie;
+          }
           const [groupA, dateA] = rank(a), [groupB, dateB] = rank(b);
           if (groupA !== groupB) return groupA - groupB;
           if (dateA === null || dateB === null) return (dateA === null) - (dateB === null) || tie;
@@ -94,7 +115,7 @@
       arrange();
       retry.hidden = true;
       message.textContent = '';
-      if (sort.value === 'title') return;
+      if (!byLeaving()) return;
       if (fresh) {
         message.textContent = notice;
         return;
@@ -119,8 +140,8 @@
           if (controller.signal.aborted) return;
           if (result.state === 'pending' || result.state === 'busy') {
             // Check promptly while the user is waiting, then back off for long jobs.
-            if (sort.value === 'title' && (result.state === 'busy' || document.hidden)) return;
-            if (sort.value !== 'title' && Date.now() - started >= 5000 && message.textContent === loading) {
+            if (!byLeaving() && (result.state === 'busy' || document.hidden)) return;
+            if (byLeaving() && Date.now() - started >= 5000 && message.textContent === loading) {
               message.textContent = 'Still checking estimates. You can browse while titles update.';
             }
             const delay = result.state === 'busy' ? 2000 : Math.min(2000, 250 * (1 + Math.floor(attempt / 4)));
@@ -131,7 +152,7 @@
           dates = result.dates;
           loadedUntil = Date.now() + 60000;
           notice = result.state === 'partial' ? 'Some Leaving estimates are unavailable.' : '';
-          if (sort.value !== 'title') {
+          if (byLeaving()) {
             arrange();
             message.textContent = notice;
           }
@@ -139,7 +160,7 @@
         }
         throw new Error();
       } catch {
-        if (!controller.signal.aborted && sort.value !== 'title') {
+        if (!controller.signal.aborted && byLeaving()) {
           message.textContent = 'Couldn’t load Leaving estimates.';
           retry.hidden = false;
         }

@@ -1,0 +1,254 @@
+/* Filter the already authorized grid. Only explicit choices start metadata lookups. */
+window.KeepLibraryFilters = (applySearch) => {
+  const get = id => document.getElementById(id);
+  const panel = get('filters'), toggle = get('filter'), applied = get('applied');
+  const feedback = get('filter-feedback'), retry = get('filter-retry');
+  const small = matchMedia('(max-width:760px)');
+  const states = [...get('states').querySelectorAll('button')];
+  const resolutions = [...get('res').querySelectorAll('button')];
+  const groups = [...states, ...resolutions];
+  const pressed = button => button.getAttribute('aria-pressed') === 'true';
+  const set = (button, value) => button.setAttribute('aria-pressed', String(value));
+  const checked = id => Boolean(get(id)?.checked);
+  const value = id => get(id).value;
+  const data = new Map();
+  const needed = key => key === 'unseen' ? checked('unseen') : resolutions.some(pressed);
+  let invalid = false;
+
+  async function load(key) {
+    const entry = {pending: true, values: {}, controller: new AbortController()};
+    data.set(key, entry);
+    try {
+      const until = Date.now() + 180000;
+      while (Date.now() < until && data.get(key) === entry) {
+        const response = await fetch('/api/library/filters/' + key,
+          {cache:'no-store', signal:entry.controller.signal});
+        if (!response.ok || response.redirected) throw new Error();
+        const result = await response.json();
+        if (result.state === 'pending') {
+          await new Promise(resolve => setTimeout(resolve, 1250));
+          continue;
+        }
+        if (!['ready', 'partial'].includes(result.state) || !result.values) throw new Error();
+        entry.values = result.values;
+        entry.partial = result.state === 'partial';
+        return;
+      }
+      throw new Error();
+    } catch {
+      entry.partial = true;
+    } finally {
+      entry.pending = false;
+      if (data.get(key) === entry && needed(key)) applySearch();
+    }
+  }
+
+  function metadata() {
+    const notices = [];
+    let partial = false;
+    for (const [key, label] of [['unseen','watch history'], ['resolution','resolutions']]) {
+      const entry = data.get(key);
+      if (!needed(key)) {
+        if (entry?.pending) {
+          data.delete(key);
+          entry.controller.abort();
+        }
+        continue;
+      }
+      if (!entry) load(key);
+      if (data.get(key).pending) notices.push('Checking ' + label + '…');
+      else if (entry.partial) {
+        notices.push('Some titles were excluded because ' + label + ' could not be verified.');
+        partial = true;
+      }
+    }
+    if (states.slice(1).some(pressed) && document.querySelector('[data-status-unavailable]')) {
+      notices.push('Status is unavailable. Reload to try again.');
+    }
+    feedback.hidden = !notices.length;
+    feedback.querySelector('span').textContent = notices.join(' ');
+    retry.hidden = !partial;
+  }
+
+  function dates() {
+    const choice = value('added');
+    if (!choice) return [];
+    if (choice === 'range') return [value('from'), value('to')];
+    const date = new Date();
+    const stamp = () => date.toISOString().slice(0, 10);
+    if (choice === '30' || choice === '90') {
+      const today = stamp();
+      date.setUTCDate(date.getUTCDate() - Number(choice) + 1);
+      return [stamp(), today];
+    }
+    // Clamp month ends, then exclude the anniversary itself for "older than".
+    const day = date.getUTCDate();
+    date.setUTCMonth(date.getUTCMonth() - ({'6m':6,'1y':12,'2y':24})[choice] + 1, 0);
+    date.setUTCDate(Math.min(day, date.getUTCDate()) - 1);
+    return ['', stamp()];
+  }
+
+  function predicate() {
+    const low = value('min'), high = value('max'), [from, to] = dates();
+    const sizeError = !get('min').validity.valid || !get('max').validity.valid ||
+      Boolean(low && high && Number(low) > Number(high));
+    const dateError = value('added') === 'range' && (!get('from').validity.valid ||
+      !get('to').validity.valid || Boolean(from && to && from > to));
+    get('size-error').hidden = !sizeError;
+    get('date-error').hidden = !dateError;
+    invalid = sizeError || dateError;
+    const status = states.slice(1).filter(pressed).map(b => b.value);
+    const bins = resolutions.filter(pressed).map(b => b.value);
+    const mine = checked('mine'), unseen = checked('unseen');
+    metadata();
+    if (invalid) return () => false;
+    if (!low && !high && !from && !to && !mine && !unseen && !status.length && !bins.length) return null;
+    const min = Number(low) * 1024 ** 3, max = high ? Number(high) * 1024 ** 3 : Infinity;
+    return row => {
+      if ((low || high) && (!row.bytes || !(row.bytes >= min && row.bytes <= max))) return false;
+      if ((from || to) && (!row.added || (from && row.added < from) || (to && row.added > to))) return false;
+      if (status.length && (row.statusUnavailable || !status.includes(row.state || 'neither'))) return false;
+      if (mine && row.requested !== 'true') return false;
+      if (unseen && data.get('unseen').values[row.mediaKey] !== true) return false;
+      return !bins.length || bins.some(bin => data.get('resolution').values[row.mediaKey]?.includes(bin));
+    };
+  }
+
+  function results(count, bytes) {
+    const button = get('show-results');
+    const pending = [...data.values()].some(entry => entry.pending);
+    button.disabled = invalid || pending;
+    button.textContent = invalid ? 'Check filters' : pending ? 'Checking…' :
+      'Show ' + count + (count === 1 ? ' title' : ' titles');
+    if (!button.disabled && count) {
+      const total = document.createElement('span');
+      total.textContent = window.KeepStorage.format(bytes);
+      button.append(total);
+    }
+    if (pending || invalid) {
+      get('search-empty').hidden = true;
+      get('search-status').textContent = '';
+    }
+  }
+
+  function summary() {
+    const chips = [], low = value('min'), high = value('max');
+    if (low || high) chips.push([low && high ? low + '–' + high + ' GB' :
+      low ? low + ' GB and up' : 'Up to ' + high + ' GB', () => { get('min').value = get('max').value = ''; }]);
+    for (const button of groups) {
+      if (pressed(button) && button.value !== 'all') chips.push([button.textContent, () => set(button,false)]);
+    }
+    if (value('added')) {
+      const range = value('added') === 'range' && (value('from') || value('to'));
+      const text = range ? (value('from') || 'Any date') + ' – ' + (value('to') || 'Any date') :
+        get('added').selectedOptions[0].textContent;
+      chips.push([text, () => { get('added').value = ''; }]);
+    }
+    for (const [id,label] of [['mine','Requested by me'], ['unseen','Never watched']]) {
+      if (checked(id)) chips.push([label, () => { get(id).checked = false; }]);
+    }
+    toggle.querySelector('span').textContent = 'Filters' + (chips.length ? ' (' + chips.length + ')' : '');
+    toggle.classList.toggle('on', Boolean(chips.length));
+    applied.hidden = !panel.hidden || !chips.length;
+    get('clear-desk').disabled = get('clear-phone').disabled = !chips.length && !invalid;
+    applied.replaceChildren();
+    if (applied.hidden) return;
+    chips.forEach(([label, remove], i) => {
+      const button = document.createElement('button'), x = document.createElement('span');
+      button.textContent = label;
+      button.setAttribute('aria-label', 'Remove ' + label);
+      button.className = 'tag';
+      x.textContent = '×';
+      x.setAttribute('aria-hidden', 'true');
+      button.append(x);
+      applied.append(button);
+      button.onclick = () => {
+        remove();
+        update();
+        (applied.children[i] || toggle).focus({preventScroll:true});
+      };
+    });
+    const clear = document.createElement('button');
+    clear.className = 'clear';
+    clear.textContent = 'Clear filters';
+    clear.onclick = () => { resetFilters(); toggle.focus({preventScroll:true}); };
+    applied.append(clear);
+  }
+
+  function setOpen(open, move = false) {
+    panel.hidden = !open;
+    const sheet = small.matches && open;
+    get('shade').hidden = !sheet;
+    document.body.classList.toggle('sheet', sheet);
+    panel.setAttribute('role', sheet ? 'dialog' : 'region');
+    if (sheet) panel.setAttribute('aria-modal', 'true');
+    else panel.removeAttribute('aria-modal');
+    if (sheet) panel.querySelector('.sheet-foot').before(feedback);
+    else panel.before(feedback);
+    for (const node of document.querySelectorAll('header,.page-heading,.library-warning,.browse-controls,.media-view,#search-empty,.skip-link,#back-to-top')) {
+      node.inert = sheet;
+    }
+    toggle.setAttribute('aria-expanded', String(open));
+    summary();
+    if (open) panel.querySelector('.filter-body').scrollTop = 0;
+    if (move && sheet) get('dismiss').focus({preventScroll:true});
+    if (move && !open) toggle.focus({preventScroll:true});
+    if (move && open && !sheet && panel.getBoundingClientRect().top < 55) {
+      window.scrollTo(0, scrollY + panel.getBoundingClientRect().top - 82);
+    }
+  }
+
+  function update() {
+    set(states[0], !states.slice(1).some(pressed));
+    panel.querySelector('.dates').hidden = value('added') !== 'range';
+    applySearch();
+    summary();
+  }
+
+  function resetFilters() {
+    for (const button of groups) set(button,false);
+    for (const id of ['min','max','added','from','to']) get(id).value = '';
+    for (const box of panel.querySelectorAll('input[type=checkbox]')) box.checked = false;
+    update();
+  }
+
+  for (const button of groups) button.onclick = () => {
+    if (button.value === 'all') states.forEach(el => set(el,false));
+    else set(button,!pressed(button));
+    if (states.slice(1).every(pressed)) states.slice(1).forEach(el => set(el,false));
+    update();
+  };
+  for (const input of panel.querySelectorAll('input')) input.addEventListener('input', update);
+  get('added').onchange = update;
+  toggle.onclick = () => setOpen(panel.hidden, true);
+  for (const id of ['shade','show-results','dismiss']) get(id).onclick = () => setOpen(false, true);
+  for (const id of ['clear-desk','clear-phone']) get(id).onclick = resetFilters;
+  retry.onclick = () => {
+    for (const [key, entry] of data) if (entry.partial) data.delete(key);
+    update();
+  };
+  small.addEventListener('change', () => setOpen(!panel.hidden, true));
+  document.addEventListener('keydown', event => {
+    if (panel.hidden || document.querySelector('dialog[open]')) return;
+    if (event.key === 'Escape') setOpen(false, true);
+    if (event.key === 'Tab' && small.matches) {
+      const visible = [...panel.querySelectorAll('button,input,select')].filter(el => el.offsetWidth && !el.disabled);
+      if (event.shiftKey && document.activeElement === visible[0]) {
+        event.preventDefault();
+        visible.at(-1).focus();
+      } else if (!event.shiftKey && document.activeElement === visible.at(-1)) {
+        event.preventDefault();
+        visible[0].focus();
+      }
+    }
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) {
+      for (const entry of data.values()) entry.controller.abort();
+      data.clear();
+      update();
+    }
+  });
+  summary();
+  return {predicate, results};
+};

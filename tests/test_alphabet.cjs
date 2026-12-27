@@ -305,3 +305,18 @@ test('mobile letter selection is limited to long alphabetical management section
   f.setMobile(false);assert.equal(picker.hidden,true);assert.equal(f.side().hidden,false);
   f.setMobile(true);assert.equal(picker.hidden,false);assert.equal(f.side().hidden,true);
 });
+
+test('library index skips filtered cards and restores their letters when cleared', () => {
+  const f = fixture(movies());
+  f.sections[0].cards[0].classList.add('filtered-out');
+  f.sections[0].cards[2].classList.add('filtered-out');
+  f.window.KeepAlphabet.refresh();
+  f.flush();
+  assert.deepEqual(f.visible(), ['A','Z']);
+  f.button('A').fire('click');
+  assert.equal(f.document.activeElement, f.sections[0].cards[1]);
+  f.sections[0].cards.forEach(card => card.classList.remove('filtered-out'));
+  f.window.KeepAlphabet.refresh();
+  f.flush();
+  assert.deepEqual(f.visible(), ['A','B','Z']);
+});

@@ -4226,7 +4226,8 @@ def human_size(value):
         size = 0
     for unit in ("B", "KB", "MB", "GB", "TB"):
         if size < 1024 or unit == "TB":
-            return f"{size:.0f} {unit}" if unit in ("B", "KB") else f"{size:.1f} {unit}"
+            decimals = 0 if unit in ("B", "KB") else 2 if unit == "TB" else 1
+            return f"{size:.{decimals}f} {unit}"
         size /= 1024
 
 
@@ -4382,8 +4383,19 @@ def library_item_visible(service, item, *, only_id=None):
     return library_deletion_access(service, item, snapshot, identities)[0]
 
 
-def build_library_sections(*, forecast_inputs=None):
-    cache = library_artwork_cache()
+def library_bytes(service, item):
+    stats = item.get('statistics') or {}
+    sizes = [stats.get('sizeOnDisk')]
+    if service == 'radarr':
+        movie_file = item.get('movieFile')
+        if isinstance(movie_file, dict):
+            sizes.insert(0, movie_file.get('size'))
+        sizes.append(item.get('sizeOnDisk'))
+    return next((n for n in sizes if type(n) is int and n >= 0), None)
+
+
+def build_library_sections(*, forecast_inputs=None, filter_items=None):
+    cache = library_artwork_cache() if filter_items is None else None
     capabilities = user_capabilities()
     allowed = granted_library_keys(capabilities=capabilities)
     all_libraries = media_libraries()
@@ -4410,28 +4422,37 @@ def build_library_sections(*, forecast_inputs=None):
         access = None
         if by_service and not capabilities.get('owner') and getattr(g, 'keep_account_type', None) != 'local':
             access = title_access()
+        status_unavailable = False
         try:
-            membership = leaving_membership()
+            membership = leaving_membership() if filter_items is None else {}
         except (ValueError, requests.RequestException):
             membership = {}
+            status_unavailable = True
             if forecast_inputs is not None:
                 raise
 
     retention = {}
-    with closing(attribution_db()) as db:
-        schedules = {(row['collection_id'], row['media_id']): row['expires_at']
-                     for row in db.execute('SELECT collection_id, media_id, expires_at FROM keep_schedules')}
+    if filter_items is None:
+        with closing(attribution_db()) as db:
+            schedules = {(row['collection_id'], row['media_id']): row['expires_at']
+                         for row in db.execute('SELECT collection_id, media_id, expires_at FROM keep_schedules')}
     unrestricted = capabilities['delete_any']
     sections = []
     snapshot, identities = None, None
-    if not unrestricted:
+    requested = None
+    if not unrestricted or (forecast_inputs is None and filter_items is None and
+                            (session.get('plex_user') or {}).get('id') is not None and
+                            connection_value('SEERR_URL') and connection_value('SEERR_API_KEY')):
         store = seerr_store()
         snapshot = store.read(connection_value)
         identities = store.identities(connection_value, snapshot, seerr_profiles())
+        if unrestricted:
+            requested = seerr.requested_titles(snapshot, identities, session['plex_user'].get('id'))
     for service, service_libraries in by_service.items():
         try:
             inventory = inventories[service].result()
-            cache.remember_inventory(artwork_cache.namespace(service, connection_value), inventory)
+            if cache is not None:
+                cache.remember_inventory(artwork_cache.namespace(service, connection_value), inventory)
             error = ""
         except (ValueError, requests.RequestException):
             inventory, error = [], f"Could not load {service.title()} right now."
@@ -4448,10 +4469,14 @@ def build_library_sections(*, forecast_inputs=None):
             can_delete = library_deletion_access(service, item, snapshot, identities, capabilities=capabilities)[0]
             if not unrestricted and not can_delete:
                 continue
+            if filter_items is not None:
+                filter_items[f'{service}:{item["id"]}'] = item
+                continue
             stats = item.get("statistics") or {}
             kind = 'movie' if service == 'radarr' else 'tv'
             external_id = item.get('tmdbId' if service == 'radarr' else 'tvdbId')
             match = membership.get((kind, str(external_id))) if external_id else None
+            ambiguous = match is None and (kind, str(external_id)) in membership
             badge = None
             sort_time = None
             if forecast_inputs is not None and external_id and (kind, str(external_id)) not in membership:
@@ -4479,12 +4504,17 @@ def build_library_sections(*, forecast_inputs=None):
             # A poster URL carries only a lookup hint. Recheck its section
             # and provider identity with the viewer credential on every read.
             hint = access.item_key(service, library['library_key'], item) if access is not None else None
+            size = library_bytes(service, item)
+            added = leaving_forecast.parse_date(item.get('added'))
             grouped[library["library_key"]].append({
                 "plex_id": hint,
                 "id": item["id"], "title": item.get("title") or "Untitled",
                 "year": item.get("year") or "", "service": service,
                 "library_key": library["library_key"],
-                "size": human_size(stats.get("sizeOnDisk")),
+                "size": human_size(size) if size is not None else 'Size unavailable',
+                "bytes": size, "added": added.date().isoformat() if added else '',
+                "requested": bool(requested and external_id and (kind, external_id) in requested),
+                "status_unavailable": status_unavailable or ambiguous,
                 "episode_count": stats.get("episodeFileCount") if service == "sonarr" else None,
                 "can_delete": can_delete,
                 "badge": badge, "sort_time": sort_time,
@@ -4493,7 +4523,10 @@ def build_library_sections(*, forecast_inputs=None):
             items = sorted(grouped[library["library_key"]],
                            key=lambda item: (item["title"].casefold(), str(item["year"])))
             access_unavailable = not unrestricted and snapshot['state'] != 'current'
+            storage = (human_size(sum(row['bytes'] for row in items))
+                       if all(row['bytes'] is not None for row in items) else 'Size unavailable')
             sections.append({**library, "items": items, "error": error,
+                             "storage": storage, "can_filter_requests": requested is not None,
                              "access_unavailable": access_unavailable})
     def label(name):
         return name.replace(" Leaving Plex Soon", "").replace("TV Shows", "Shows").casefold()
@@ -4624,6 +4657,117 @@ def library_forecasts():
     return reply('ready' if len(visible) == len(inputs) else 'partial', visible)
 
 
+# Cache only derived values. Rebuild the visible inventory before every response
+# carrying title data, even on a warm cache or after a background lookup.
+_filter_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix='library-filter')
+_filter_lock = threading.Lock()
+_filter_jobs = {}
+
+
+def library_filter_values(field, rows, settings):
+    deadline = time.monotonic() + 120
+    if field == 'unseen':
+        targets = {}
+        for kind, external in rows.values():
+            if external:
+                targets.setdefault(kind, set()).add(external)
+        flags = plex_watch_history.never_watched(settings, targets, deadline)
+        return {key: flags[target] for key, target in rows.items() if target in flags}
+
+    values, missing = {}, []
+    for key, (service, item_id, label) in rows.items():
+        if label is not None:
+            values[key] = [label]
+        else:
+            missing.append((key, service, item_id))
+
+    def resolve(task):
+        key, service, item_id = task
+        if time.monotonic() < deadline:
+            try:
+                return key, media_services.file_resolutions(service, item_id, settings)
+            except (ValueError, requests.RequestException):
+                pass
+        return key, None
+
+    with ThreadPoolExecutor(max_workers=3, thread_name_prefix='library-files') as pool:
+        for key, bins in pool.map(resolve, missing, buffersize=6):
+            if bins:
+                values[key] = bins
+    return values
+
+
+@app.get('/api/library/filters/<field>')
+def library_filter(field):
+    if field not in ('unseen', 'resolution'):
+        return '', 404
+    capabilities = user_capabilities()
+    libraries = granted_library_keys(capabilities=capabilities)
+    if not capabilities['delete_media'] or not libraries:
+        return '', 403
+
+    def reply(state, values=None):
+        response = jsonify(state=state, values=values or {})
+        response.headers['Cache-Control'] = 'private, no-store'
+        return response
+
+    config = {key: connection_value(key) for key in (
+        'RADARR_URL', 'RADARR_API_KEY', 'SONARR_URL', 'SONARR_API_KEY', 'PLEX_SERVER_URL', 'PLEX_ADMIN_TOKEN')}
+    scope = (field, str(session['plex_user']['id']), tuple(sorted(libraries)), capabilities['delete_any'],
+             hashlib.sha256(repr(config).encode()).digest())
+    with _filter_lock:
+        for key, (started, job, _) in list(_filter_jobs.items()):
+            if job.done() and time.monotonic() - started > 300:
+                del _filter_jobs[key]
+        current = _filter_jobs.get(scope)
+        if current and not current[1].done():
+            return reply('pending')
+
+    inventory = {}
+    sections = build_library_sections(filter_items=inventory)
+    incomplete = any(s.get('error') or s.get('access_unavailable') for s in sections)
+    rows, identity = {}, []
+    for key, item in inventory.items():
+        service = key.split(':')[0]
+        movie = service == 'radarr'
+        external = str(item.get('tmdbId' if movie else 'tvdbId') or '')
+        if field == 'unseen':
+            rows[key] = ('movie' if movie else 'show', external)
+        else:
+            file = item.get('movieFile') if movie else None
+            label = media_services.resolution_label(file) if file else None
+            rows[key] = (service, item['id'], label)
+        identity.append((key, external, item.get('movieFileId'), library_bytes(service, item),
+                         (item.get('statistics') or {}).get('episodeFileCount'), rows[key]))
+    if not rows:
+        return reply('partial' if incomplete else 'ready')
+    fingerprint = hashlib.sha256(json.dumps(sorted(identity)).encode()).digest()
+    with _filter_lock:
+        current = _filter_jobs.get(scope)
+        if current and not current[1].done():
+            return reply('pending')
+        if not current or current[2] != fingerprint:
+            if len(_filter_jobs) >= 24:
+                oldest = next((key for key, (_, job, _) in _filter_jobs.items() if job.done()), None)
+                if oldest is not None:
+                    del _filter_jobs[oldest]
+            if sum(not job.done() for _, job, _ in _filter_jobs.values()) >= 4:
+                return reply('pending')
+            job = _filter_pool.submit(library_filter_values, field, rows, config.get)
+            _filter_jobs[scope] = time.monotonic(), job, fingerprint
+            return reply('pending')
+        job = current[1]
+        if job.exception():
+            del _filter_jobs[scope]
+            return reply('unavailable')
+        cached = job.result()
+        values = {key: cached[key] for key in rows if key in cached}
+        if incomplete or len(values) != len(rows):
+            del _filter_jobs[scope]
+            return reply('partial', values)
+    return reply('ready', values)
+
+
 @app.get('/api/browse/storage/<view>')
 def browse_storage(view):
     if view not in ('leaving', 'kept'):
@@ -4652,6 +4796,7 @@ def library_management():
     access_unavailable = any(section.get("access_unavailable") for section in all_sections)
     response = app.make_response(render_template(
         "library.html", sections=sections, library_errors=library_errors,
+        can_filter_requests=any(section.get('can_filter_requests') for section in sections),
         access_unavailable=access_unavailable, plex_user=session["plex_user"],
         owner=is_owner(), csrf_token=get_csrf_token(), capabilities=capabilities,
     ))

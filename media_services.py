@@ -355,3 +355,34 @@ def artwork(service, item_id, settings, item=None, thumbnail=False):
         return b"".join(chunks), content_type
     finally:
         response.close()
+
+
+def resolution_label(file):
+    """Prefer the release's nominal resolution over a cropped frame height."""
+    def mapping(value):
+        return value if isinstance(value, dict) else {}
+
+    file = mapping(file)
+    quality = mapping(mapping(file.get('quality')).get('quality'))
+    info = mapping(file.get('mediaInfo'))
+    height = quality.get('resolution') or info.get('height')
+    if not height:
+        height = str(info.get('videoResolution', '')).lower().split('x')[-1].rstrip('pi')
+    if not str(height).isascii() or not str(height).isdecimal() or len(str(height)) > 4:
+        return None
+    height = int(height)
+    if 0 < height <= 576:
+        return 'SD'
+    return {720: '720p', 1080: '1080p', 2160: '4K'}.get(height)
+
+
+def file_resolutions(service, item_id, settings):
+    movie = service == 'radarr'
+    owner = 'movieId' if movie else 'seriesId'
+    path = '/api/v3/moviefile' if movie else '/api/v3/episodefile'
+    with request_budget(5):
+        rows = _request(service, settings, 'GET', path, params={owner: item_id}).json()
+    if (not isinstance(rows, list) or not rows or
+            any(not isinstance(row, dict) or row.get(owner) != item_id for row in rows)):
+        raise ValueError('Unverified media files')
+    return sorted({label for row in rows if (label := resolution_label(row))})

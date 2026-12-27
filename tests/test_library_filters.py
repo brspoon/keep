@@ -1,0 +1,123 @@
+import time
+import unittest
+from unittest.mock import patch
+
+import test_keep
+from test_keep import keep
+import media_services
+import plex_watch_history as plex
+import seerr
+
+
+class MetadataTests(unittest.TestCase):
+    def test_movie_file_wins_and_shows_use_downloaded_bytes(self):
+        item = {'movieFile': {'size': 25}, 'statistics': {'sizeOnDisk': 120}}
+        self.assertEqual(keep.library_bytes('radarr', item), 25)
+        self.assertEqual(keep.library_bytes('sonarr', item), 120)
+        for value in (None, True, -7, '47'):
+            self.assertIsNone(keep.library_bytes('sonarr', {'statistics': {'sizeOnDisk': value}}))
+
+    def test_requests_require_current_verified_identity_and_approved_status(self):
+        snapshot = {'state': 'current', 'requests': [
+            {'kind': 'movie', 'user': 9, 'tmdb': 4, 'status': 2},
+            {'kind': 'movie', 'user': 9, 'tmdb': 5, 'status': 3},
+            {'kind': 'tv', 'user': 9, 'tvdb': 1, 'status': 5},
+            {'kind': 'tv', 'user': 8, 'tvdb': 1, 'status': 2},
+            {'kind': 'tv', 'user': 8, 'tvdb': 2, 'status': 2}]}
+        identities = {9: {'plex_id': '7'}}
+        self.assertEqual(seerr.requested_titles(snapshot, identities, 7), {('movie', 4), ('tv', 1)})
+        self.assertIsNone(seerr.requested_titles(snapshot, identities, 1))
+        self.assertIsNone(seerr.requested_titles(snapshot, {**identities, 8: identities[9]}, 7))
+        self.assertIsNone(seerr.requested_titles({**snapshot, 'state': 'stale'}, identities, 7))
+
+    @patch.object(media_services, '_request')
+    def test_resolution_uses_any_known_file_and_rejects_mismatched_series(self, request):
+        request.return_value.json.return_value = [
+            {'seriesId': 51, 'quality': {'quality': {'resolution': 2160}}, 'mediaInfo': {'height': 2000}},
+            {'seriesId': 51, 'mediaInfo': {'videoResolution': '1920x1080'}},
+            {'seriesId': 51, 'mediaInfo': {'height': 720}},
+            {'seriesId': 51, 'quality': {'quality': {'resolution': 576}}},
+            {'seriesId': 51}]
+        self.assertEqual(media_services.file_resolutions('sonarr', 51, {}.get),
+                         ['1080p', '4K', '720p', 'SD'])
+        self.assertEqual(media_services.resolution_label({'mediaInfo': {'height': 480}}), 'SD')
+        self.assertIsNone(media_services.resolution_label({}))
+        with self.assertRaises(ValueError):
+            media_services.file_resolutions('sonarr', 15, {}.get)
+
+    def test_browse_sizes_deduplicate_joined_episodes_and_skip_incomplete_files(self):
+        def media(key, size):
+            return [{'Part': [{'id': key, 'size': size}]}]
+        movies = [{'type': 'movie', 'ratingKey': '3', 'Media': media(1, 55)},
+                  {'type': 'show', 'ratingKey': '4'}, {'type': 'show', 'ratingKey': '5'},
+                  {'type': 'movie', 'ratingKey': '9', 'Media': media(4, 99)}]
+        episodes = [{'type': 'episode', 'grandparentRatingKey': '4', 'Media': media(key, size)}
+                    for key, size in [(2, 50), (2, 50), (3, 100)]]
+        with patch.object(plex, '_pages', side_effect=[movies, episodes, episodes]) as pages:
+            sizes = plex.browse_sizes({}.get, {'3', '4', '5', '../other'}, time.monotonic() + 1)
+        self.assertEqual(sizes, {'3': 55, '4': 150})
+        self.assertEqual(pages.call_args_list[0].args[1], '/library/metadata/3,4,5')
+
+    def test_server_history_includes_all_viewers_and_series_episodes(self):
+        catalog = {'MediaContainer': {'size': 2, 'Directory': [
+            {'type': 'movie', 'key': 1}, {'type': 'show', 'key': 2}]}}
+        targets = {'movie': {'11', '12', '13'}, 'show': {'21', '22'}}
+        def rows(kind, provider, start):
+            return [{'type': kind, 'ratingKey': key, 'Guid': [{'id': f'{provider}://{key}'}]}
+                    for key in [start, start + 1]]
+        movies = rows('movie', 'tmdb', 11)
+        shows = rows('show', 'tvdb', 21)
+        with patch.object(plex, '_get_json', return_value=catalog), patch.object(
+            plex, '_pages', side_effect=[movies, [{'ratingKey': 11, 'accountID': 8, 'viewedAt': 1}],
+                                        shows, [{'ratingKey': 54, 'accountID': 9, 'viewedAt': 4,
+                                                 'grandparentRatingKey': '22'}]]) as pages:
+            flags = plex.never_watched(lambda _: 'configured', targets, time.monotonic()+2)
+        self.assertEqual(flags, {('movie', '11'): False, ('movie', '12'): True,
+                                 ('show', '21'): True, ('show', '22'): False})
+        self.assertNotIn('accountID', pages.call_args.args[2])
+
+    def test_incomplete_history_and_missing_provider_are_never_unwatched(self):
+        catalog = {'MediaContainer': {'size': 1, 'Directory': [{'type': 'show', 'key': 2}]}}
+        rows = [{'type': 'show', 'ratingKey': 12, 'Guid': [{'id': 'tvdb://45'}]}]
+        with patch.object(plex, '_get_json', return_value=catalog), patch.object(
+            plex, '_pages', side_effect=[rows, ValueError('partial'), ValueError('unavailable')]):
+            flags = plex.never_watched(lambda _: 'configured', {'show': {'45', '46'}}, time.monotonic()+2)
+        self.assertEqual(flags, {})
+
+
+class LibraryFilterRoutes(unittest.TestCase):
+    setUp = test_keep.KeepTests.setUp
+
+    def test_browse_totals_pass_only_visible_ids_and_scope_by_page(self):
+        with (patch.object(keep, 'browse_lists', return_value=(
+                {'a': [{'mediaServerId': 34}]}, {'a': [{'mediaServerId': 25}]})),
+              patch.object(plex, 'browse_sizes', side_effect=lambda settings, keys, deadline:
+                           {key: 12 for key in keys})):
+            for view, key in [('leaving', '34'), ('kept', '25')]:
+                response = self.client.get('/api/browse/storage/' + view)
+                self.assertEqual(response.json, {'sizes': {key: 12}})
+                self.assertIn('no-store', response.headers['Cache-Control'])
+
+    def test_filter_never_reuses_removed_grants_or_invisible_titles(self):
+        rows = {'sonarr:1': {'id': 1, 'tvdbId': 7, 'statistics': {'sizeOnDisk': 99}}}
+        def inventory(*, filter_items):
+            filter_items.update(rows)
+            return []
+        jobs = {}
+        with (patch.object(keep, '_filter_jobs', jobs),
+              patch.object(keep, 'build_library_sections', side_effect=inventory),
+              patch.object(keep, 'granted_library_keys', return_value={'shows'}) as grants,
+              patch.object(media_services, 'file_resolutions', return_value=['720p', '4K']) as files):
+            url = '/api/library/filters/resolution'
+            self.assertEqual(self.client.get(url).json['state'], 'pending')
+            next(iter(jobs.values()))[1].result(timeout=3)
+            for _ in range(2):
+                response = self.client.get(url)
+                self.assertEqual(response.json, {'state': 'ready', 'values': {'sonarr:1': ['720p', '4K']}})
+                self.assertIn('no-store', response.headers['Cache-Control'])
+            files.assert_called_once()
+            rows.clear()
+            self.assertEqual(self.client.get(url).json['values'], {})
+            grants.return_value = set()
+            self.assertEqual(self.client.get(url).status_code, 403)
+            self.assertEqual(self.client.get('/api/library/filters/unseen').status_code, 403)

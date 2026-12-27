@@ -185,3 +185,33 @@ test('returning to alphabetical order hides retry',async()=>{
   assert.equal(f.retry.hidden,true);
   assert.equal(f.message.textContent,'');
 });
+
+test('size sorts use exact bytes, put unknowns last, and never load estimates', () => {
+  const f = sortFixture([]);
+  const [a,b] = f.cards;
+  a.dataset.bytes = '99';
+  b.dataset.bytes = '100';
+  f.choose('large');
+  assert.equal(f.order(), 'ba');
+  f.choose('small');
+  assert.equal(f.order(), 'ab');
+  a.dataset.bytes = '';
+  for (const order of ['large','small']) {
+    f.choose(order);
+    assert.equal(f.order(), 'ba');
+  }
+  f.choose('title');
+  assert.equal(f.order(), 'ab');
+  assert.equal(f.calls(), 0);
+});
+
+test('finishing a forecast does not replace a size sort or show estimates', async () => {
+  const f = sortFixture([ready]);
+  f.cards[0].dataset.bytes = '22';
+  f.cards[1].dataset.bytes = '2';
+  const request = f.choose('soonest');
+  f.choose('large');
+  await request;
+  assert.equal(f.order(), 'ab');
+  assert.ok(f.cards.every(card => card.label.hidden));
+});

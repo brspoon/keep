@@ -149,6 +149,56 @@ class LibraryManagementTests(unittest.TestCase):
         with patch.dict('os.environ', RADARR_API_KEY=''):
             self.assertEqual(self.client.get('/library').status_code, 403)
 
+    @patch.object(keep.media_services, 'list_media')
+    def test_storage_and_lazy_filters_share_plex_and_root_visibility(self, inventory):
+        self.grant()
+        item = {'id': 34, 'tmdbId': 100, 'title': 'Visible', 'hasFile': True,
+                'rootFolderPath': '/mnt/synology/Movies', 'added': '2026-11-10T11:00:00Z',
+                'movieFile': {'size': 1073741824, 'quality': {'quality': {'resolution': 1080}}}}
+        inventory.return_value = [
+            item, {**item, 'id': 35, 'title': 'Hidden', 'tmdbId': 200},
+            {**item, 'id': 36, 'title': 'Wrong root', 'rootFolderPath': '/unshared'}]
+        with (patch.object(keep, '_filter_jobs', {}) as jobs,
+              patch.object(keep.media_services, 'file_resolutions') as files,
+              patch.object(keep.plex_watch_history, 'never_watched') as history):
+            html = self.client.get('/library').get_data(as_text=True)
+            self.assertIn('data-bytes="1073741824" data-added="2026-11-10"', html)
+            self.assertIn('<strong>1.0 GB</strong>', html)
+            self.assertNotIn('data-title="Hidden"', html)
+            self.assertNotIn('data-title="Wrong root"', html)
+            self.assertNotIn('id="mine"', html)
+            self.assertNotIn('value="Unknown"', html)
+            self.assertFalse(jobs)
+            url = '/api/library/filters/resolution'
+            self.assertEqual(self.client.get(url).json['state'], 'pending')
+            next(iter(jobs.values()))[1].result(timeout=3)
+            self.assertEqual(self.client.get(url).json['values'], {'radarr:34': ['1080p']})
+            files.assert_not_called()
+            history.assert_not_called()
+
+    @patch.object(keep.media_services, 'list_media')
+    def test_requested_by_me_uses_only_verified_links_and_does_not_grant_deletion(self, inventory):
+        self.grant()
+        inventory.return_value = [{'id': 34, 'tmdbId': 100, 'title': 'Visible', 'hasFile': True,
+                                   'rootFolderPath': '/mnt/synology/Movies'}]
+        snapshot = {'state': 'current', 'requests': [
+            {'user': 1, 'kind': 'movie', 'tmdb': 100, 'status': 2},
+            {'user': 2, 'kind': 'movie', 'tmdb': 100, 'status': 5}]}
+        with (patch.dict('os.environ', SEERR_URL='http://seerr', SEERR_API_KEY='private'),
+              patch.object(keep.seerr.Store, 'read', return_value=snapshot),
+              patch.object(keep.seerr.Store, 'identities', return_value={1: {'plex_id': '8'}}) as links):
+            html = self.client.get('/library').get_data(as_text=True)
+            self.assertIn('id="mine"', html)
+            self.assertIn('data-requested="true"', html)
+            links.return_value = {}
+            self.assertNotIn('id="mine"', self.client.get('/library').get_data(as_text=True))
+            links.return_value = {1: {'plex_id': '8'}}
+            with closing(keep.attribution_db()) as db, db:
+                db.execute("UPDATE user_profiles SET can_delete_any=0 WHERE plex_id='8'")
+            restricted = self.client.get('/library').get_data(as_text=True)
+            self.assertNotIn('id="mine"', restricted)
+            self.assertNotIn('data-title="Visible"', restricted)
+
     def grant(self):
         with closing(keep.attribution_db()) as db, db:
             db.execute("UPDATE user_profiles SET can_delete_media=1, can_delete_any=1 WHERE plex_id='8'")
