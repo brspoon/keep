@@ -66,7 +66,7 @@
           {% if item.badge %}<span class="library-status-badge {{ item.badge.state }}">{{ item.badge.state|capitalize }}</span>{% if item.badge.days is not none %}<span class="days-left-badge{{ ' keep-policy-badge indefinite' if item.badge.days == '∞' else '' }}" aria-label="{{ 'Kept indefinitely' if item.badge.days == '∞' else item.badge.days ~ ' days ' ~ ('until possible removal' if item.badge.state == 'leaving' else 'until Keep expires') }}">{{ '∞' if item.badge.days == '∞' else item.badge.days ~ 'd' }}</span>{% endif %}{% endif %}
         </div>
         <div class="card-body"><div class="title"><button class="title-details-name" type="button" data-details-url="/api/title-details/{{ item.service }}/{{ item.id }}" aria-haspopup="dialog">{{ item.title }}</button></div><div class="year">{{ item.year }}{% if item.episode_count is not none %} · {{ item.episode_count }} {{ 'episode' if item.episode_count == 1 else 'episodes' }}{% endif %} · {{ item.size }}</div>
-          {% if not item.badge %}<span class="library-estimate" hidden></span>{% endif %}
+          {% if not item.badge %}<span class="library-estimate"></span>{% endif %}
           {% if item.service == 'sonarr' and item.can_delete %}<button type="button" class="keep-button season-manage-button"
             data-item-id="{{ item.id }}" data-library-key="{{ item.library_key }}" data-title="{{ item.title }}"
             aria-label="Manage seasons for {{ item.title }}" aria-haspopup="dialog" aria-controls="season-dialog">Seasons</button>{% endif %}

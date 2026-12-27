@@ -106,7 +106,7 @@ function sortFixture(results, now = Date.now) {
   const frames=[], timers=[], events={}, message={textContent:''};
   const retry={hidden:true,addEventListener(name,fn){this[name]=fn;}};
   const sort={value:'title',closest:()=>null,focus(){this.focused=true;},addEventListener(name,fn){events[name]=fn;}};
-  const cards=['a','b'].map(mediaKey=>({dataset:{mediaKey,state:''},label:{hidden:true}}));
+  const cards=['a','b'].map(mediaKey=>({dataset:{mediaKey,state:''},label:{textContent:''}}));
   for (const card of cards) card.querySelector=()=>card.label;
   const grid={children:cards,querySelectorAll:()=>cards,contains:()=>false,
     append(card){cards.splice(cards.indexOf(card),1);cards.push(card);}};
@@ -162,7 +162,7 @@ test('failed date sort can retry without changing the selection or losing focus'
   assert.equal(f.order(),'ba');
   assert.match(f.cards[0].label.textContent,/May qualify/);
   f.choose('title');
-  assert.ok(f.cards.every(card=>card.label.hidden));
+  assert.ok(f.cards.every(card=>card.label.textContent===''));
 });
 
 test('a failed refresh leaves expired estimates out of the labels and sort order',async()=>{
@@ -170,12 +170,12 @@ test('a failed refresh leaves expired estimates out of the labels and sort order
   const f=sortFixture([ready,{state:'unavailable'}],()=>now);
   await f.choose('soonest');
   assert.equal(f.order(),'ba');
-  assert.ok(f.cards.every(card=>!card.label.hidden));
+  assert.ok(f.cards.every(card=>card.label.textContent.startsWith('May qualify')));
   now+=60000;
   await f.events.pageshow();
   assert.equal(f.retry.hidden,false);
   assert.equal(f.order(),'ab');
-  assert.ok(f.cards.every(card=>card.label.hidden));
+  assert.ok(f.cards.every(card=>card.label.textContent===''));
 });
 
 test('returning to alphabetical order hides retry',async()=>{
@@ -213,5 +213,23 @@ test('finishing a forecast does not replace a size sort or show estimates', asyn
   f.choose('large');
   await request;
   assert.equal(f.order(), 'ab');
-  assert.ok(f.cards.every(card => card.label.hidden));
+  assert.ok(f.cards.every(card => card.label.textContent === ''));
+});
+
+test('reversing date order reuses estimates and switching to size clears them', async () => {
+  const f = sortFixture([{state:'partial', dates:{a:20}}]);
+  await f.choose('soonest');
+  const [dated, missing] = f.cards;
+  assert.match(dated.label.textContent, /^May qualify /);
+  assert.equal(missing.label.textContent, '');
+  let writes = 0;
+  let text = dated.label.textContent;
+  Object.defineProperty(dated.label, 'textContent', {
+    get: () => text, set(value) { text = value; writes++; }
+  });
+  f.choose('latest');
+  assert.equal(writes, 0);
+  f.choose('large');
+  assert.equal(writes, 1);
+  assert.equal(text, '');
 });

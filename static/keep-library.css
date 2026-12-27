@@ -46,3 +46,6 @@
 #library-sort-retry { margin-top:6px; min-height:44px; padding:8px 14px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--text); cursor:pointer; }
 #library-sort-retry:hover { background:var(--surface-hover); }
 .library-estimate { margin-bottom:12px; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; }
+.library-estimate:empty { display:none; }
+/* The poster's aspect ratio reserves its space while offscreen artwork skips rendering. */
+.library-management-ui .poster-wrap { content-visibility:auto; }

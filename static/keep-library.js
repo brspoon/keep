@@ -78,6 +78,7 @@
     }
     function arrange() {
       const alphabetical = sort.value === 'title';
+      const showEstimates = byLeaving();
       const direction = sort.value === 'latest' ? -1 : 1;
       for (const grid of view.querySelectorAll('.grid')) {
         const cards = [...grid.querySelectorAll('.card')];
@@ -85,14 +86,15 @@
           const label = card.querySelector('.library-estimate');
           if (!label) continue;
           const estimate = dates[card.dataset.mediaKey];
-          const hidden = !byLeaving() || !Number.isFinite(estimate);
-          if (label.hidden !== hidden) label.hidden = hidden;
-          if (!label.hidden) label.textContent = `May qualify ${dateFormat.format(estimate * 1000)}`;
+          // Toggling hidden on thousands of labels stalls WebKit. Empty labels take no space.
+          const text = showEstimates && Number.isFinite(estimate)
+            ? `May qualify ${dateFormat.format(estimate * 1000)}` : '';
+          if (label.textContent !== text) label.textContent = text;
         }
         cards.sort((a, b) => {
           const tie = original.get(a) - original.get(b);
           if (alphabetical) return tie;
-          if (!byLeaving()) {
+          if (!showEstimates) {
             const x = a.dataset.bytes, y = b.dataset.bytes;
             if (!x || !y) return Boolean(y) - Boolean(x) || tie;
             return (sort.value === 'large' ? y - x : x - y) || tie;
