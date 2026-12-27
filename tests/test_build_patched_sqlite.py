@@ -138,6 +138,15 @@ class PatchedSqliteBuildTests(unittest.TestCase):
             for feature in ('FTS3', 'FTS4', 'FTS5', 'SESSION', 'PREUPDATE_HOOK', 'RTREE', 'GEOPOLY'):
                 self.assertIn('-DSQLITE_ENABLE_' + feature, command)
 
+    def test_installed_notice_attribution_matches_each_native_library(self):
+        notices = json.loads((build.ROOT / 'docs/licenses/os/manifest.json').read_bytes())
+        for arch in build.TARGETS:
+            expected = build.digest(build.json_bytes(build.expected_manifest(arch)))
+            rows = [row for notice in notices['notices'] for row in notice['provenance']
+                    if row.get('origin') == 'sqlite-overlay' and row['architecture'] == arch]
+            self.assertTrue(rows, arch)
+            self.assertEqual({row['replacement_manifest_sha256'] for row in rows}, {expected}, arch)
+
     def test_source_records_retain_both_original_upstream_archives(self):
         records = build.source_download_records()
         upstream = [row for row in records if row['role'] == 'upstream-source' and '/' not in row['path']]

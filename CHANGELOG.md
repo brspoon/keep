@@ -6,6 +6,7 @@
 - Convert a local account to Plex or switch someone who lost Plex access to a local account without losing their Keeps.
 - Set up email in Notifications, manage subscriptions in Users and review deliveries in Activity. Existing email subscriptions move to matching accounts.
 - After upgrading, follow the dots from the account menu to Admin. Items that need your attention include unmatched subscriptions and library folders Keep couldn’t match automatically.
+- Include security fixes for SQLite’s full-text search extension. No database changes are needed for these fixes.
 
 ## 2.36.1 — 2026-12-21
 

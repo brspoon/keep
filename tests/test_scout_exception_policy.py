@@ -103,8 +103,12 @@ class ScoutExceptionPolicyTests(unittest.TestCase):
         rules = [*policy['exceptions'].values(), *policy['grype_component_reviews'].values(),
                  *policy['grype_backport_reviews'].values(), *policy['scout_exceptions'].values(),
                  *policy['scout_component_reviews'].values()]
-        self.assertEqual(len(rules), 10)
-        self.assertEqual({rule['review']['reviewed_on'] for rule in rules}, {'2026-12-21'})
+        sqlite = [rule for rule in rules if rule.get('component') == 'sqlite']
+        original = [rule for rule in rules if rule not in sqlite]
+        self.assertEqual(len(original), 10)
+        self.assertEqual(len(sqlite), 5)
+        self.assertEqual({rule['review']['reviewed_on'] for rule in original}, {'2026-12-21'})
+        self.assertEqual({rule['review']['reviewed_on'] for rule in sqlite}, {'2026-12-27'})
         self.assertEqual(policy['scout_exceptions'][FINDING_ID]['severity'], 'HIGH')
         self.assertTrue(all(rule['review']['deadline'] == '2027-01-06' for rule in rules))
         matches = [{'vulnerability': {'id': finding, 'severity': {'CVE-2025-15367': 'Medium', 'CVE-2026-103995': 'Low', 'CVE-2026-116566': 'Medium', 'CVE-2026-147483': 'Medium'}[finding]},

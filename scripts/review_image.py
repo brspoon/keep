@@ -135,13 +135,17 @@ def grype_backport_deadlines(policy):
             raise ValueError('Invalid Grype backport ID')
         component = rule['component']
         scopes = rule['matches_by_arch']
-        if component not in {'openssl', 'python'} or set(scopes) != set(DIRECT):
+        packages = {'openssl': {'openssl', 'libcrypto3', 'libssl3'},
+                    'python': {'python-3.14'}, 'sqlite': {'sqlite-libs'}}
+        if component not in packages or set(scopes) != set(DIRECT):
             raise ValueError('Invalid Grype backport component or architecture')
         for rows in scopes.values():
             names = {row['package'] for row in rows}
-            allowed = {'openssl', 'libcrypto3', 'libssl3'} if component == 'openssl' else {'python-3.14'}
-            if names != allowed or len(names) != len(rows):
+            if names != packages[component] or len(names) != len(rows):
                 raise ValueError('Invalid Grype backport package set')
+        if component == 'sqlite' and (not rule.get('commits') or any(
+                not re.fullmatch('[a-f0-9]{40}', value) for value in rule['commits'])):
+            raise ValueError('Missing exact SQLite backport commits')
         files = rule.get('python_files', {})
         if bool(files) != (component == 'python') or any(
                 not re.fullmatch('[a-f0-9]{64}', value) for value in files.values()):
@@ -177,6 +181,15 @@ def grype_backport_identity(match, arch):
 def grype_backport_proof(rule, finding, inventory, arch, root):
     if not isinstance(inventory, dict):
         return False
+    if rule['component'] == 'sqlite':
+        from collect_package_sources import verify_sqlite_replacement
+        replacement = verify_sqlite_replacement(inventory, arch, root=root)
+        patches = (root / 'scripts/sqlite_security_patches.json').read_bytes()
+        if hashlib.sha256(patches).hexdigest() != replacement['manifest']['patch_manifest_sha256']:
+            return False
+        commits = [row['commit'] for row in json.loads(patches)['patches']
+                   if finding in row['advisories']]
+        return bool(commits) and commits == rule['commits']
     if rule['component'] == 'openssl':
         from collect_package_sources import verify_openssl_replacement
         replacement = verify_openssl_replacement(inventory, arch, root=root)
@@ -388,6 +401,9 @@ def assess(report, scout, evidence, policy, arch, today=None, *, inventory=None,
                 entry['reason'] = 'duplicate_backport_match'
             elif grype_backport_identity(match, arch) not in backport['matches_by_arch'][arch]:
                 entry['reason'] = 'backport_review_mismatch'
+            elif (backport['component'] == 'sqlite'
+                  and vulnerability.get('fix') != {'state': '', 'versions': []}):
+                entry['reason'] = 'sqlite_fix_metadata_changed'
             elif policy.get('require_zero_findings', False):
                 entry['reason'] = 'finding_not_permitted'
             elif today < datetime.date.fromisoformat(backport['review']['reviewed_on']):

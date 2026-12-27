@@ -1,21 +1,143 @@
 {
-  "schema": "keep-sqlite-patches-v1",
-  "upstream_version": "3.55.0",
-  "upstream_release": {
-    "tag": "version-3.55.0",
-    "commit": "65ceee7c97b1ec3db2c2e76a78f3c254abc1d473",
-    "fossil_source_id": "2026-12-07 14:18:39 c63252be05c68d554991a6c822b67595ea358916c16f2c27d1c611000e56a985"
-  },
   "fixes_in_upstream_release": [
     {
-      "id": "CVE-2026-119376",
       "commit": "d54522a5b832422ab893a1e9fa7a99ab314ea4e2",
-      "fossil_commit": "252c0b7bf5a727d29605672bb58e06c758173c276671df3e388a68294998b4d3"
+      "fossil_commit": "252c0b7bf5a727d29605672bb58e06c758173c276671df3e388a68294998b4d3",
+      "id": "CVE-2026-119376"
     }
   ],
-  "patches": [],
   "local_patches": [],
   "patched_files": {
-    "sqlite3.c": "d16663a4682aed21b2e595c68d94758b94c1efba655636093cf18f12b4c1df5a"
-  }
+    "sqlite3.c": "9c9af45342a86456219177104728aa0baa233af8d1ccbbe6c484116c197854a8"
+  },
+  "patches": [
+    {
+      "advisories": [
+        "CVE-2026-152923"
+      ],
+      "commit": "3504ed01978e059f6cdc1610d91e6ce77b59cd2b",
+      "edits": [
+        {
+          "after": "  iCsrId = sqlite3_value_int64(argv[0]);\n\n  pCsr = fts5CursorFromCsrid(pAux->pGlobal, iCsrId);\n  if( pCsr==0 \n   || pCsr->ePlan==0 \n   || pCsr->ePlan==FTS5_PLAN_SPECIAL \n   || CsrFlagTest(pCsr, FTS5CSR_EOF)\n  ){\n    fts5ResultError(context, \"no such cursor: %lld\", iCsrId);\n  }else{\n    sqlite3_vtab *pTab = pCsr->base.pVtab;\n",
+          "before": "  iCsrId = sqlite3_value_int64(argv[0]);\n\n  pCsr = fts5CursorFromCsrid(pAux->pGlobal, iCsrId);\n  if( pCsr==0 || (pCsr->ePlan==0 || pCsr->ePlan==FTS5_PLAN_SPECIAL) ){\n    fts5ResultError(context, \"no such cursor: %lld\", iCsrId);\n  }else{\n    sqlite3_vtab *pTab = pCsr->base.pVtab;\n",
+          "path": "ext/fts5/fts5_main.c"
+        }
+      ],
+      "fossil_commit": "c4b3ee0d699a02c2e4018d2880bb57eafb68418aa2ca33a1873bebc2e02bc7f5"
+    },
+    {
+      "advisories": [
+        "CVE-2026-154741"
+      ],
+      "commit": "028c36f0c9d947aae67fe00aa37b7464c6596d7a",
+      "edits": [
+        {
+          "after": "/* Size (int bytes) of an Fts5Sorter object with N indexes */\n#define SZ_FTS5SORTER(N) (offsetof(Fts5Sorter,nIdx)+((N+2)/2)*sizeof(i64))\n\n/*\n** Pointer type used with sqlite3_result_pointer() and sqlite3_value_pointer()\n** to pass FTS5 cursors to auxiliary functions.\n*/\n#define FTS5_CURSOR_PTR \"fts5cursor\"\n\n/*\n** Virtual-table cursor object.\n**\n",
+          "before": "/* Size (int bytes) of an Fts5Sorter object with N indexes */\n#define SZ_FTS5SORTER(N) (offsetof(Fts5Sorter,nIdx)+((N+2)/2)*sizeof(i64))\n\n/*\n** Virtual-table cursor object.\n**\n",
+          "path": "ext/fts5/fts5_main.c"
+        },
+        {
+          "after": "\n  Fts5Auxiliary *pAux;\n  Fts5Cursor *pCsr;\n\n  assert( argc>=1 );\n  pAux = (Fts5Auxiliary*)sqlite3_user_data(context);\n\n  pCsr = (Fts5Cursor*)sqlite3_value_pointer(argv[0], FTS5_CURSOR_PTR);\n  if( pCsr==0 || pCsr->ePlan==0 || pCsr->ePlan==FTS5_PLAN_SPECIAL ){\n    fts5ResultError(context, \"no such cursor\");\n  }else{\n    sqlite3_vtab *pTab = pCsr->base.pVtab;\n    assert( CsrFlagTest(pCsr, FTS5CSR_EOF)==0 );\n    fts5ApiInvoke(pAux, pCsr, context, argc-1, &argv[1]);\n    sqlite3_free(pTab->zErrMsg);\n    pTab->zErrMsg = 0;\n",
+          "before": "\n  Fts5Auxiliary *pAux;\n  Fts5Cursor *pCsr;\n  i64 iCsrId;\n\n  assert( argc>=1 );\n  pAux = (Fts5Auxiliary*)sqlite3_user_data(context);\n  iCsrId = sqlite3_value_int64(argv[0]);\n\n  pCsr = fts5CursorFromCsrid(pAux->pGlobal, iCsrId);\n  if( pCsr==0 \n   || pCsr->ePlan==0 \n   || pCsr->ePlan==FTS5_PLAN_SPECIAL \n   || CsrFlagTest(pCsr, FTS5CSR_EOF)\n  ){\n    fts5ResultError(context, \"no such cursor: %lld\", iCsrId);\n  }else{\n    sqlite3_vtab *pTab = pCsr->base.pVtab;\n    fts5ApiInvoke(pAux, pCsr, context, argc-1, &argv[1]);\n    sqlite3_free(pTab->zErrMsg);\n    pTab->zErrMsg = 0;\n",
+          "path": "ext/fts5/fts5_main.c"
+        },
+        {
+          "after": "\n  if( iCol==pConfig->nCol ){\n    /* User is requesting the value of the special column with the same name\n    ** as the table. Return a pointer to the cursor, using the pointer-passing\n    ** interface. SQL sees this value as NULL. It is only useful in that it \n    ** may be passed as the first argument to an FTS5 auxiliary function. A\n    ** pointer is used instead of an integer id so that SQL code cannot forge\n    ** a reference to some other cursor.  */\n    sqlite3_result_pointer(pCtx, (void*)pCsr, FTS5_CURSOR_PTR, 0);\n  }else if( iCol==pConfig->nCol+1 ){\n    /* The value of the \"rank\" column. */\n\n",
+          "before": "\n  if( iCol==pConfig->nCol ){\n    /* User is requesting the value of the special column with the same name\n    ** as the table. Return the cursor integer id number. This value is only\n    ** useful in that it may be passed as the first argument to an FTS5\n    ** auxiliary function.  */\n    sqlite3_result_int64(pCtx, pCsr->iCsrId);\n  }else if( iCol==pConfig->nCol+1 ){\n    /* The value of the \"rank\" column. */\n\n",
+          "path": "ext/fts5/fts5_main.c"
+        }
+      ],
+      "fossil_commit": "e9fd3210bcce206cb2f60f8f1a454517b86555f2127874c35eeb4559a37f66f5"
+    },
+    {
+      "advisories": [
+        "CVE-2026-154740",
+        "CVE-2026-154742"
+      ],
+      "commit": "2e21a28e8d6f579abceae3e995797a866e83356e",
+      "edits": [
+        {
+          "after": "      iOff = ((i64)iVal) << 32;\n      assert( iOff>=0 );\n      fts5FastGetVarint32(a, i, iVal);\n      if( iVal<2 || i>n ){\n        /* This is a corrupt record. The \"iVal<2\" case is a malformed\n        ** position. The \"i>n\" case is a column marker that is the last\n        ** thing in the position list, so that the two varints above were\n        ** read from the bytes that follow it (the next entry's rowid delta\n        ** and size, or buffer padding) instead of from this position list.\n        ** Either way, stop parsing the record here. */\n        *piOff = -1;\n        return 1;\n      }\n",
+          "before": "      iOff = ((i64)iVal) << 32;\n      assert( iOff>=0 );\n      fts5FastGetVarint32(a, i, iVal);\n      if( iVal<2 ){\n        /* This is a corrupt record. So stop parsing it here. */\n        *piOff = -1;\n        return 1;\n      }\n",
+          "path": "ext/fts5/fts5_buffer.c"
+        },
+        {
+          "after": "      int nTerm = 0;\n      int nList;\n      sqlite3Fts5HashScanNext(p->pHash);\n      /* Advancing the scan finalizes the size field of the position list\n      ** just stepped over (see sqlite3Fts5HashScanEntry()), so it can no\n      ** longer be appended to. Clear the bDelete flag here for the same\n      ** reason it is cleared in fts5SegIterHashInit(): to prevent a\n      ** subsequent write from appending to a finalized posting. */\n      p->bDelete = 0;\n      sqlite3Fts5HashScanEntry(p->pHash, &zTerm, &nTerm, &pList, &nList);\n      if( pList==0 ) goto next_none_eof;\n      pIter->pLeaf->p = (u8*)pList;\n",
+          "before": "      int nTerm = 0;\n      int nList;\n      sqlite3Fts5HashScanNext(p->pHash);\n      sqlite3Fts5HashScanEntry(p->pHash, &zTerm, &nTerm, &pList, &nList);\n      if( pList==0 ) goto next_none_eof;\n      pIter->pLeaf->p = (u8*)pList;\n",
+          "path": "ext/fts5/fts5_index.c"
+        },
+        {
+          "after": "    assert( (pIter->flags & FTS5_SEGITER_ONETERM) || pbNewTerm );\n    if( 0==(pIter->flags & FTS5_SEGITER_ONETERM) ){\n      sqlite3Fts5HashScanNext(p->pHash);\n      /* See the comment on the same assignment in fts5SegIterNext_None(). */\n      p->bDelete = 0;\n      sqlite3Fts5HashScanEntry(p->pHash, &zTerm, &nTerm, &pList, &nList);\n    }\n    if( pList==0 ){\n",
+          "before": "    assert( (pIter->flags & FTS5_SEGITER_ONETERM) || pbNewTerm );\n    if( 0==(pIter->flags & FTS5_SEGITER_ONETERM) ){\n      sqlite3Fts5HashScanNext(p->pHash);\n      sqlite3Fts5HashScanEntry(p->pHash, &zTerm, &nTerm, &pList, &nList);\n    }\n    if( pList==0 ){\n",
+          "path": "ext/fts5/fts5_index.c"
+        }
+      ],
+      "fossil_commit": "89c3edfb3a112e136e1d5e1fc5f15d2e46bd59b6ec8d066af217734ab075bc02"
+    },
+    {
+      "advisories": [
+        "CVE-2026-154739"
+      ],
+      "commit": "2f98790dd224128726c92a5771334d50fbab5f3a",
+      "edits": [
+        {
+          "after": "    if( pgsz<32 || pgsz>FTS5_MAX_PAGE_SIZE ){\n      bBadkey = 1;\n    }else{\n      /* In practice, a leaf page may be larger than the configured maximum\n      ** size by up to 14 bytes - a rowid varint (9 bytes) followed by a\n      ** position-list size varint (5 bytes). Because the size of the leaf is\n      ** stored in an unsigned 16-bit field, the configured size must be\n      ** small enough that this cannot overflow. FTS5_DATA_PADDING is the\n      ** number of bytes by which leaf buffers are over-allocated to allow\n      ** for the same thing.  */\n      pConfig->pgsz = MIN(pgsz, (0xFFFF - FTS5_DATA_PADDING));\n    }\n  }\n\n",
+          "before": "    if( pgsz<32 || pgsz>FTS5_MAX_PAGE_SIZE ){\n      bBadkey = 1;\n    }else{\n      pConfig->pgsz = pgsz;\n    }\n  }\n\n",
+          "path": "ext/fts5/fts5_config.c"
+        },
+        {
+          "after": "        if( bMatch==0 ) break;\n      }else{\n        Fts5IndexIter *pIter = pPhrase->aTerm[0].pIter;\n        Fts5Buffer *pBuf = &pPhrase->poslist;\n\n        /* Add zero padding following the position list, so that decoding a\n        ** corrupt list that ends with a truncated varint does not read past\n        ** the end of the buffer.  */\n        pBuf->n = 0;\n        if( 0==fts5BufferGrow(&rc, pBuf, pIter->nData+FTS5_DATA_ZERO_PADDING) ){\n          fts5BufferSet(&rc, pBuf, pIter->nData, pIter->pData);\n          memset(&pBuf->p[pBuf->n], 0, FTS5_DATA_ZERO_PADDING);\n        }\n      }\n    }\n\n",
+          "before": "        if( bMatch==0 ) break;\n      }else{\n        Fts5IndexIter *pIter = pPhrase->aTerm[0].pIter;\n        fts5BufferSet(&rc, &pPhrase->poslist, pIter->nData, pIter->pData);\n      }\n    }\n\n",
+          "path": "ext/fts5/fts5_expr.c"
+        },
+        {
+          "after": "#endif\n\n\ntypedef struct Fts5Data Fts5Data;\ntypedef struct Fts5DlidxIter Fts5DlidxIter;\ntypedef struct Fts5DlidxLvl Fts5DlidxLvl;\n",
+          "before": "#endif\n\n\n/*\n** Each time a blob is read from the %_data table, it is padded with this\n** many zero bytes. This makes it easier to decode the various record formats\n** without overreading if the records are corrupt.\n*/\n#define FTS5_DATA_ZERO_PADDING 8\n#define FTS5_DATA_PADDING 20\n\ntypedef struct Fts5Data Fts5Data;\ntypedef struct Fts5DlidxIter Fts5DlidxIter;\ntypedef struct Fts5DlidxLvl Fts5DlidxLvl;\n",
+          "path": "ext/fts5/fts5_index.c"
+        },
+        {
+          "after": "\n  /* Set the szLeaf header field. */\n  assert( 0==fts5GetU16(&pPage->buf.p[2]) );\n  assert_nc( pPage->buf.n<=0xFFFF );\n  fts5PutU16(&pPage->buf.p[2], (u16)pPage->buf.n);\n\n  if( pWriter->bFirstTermInPage ){\n",
+          "before": "\n  /* Set the szLeaf header field. */\n  assert( 0==fts5GetU16(&pPage->buf.p[2]) );\n  fts5PutU16(&pPage->buf.p[2], (u16)pPage->buf.n);\n\n  if( pWriter->bFirstTermInPage ){\n",
+          "path": "ext/fts5/fts5_index.c"
+        },
+        {
+          "after": "** field that occurs at the start of each leaf page (see fts5_index.c). */\n#define FTS5_MAX_TOKEN_SIZE 32768\n\n/*\n** Each time a blob is read from the %_data table, it is padded with this\n** many zero bytes. This makes it easier to decode the various record formats\n** without overreading if the records are corrupt.\n*/\n#define FTS5_DATA_ZERO_PADDING 8\n#define FTS5_DATA_PADDING 20\n\n/*\n** Maximum number of prefix indexes on single FTS5 table. This must be\n** less than 32. If it is set to anything large than that, an #error\n",
+          "before": "** field that occurs at the start of each leaf page (see fts5_index.c). */\n#define FTS5_MAX_TOKEN_SIZE 32768\n\n/*\n** Maximum number of prefix indexes on single FTS5 table. This must be\n** less than 32. If it is set to anything large than that, an #error\n",
+          "path": "ext/fts5/fts5Int.h"
+        }
+      ],
+      "fossil_commit": "bbbd431a20ffcc90d52cffd1e35eff7eeaef507b686aba88b1374b610bfd6377"
+    },
+    {
+      "advisories": [
+        "CVE-2026-154740"
+      ],
+      "commit": "152da2a6123ffc311ffdf24a843fe0f3360a43c0",
+      "edits": [
+        {
+          "after": "\n/* #include \"fts5Int.h\" */\n\nstatic int sqlite3Fts5BufferSize(int *pRc, Fts5Buffer *pBuf, u64 nByte){\n  if( (u64)pBuf->nSpace<nByte ){\n    u64 nNew = pBuf->nSpace ? pBuf->nSpace : 64;\n    u8 *pNew;\n    while( nNew<nByte ){\n",
+          "before": "\n/* #include \"fts5Int.h\" */\n\nstatic int sqlite3Fts5BufferSize(int *pRc, Fts5Buffer *pBuf, u32 nByte){\n  if( (u32)pBuf->nSpace<nByte ){\n    u64 nNew = pBuf->nSpace ? pBuf->nSpace : 64;\n    u8 *pNew;\n    while( nNew<nByte ){\n",
+          "path": "ext/fts5/fts5_buffer.c"
+        },
+        {
+          "after": "  PrefixMerger aMerger[FTS5_MERGE_NLIST];\n  PrefixMerger *pHead = 0;\n  int i;\n  i64 nOut = 0;\n  Fts5Buffer out = {0, 0, 0};\n  Fts5Buffer tmp = {0, 0, 0};\n  i64 iLastRowid = 0;\n",
+          "before": "  PrefixMerger aMerger[FTS5_MERGE_NLIST];\n  PrefixMerger *pHead = 0;\n  int i;\n  int nOut = 0;\n  Fts5Buffer out = {0, 0, 0};\n  Fts5Buffer tmp = {0, 0, 0};\n  i64 iLastRowid = 0;\n",
+          "path": "ext/fts5/fts5_index.c"
+        },
+        {
+          "after": "  int nSpace;\n};\n\nstatic int sqlite3Fts5BufferSize(int*, Fts5Buffer*, u64);\nstatic void sqlite3Fts5BufferAppendVarint(int*, Fts5Buffer*, i64);\nstatic void sqlite3Fts5BufferAppendBlob(int*, Fts5Buffer*, u32, const u8*);\nstatic void sqlite3Fts5BufferAppendString(int *, Fts5Buffer*, const char*);\n",
+          "before": "  int nSpace;\n};\n\nstatic int sqlite3Fts5BufferSize(int*, Fts5Buffer*, u32);\nstatic void sqlite3Fts5BufferAppendVarint(int*, Fts5Buffer*, i64);\nstatic void sqlite3Fts5BufferAppendBlob(int*, Fts5Buffer*, u32, const u8*);\nstatic void sqlite3Fts5BufferAppendString(int *, Fts5Buffer*, const char*);\n",
+          "path": "ext/fts5/fts5Int.h"
+        }
+      ],
+      "fossil_commit": "238ccea25a1e7c3aa83ffdb6897d0303d523cd16fdc147729dd087bbde6e4bf7"
+    }
+  ],
+  "schema": "keep-sqlite-patches-v1",
+  "upstream_release": {
+    "commit": "65ceee7c97b1ec3db2c2e76a78f3c254abc1d473",
+    "fossil_source_id": "2026-12-07 14:18:39 c63252be05c68d554991a6c822b67595ea358916c16f2c27d1c611000e56a985",
+    "tag": "version-3.55.0"
+  },
+  "upstream_version": "3.55.0"
 }

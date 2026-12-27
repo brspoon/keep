@@ -40,7 +40,7 @@ ALIAS = 'libsqlite3.so.0'
 VENDOR_LIBRARY = '/usr/lib/libsqlite3.so.3.55.0'
 BUILD_SCRIPT = 'scripts/build_patched_sqlite.py'
 PATCH_PATH = 'scripts/sqlite_security_patches.json'
-BUILD_IDENTITY = 'keep-sqlite-3.55.0-library-v1'
+BUILD_IDENTITY = 'keep-sqlite-3.55.0-fts5-v1'
 UPSTREAM_VERSION = '3.55.0'
 SOURCE_ID = '2026-12-07 14:18:39 c63252be05c68d554991a6c822b67595ea358916c16f2c27d1c611000e56a985'
 UPSTREAM_RELEASE = {'tag': 'version-3.55.0', 'commit': '65ceee7c97b1ec3db2c2e76a78f3c254abc1d473',
@@ -53,7 +53,8 @@ PREFERRED_SOURCE_SHA256 = '253298b330bb5c78035db3334610b7aad3f03f92f6079a667ab22
 PREFERRED_SOURCE_SHA512 = 'baa5202363cce1f38c90f9671487191c173e95e3dd0bcf2dacb5238cf1bc031d1846d9ad6a80f368dddbd06bf61ee7f409e284cd63fdc368d402a27145f50bf9'
 RECIPE_URL = 'https://raw.githubusercontent.com/alpinelinux/aports/2a17a7ad24d892cd4af0fd9f061d4b558cd49a45/main/sqlite/APKBUILD'
 RECIPE_SHA256 = '3f65408eda3d485cdd0f673aecda1a04634791cbc09e9e39206a125dcd73f391'
-PATCH_SHA256 = 'e2dbe88232966f8b3a2db1715209e91bbb2b5376e33c46e583a879721d45bafa'
+PATCH_SHA256 = '0e7ae780a83a5a37014587fa5ca1a7320983f6d67a7952d0b73a87251b2c8601'
+PATCHED_SHA256 = '9c9af45342a86456219177104728aa0baa233af8d1ccbbe6c484116c197854a8'
 AMALGAMATION_SHA256 = 'd16663a4682aed21b2e595c68d94758b94c1efba655636093cf18f12b4c1df5a'
 AMALGAMATION_SHA3_256 = '0ec0baba5c3f7d2a1b50193495f90d4336bf218d7d10ee29af0c7dedf16d3156'
 BUILD_IMAGE = 'dhi.io/python:3.14-alpine3.24-dev@sha256:b718c87cdd7bb7dc88d6bbe347f81123b9cf6f2dac6eec6d4828c2cd8262582d'
@@ -154,7 +155,7 @@ def immutable_spec():
             'apk_sha256': {'amd64': 'fe362008f747976163fef057d47ae5560836abb8c4baa742f7447b3053f496d3',
                 'arm64': '47956ca05a5c48405bfc65f12f7354ccc13e2eebc0410c350cc92ffc10fd1ba1'}},
         'patch_manifest': {'path': PATCH_PATH, 'sha256': PATCH_SHA256},
-        'patched_files': {'sqlite3.c': AMALGAMATION_SHA256}, 'build_script': BUILD_SCRIPT,
+        'patched_files': {'sqlite3.c': PATCHED_SHA256}, 'build_script': BUILD_SCRIPT,
         'fortify_headers': fortify.reviewed_spec(),
         'fortify_helper': {'path': 'scripts/fortify_header_sources.py', 'sha256': FORTIFY_HELPER_SHA256},
         'cpp_packages': cpp.reviewed_spec(),
@@ -201,7 +202,7 @@ def source_replay_record():
     return {'schema': 'keep-sqlite-source-replay-v1', 'identity': BUILD_IDENTITY,
         'upstream_release': dict(UPSTREAM_RELEASE), 'source_sha256': SOURCE_SHA256,
         'preferred_source_sha256': PREFERRED_SOURCE_SHA256, 'vendor_recipe_sha256': RECIPE_SHA256,
-        'patch_manifest_sha256': PATCH_SHA256, 'patched_files': {'sqlite3.c': AMALGAMATION_SHA256},
+        'patch_manifest_sha256': PATCH_SHA256, 'patched_files': {'sqlite3.c': PATCHED_SHA256},
         'fortify_headers': fortify.reviewed_spec(), 'cpp_packages': cpp.reviewed_spec(),
         'build_tools': build_tools.reviewed_spec()}
 
@@ -288,13 +289,27 @@ def source_members(body):
     require(bool(files), 'Empty SQLite source archive')
     return files
 
+def apply_backports(source, patch):
+    """Replay only the reviewed FTS5 edits, including amalgamation linkage."""
+    checked(json_bytes(patch), PATCH_SHA256, 'SQLite backport metadata')
+    for change in patch['patches']:
+        for edit in change['edits']:
+            before, after = edit['before'].encode(), edit['after'].encode()
+            require(before and before != after and source.count(before) == 1,
+                    'Missing or ambiguous SQLite backport context')
+            source = source.replace(before, after, 1)
+    return checked(source, PATCHED_SHA256, 'Backported SQLite amalgamation')
+
+
 def verify_sources(files, preferred, patch):
+    require(isinstance(patch.get('patches'), list) and len(patch['patches']) == 5,
+            'Incomplete SQLite FTS5 backports')
     require(patch == {'schema': 'keep-sqlite-patches-v1', 'upstream_version': UPSTREAM_VERSION,
         'upstream_release': UPSTREAM_RELEASE, 'fixes_in_upstream_release': [{'id': 'CVE-2026-119376',
             'commit': 'd54522a5b832422ab893a1e9fa7a99ab314ea4e2',
             'fossil_commit': '252c0b7bf5a727d29605672bb58e06c758173c276671df3e388a68294998b4d3'}],
-        'patches': [], 'local_patches': [], 'patched_files': {'sqlite3.c': AMALGAMATION_SHA256}},
-        'SQLite patch manifest differs from official unmodified release')
+        'patches': patch['patches'], 'local_patches': [], 'patched_files': {'sqlite3.c': PATCHED_SHA256}},
+        'SQLite backport manifest does not match the pinned release')
     require('sqlite3.c' in files and 'sqlite3.h' in files, 'Missing SQLite amalgamation')
     amalgamation = checked(files['sqlite3.c'][0], AMALGAMATION_SHA256, 'SQLite amalgamation')
     require(hashlib.sha3_256(amalgamation).hexdigest() == AMALGAMATION_SHA3_256
@@ -314,6 +329,7 @@ def verify_sources(files, preferred, patch):
         require(member('manifest.uuid', 128).decode().strip() == SOURCE_ID.rsplit(' ', 1)[1],
                 'SQLite preferred-source Fossil identity differs')
         license_body = member('LICENSE.md', 128 * 1024)
+    files['sqlite3.c'] = (apply_backports(amalgamation, patch), files['sqlite3.c'][1])
     return license_body
 
 def replay_sources(output, *, root=ROOT, lock_path=None, fetch=download):

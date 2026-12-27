@@ -50,7 +50,7 @@
     ]
   },
   "build_script": "scripts/build_patched_sqlite.py",
-  "build_script_sha256": "097e589c8091c46f28ca0ca275b07afd0b34236f58d1d7447c9da07d04f1214e",
+  "build_script_sha256": "c4a402ceb1f2594079df13e68addfbc4c64f48afcf6212991b9844d9a15f1b43",
   "build_tools": {
     "installation": "build-only-offline-apk",
     "packages": {
@@ -531,8 +531,8 @@
     "version": "15.2.0-r7"
   },
   "expected_library_sha256": {
-    "amd64": "f9263197ddeb751f6df78e1f6314147511ea0e7f48a0aaee563ddd48061b859b",
-    "arm64": "b4ce8cda5475f6ec4a7e7b550c33be95c75bb5bc57ab8efaa0b8b6e98f86cff9"
+    "amd64": "4495db27d7ecc70ea7b4fdfd42af965ea5fbbfe71188e02f06d5cd4799f3c695",
+    "arm64": "d6c4341ccf07450332950a37fccad87858a15de7dc628901128e4b695ab50180"
   },
   "expected_vendor_library_sha256": {
     "amd64": "877575858425df7d113db08c2b77f1c953904e7d4b7d91e2b4c7fde453050d3c",
@@ -608,17 +608,17 @@
     "path": "scripts/fortify_header_sources.py",
     "sha256": "931dee2acb84af6bb7f18f5eb0bd8e46c931c954d6e96e3e1a27ae8cb44b66e0"
   },
-  "identity": "keep-sqlite-3.55.0-library-v1",
+  "identity": "keep-sqlite-3.55.0-fts5-v1",
   "library": {
     "path": "/usr/lib/libsqlite3.so.3.55.0",
     "soname": "libsqlite3.so.0"
   },
   "patch_manifest": {
     "path": "scripts/sqlite_security_patches.json",
-    "sha256": "e2dbe88232966f8b3a2db1715209e91bbb2b5376e33c46e583a879721d45bafa"
+    "sha256": "0e7ae780a83a5a37014587fa5ca1a7320983f6d67a7952d0b73a87251b2c8601"
   },
   "patched_files": {
-    "sqlite3.c": "d16663a4682aed21b2e595c68d94758b94c1efba655636093cf18f12b4c1df5a"
+    "sqlite3.c": "9c9af45342a86456219177104728aa0baa233af8d1ccbbe6c484116c197854a8"
   },
   "preferred_source": {
     "sha256": "253298b330bb5c78035db3334610b7aad3f03f92f6079a667ab22d58e3c91a8f",

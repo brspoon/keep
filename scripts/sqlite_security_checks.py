@@ -19,7 +19,7 @@ COLLATE_COUNT = 256
 MAXIMUM_SECONDS = 12
 MAXIMUM_OUTPUT_BYTES = 4096
 PROBES = ('collate_depth_raw', 'collate_depth_quoted', 'collate_view_reparse',
-          'collation_controls', 'transaction_rollback', 'wal', 'backup_integrity')
+          'collation_controls', 'transaction_rollback', 'wal', 'backup_integrity', 'fts5_controls')
 
 
 def require(condition, message):
@@ -121,8 +121,23 @@ def exercise_database_controls(directory):
                     'SQLite backup or integrity control failed')
 
 
+def exercise_fts5():
+    import sqlite3
+    with closing(sqlite3.connect(':memory:')) as database:
+        database.execute("CREATE VIRTUAL TABLE titles USING fts5(title, prefix='2 3')")
+        database.executemany('INSERT INTO titles VALUES (?)', [('Blue Planet',), ('Blue Moon',)])
+        query = 'SELECT title FROM titles WHERE titles MATCH ? ORDER BY rowid'
+        require(database.execute(query, ('blu*',)).fetchall() == [('Blue Planet',), ('Blue Moon',)],
+                'SQLite FTS5 prefix search failed')
+        database.commit()
+        database.execute("INSERT INTO titles(titles) VALUES ('integrity-check')")
+        require(database.execute(query, ('"blue moon"',)).fetchall() == [('Blue Moon',)],
+                'SQLite FTS5 phrase search failed')
+
+
 def _exercise():
     exercise_collate_depth()
+    exercise_fts5()
     with tempfile.TemporaryDirectory(prefix='keep-sqlite-probes-') as directory:
         exercise_view_reparse(directory)
         exercise_database_controls(directory)
