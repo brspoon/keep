@@ -3426,6 +3426,7 @@ def home():
     </style>
 <link rel="stylesheet" href="/static/keep-ui.css?v={{ app_version }}">
 <script defer src="/static/keep-toast.js?v={{ app_version }}"></script>
+<script defer src="/static/keep-storage.js?v={{ app_version }}"></script>
 <script defer src="/static/keep-interactions.js?v={{ app_version }}"></script>
 <script defer src="/static/keep-duration.js?v={{ app_version }}"></script>
 <style>
@@ -3483,13 +3484,15 @@ def home():
                             {{ collection.name }}
                         {% endif %}
                     </h2>
-                    <span class="count">{{ collection["items"]|length }}</span>
+                    <span class="storage"><span><span class="count">{{ collection["items"]|length }}</span>
+                        <span class="unit">{{ 'title' if collection["items"]|length == 1 else 'titles' }}</span></span>
+                        <i aria-hidden="true"></i><strong>Checking size…</strong></span>
                 </div>
 
                 {% if collection["items"] %}
                 <div class="grid">
                     {% for item in collection["items"] %}
-                    <article class="card" data-title="{{ item.mediaData.title or 'Untitled' }}"{% if is_kept_view %} data-kept-by-viewer="{{ 'true' if item.kept_by_viewer else 'false' }}"{% endif %}>
+                    <article class="card" data-plex-id="{{ item.mediaServerId }}" data-title="{{ item.mediaData.title or 'Untitled' }}"{% if is_kept_view %} data-kept-by-viewer="{{ 'true' if item.kept_by_viewer else 'false' }}"{% endif %}>
                         <div class="poster-wrap{% if not item.image_path %} poster-unavailable{% endif %}">
                             <button class="title-details-trigger" type="button" data-details-url="{{ url_for('get_title_details', source='kept' if is_kept_view else 'leaving', item_id=item.mediaServerId, collection=collection.id) }}" aria-label="Details for {{ item.mediaData.title }}" aria-haspopup="dialog"></button>
                             <span class="poster-placeholder" aria-hidden="true"><span>Artwork unavailable</span></span>
@@ -3648,6 +3651,7 @@ def home():
         let countsGeneration = 0;
 
         const mediaSearch = document.getElementById("media-search");
+        let browseSizes = null;
         const searchClear = document.getElementById("search-clear");
         const searchStatus = document.getElementById("search-status");
         const searchEmpty = document.getElementById("search-empty");
@@ -3667,7 +3671,7 @@ def home():
             let totalMatches = 0;
             document.querySelectorAll(".media-view section").forEach((section) => {
                 const cards = [...section.querySelectorAll(".card")];
-                let sectionMatches = 0;
+                let sectionMatches = 0, bytes = 0;
                 cards.forEach((card) => {
                     const title = card.querySelector(".title")?.textContent || "";
                     const year = card.querySelector(".year")?.textContent || "";
@@ -3675,7 +3679,10 @@ def home():
                     const matchesScope = !myKeeps || card.dataset.keptByViewer === "true";
                     const matches = matchesSearch && matchesScope;
                     card.hidden = !matches;
-                    if (matches) sectionMatches += 1;
+                    if (matches) {
+                        sectionMatches += 1;
+                        if (browseSizes) bytes += browseSizes[card.dataset.plexId] ?? NaN;
+                    }
                 });
                 section.hidden = sectionMatches === 0;
                 sectionLinks.forEach((link) => {
@@ -3683,6 +3690,7 @@ def home():
                 });
                 const count = section.querySelector(".count");
                 if (count) count.textContent = filtering ? sectionMatches : cards.length;
+                if (browseSizes) window.KeepStorage?.heading(section, sectionMatches, bytes);
                 totalMatches += sectionMatches;
             });
             if (sectionNav) sectionNav.hidden = sectionLinks.filter((link) => !link.hidden).length < 2;
@@ -3752,6 +3760,19 @@ def home():
                 if (countsRequest === controller) countsRequest = null;
             }
         }
+
+        window.addEventListener("pageshow", async () => {
+            if (!document.querySelector(".media-view .card")) return;
+            try {
+                const response = await fetch("/api/browse/storage/{{ 'kept' if is_kept_view else 'leaving' }}",
+                    {cache:"no-store"});
+                if (!response.ok || response.redirected) throw new Error();
+                browseSizes = (await response.json()).sizes || {};
+            } catch {
+                browseSizes = {};
+            }
+            applyMediaSearch();
+        });
 
         setInterval(refreshCounts, 30000);
         document.addEventListener("visibilitychange", () => {
@@ -4601,6 +4622,19 @@ def library_forecasts():
     dates = job.result()
     visible = {f'{row[0]}:{row[1]}': dates[row] for row in inputs if row in dates}
     return reply('ready' if len(visible) == len(inputs) else 'partial', visible)
+
+
+@app.get('/api/browse/storage/<view>')
+def browse_storage(view):
+    if view not in ('leaving', 'kept'):
+        return '', 404
+    leaving, kept = browse_lists()
+    visible = kept if view == 'kept' else leaving
+    keys = {str(item.get('mediaServerId')) for group in visible.values() for item in group}
+    sizes = plex_watch_history.browse_sizes(connection_value, keys, time.monotonic() + 15)
+    response = jsonify(sizes=sizes)
+    response.headers['Cache-Control'] = 'private, no-store'
+    return response
 
 
 @app.get("/library")

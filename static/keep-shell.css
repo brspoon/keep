@@ -547,3 +547,14 @@ dialog.season-dialog .season-footer {
   .admin-ui .user-editor .account-actions { grid-template-columns:1fr; }
   .admin-ui .local-draft .user-save-row button { flex:1 1 100%; }
 }
+
+/* Library totals follow the visible titles in each section. */
+.library-ui .media-view .section-header {display:flex;align-items:center;flex-wrap:wrap;column-gap:14px;row-gap:4px;margin:0 0 14px}
+.library-ui .media-view .storage {display:inline-flex;align-items:center;gap:9px;color:var(--muted);font-size:14px;font-weight:500;line-height:1.45;white-space:nowrap;font-variant-numeric:tabular-nums}
+.storage strong {font-weight:620;color:var(--text)}
+.storage i {height:3px;width:3px;border-radius:50%;background:var(--muted);opacity:.72}
+@media(max-width:760px){
+  .library-ui .media-view .section-header {column-gap:12px;margin:0 0 12px}
+  .library-ui .media-view .storage{font-size:13px;gap:8px}
+}
+.library-ui .media-view .section-header .storage .count {display:inline;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit}

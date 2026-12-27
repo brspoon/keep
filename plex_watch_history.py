@@ -1,6 +1,8 @@
-"""Read Plex forecast inputs. Keep only counts and timestamps during a sort."""
+"""Read Plex metadata and aggregate history without retaining playback records."""
 import time
 from urllib.parse import urlencode
+
+import requests
 
 from leaving_forecast import ForecastUnavailable, _get_json, _positive_identifier
 
@@ -136,3 +138,56 @@ def inputs(settings, plex_id, kind, fields, snapshot=None):
         values['plex_episodes'] = len(episodes.intersection(events))
         values['plex_plays'] = sum(events[leaf][0] for leaf in episodes if leaf in events)
     return values
+
+
+def _part_bytes(rows):
+    """A multi-episode file can occur on several Plex episode records."""
+    parts = {}
+    for row in rows:
+        if not row.get('Media'):
+            raise ForecastUnavailable('Missing Plex media')
+        for media in row['Media']:
+            if not media.get('Part'):
+                raise ForecastUnavailable('Missing Plex file')
+            for part in media['Part']:
+                identity = part.get('file') or _number(part.get('id'), positive=True)
+                size = _number(part.get('size'))
+                if parts.setdefault(identity, size) != size:
+                    raise ForecastUnavailable('Conflicting file sizes')
+    if not parts:
+        raise ForecastUnavailable('No files')
+    return sum(parts.values())
+
+
+def browse_sizes(settings, keys, deadline):
+    """Resolve visible movie and show IDs in batches, without exposing file paths."""
+    result = {}
+    shows = []
+    ids = sorted({key for key in keys if _positive_identifier(key) == key})
+    for start in range(0, len(ids), 32):
+        batch = ids[start:start + 32]
+        try:
+            rows = list(_pages(settings, '/library/metadata/' + ','.join(batch), {}, deadline))
+        except (ValueError, requests.RequestException):
+            continue
+        for row in rows:
+            key = str(row.get('ratingKey'))
+            if key not in batch:
+                continue
+            if row.get('type') == 'show':
+                shows.append(key)
+            elif row.get('type') == 'movie':
+                try:
+                    result[key] = _part_bytes([row])
+                except (TypeError, AttributeError, ValueError):
+                    pass
+    for key in shows:
+        if time.monotonic() >= deadline:
+            break
+        try:
+            rows = list(_pages(settings, f'/library/metadata/{key}/allLeaves', {}, deadline))
+            if all(row.get('type') == 'episode' and str(row.get('grandparentRatingKey')) == key for row in rows):
+                result[key] = _part_bytes(rows)
+        except (TypeError, AttributeError, ValueError, requests.RequestException):
+            continue
+    return result
