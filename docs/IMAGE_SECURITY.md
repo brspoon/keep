@@ -1,5 +1,27 @@
 # Image security
 
+## Keep 2.37.0
+
+Keep applies five upstream FTS5 changes to the official SQLite 3.55.0
+amalgamation. The [patch manifest](../scripts/sqlite_security_patches.json)
+records each Git and Fossil revision and the exact source edits, including
+the follow-up for CVE-2026-154740. The [build lock](sqlite-build.json)
+pins the patched source and separate amd64 and arm64 library hashes.
+The original Alpine package signature covers the input package only.
+
+Grype still sees the installed `sqlite-libs` 3.55.0-r0 package record.
+The [review](image-exceptions.json) covers CVE-2026-152923 and
+CVE-2026-154739 through CVE-2026-154742. It expires at the end of
+January 6, 2027 UTC. It requires the exact per-platform matches from
+[validation 377](https://github.com/brspoon/keep/actions/runs/52146857847),
+the corresponding commits, image identity and qualified replacement
+library. Native checks verify the loaded library and exercise FTS5 search
+and index integrity. Scanner reports remain unmodified.
+
+Recheck SQLite releases and signed Alpine packages before renewal.
+Remove the patches once the chosen source includes all fixes, then
+requalify both architectures and retire the reviews as the scans clear.
+
 ## Keep 2.31.3
 
 Keep backports [CPython’s response framing fix](https://github.com/python/cpython/commit/03cc8bb1ea4d62d069124cebba437e2c7145021c)

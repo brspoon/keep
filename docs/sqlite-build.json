@@ -531,8 +531,8 @@
     "version": "15.2.0-r7"
   },
   "expected_library_sha256": {
-    "amd64": null,
-    "arm64": null
+    "amd64": "4495db27d7ecc70ea7b4fdfd42af965ea5fbbfe71188e02f06d5cd4799f3c695",
+    "arm64": "d6c4341ccf07450332950a37fccad87858a15de7dc628901128e4b695ab50180"
   },
   "expected_vendor_library_sha256": {
     "amd64": "877575858425df7d113db08c2b77f1c953904e7d4b7d91e2b4c7fde453050d3c",

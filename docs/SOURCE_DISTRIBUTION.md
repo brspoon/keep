@@ -468,3 +468,9 @@ native APK metadata and RSA proof. Keep's hardened library and toolchain retain
 their separate source/build records. Vendor-signature coverage must not be
 attributed to the custom library. Original DHI SQLite source-image bindings and
 full notices remain in the earlier-layer materials.
+
+For 2.37.0 the SQLite overlay retains the [FTS5 patch manifest](../scripts/sqlite_security_patches.json)
+and [build lock](sqlite-build.json). Replay checks the original 3.55.0
+archives before applying the edits and verifies the resulting `sqlite3.c`
+against its own hash. Keep both the original archives and the patch inputs
+when reproducing the library.
