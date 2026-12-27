@@ -1,7 +1,10 @@
-<div id="applied" hidden></div>
-<div id="shade" hidden></div>
+<div id="filter-summary">
+  <div id="applied" hidden></div>
+  <div id="search-status" class="search-status" aria-live="polite"></div>
+</div>
+<div id="shade" data-no-pull-refresh hidden></div>
 <div id="filter-feedback" hidden><span role="status"></span> <button id="filter-retry" hidden>Try again</button></div>
-<div id="filters" aria-labelledby="filter-title" role="region" hidden>
+<div id="filters" aria-labelledby="filter-title" role="region" data-no-pull-refresh hidden>
   <div class="sheet-title"><h2 id="filter-title">Filters</h2><button class="x" id="dismiss" aria-label="Close filters">×</button></div>
   <div class="filter-body">
     <div class="group status" role="group" aria-labelledby="status-title">
@@ -30,7 +33,9 @@
     <div class="extras">
       {% if can_filter_requests %}<label><input type="checkbox" id="mine"><span>Requested by me<small>Only my Seerr requests</small></span></label>{% endif %}
       <label><input type="checkbox" id="unseen"><span>Never watched<small>No one on this server has watched it</small></span></label>
-      <button class="clear" id="clear-desk"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4v6h6M4 10a8.5 8.5 0 1 1 1.9 8"/></svg>Clear filters</button>
+      <div id="filter-actions">
+        <button class="clear" id="clear-desk"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4v6h6M4 10a8.5 8.5 0 1 1 1.9 8"/></svg>Clear filters</button>
+      </div>
     </div>
   </div>
   <div class="sheet-foot"><button class="clear" id="clear-phone"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4v6h6M4 10a8.5 8.5 0 1 1 1.9 8"/></svg>Clear filters</button><button id="show-results" aria-live="polite">Show titles</button></div>

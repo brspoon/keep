@@ -3,12 +3,14 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 
-function fixture(fetch, linked = true) {
+function fixture(fetch, linked = true, {mobile = false, reduced = false} = {}) {
   function element(value = '') {
     return {value, validity:{valid:true}, selectedOptions:[{textContent:'Date added'}], hidden:false,
       classList:{toggle(){}}, setAttribute(name, val){ this[name] = val; },
       getAttribute(name){ return this[name]; }, querySelector:()=>element(),
-      querySelectorAll:()=>[], addEventListener(){}, append(){}, replaceChildren(){}};
+      querySelectorAll:()=>[], addEventListener(){}, append(node){node.parentElement=this;},
+      replaceChildren(){}, removeAttribute(name){delete this[name];}, before(){},
+      getBoundingClientRect:()=>({top:100}), focus(){document.activeElement=this;}};
   }
   const elements = {};
   const get = id => !linked && id === 'mine' ? null : (elements[id] ??= element());
@@ -17,13 +19,84 @@ function fixture(fetch, linked = true) {
   const res = ['4K','1080p','720p','SD'].map(element);
   get('res').querySelectorAll = () => res;
   get('filters').querySelectorAll = s => s.includes('checkbox') ? [get('mine'),get('unseen')].filter(Boolean) : [];
-  const document = {getElementById:get, addEventListener(){}, querySelector:()=>null};
+  get('shade').hidden = true;
+  const rail = element(), background = element();
+  const document = {body:element(), getElementById:get,
+    addEventListener(type, listener){this[type]=listener;},
+    querySelector:selector=>selector === '.alphabet-side-navigation' ? rail : null,
+    querySelectorAll:()=>[background], createElement:()=>element()};
+  const small = {matches:mobile, addEventListener(type, listener){this[type]=listener;}};
   const window = {addEventListener(){}};
   vm.runInNewContext(fs.readFileSync('static/keep-filters.js','utf8'),
-    {window, document, fetch, AbortController, matchMedia:()=>({addEventListener(){}})});
+    {window, document, fetch, AbortController, matchMedia:q=>q.includes('max-width') ? small : {matches:reduced}});
   const filters = window.KeepLibraryFilters(() => filters.predicate());
-  return {get, states, res, match:filters.predicate};
+  return {get, states, res, match:filters.predicate, document, small, rail, background};
 }
+
+test('desktop filters disable the letter rail and keep the result count with the filter controls', () => {
+  const {get, rail, background, states} = fixture();
+  get('filters').hidden = true;
+  get('filter').onclick();
+  states[1].onclick();
+  assert.equal(rail.inert, true);
+  assert.equal(background.inert, false);
+  assert.equal(get('search-status').parentElement, get('filter-actions'));
+  get('filter').onclick();
+  assert.equal(rail.inert, false);
+  assert.equal(get('search-status').parentElement, get('filter-summary'));
+  assert.equal(get('applied').hidden, false);
+});
+
+function sheet(reduced = false) {
+  const f = fixture(null, true, {mobile:true, reduced});
+  f.get('filters').hidden = true;
+  for (const id of ['filters', 'shade']) {
+    f.get(id).animate = function(){
+      return this.animation = {reversals:0, reverse(){this.reversals++;}, cancel(){this.cancelled=true;}};
+    };
+  }
+  f.get('filter').onclick();
+  return f;
+}
+
+test('tap away, close, show results and Escape reverse the sheet before restoring focus', () => {
+  for (const action of ['shade', 'dismiss', 'show-results', 'Escape']) {
+    const {get, document, background, states} = sheet();
+    const panel = get('filters'), shade = get('shade');
+    assert.equal(document.activeElement, get('dismiss'));
+    states[2].onclick();
+    if (action === 'Escape') document.keydown({key:'Escape'});
+    else get(action).onclick();
+    get('shade').onclick();
+    assert.equal(panel.animation.reversals, 1);
+    assert.equal(shade.animation.reversals, 1);
+    assert.equal(background.inert, true);
+    assert.equal(panel.hidden || shade.hidden, false);
+    panel.animation.onfinish();
+    assert.equal(panel.hidden && shade.hidden, true);
+    assert.equal(background.inert, false);
+    assert.equal(document.activeElement, get('filter'));
+    assert.equal(states[2]['aria-pressed'], 'true');
+  }
+});
+
+test('reduced motion dismisses immediately and resizing cancels an in-flight sheet', () => {
+  const {get} = sheet(true);
+  assert.equal(get('filters').animation, undefined);
+  get('shade').onclick();
+  assert.equal(get('filters').hidden, true);
+  for (const closing of [true, false]) {
+    const f = sheet();
+    if (closing) f.get('dismiss').onclick();
+    f.small.matches = false;
+    f.small.change();
+    assert.equal(f.get('filters').animation.cancelled, true);
+    assert.equal(f.get('shade').hidden, true);
+    assert.equal(f.get('filters').hidden, closing);
+    assert.equal(f.rail.inert, !closing);
+    assert.equal(f.background.inert, false);
+  }
+});
 
 test('status and resolution choices combine within groups and intersect with range and requester', async () => {
   const calls = [];

@@ -2,8 +2,10 @@
 window.KeepLibraryFilters = (applySearch) => {
   const get = id => document.getElementById(id);
   const panel = get('filters'), toggle = get('filter'), applied = get('applied');
+  const shade = get('shade');
   const feedback = get('filter-feedback'), retry = get('filter-retry');
   const small = matchMedia('(max-width:760px)');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const states = [...get('states').querySelectorAll('button')];
   const resolutions = [...get('res').querySelectorAll('button')];
   const groups = [...states, ...resolutions];
@@ -175,11 +177,33 @@ window.KeepLibraryFilters = (applySearch) => {
     applied.append(clear);
   }
 
-  function setOpen(open, move = false) {
+  let motion;
+  function dismiss() {
+    if (!motion || reduced.matches) return setOpen(false);
+    if (motion.closing) return;
+    // Keep the backdrop, focus trap and scroll lock until the sheet is offscreen.
+    // Reversing also handles a tap during the entrance without a jump.
+    motion.closing = true;
+    motion.panel.onfinish = () => setOpen(false);
+    motion.panel.reverse();
+    motion.shade.reverse();
+  }
+
+  function setOpen(open) {
+    const wasSheet = !shade.hidden;
+    if (motion) {
+      motion.panel.onfinish = null;
+      motion.panel.cancel();
+      motion.shade.cancel();
+      motion = null;
+    }
     panel.hidden = !open;
     const sheet = small.matches && open;
-    get('shade').hidden = !sheet;
+    shade.hidden = !sheet;
     document.body.classList.toggle('sheet', sheet);
+    const rail = document.querySelector('.alphabet-side-navigation');
+    if (rail) rail.inert = open;
+    get(open ? 'filter-actions' : 'filter-summary').append(get('search-status'));
     panel.setAttribute('role', sheet ? 'dialog' : 'region');
     if (sheet) panel.setAttribute('aria-modal', 'true');
     else panel.removeAttribute('aria-modal');
@@ -191,9 +215,16 @@ window.KeepLibraryFilters = (applySearch) => {
     toggle.setAttribute('aria-expanded', String(open));
     summary();
     if (open) panel.querySelector('.filter-body').scrollTop = 0;
-    if (move && sheet) get('dismiss').focus({preventScroll:true});
-    if (move && !open) toggle.focus({preventScroll:true});
-    if (move && open && !sheet && panel.getBoundingClientRect().top < 55) {
+    if (sheet && !reduced.matches && panel.animate) {
+      const timing = {duration:220, easing:'ease-out'};
+      motion = {
+        panel: panel.animate([{transform:'translateY(100%)'}, {transform:'translateY(0)'}], timing),
+        shade: shade.animate([{opacity:0}, {opacity:1}], timing)
+      };
+    }
+    if (sheet) get('dismiss').focus({preventScroll:true});
+    else if (!open || wasSheet) toggle.focus({preventScroll:true});
+    if (open && !sheet && panel.getBoundingClientRect().top < 55) {
       window.scrollTo(0, scrollY + panel.getBoundingClientRect().top - 82);
     }
   }
@@ -220,17 +251,19 @@ window.KeepLibraryFilters = (applySearch) => {
   };
   for (const input of panel.querySelectorAll('input')) input.addEventListener('input', update);
   get('added').onchange = update;
-  toggle.onclick = () => setOpen(panel.hidden, true);
-  for (const id of ['shade','show-results','dismiss']) get(id).onclick = () => setOpen(false, true);
+  toggle.onclick = () => panel.hidden ? setOpen(true) : dismiss();
+  for (const id of ['shade','show-results','dismiss']) get(id).onclick = dismiss;
   for (const id of ['clear-desk','clear-phone']) get(id).onclick = resetFilters;
   retry.onclick = () => {
     for (const [key, entry] of data) if (entry.partial) data.delete(key);
     update();
   };
-  small.addEventListener('change', () => setOpen(!panel.hidden, true));
+  small.addEventListener('change', () => {
+    if (!panel.hidden) setOpen(!motion?.closing);
+  });
   document.addEventListener('keydown', event => {
     if (panel.hidden || document.querySelector('dialog[open]')) return;
-    if (event.key === 'Escape') setOpen(false, true);
+    if (event.key === 'Escape') dismiss();
     if (event.key === 'Tab' && small.matches) {
       const visible = [...panel.querySelectorAll('button,input,select')].filter(el => el.offsetWidth && !el.disabled);
       if (event.shiftKey && document.activeElement === visible[0]) {
