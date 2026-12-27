@@ -3923,7 +3923,7 @@ def current_account_session():
 
 
 # Change this only for a meaningful user-facing announcement, not every app version.
-ANNOUNCEMENT_VERSION = "library-access-and-notifications"
+ANNOUNCEMENT_VERSION = "library-storage-and-filters"
 
 
 def announcement_seen(user_id):
