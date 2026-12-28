@@ -77,6 +77,7 @@ window.KeepLibraryFilters = (applySearch) => {
     }
     // The mobile results button already announces a pending lookup.
     feedback.classList.toggle('progress-only', notices.length === pendingCount);
+    window.KeepLoading?.busy(feedback, pendingCount > 0);
     feedback.hidden = !notices.length;
     feedback.querySelector('span').textContent = notices.join(' ');
     retry.hidden = !missing.length;
@@ -143,6 +144,7 @@ window.KeepLibraryFilters = (applySearch) => {
     const button = get('show-results');
     const pending = [...data.values()].some(entry => entry.pending);
     button.disabled = invalid || pending;
+    window.KeepLoading?.busy(button, pending && !invalid);
     button.textContent = invalid ? 'Check filters' : pending ? 'Checking…' :
       'Show ' + count + (count === 1 ? ' title' : ' titles');
     if (!button.disabled && count) {

@@ -26,6 +26,7 @@
     }
     pending = true;
     close.disabled = done.disabled = true;
+    window.KeepLoading?.busy(done, true);
     error.hidden = true;
     try {
       const response = await fetch('/api/announcements/seen', {
@@ -41,6 +42,7 @@
       error.hidden = false;
     } finally {
       close.disabled = done.disabled = false;
+      window.KeepLoading?.busy(done, false);
       pending = false;
     }
   };

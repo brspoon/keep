@@ -15,6 +15,7 @@
   copy?.addEventListener('click', async () => {
     if (!diagnostics || copy.disabled) return;
     copy.disabled = true;
+    window.KeepLoading?.busy(copy, true);
     try {
       if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
       await navigator.clipboard.writeText(diagnostics.value);
@@ -23,7 +24,11 @@
       if (diagnosticDetails) diagnosticDetails.open = true;
       diagnostics.focus({preventScroll:true}); diagnostics.select();
       text(copyFeedback, 'Copy the selected diagnostics.');
-    } finally { copy.disabled = false; if (copyFeedback) copyFeedback.hidden = false; }
+    } finally {
+      window.KeepLoading?.busy(copy, false);
+      copy.disabled = false;
+      if (copyFeedback) copyFeedback.hidden = false;
+    }
   });
 
   const form = byId('about-check-form'), check = byId('about-check'), retry = byId('about-refresh');
@@ -74,7 +79,10 @@
     check.disabled = pending || uncertain || unauthorized || busy() || !snapshot.can_check || !snapshot.worker_available;
     text(check, pending ? 'Queuing…' : snapshot.check_state === 'queued' ? 'Queued' : snapshot.check_state === 'running' ? 'Checking…' : 'Check for updates');
     form.setAttribute('aria-busy', String(pending || busy()));
-    if (retry) { retry.hidden = !recovery && snapshot.worker_available || unauthorized; retry.disabled = pending || refreshing; }
+    if (retry) {
+      retry.hidden = !recovery && snapshot.worker_available || unauthorized;
+      retry.disabled = pending || refreshing;
+    }
   };
   const badge = (label, status = 'ok') => {
     const node = document.createElement('span'); node.className = 'about-badge status-badge';
@@ -190,7 +198,10 @@
   async function refreshStatus(manual = false) {
     if (stopped || document.hidden || refreshing || pending || unauthorized) return;
     if (!manual && deadline && Date.now() >= deadline) { waitMessage(); return; }
-    if (manual) { deadline = Date.now() + 120000; recovery = false; }
+    if (manual) {
+      deadline = Date.now() + 120000;
+      if (retry) window.KeepLoading?.busy(retry, true);
+    }
     refreshing = true; controls();
     const version = mutationVersion, wasBusy = awaitingCheck();
     try {
@@ -207,6 +218,7 @@
       else if (wasBusy) notify('Connection lost. Keep will retry.', true);
       else { recovery = true; notify('Could not refresh release information. Refresh status to try again.', true); }
     } finally {
+      if (manual && retry) window.KeepLoading?.busy(retry, false);
       if (!stopped && version === mutationVersion) { refreshing = false; controls(); plan(); }
     }
   }

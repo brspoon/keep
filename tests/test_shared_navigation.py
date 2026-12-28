@@ -32,6 +32,8 @@ class SharedNavigationTests(unittest.TestCase):
     def assert_refresh_assets(self, page, refresh_url=None):
         assets = BrandAssets()
         assets.feed(page)
+        self.assertEqual(page.count(f'/static/keep-loading.css?v={keep.APP_VERSION}'), 1)
+        self.assertEqual(page.count(f'/static/keep-loading.js?v={keep.APP_VERSION}'), 1)
         scripts = [script for script in assets.scripts
                    if 'keep-pull-refresh.js' in script.get('src', '')]
         self.assertEqual(len(scripts), 1)

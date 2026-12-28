@@ -111,6 +111,7 @@
       if(form.classList.contains('add-user-form'))return;
       event.preventDefault();const button=form.querySelector('button[type=submit]');if(button.disabled)return;
       const label=button.textContent;button.disabled=true;button.textContent='Adding…';error.hidden=true;
+      window.KeepLoading?.busy(button, true);
       try {
         const response=await fetch(form.getAttribute('action'),{method:'POST',body:new FormData(form),credentials:'same-origin'});
         const page=new DOMParser().parseFromString(await response.text(),'text/html');
@@ -118,6 +119,7 @@
         if(!response.ok || problem || new URL(response.url).pathname!==location.pathname)throw Error(problem?.textContent.trim() || 'Could not confirm the request. Please try again.');
         location.assign(response.url);
       }catch(failure){
+        window.KeepLoading?.busy(button, false);
         error.textContent=failure.message;error.hidden=false;button.disabled=false;button.textContent=label;
         if(document.body.classList.contains('notifications-ui') && typeof window.showToast==='function') {
           // Keep the shared toast above the modal backdrop and in its accessible subtree.

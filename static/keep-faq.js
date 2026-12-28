@@ -70,6 +70,7 @@
   window.addEventListener('hashchange', openHashQuestion);
   openHashQuestion();
   const load = async () => {
+    window.KeepLoading?.panel(root, 'criteria');
     try {
       const response = await fetch('/api/leaving-criteria', {credentials: 'same-origin'});
       if (!response.ok) throw new Error('Rules unavailable');

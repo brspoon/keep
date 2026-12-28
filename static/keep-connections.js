@@ -76,6 +76,7 @@
       delete input.dataset.revealedSaved;
       fetched = false;
       button.disabled = false;
+      window.KeepLoading?.busy(button, false);
       button.setAttribute('aria-pressed', 'false');
       button.setAttribute('aria-label', 'Show ' + field.querySelector('label').textContent);
     };
@@ -84,6 +85,7 @@
       generation++;
       delete input.dataset.revealedSaved;
       button.disabled = false;
+      window.KeepLoading?.busy(button, false);
       fetched = false;
     });
     button.hidden = false;
@@ -94,6 +96,7 @@
       try {
         if (!input.value && field.dataset.configured === 'true') {
           button.disabled = true;
+          window.KeepLoading?.busy(button, true);
           const response = await fetch('/settings/connections/reveal', {
             method: 'POST', cache: 'no-store', credentials: 'same-origin',
             body: new URLSearchParams({name: field.dataset.credential,
@@ -112,7 +115,12 @@
         timer = setTimeout(conceal, 30000);
       } catch (_) {
         if (current === generation) error.hidden = false;
-      } finally { if (current === generation) button.disabled = false; }
+      } finally {
+        if (current === generation) {
+          button.disabled = false;
+          window.KeepLoading?.busy(button, false);
+        }
+      }
     });
   });
   const conceal = () => concealAll.forEach(hide => hide());

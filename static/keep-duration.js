@@ -85,10 +85,12 @@
       clearTimeout(timer);
       button.disabled = true;
       button.textContent = 'Keeping…';
+      window.KeepLoading?.busy(button, true);
       const title = button.closest('.card').querySelector('.title').textContent.trim();
       try {
-        await submitNewKeep(button, 'temporary', title);
+        await submitNewKeep(button, 'temporary', title, () => window.KeepLoading?.busy(button, false));
       } catch (requestError) {
+        window.KeepLoading?.busy(button, false);
         reset();
         window.showToast?.('Couldn’t protect this title. Please try again.', true);
       }

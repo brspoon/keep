@@ -79,6 +79,13 @@
       (next?.querySelector('button:not(:disabled)') || document.getElementById('media-search'))?.focus({ preventScroll: true });
     }
   }
+  // Lazy loading can leave hundreds of images pending. Only animate the
+  // handful on screen, and stop observing as soon as they settle.
+  const visiblePosters = window.IntersectionObserver && new IntersectionObserver(entries => {
+    for (const {target, isIntersecting} of entries) {
+      target.classList.toggle('poster-visible', isIntersecting && target.classList.contains('poster-loading'));
+    }
+  });
   function preparePoster(poster) {
     const wrap = poster.parentElement;
     let settled = false;
@@ -94,11 +101,17 @@
         poster.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
       }
       wrap.classList.remove('poster-loading');
+      visiblePosters?.unobserve(wrap);
+      wrap.classList.remove('poster-visible');
     };
     poster.addEventListener('load', finish);
     poster.addEventListener('error', finish);
     if (poster.complete) finish();
-    else wrap.classList.add('poster-loading');
+    else {
+      wrap.classList.add('poster-loading');
+      if (visiblePosters) visiblePosters.observe(wrap);
+      else wrap.classList.add('poster-visible');
+    }
   }
   document.querySelectorAll('.poster-wrap img.poster').forEach(preparePoster);
   window.KeepUI = { finishMediaAction, preparePoster };

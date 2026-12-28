@@ -40,6 +40,8 @@
     if (url.origin !== location.origin || url.pathname === location.pathname || link.getAttribute('aria-haspopup') === 'dialog') return;
     document.documentElement.classList.add('navigation-pending');
     link.setAttribute('data-pending', '');
+    // A later handler can intercept this click, e.g. to ask about unsaved edits.
+    requestAnimationFrame(() => { if (event.defaultPrevented) reset(); });
   });
   window.addEventListener('pagehide', () => {
     if (!search) return;

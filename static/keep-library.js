@@ -116,6 +116,7 @@
       arrange();
       retry.hidden = true;
       message.textContent = '';
+      window.KeepLoading?.busy(message, false);
       if (!byLeaving()) return;
       if (fresh) {
         message.textContent = notice;
@@ -123,6 +124,7 @@
       }
       if (!view.querySelector('.card[data-state=""]')) return;
       message.textContent = loading;
+      window.KeepLoading?.busy(message, true);
       return loadDates();
     }
 
@@ -166,7 +168,10 @@
           retry.hidden = false;
         }
       } finally {
-        if (activeRequest === controller) activeRequest = null;
+        if (activeRequest === controller) {
+          activeRequest = null;
+          window.KeepLoading?.busy(message, false);
+        }
       }
     }
     retry.addEventListener('click', () => {
@@ -179,6 +184,7 @@
     window.addEventListener('pagehide', () => {
       activeRequest?.abort();
       activeRequest = null;
+      window.KeepLoading?.busy(message, false);
     });
     // Let the grid paint before starting optional work. A sort can take over
     // an in-flight lookup without launching a second job or moving titles early.
@@ -207,6 +213,7 @@
     }
     clearTimeout(timer); pending = true; confirm.disabled = true; cancel.disabled = true; close.disabled = true;
     confirm.textContent = 'Deleting…'; error.hidden = true;
+    window.KeepLoading?.busy(confirm, true);
     try {
       const response = await fetch('/api/library/delete', {method:'POST', credentials:'same-origin',
         headers:{'Content-Type':'application/json','X-CSRF-Token':dialog.dataset.csrf},
@@ -221,7 +228,10 @@
       window.showToast?.(`${result.title} deleted`); dialog.close(); applySearch();
       (nextFocus || search)?.focus({preventScroll:true});
     } catch (failure) { error.textContent = failure.message; error.hidden = false; resetConfirmation(); }
-    finally { pending = false; cancel.disabled = false; close.disabled = false; }
+    finally {
+      window.KeepLoading?.busy(confirm, false);
+      pending = false; cancel.disabled = false; close.disabled = false;
+    }
   });
   cancel?.addEventListener('click', dismiss); close?.addEventListener('click', dismiss);
   dialog?.addEventListener('cancel', event => { if (pending) event.preventDefault(); });

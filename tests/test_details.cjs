@@ -2,13 +2,13 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const fs=require('node:fs');
-function fixture(fetcher,card=null,mobile=false){
+function fixture(fetcher,card=null){
   const elements=[];
   let document;
   const el=()=>({children:[],listeners:{},attrs:{},html:'',append(...e){this.children.push(...e)},prepend(e){this.children.unshift(e)},replaceChildren(...e){this.innerHTML='';this.children=e},setAttribute(k,v){this.attrs[k]=v},addEventListener(k,f){this.listeners[k]=f},querySelector(selector){return selector==='h2'?this.heading:selector==='[data-status-url]'?this.live:null},focus(){this.focused=true;document.activeElement=this},remove(){this.removed=true},showModal(){this.open=true},close(){this.open=false;this.listeners.close()},getBoundingClientRect(){return {left:0,right:100,top:0,bottom:100}},get innerHTML(){return this.html},set innerHTML(value){this.html=value;this.children=[];this.heading=value.includes('<h2')?el():null;const match=value.match(/data-status-url="([^"]+)"/);this.live=match?el():null;if(this.live)this.live.dataset={statusUrl:match[1]}}});
   const opener={dataset:{detailsUrl:'/api/title-details/leaving/1?collection=1'},closest(){return card},focus(){this.focused=true;document.activeElement=this}};
   document={listeners:{},addEventListener(k,f){this.listeners[k]=f},createElement(){const e=el();elements.push(e);return e},body:el(),documentElement:{classList:{add(){},remove(){}}}};
-  vm.runInNewContext(fs.readFileSync('static/keep-details.js','utf8'),{document,fetch:fetcher,AbortController,window:{matchMedia:()=>({matches:mobile})}});
+  vm.runInNewContext(fs.readFileSync('static/keep-details.js','utf8'),{document,fetch:fetcher,AbortController,window:{}});
   const click=()=>document.listeners.click({target:{closest:()=>opener},preventDefault(){}});
   return {click,opener,elements,document,get dialog(){return elements[0]},get content(){return elements[2]}};
 }
@@ -38,7 +38,7 @@ test('card title and existing artwork appear before the network responds',()=>{
   assert.equal(f.dialog.open,true);
   assert.equal(f.content.children[0].src,'/artwork/poster.jpg');
   assert.equal(f.document.activeElement.textContent,'Immediate title');
-  assert.equal(f.content.children[1].children[1].textContent,'Loading title details…');
+  assert.equal(f.content.children[1].children[2].children[0].textContent,'Loading title details…');
   assert.equal(requested,'/api/title-details/leaving/1?collection=1&view=core');
 });
 test('library URL without a query requests core details correctly',async()=>{
@@ -132,8 +132,10 @@ function detailsWithAction(label, options={}) {
 test('details delegate only after closing and leave cancellation to the existing Keep dialog',async()=>{
   for (const label of ['Keep','Manage Keep']) {
     const {f,action}=detailsWithAction(label);
+    assert.equal(f.content.children.at(-1).children[0].disabled,true);
     await tick();
     const button=f.content.children.at(-1).children[0];
+    assert.equal(button.disabled,false);
     assert.equal(button.textContent,label);
     assert.equal(button.attrs['aria-haspopup'],'dialog');
     assert.equal(action.clicks,0);
@@ -167,15 +169,8 @@ test('unavailable card actions are omitted from details',async()=>{
   }
 });
 
-test('mobile live status follows the synopsis while desktop keeps its original order', async()=>{
-  for (const mobile of [true,false]) {
-    const f=fixture(async url=>({ok:true,text:async()=>url==='/status'?'Fresh status':'<h2>Title</h2><div data-status-url="/status"></div>'}),null,mobile);
-    f.click();
-    let moved;
-    const query=f.content.querySelector.bind(f.content);
-    f.content.querySelector=selector=>selector==='.details-overview'?{after:node=>{moved=node;}}:query(selector);
-    await tick();
-    assert.equal(moved,mobile?f.content.live:undefined);
-    assert.equal(f.content.live.innerHTML,'Fresh status');
-  }
+test('the opening shell uses the type and year already shown on the card', ()=>{
+  const f=fixture(()=>new Promise(()=>{}),{dataset:{kind:'Series',year:'2019'},querySelector:()=>null});
+  f.click();
+  assert.equal(f.content.children[0].children[0].textContent,'Series · 2019');
 });

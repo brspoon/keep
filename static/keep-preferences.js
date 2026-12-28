@@ -107,13 +107,17 @@
     savedTheme = document.documentElement.dataset.theme || 'system';
     const token = ++generation;
     content.textContent = 'Loading preferences…';
+    window.KeepLoading?.panel(content, 'preferences');
     dialog.showModal();
     document.documentElement.classList.add('preferences-open');
     document.getElementById('preferences-title').focus();
     try {
       await render(await fetch('/preferences?fragment=1', { credentials: 'same-origin' }), token);
     } catch (_) {
-      if (token === generation && dialog.open) failure('Could not load preferences. Check your connection and try again.');
+      if (token === generation && dialog.open) {
+        content.textContent = '';
+        failure('Could not load preferences. Check your connection and try again.');
+      }
     }
   });
   content.addEventListener('submit', async event => {
@@ -136,6 +140,7 @@
     const discarding = Boolean(form.querySelector('[name="action"][value="discard-pushover-test"]'));
     const testing = discarding || Boolean(form.querySelector('[name="action"][value="test-pushover"]'));
     saving = true;
+    window.KeepLoading?.busy(button, true);
     button.disabled = true;
     button.textContent = discarding ? 'Updating…' : testing ? 'Sending…' : 'Saving…';
     try {
@@ -154,6 +159,7 @@
       if (token === generation && dialog.open) failure('Could not confirm the save. Please try again.');
     } finally {
       saving = false;
+      window.KeepLoading?.busy(button, false);
       button.disabled = false;
       button.textContent = buttonLabel;
     }
@@ -171,6 +177,7 @@
     }
   });
   dialog.addEventListener('close', () => {
+    if (dialog.open) return; // A retry can reopen before the close event runs.
     generation++;
     window.keepApplyTheme(savedTheme);
     document.documentElement.classList.remove('preferences-open');

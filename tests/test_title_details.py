@@ -1,4 +1,5 @@
 import unittest
+from threading import Barrier
 from pathlib import Path
 import xml.etree.ElementTree as ET
 from unittest.mock import Mock, patch
@@ -242,6 +243,7 @@ class TitleDetailsTests(unittest.TestCase):
                 self.assertIn(b'Description', response.data)
                 self.assertIn(b'Request history', response.data)
                 self.assertIn(b'data-status-url=', response.data)
+                self.assertLess(response.data.index(b'Description'), response.data.index(b'data-status-url='))
                 self.assertIn(b'view=status', response.data)
                 self.assertIn('no-store', response.headers['Cache-Control'])
             forecast.assert_not_called()
@@ -280,6 +282,44 @@ class TitleDetailsTests(unittest.TestCase):
                 patch.object(keep, 'title_forecast') as forecast:
             self.assertEqual(self.client.get(f'/api/title-details/leaving/42?collection={self.cid}&view=status').status_code, 404)
             forecast.assert_not_called()
+
+    def test_library_protection_and_forecast_overlap_with_the_same_settings(self):
+        both_started = Barrier(2, timeout=3)
+
+        def check(*args, **kwargs):
+            self.assertEqual(keep.connection_value('KEEP_COLLECTIONS'), '{"7":"Movies"}')
+            both_started.wait()
+            return False
+
+        def forecast(*args):
+            both_started.wait()
+            return {'state': None}
+
+        token = keep._settings_snapshot.set({'KEEP_COLLECTIONS': '{"7":"Movies"}'})
+        self.addCleanup(keep._settings_snapshot.reset, token)
+        with patch.object(keep, 'media_matches_active_keep', side_effect=check), \
+                patch.object(keep, 'title_forecast', side_effect=forecast):
+            result = keep.title_details_status(title_details.normalize({'type':'movie'}), 'radarr', 1)
+        self.assertEqual(result, ('Not kept', {'state': None}))
+
+    def test_requester_visibility_and_attribution_share_one_read_only_within_each_get(self):
+        library = {'library_key':'radarr:1', 'service':'radarr', 'path':'/allowed'}
+        item = {'id':1, 'title':'Movie', 'tmdbId':100, 'hasFile':True, 'path':'/allowed/movie'}
+        store = Mock()
+        store.read.return_value = {'state':'current','requests':[
+            {'id':5, 'kind':'movie', 'tmdb':100, 'user':2, 'status':2}]}
+        store.identities.return_value = {2:{'plex_id':'7','display_name':'Alex'}}
+        with patch.object(keep, 'granted_library_keys', return_value={'radarr:1'}), \
+                patch.object(keep, 'media_libraries', return_value=[library]), \
+                patch.object(keep.media_services, 'get_media', return_value=item), \
+                patch.object(keep, 'user_capabilities', return_value={'delete_media':True,'delete_any':False}), \
+                patch.object(keep, 'seerr_store', return_value=store), \
+                patch.object(keep, 'library_deletion_access', side_effect=[(True,''),(False,'')]):
+            url = '/api/title-details/radarr/1?view=core'
+            self.assertEqual(self.client.get(url).status_code, 200)
+            self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(store.read.call_count, 2)
+        self.assertEqual(store.identities.call_count, 2)
 
     def test_library_status_preserves_fresh_keep_checks_and_unknown_on_failure(self):
         library = {'library_key':'radarr:1', 'service':'radarr', 'path':'/allowed'}
