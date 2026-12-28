@@ -96,7 +96,10 @@ class VisibilityTests(unittest.TestCase):
         self.assertIn('name="library_key"', page)
         with patch.dict('os.environ', SONARR_URL='http://sonarr', SONARR_API_KEY='test'):
             page = self.client.get('/settings/users').text
-            self.assertIn('Test Sonarr in Connections to discover libraries.', page)
+            self.assertIn(
+                '<p class="help details-status">Test Sonarr in Connections to discover libraries.</p>',
+                page,
+            )
             self.assertNotIn('Radarr', page)
             self.assertIn('name="can_delete_media"', page)
 

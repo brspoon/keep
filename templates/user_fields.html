@@ -70,7 +70,7 @@
 {% elif local %}
     <p class="help">No verified libraries are available. Sync Plex users before saving.</p>
 {% elif policy.services %}
-    <p class="help">Test {{ policy.services|sort|map('capitalize')|join(' and ') }} in Connections to discover libraries.</p>
+    <p class="help details-status">Test {{ policy.services|sort|map('capitalize')|join(' and ') }} in Connections to discover libraries.</p>
 {% endif %}
 {% if creating and email_delivery_enabled and libraries %}
     <label class="permission draft-email"><input type="checkbox" name="add_recipient" value="1" {% if not user.library_grants %}disabled{% elif user.add_recipient %}checked{% endif %}>
