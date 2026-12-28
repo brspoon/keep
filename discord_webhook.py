@@ -1,5 +1,4 @@
 """Discord incoming webhooks. Only the transport sees the saved credential."""
-import json
 import math
 import re
 import time
@@ -7,11 +6,27 @@ from urllib.parse import urlsplit
 
 import requests
 
-from notifications import Outcome
+from notifications import Outcome, provider_json
 
 
 WEBHOOK = re.compile(r'https://discord\.com/api/(?:v10/)?webhooks/([1-9][0-9]{15,19})/([A-Za-z0-9_-]{30,200})')
 POSTER = re.compile(r'https://image\.tmdb\.org/t/p/(?:original|w[0-9]{2,4})/[A-Za-z0-9_-]{1,128}\.(?:jpg|png|webp)')
+
+
+TITLE = 'Discord'
+UNIT = 'channel'
+DESCRIPTION = 'Notifications for Discord channels.'
+ARTWORK = True
+PUBLIC_COLUMNS = ''
+
+
+def configure(form, previous):
+    url = form.get('webhook', '').strip() or (previous['webhook'] if previous else '')
+    return dict(webhook=url, webhook_id=webhook_id(url)), ('webhook',)
+
+
+def endpoint(row):
+    return row['webhook']
 
 
 def webhook_id(url):
@@ -50,7 +65,7 @@ def _embed(title, description, image='', *, limit=150):
     return result
 
 
-def notice(subject, text, url='', image=''):
+def notice(subject, text, url='', image='', *, kind='test'):
     return _message([_embed(subject, text, image, limit=900)], url)
 
 
@@ -70,21 +85,6 @@ def digest(items, url, *, artwork=lambda item: item.get('poster_url')):
     return _message(embeds, url)
 
 
-def _body(response, deadline):
-    if response.headers.get('Content-Encoding', 'identity').lower() != 'identity':
-        return {}
-    data = bytearray()
-    try:
-        for chunk in response.iter_content(1):
-            if len(data) + len(chunk) > 65536 or time.monotonic() > deadline:
-                return {}
-            data.extend(chunk)
-        result = json.loads(data)
-        return result if isinstance(result, dict) else {}
-    except (ValueError, RecursionError, requests.RequestException):
-        return {}
-
-
 def send(url, message):
     """Never follow redirects, replay a POST, or return raw provider errors."""
     try:
@@ -100,7 +100,7 @@ def send(url, message):
                               allow_redirects=False) as response:
                 status = response.status_code
                 if status == 429:
-                    delay = _body(response, deadline).get('retry_after')
+                    delay = provider_json(response, deadline).get('retry_after')
                     header = response.headers.get('Retry-After', '')
                     seconds = [60]
                     if type(delay) in (float, int) and 0 < delay <= 32 * 86400:
@@ -111,7 +111,7 @@ def send(url, message):
                 if 400 <= status < 500:
                     return Outcome('rejected', 'rejected')
                 if status == 200:
-                    body = _body(response, deadline)
+                    body = provider_json(response, deadline)
                     if body.get('webhook_id') == expected and re.fullmatch(r'[0-9]{16,20}', str(body.get('id'))):
                         return Outcome('accepted')
     except requests.ConnectTimeout:

@@ -1,32 +1,24 @@
-<details class="panel service-panel notification-provider" id="notification-discord" aria-labelledby="notification-discord-title" {% if expanded_provider == 'discord' %}open{% endif %}>
-  {{ provider_summary('discord', 'Discord', 'Notifications for Discord channels.', discord_installation) }}
-  <div class="notification-provider-editor discord-channels">
-    {% for saved in discord_channels + [new_channel] %}
-    {% set editing = discord_draft and discord_draft.id == saved.id %}
-    {% set channel = discord_draft if editing else saved %}
-    {% set key = 'discord-' ~ (saved.id or 'new') %}
-    <details class="discord-channel" id="{{ key }}" {% if editing or (not discord_draft and (open_channel == saved.id or (expanded_provider == 'discord' and not discord_channels))) %}open{% endif %}>
+{% for provider, service in channel_providers.items() %}
+{% set draft = channel_draft if expanded_provider == provider else none %}
+<details class="panel service-panel notification-provider" id="notification-{{ provider }}" aria-labelledby="notification-{{ provider }}-title" {% if expanded_provider == provider %}open{% endif %}>
+  {{ provider_summary(provider, service.title, service.description, service) }}
+  <div class="notification-provider-editor destination-channels">
+    {% for saved in service.channels + [new_channel] %}
+    {% set editing = draft and draft.id == saved.id %}
+    {% set channel = draft if editing else saved %}
+    {% set key = provider ~ '-' ~ (saved.id or 'new') %}
+    <details class="destination-channel" id="{{ key }}" {% if editing or (not draft and (open_channel == saved.id or (expanded_provider == provider and not service.channels))) %}open{% endif %}>
       <summary>
-        <strong>{{ saved.name if saved.id else 'Add channel' }}</strong>
+        <strong>{{ saved.name if saved.id else 'Add ' ~ service.unit }}</strong>
         {% if saved.id %}<span class="status-indicator" data-status="{{ 'ok' if saved.enabled else 'neutral' }}">{{ 'Enabled' if saved.enabled else 'Disabled' }}</span>{% endif %}
         <svg class="creation-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
       </summary>
-      <form class="discord-settings" method="post" action="/settings/notifications/discord" data-save-key="{{ key }}" data-notification-channel="discord">
+      <form class="destination-settings" method="post" action="/settings/notifications/{{ provider }}" data-save-key="{{ key }}" data-notification-channel="{{ provider }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="channel_id" value="{{ saved.id }}">
         <input type="hidden" name="action" value="save">
-        {% if not saved.id %}<p class="help">In Discord, go to Edit Channel → Integrations → Webhooks. Create a webhook and copy its URL. Everyone in the channel can see the notifications you select.</p>{% endif %}
-        <div class="discord-fields">
-          <div class="notification-field">
-            <label for="{{ key }}-name">Channel name</label>
-            <input id="{{ key }}-name" type="text" name="name" maxlength="60" autocomplete="off" value="{{ channel.name }}" required>
-          </div>
-          <div class="notification-field">
-            <label for="{{ key }}-url">Webhook URL</label>
-            <input id="{{ key }}-url" type="password" name="webhook" maxlength="260" autocomplete="new-password" spellcheck="false" {% if saved.id %}placeholder="Keep saved URL"{% else %}required{% endif %}>
-          </div>
-        </div>
-        <label class="notification-choice"><input type="checkbox" name="enabled" value="1" data-channel-toggle {% if channel.enabled %}checked{% endif %}>Enable channel</label>
+        {% include 'notification_' ~ provider ~ '_fields.html' %}
+        <label class="notification-choice"><input type="checkbox" name="enabled" value="1" data-channel-toggle {% if channel.enabled %}checked{% endif %}>Enable {{ service.unit }}</label>
         {% for group, choices in push_groups.items() %}
         <fieldset class="notification-topics" data-channel-options>
           <legend>{{ group }}</legend>
@@ -47,19 +39,19 @@
           <label class="subscription"><input type="checkbox" name="collection_id" value="{{ cid }}" {% if cid in channel.collections %}checked{% endif %}>{{ label.removesuffix(' Leaving Plex Soon') }}</label>
           {% else %}<p class="help">No collections available.</p>{% endfor %}
         </fieldset>
-        <button class="notification-button save-button" data-save-state="pristine" type="submit" {% if editing %}data-review{% endif %}>{{ 'Save changes' if saved.id else 'Save channel' }}</button>
+        <button class="notification-button save-button" data-save-state="pristine" type="submit" {% if editing %}data-review{% endif %}>{{ 'Save changes' if saved.id else 'Save ' ~ service.unit }}</button>
       </form>
       {% if saved.id %}
-      <div class="discord-actions">
-        <form method="post" action="/settings/notifications/test/discord" data-notification-test>
+      <div class="destination-actions">
+        <form method="post" action="/settings/notifications/test/{{ provider }}" data-notification-test>
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <input type="hidden" name="channel_id" value="{{ saved.id }}">
-          <button class="notification-button secondary" type="submit" {% if not saved.can_test %}disabled aria-describedby="{{ key }}-reason"{% endif %}>Send test to channel</button>
-          {% if not saved.can_test %}<p class="help" id="{{ key }}-reason">{{ saved.test_reason or 'Enable and save the channel before testing.' }}</p>{% endif %}
+          <button class="notification-button secondary" type="submit" {% if not saved.can_test %}disabled aria-describedby="{{ key }}-reason"{% endif %}>Send test to {{ service.unit }}</button>
+          {% if not saved.can_test %}<p class="help" id="{{ key }}-reason">{{ saved.test_reason or 'Enable and save the ' ~ service.unit ~ ' before testing.' }}</p>{% endif %}
         </form>
-        <details class="discord-remove">
-          <summary>Remove channel</summary>
-          <form method="post" action="/settings/notifications/discord">
+        <details class="destination-remove">
+          <summary>Remove {{ service.unit }}</summary>
+          <form method="post" action="/settings/notifications/{{ provider }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="channel_id" value="{{ saved.id }}">
             <input type="hidden" name="action" value="remove">
@@ -73,3 +65,4 @@
     {% endfor %}
   </div>
 </details>
+{% endfor %}

@@ -21,6 +21,7 @@
 !notifications_routes.py
 !pushover.py
 !discord_webhook.py
+!ntfy.py
 !media_services.py
 !seerr.py
 !title_details.py

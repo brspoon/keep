@@ -789,12 +789,12 @@ def queue_keep_action(activity_id, kind, collection_id, item, title, days=None):
     try:
         settings = notification_settings_store()
         push_ready = settings.installation_view()['ready']
-        if not push_ready and not settings.discord_enabled():
+        if not push_ready and not settings.enabled_channels():
             return
         collections = get_collections()
         actor_id, _ = activity_actor()
         payload = dict(actor_id=actor_id, owner_id=str(owner_id()), collection_id=collection_id)
-        targets = settings.discord_destinations(collections)
+        targets = settings.channel_destinations(collections)
         if push_ready:
             targets.extend(settings.destinations(available_collections=collections))
         if not any(notifications.Store.allows_keep(t, kind, payload) for t in targets):
@@ -7722,7 +7722,7 @@ def keep_alert_recipients(targets, cid, row):
         if target and cid in target.collections:
             yield target, account
     for target in targets.values():
-        if target.provider == 'discord' and target.owner_id == owner and cid in target.collections:
+        if target.provider in notifications.CHANNEL_TABLES and target.owner_id == owner and cid in target.collections:
             yield target, owner
 
 

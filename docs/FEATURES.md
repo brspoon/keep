@@ -68,6 +68,7 @@ See [Seerr setup and deletion policy](seerr-attribution.md) for request matching
 | Seerr | Optional | Request history and verified requester-based deletion access. Linking an account alone does not grant deletion permission. |
 | Tautulli | Optional | Additional playback history for Never watched and watched percentages for rules that use Tautulli. Supported Plex rules work without it. |
 | SMTP/email | Optional | Invitations, password resets, and Leaving email summaries. With email disabled, the owner can share private account setup/reset links. |
+| ntfy | Optional | Choose topics, priorities, events and collections on ntfy.sh or a self-hosted server. |
 | Discord | Optional | Send alerts to multiple channels with independent events, collections and username settings. |
 | Pushover | Optional | Owner-only Leaving summaries, reminders, and operational alerts, configured in Admin Notifications. |
 

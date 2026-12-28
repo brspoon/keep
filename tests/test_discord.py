@@ -176,7 +176,7 @@ class ChannelTests(TestCase):
         settings = self.case.settings()
         test = settings.reserve_test(actor, 'discord', channel_id=channel)
         self.save(webhook=SECOND, channel_id=channel)
-        self.assertIsNone(settings.discord_test_url(actor, test.id))
+        self.assertIsNone(settings.channel_test_endpoint(actor, 'discord', test.id))
         self.assertEqual(self.runtime.send(target, {}).state, 'cancelled')
         self.save(webhook='', channel_id=channel, enabled='0')
         self.assertEqual(self.post(TEST, channel_id=channel).status_code, 400)
@@ -185,7 +185,7 @@ class ChannelTests(TestCase):
         with closing(keep.attribution_db()) as db, db:
             db.execute("UPDATE user_profiles SET plex_access='revoked' WHERE plex_id='7'")
         self.assertNotIn('discord', self.runtime.enabled_providers())
-        self.assertFalse(settings.discord_destinations([self.cid]))
+        self.assertFalse(settings.channel_destinations([self.cid]))
         self.send.assert_not_called()
 
     def test_keep_action_anonymous_or_named_per_channel_without_pushover(self):

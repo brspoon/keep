@@ -438,6 +438,17 @@ choosing **Send test to channel**. Replacing the webhook or re-enabling a
 channel starts with new events. Removing it stops delivery from Keep and
 leaves the webhook in Discord.
 
+For **ntfy**, choose **Add topic**. Enter a display name for Activity, the server
+URL (default `https://ntfy.sh`), the topic you subscribe to, and an optional
+access token. Use HTTPS for tokens. Only use HTTP on a trusted private network.
+Choose a priority, events and collections, then save and send a test. Keep hides
+the saved topic and token. Changing servers requires entering the topic again
+and replacing or removing any saved token.
+
+Anyone who knows a public topic can read or send messages. Restrict access
+in [ntfy](https://docs.ntfy.sh/config/#access-control) before sharing library
+details. A token for publishing alone does not make a topic private.
+
 **Send me a test** sends a fixed message only to the owner's saved
 destination. The email test requires enabled, configured email; the Pushover test
 requires a saved application token and personal user key. Tests are limited to

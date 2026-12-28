@@ -1,5 +1,6 @@
 Service logos sourced from https://github.com/homarr-labs/dashboard-icons (svg/sonarr.svg, svg/radarr.svg, svg/maintainerr.svg; svg/tautulli.svg retrieved 2026-09-23), others retrieved 2026-09-19.
 
+The ntfy icon is the unmodified [Dashboard Icons SVG](https://github.com/homarr-labs/dashboard-icons/blob/638a84c865f3cdbab3a4b715c016f0543b1e530e/svg/ntfy.svg) from the same revision.
 The Discord icon is the unmodified [Dashboard Icons SVG](https://github.com/homarr-labs/dashboard-icons/blob/638a84c865f3cdbab3a4b715c016f0543b1e530e/svg/discord.svg) from the same revision.
 The Pushover icon is the unmodified [Dashboard Icons SVG](https://github.com/homarr-labs/dashboard-icons/blob/638a84c865f3cdbab3a4b715c016f0543b1e530e/svg/pushover.svg)
 from the same Apache 2.0 revision as the other Dashboard Icons below.
@@ -23,6 +24,7 @@ after its source-link header.
 
 | File | SHA-256 |
 | --- | --- |
+| ntfy.svg | 5e1155b02e8d819eb9024b1244dd636a773930918d88ac917602275fb9c42991 |
 | discord.svg | c04059c1d13d99239ebd0b7df807e8c3d2f46439bd18a70c5fd3a0631bd7b310 |
 | plex.svg | 8bc418fec58f7ad3f14e72a03b45edab78cfe4f0428fac6cbb8b21053c29302d |
 | pushover.svg | 6004230c7c29b6a6238b0ddca0322c3a7fbd8751dc7b819928fa5232ac328def |

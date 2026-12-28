@@ -13,6 +13,8 @@ import re
 import sqlite3
 import time
 import uuid
+import requests
+
 import pushover
 
 
@@ -22,7 +24,9 @@ UNCONFIRMED = "action IN ('media-delete-unconfirmed','season-delete-unconfirmed'
 DELETION_REVIEW = UNCONFIRMED + """ AND NOT EXISTS
     (SELECT 1 FROM reviewed_deletions r WHERE r.activity_id=activity_log.id)"""
 DELIVERY_REVIEW = "d.state IN ('review','rejected')"
-TEST_OWNER = "user_id=:actor AND kind IN ('notification','email','discord')"
+CHANNEL_TABLES = {'discord': 'discord_channels', 'ntfy': 'ntfy_topics'}
+CHANNEL_SQL = ','.join(f"'{key}'" for key in CHANNEL_TABLES)
+TEST_OWNER = f"user_id=:actor AND kind IN ('notification','email',{CHANNEL_SQL})"
 TEST_REVIEW = "(state='review' OR (state='reserved' AND reserved_at<:expired))"
 ACTIVITY_CATEGORIES = {
     'users': "action LIKE 'user-%' OR action LIKE 'password-%' OR action IN ('login','plex-access-changed','plex-user-discovered')",
@@ -31,6 +35,21 @@ ACTIVITY_CATEGORIES = {
     'keeps': "action LIKE 'keep-%' OR action LIKE 'api-keep-%'",
     'library': "action LIKE 'media-%' OR action LIKE 'season%-%'",
 }
+
+
+def provider_json(response, deadline):
+    if response.headers.get('Content-Encoding', 'identity').lower() != 'identity':
+        return {}
+    data = bytearray()
+    try:
+        for chunk in response.iter_content(1):
+            if len(data) + len(chunk) > 65536 or time.monotonic() > deadline:
+                return {}
+            data.extend(chunk)
+        result = json.loads(data)
+        return result if isinstance(result, dict) else {}
+    except (ValueError, RecursionError, requests.RequestException):
+        return {}
 
 
 def review_params(user_id, now=None):
@@ -70,7 +89,7 @@ KEEP_COLLECTION_EVENTS = KEEP_EVENTS | EXPIRY_EVENTS
 COLLECTION_EVENTS = MEDIA_EVENTS | KEEP_COLLECTION_EVENTS
 CONNECTIONS = frozenset(('plex', 'maintainerr', 'radarr', 'sonarr', 'seerr', 'tautulli', 'email', 'pushover'))
 STABLE_VERSION = re.compile(r'(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\Z')
-PROVIDERS = frozenset(('email', 'pushover', 'discord'))
+PROVIDERS = frozenset(('email', 'pushover', *CHANNEL_TABLES))
 STATES = frozenset(('pending', 'sending', 'accepted', 'retry', 'review', 'rejected', 'cancelled'))
 SAFE_CODES = frozenset(('configuration', 'connect_failed', 'rejected', 'quota', 'response_uncertain',
                         'email_uncertain', 'worker_interrupted', 'preparation_failed', 'preferences_changed'))
@@ -467,7 +486,7 @@ class Store:
                 or item['collection_id'] not in target.collections
                 or not cls._expiry_eligible(db, kind, target, account_id, item, now)):
             return False
-        scope = (target.provider, target.id) if target.provider == 'discord' else target.provider
+        scope = (target.provider, target.id) if target.provider in CHANNEL_TABLES else target.provider
         key = json.dumps((kind, scope, item['collection_id'], item['media_id'], item['expires_at']))
         # Avoid advancing the event sequence on every repeat scan.
         if db.execute('SELECT 1 FROM notification_operational_events WHERE event_key=?', (key,)).fetchone():
@@ -477,7 +496,7 @@ class Store:
 
     @staticmethod
     def _expiry_eligible(db, kind, target, account_id, item, now):
-        if target.provider in ('pushover', 'discord'):
+        if target.provider in ('pushover', *CHANNEL_TABLES):
             if not target.owner_verified or (target.owner_id or target.id) != account_id:
                 return False
         elif target.provider == 'email':
@@ -512,7 +531,7 @@ class Store:
     @staticmethod
     def allows_keep(target, kind, payload):
         owner = target.owner_id or target.id
-        return (target.provider in ('pushover', 'discord') and target.owner_verified and kind in target.events
+        return (target.provider in ('pushover', *CHANNEL_TABLES) and target.owner_verified and kind in target.events
                 and payload.get('owner_id') == owner
                 and payload.get('collection_id') in target.collections
                 and bool(payload.get('actor_id'))
@@ -923,11 +942,12 @@ class Store:
             db.execute('BEGIN IMMEDIATE')
             if guard is not None:
                 guard(db)
-            if provider == 'discord' and action == 'retry':
-                if not db.execute('''SELECT 1 FROM notification_dispatches d
-                        JOIN discord_channels c ON c.id=d.destination_id AND c.generation=d.generation
-                        WHERE d.provider='discord' AND d.batch_id=? AND c.id=? AND c.enabled=1''',
-                        (batch_id, destination_id)).fetchone():
+            if provider in CHANNEL_TABLES and action == 'retry':
+                table = CHANNEL_TABLES[provider]
+                if not db.execute(f'''SELECT 1 FROM notification_dispatches d
+                        JOIN {table} c ON c.id=d.destination_id AND c.generation=d.generation
+                        WHERE d.provider=? AND d.batch_id=? AND c.id=? AND c.enabled=1''',
+                        (provider, batch_id, destination_id)).fetchone():
                     return False
             changed = db.execute("UPDATE notification_dispatches SET state=?,error_code=NULL,next_attempt=? WHERE batch_id=? AND provider=? AND destination_id=? AND state IN ('review','rejected') AND destination_id!='legacy-held'",
                                  ('pending' if action == 'retry' else 'cancelled', now,
@@ -994,12 +1014,12 @@ class Store:
                     queries[-1] += ' WHERE ' + ' AND '.join(conditions)
             review_deliveries = review and 'deliveries' not in selected
             if include_deliveries and 'notification_dispatches' in tables:
-                queries.append("""SELECT d.created_at AS stamp, 0 AS test, d.rowid AS seq,
+                queries.append(f"""SELECT d.created_at AS stamp, 0 AS test, d.rowid AS seq,
                     d.batch_id, d.provider, d.destination_id, d.state, d.request_id,
                     d.last_attempt, d.accepted_at, e.kind AS event_kind,
                     NULL AS actor_name,NULL AS description,NULL AS occurred_at,d.error_code,
                     NULL AS actor_id,NULL AS action,
-                    CASE WHEN d.provider='discord' THEN d.generation END AS channel_generation
+                    CASE WHEN d.provider IN ({CHANNEL_SQL}) THEN d.generation END AS channel_generation
                     FROM notification_dispatches d LEFT JOIN notification_operational_events e
                     ON e.batch_id=d.batch_id""")
                 if review_deliveries:
@@ -1008,9 +1028,9 @@ class Store:
                     queries[-1] += (' AND ' if review_deliveries else ' WHERE ') + (
                         'matches_delivery(d.provider, d.destination_id, e.kind, d.state, 0, d.error_code)')
             if include_deliveries and 'notification_test_attempts' in tables:
-                queries.append("""SELECT reserved_at AS stamp, 1 AS test, rowid AS seq,
+                queries.append(f"""SELECT reserved_at AS stamp, 1 AS test, rowid AS seq,
                     id AS batch_id, kind AS provider,
-                    CASE WHEN kind='discord' THEN credential_scope ELSE user_id END AS destination_id, state, request_id,
+                    CASE WHEN kind IN ({CHANNEL_SQL}) THEN credential_scope ELSE user_id END AS destination_id, state, request_id,
                     reserved_at AS last_attempt, finished_at AS accepted_at, NULL AS event_kind,
                     NULL AS actor_name,NULL AS description,NULL AS occurred_at,NULL AS error_code,
                     NULL AS actor_id,NULL AS action,NULL AS channel_generation FROM notification_test_attempts WHERE """ + TEST_OWNER)
@@ -1018,7 +1038,7 @@ class Store:
                     queries[-1] += ' AND ' + TEST_REVIEW
                 if match_delivery:
                     params['expired'] = review_params(user_id, now)['expired']
-                    queries[-1] += (f" AND matches_delivery(kind, CASE WHEN kind='discord' THEN credential_scope END, NULL, CASE WHEN {TEST_REVIEW}"
+                    queries[-1] += (f" AND matches_delivery(kind, CASE WHEN kind IN ({CHANNEL_SQL}) THEN credential_scope END, NULL, CASE WHEN {TEST_REVIEW}"
                                     " THEN 'review' ELSE state END, 1, NULL)")
                 params['actor'] = user_id
             if not queries:

@@ -1,0 +1,11 @@
+        {% if not saved.id %}<p class="help">In Discord, go to Edit Channel → Integrations → Webhooks. Create a webhook and copy its URL. Everyone in the channel can see the notifications you select.</p>{% endif %}
+        <div class="destination-fields">
+          <div class="notification-field">
+            <label for="{{ key }}-name">Channel name</label>
+            <input id="{{ key }}-name" type="text" name="name" maxlength="60" autocomplete="off" value="{{ channel.name }}" required>
+          </div>
+          <div class="notification-field">
+            <label for="{{ key }}-url">Webhook URL</label>
+            <input id="{{ key }}-url" type="password" name="webhook" maxlength="260" autocomplete="new-password" spellcheck="false" {% if saved.id %}placeholder="Keep saved URL"{% else %}required{% endif %}>
+          </div>
+        </div>

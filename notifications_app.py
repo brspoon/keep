@@ -20,6 +20,7 @@ from urllib.parse import urlsplit
 import background_jobs
 import discord_webhook
 import notifications
+from notification_settings import CHANNELS
 import pushover
 
 
@@ -124,8 +125,7 @@ class Runtime:
             ready = False
         if ready:
             providers.add('pushover')
-        if self.helpers.settings().discord_enabled():
-            providers.add('discord')
+        providers.update(self.helpers.settings().enabled_channels())
         return providers
 
     def _emails(self, collections):
@@ -168,7 +168,7 @@ class Runtime:
             push = self.helpers.settings().destinations(available_collections=collections)
         except ValueError:
             push = []
-        return email + list(push) + self.helpers.settings().discord_destinations(collections)
+        return email + list(push) + self.helpers.settings().channel_destinations(collections)
 
     def _poster(self, item):
         image = discord_webhook.poster(item.get('poster_url'))
@@ -216,8 +216,8 @@ class Runtime:
                 return Message('', '', url=url, items=originals, media=True)
             subject, html, text = self.helpers.build_email(list(filtered), url)
             return Message(subject, text, html, url, originals, True, tuple(copy.deepcopy(filtered)))
-        if target.provider == 'discord':
-            return discord_webhook.digest(items, url, artwork=self._poster)
+        if target.provider in CHANNELS:
+            return CHANNELS[target.provider].digest(items, url, artwork=self._poster)
         return Message('Keep', pushover.digest_message(items), url=url if len(url) <= 512 else '')
 
     def render_event(self, target, event):
@@ -228,7 +228,7 @@ class Runtime:
             if target.provider == 'email':
                 if self.helpers.filter_email_items is None or not self._email_items(target, [event]):
                     return None
-            elif target.provider not in ('pushover', 'discord') or not target.owner_verified:
+            elif target.provider not in ('pushover', *CHANNELS) or not target.owner_verified:
                 return None
             title = event['title'] + (f" ({event['year']})" if event['year'] else '')
             collection = event['collection'].removesuffix(' Leaving Plex Soon')
@@ -245,7 +245,7 @@ class Runtime:
             if not notifications.Store.allows_keep(target, kind, event):
                 raise ValueError('Keep notification preferences changed')
             actor, title, days = event['actor'], event['title'], event['days']
-            if target.provider == 'discord':
+            if target.provider in CHANNELS:
                 if not target.include_names:
                     actor = 'Someone'
                 event = dict(event, collection=event['collection'].removesuffix(' Leaving Plex Soon'))
@@ -277,7 +277,7 @@ class Runtime:
         url = self._url()
         if kind == notifications.KEEP_EXPIRING and url:
             url = url.rstrip('/') + '/kept'
-        if target.provider == 'discord':
+        if target.provider in CHANNELS:
             path = ''
             if kind in notifications.KEEP_EVENTS and kind != 'KEEP_REMOVED':
                 path = '/kept'
@@ -291,7 +291,8 @@ class Runtime:
                 text = f'{label} · Open Jobs for details.'
             if url and path:
                 url = url.rstrip('/') + path
-            return discord_webhook.notice(subject, text.replace('\n', ' · '), url, self._poster(event))
+            image = self._poster(event) if CHANNELS[target.provider].ARTWORK else ''
+            return CHANNELS[target.provider].notice(subject, text.replace('\n', ' · '), url, image, kind=kind)
         if target.provider == 'email' and self.helpers.build_event_email is not None:
             subject, html, text = self.helpers.build_event_email(subject, text, url)
             return Message(subject, text, html, url)
@@ -341,11 +342,11 @@ class Runtime:
         if target.provider not in self.enabled_providers():
             return notifications.Outcome('cancelled', 'preferences_changed')
         collections = frozenset(self.helpers.collections())
-        if target.provider == 'discord':
-            url = self.helpers.settings().discord_url(target, collections)
-            if not url:
+        if target.provider in CHANNELS:
+            endpoint = self.helpers.settings().channel_endpoint(target, collections)
+            if endpoint is None:
                 return notifications.Outcome('cancelled', 'preferences_changed')
-            return discord_webhook.send(url, message)
+            return CHANNELS[target.provider].send(endpoint, message)
         credentials = self.helpers.settings().sending_credentials(target, available_collections=collections)
         if credentials is None:
             return notifications.Outcome('cancelled', 'preferences_changed')

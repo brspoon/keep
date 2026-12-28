@@ -222,7 +222,7 @@ class NotificationRoutesTests(unittest.TestCase):
         response = self.client.get('/settings/notifications')
         self.assertEqual(response.status_code, 200)
         markup = NotificationProviderMarkup(response.text)
-        self.assertEqual(set(markup.providers), {'notification-email', 'notification-pushover', 'notification-discord'})
+        self.assertEqual(set(markup.providers), {'notification-email', 'notification-pushover', 'notification-discord', 'notification-ntfy'})
         self.assertEqual(markup.opened(), set())
         for text in ('Active email recipients','Next email digest','Email recipients','id="recent-deliveries"'):
             self.assertNotIn(text,response.text)
@@ -231,7 +231,7 @@ class NotificationRoutesTests(unittest.TestCase):
     def test_collapsed_headers_show_one_description_and_the_provider_state(self):
         page = self.client.get('/settings/notifications').text
         markup = NotificationProviderMarkup(page)
-        for provider in ('email', 'pushover', 'discord'):
+        for provider in ('email', 'pushover', 'discord', 'ntfy'):
             self.assertIn('service-panel', markup.providers['notification-' + provider]['class'].split())
             self.assertIn(f'/static/service-icons/{provider}.svg?v=', page)
             self.assertNotIn('Automatic:', markup.summary(provider))
@@ -257,7 +257,7 @@ class NotificationRoutesTests(unittest.TestCase):
             response = self.client.post('/settings/notifications/test/' + provider,
                                         data={'csrf_token': 'synthetic-csrf'})
             self.assertEqual(response.status_code, 303)
-        self.assertEqual(self.client.get('/settings/notifications').text.count('No notifications sent yet'), 3)
+        self.assertEqual(self.client.get('/settings/notifications').text.count('No notifications sent yet'), 4)
         self.held_delivery(state='rejected', destination='secret@example.test')
         self.held_delivery(state='retry', provider='pushover', destination='private-destination', batch='push')
         html = self.client.get('/settings/notifications').text
