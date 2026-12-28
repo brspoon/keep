@@ -1,14 +1,25 @@
 /* Keep section headings in view; desktop title navigation sits beside the grid. */
+:root { --browse-safe-top:env(safe-area-inset-top, 0px); }
+/* Cover the status area and the top edge even as the sticky rows change.
+   Paint upwards for browsers that show page content behind their chrome. */
+body.library-ui::before {
+  content:""; position:fixed; inset:0 0 auto; z-index:41; pointer-events:none;
+  height:var(--browse-safe-top);
+  border-image:linear-gradient(var(--background),var(--background)) 0 fill / 0 / 100vh 0 0;
+}
 html.alphabet-scroller-ready { scroll-padding-top:var(--browse-offset,80px); }
 .library-ui section[data-alphabet-section] { scroll-margin-top:0; }
 .library-ui section[data-alphabet-section] > .section-header {
-  position:sticky; top:max(0px, var(--browse-offset,80px) - 1px); z-index:25;
+  position:sticky; top:max(var(--browse-safe-top), var(--browse-offset,80px) - 1px); z-index:25;
   gap:6px 12px; padding:6px 0; background:var(--background);
 }
 /* Paint across both gutters without widening the sticky rows or clipping focus rings. */
 .library-ui .browse-controls,
 .library-ui section[data-alphabet-section] > .section-header {
   border-image:linear-gradient(var(--background),var(--background)) 0 fill / 0 / 0 100vw;
+}
+.library-ui section[data-alphabet-section] > .section-header.is-pinned {
+  border-image-source:linear-gradient(var(--background) calc(100% - 1px),var(--border) 0);
 }
 .library-ui .alphabet-side-navigation {
   position:fixed; right:max(6px,env(safe-area-inset-right)); width:44px; z-index:35;
@@ -35,6 +46,7 @@ html.alphabet-scroller-ready { scroll-padding-top:var(--browse-offset,80px); }
 .library-ui .alphabet-side-letter:focus-visible { outline-offset:-2px; }
 .library-management-ui .alphabet-jump { display:none; }
 @media(min-width:701px) {
+  .library-ui .app-header { padding-top:max(var(--space-6),var(--browse-safe-top)); }
   .library-ui.alphabet-scroller-ready .media-view { padding-right:calc(52px + env(safe-area-inset-right)); }
   .library-ui.alphabet-scroller-ready .back-to-top { right:max(64px,calc(env(safe-area-inset-right) + 56px)); }
 }

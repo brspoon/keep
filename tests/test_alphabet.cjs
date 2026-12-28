@@ -166,6 +166,20 @@ test('reordering the letter nodes preserves an available keyboard selection if t
   const f=fixture(movies(),{moveLosesFocus:true});f.flush();f.button('A').focus();f.button('A').fire('keydown',{key:'ArrowDown'});const focused=f.button('B');
   f.sections[0].cards[3].hidden=true;f.search.fire('input');f.flush();assert.equal(f.document.activeElement,focused);assert.equal(focused.tabIndex,0);assert.equal(focused.focusOptions.preventScroll,true);
 });
+test('the divider follows only the pinned section, independent of title navigation',()=>{
+  const f=fixture([{name:'Movies',titles:['Alpha']},{name:'Shows',titles:['Beta']}],{mobile:true,scrollY:0});
+  const pinned=()=>f.sections.map(section=>section.querySelector('.section-header').classList.contains('is-pinned'));
+  assert.deepEqual(pinned(),[false,false]);
+  f.scroll(79.6); // An anchor lands a fraction of a pixel below the 120px offset.
+  assert.deepEqual(pinned(),[true,false]);
+  f.window.KeepAlphabet.setEnabled(false);
+  f.scroll(2300);
+  assert.deepEqual(pinned(),[false,true]);
+  f.sections[1].hidden=true;
+  f.window.KeepAlphabet.refresh();
+  assert.deepEqual(pinned(),[false,false]);
+});
+
 test('jump offsets use current sticky dimensions and reduced motion',()=>{
   const f=fixture(movies(),{reduced:false});f.flush();f.setOffset('200px');f.sections[0].querySelector('.section-header').rect.height=100;
   const expected=Math.max(0,f.sections[0].cards[2].docTop-200-100-8);f.button('B').fire('click');assert.equal(f.scrolls.at(-1).top,expected);assert.equal(f.scrolls.at(-1).behavior,'smooth');const reduced=fixture(movies());reduced.flush();reduced.button('Z').fire('click');assert.equal(reduced.scrolls.at(-1).behavior,'instant');
