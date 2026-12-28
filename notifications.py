@@ -13,6 +13,8 @@ import re
 import sqlite3
 import time
 import uuid
+from urllib.parse import urlsplit
+
 import requests
 
 import pushover
@@ -24,7 +26,8 @@ UNCONFIRMED = "action IN ('media-delete-unconfirmed','season-delete-unconfirmed'
 DELETION_REVIEW = UNCONFIRMED + """ AND NOT EXISTS
     (SELECT 1 FROM reviewed_deletions r WHERE r.activity_id=activity_log.id)"""
 DELIVERY_REVIEW = "d.state IN ('review','rejected')"
-CHANNEL_TABLES = {'discord': 'discord_channels', 'ntfy': 'ntfy_topics'}
+CHANNEL_TABLES = {'discord': 'discord_channels', 'ntfy': 'ntfy_topics',
+                  'telegram': 'telegram_chats'}
 CHANNEL_SQL = ','.join(f"'{key}'" for key in CHANNEL_TABLES)
 TEST_OWNER = f"user_id=:actor AND kind IN ('notification','email',{CHANNEL_SQL})"
 TEST_REVIEW = "(state='review' OR (state='reserved' AND reserved_at<:expired))"
@@ -35,6 +38,46 @@ ACTIVITY_CATEGORIES = {
     'keeps': "action LIKE 'keep-%' OR action LIKE 'api-keep-%'",
     'library': "action LIKE 'media-%' OR action LIKE 'season%-%'",
 }
+
+
+def safe_link(url):
+    if url and len(url) <= 2048 and not re.search(r'[\s\\?#]', url):
+        try:
+            parsed = urlsplit(url)
+            if parsed.scheme in ('http', 'https') and parsed.hostname and parsed.username is None:
+                return url
+        except ValueError:
+            pass
+    return ''
+
+
+def post_json(url, payload, accepted, *, headers=None, quota_delay=None):
+    """A single POST. Unconfirmed submissions require review before resending."""
+    deadline = time.monotonic() + 15
+    try:
+        with requests.Session() as session:
+            session.trust_env = False
+            with session.post(url, json=payload, headers={'Accept-Encoding': 'identity', **(headers or {})},
+                              timeout=(3, 5),
+                              stream=True, allow_redirects=False) as response:
+                status = response.status_code
+                if status == 429:
+                    delay = response.headers.get('Retry-After', '')
+                    seconds = int(delay) if re.fullmatch(r'[0-9]{1,8}', delay) else 60
+                    if quota_delay:
+                        wait = quota_delay(provider_json(response, deadline))
+                        if type(wait) is int and 0 < wait <= 32 * 86400:
+                            seconds = max(seconds, wait)
+                    return Outcome('retry', 'quota', retry_at=time.time() + max(60, seconds))
+                if 400 <= status < 500:
+                    return Outcome('rejected', 'rejected')
+                if status == 200 and accepted(provider_json(response, deadline)):
+                    return Outcome('accepted')
+    except requests.ConnectTimeout:
+        return Outcome('retry', 'connect_failed')
+    except requests.RequestException:
+        pass
+    return Outcome('review', 'response_uncertain')
 
 
 def provider_json(response, deadline):

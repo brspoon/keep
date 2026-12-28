@@ -1,0 +1,155 @@
+"""Exercise owner destinations through Keep's real routes and serial worker."""
+from contextlib import closing
+import json
+from unittest import TestCase
+from unittest.mock import patch
+
+import requests
+
+import notifications as n
+from notification_settings import CHANNELS
+import test_notification_app_routes as fixture
+
+
+keep = fixture.keep
+BOT = '123456789:synthetic_' + 'x' * 30
+DESTINATIONS = {
+    'telegram': (dict(token=BOT, chat_id='-100987654321'), dict(chat_id='8989101')),
+    'ntfy': (dict(server='https://push.example', topic='film-private', token='tk_sample'), dict(topic='jobs-private')),
+}
+
+
+class ChannelDeliveryTests(TestCase):
+    def setUp(self):
+        self.case = fixture.NotificationAppRoutesTests()
+        self.addCleanup(self.case.doCleanups)
+        self.case.setUp()
+        self.case.login('7')
+        self.senders = {}
+        for key in DESTINATIONS:
+            sender = patch.object(CHANNELS[key], 'send', return_value=n.Outcome('accepted'))
+            self.senders[key] = sender.start()
+            self.addCleanup(sender.stop)
+        self.runtime = keep.notification_runtime()
+
+    def save(self, key, name='Cinema', **options):
+        form = dict(action='save', name=name, event=list(n.PUSH_EVENTS), collection_id=str(self.case.cid),
+                    enabled='1', **DESTINATIONS[key][0])
+        result = self.case.post('/settings/notifications/' + key, **{**form, **options})
+        self.assertEqual(result.status_code, 303, result.text[:250])
+        return self.case.query(f'SELECT id FROM {n.CHANNEL_TABLES[key]} WHERE name=?', (name,))[0][0]
+
+    def test_independent_saved_test_delivery_and_private_fields(self):
+        for key, (config, other) in DESTINATIONS.items():
+            with self.subTest(provider=key):
+                route = '/settings/notifications/' + key
+                self.assertIn(self.case.client.post(route, data=config).status_code, (400, 403))
+                a = self.save(key)
+                b = self.save(key, 'System', event='JOB_FAILED', collection_id=[], **other)
+                test = '/settings/notifications/test/' + key
+                self.assertEqual(self.case.post(test, channel_id=a, **other).status_code, 303)
+                self.assertEqual(self.case.post(test, channel_id=a).status_code, 400)
+                self.assertEqual(self.case.post(test, channel_id=b).status_code, 303)
+                calls = self.senders[key].call_args_list
+                self.assertNotEqual(calls[0].args[0], calls[1].args[0])
+                self.assertNotIn(key, keep.notification_store().latest_sends())
+                history = self.case.client.get('/settings/activity?q=' + key).text
+                self.assertIn('Test notification · Cinema', history)
+                self.assertIn('Test notification · System', history)
+                page = self.case.client.get(route.rsplit('/', 1)[0]).text
+                for field in ('token', 'chat_id', 'topic', 'url', 'header_value'):
+                    if field in config:
+                        self.assertNotIn(config[field], page + history + repr(self.runtime.destinations()))
+                self.case.login('8')
+                for path in (test, route):
+                    self.assertIn(self.case.post(path, channel_id=a, action='remove', confirm_remove='1').status_code, (302, 403))
+                self.assertEqual(self.senders[key].call_count, 2)
+                self.case.login('7')
+
+    def test_only_matching_collections_and_named_opt_in(self):
+        for key, (_, other) in DESTINATIONS.items():
+            self.save(key, event=['KEEP_ADDED', n.INCLUDE_OWN])
+            self.save(key, 'Named', event=['KEEP_ADDED', n.INCLUDE_OWN], include_names='1', **other)
+        with patch.object(keep, 'get_collection_media', return_value={'items':[self.case.item]}), \
+             patch.object(keep, 'change_maintainerr_exclusion'), closing(keep.attribution_db()) as db:
+            with db:
+                db.execute("UPDATE user_profiles SET display_name='Sample Viewer' WHERE plex_id='7'")
+            result = self.case.client.post('/api/keep', json=dict(collectionId=self.case.cid, mediaId='42'),
+                                           headers={'X-CSRF-Token':'test-csrf'})
+            self.assertEqual(result.status_code, 200)
+        self.runtime.process_operational()
+        self.runtime.process_operational()
+        for sender in self.senders.values():
+            self.assertEqual(sender.call_count, 2)
+            self.assertEqual(sum('Sample Viewer' in str(c.args[1]) for c in sender.call_args_list), 1)
+
+    def test_quota_retries_do_not_replay_accepted_notifications(self):
+        for key, sender in self.senders.items():
+            self.save(key)
+            sender.side_effect = [n.Outcome('retry', 'quota', retry_at=500), n.Outcome('accepted')]
+        keep.notification_store().observe_update('5.0.0', now=100)
+        for now in (101, 450, 501, 650):
+            self.runtime.process_operational(now=now)
+        for sender in self.senders.values():
+            self.assertEqual(sender.call_count, 2)
+
+    def test_replacement_blocks_old_review_and_pending_delivery(self):
+        ids = {key:self.save(key) for key in DESTINATIONS}
+        for sender in self.senders.values():
+            sender.return_value = n.Outcome('review', 'response_uncertain')
+        keep.notification_store().observe_update('5.0.0', now=100)
+        self.runtime.process_operational(now=101)
+        for key, saved_id in ids.items():
+            batch = self.case.query('SELECT batch_id FROM notification_dispatches WHERE destination_id=?', (saved_id,))[0][0]
+            self.save(key, channel_id=saved_id, **DESTINATIONS[key][1])
+            fields = dict(batch_id=batch, provider=key, destination_id=saved_id)
+            response = self.case.post('/settings/notifications/review', **fields, action='retry', confirm_duplicate='1')
+            self.assertEqual(response.status_code, 409)
+            self.assertEqual(self.case.post('/settings/notifications/review', **fields, action='discard').status_code, 303)
+            self.senders[key].assert_called_once()
+
+
+def response(session, code, body):
+    client = session.return_value.__enter__.return_value
+    reply = client.post.return_value.__enter__.return_value
+    reply.status_code, reply.headers = code, {}
+    reply.iter_content.return_value = [json.dumps(body).encode()]
+    return client
+
+
+class TelegramTests(TestCase):
+    @patch.object(requests, 'Session')
+    def test_chat_types_and_formatted_message(self, session):
+        telegram = CHANNELS['telegram']
+        for chat in ('-100123', '12345', '@Channel'):
+            fields, _ = telegram.configure(dict(token=BOT, chat_id=chat), None)
+            endpoint = telegram.endpoint(fields)
+            client = response(session, 200, {'ok':True, 'result':{'message_id':5}})
+            message = telegram.notice('Keep', 'A & <B>', 'https://keep.test/kept')
+            self.assertEqual(telegram.send(endpoint, message).state, 'accepted')
+            args = client.post.call_args
+            self.assertTrue(args.args[0].endswith('/sendMessage'))
+            self.assertFalse(args.kwargs['allow_redirects'])
+            payload = args.kwargs['json']
+            self.assertEqual(payload['chat_id'], chat.lower())
+            self.assertIn('<b>Keep</b>\nA &amp; &lt;B&gt;', payload['text'])
+            self.assertIn('Open in Keep', str(payload['reply_markup']))
+        for bad in (dict(token='x/y', chat_id='123'), dict(token=BOT, chat_id='secret/123')):
+            with self.assertRaises(ValueError):
+                telegram.configure(bad, None)
+
+    @patch.object(requests, 'Session')
+    def test_artwork_quota_and_ambiguous_responses(self, session):
+        telegram = CHANNELS['telegram']
+        endpoint = telegram.Endpoint(BOT, '-1234')
+        photo = 'https://image.tmdb.org/t/p/w500/example.jpg'
+        caption = telegram.notice('Keep', '🎬'*1500, image=photo)
+        self.assertLessEqual(len(caption['caption'].replace('<b>Keep</b>', 'Keep').encode('utf-16-le')), 2048)
+        self.assertNotIn('photo', telegram.notice('Keep', 'Title', image='https://private.test/file'))
+        client = response(session, 429, {'parameters': {'retry_after': 180}})
+        with patch('time.time', return_value=100):
+            self.assertEqual(telegram.send(endpoint, caption).retry_at, 280)
+        self.assertTrue(client.post.call_args.args[0].endswith('/sendPhoto'))
+        self.assertEqual(client.post.call_args.kwargs['json']['photo'], photo)
+        response(session, 200, {'ok': False})
+        self.assertEqual(telegram.send(endpoint, caption).state, 'review')

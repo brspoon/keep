@@ -449,6 +449,19 @@ Anyone who knows a public topic can read or send messages. Restrict access
 in [ntfy](https://docs.ntfy.sh/config/#access-control) before sharing library
 details. A token for publishing alone does not make a topic private.
 
+For **Telegram**, create a bot with `/newbot` in [BotFather](https://t.me/BotFather).
+Start a private chat with the bot, add it to a group, or grant it permission to
+post in a channel. Use a public channel’s `@username` or a numeric chat ID.
+Send a command to the bot or post in the channel. Use the Telegram Bot API’s
+[getUpdates](https://core.telegram.org/bots/api#getupdates) method with your
+bot token and look for `message.chat.id` or `channel_post.chat.id`. Include
+any minus sign. If your bot already has a webhook, use the ID from its
+existing updates. Keep never reads your conversations.
+
+Choose **Add chat** and enter a display name, bot token and chat ID. Everyone
+in that chat can see the selected messages, including available posters and
+links to Keep. Save and test each chat separately.
+
 **Send me a test** sends a fixed message only to the owner's saved
 destination. The email test requires enabled, configured email; the Pushover test
 requires a saved application token and personal user key. Tests are limited to

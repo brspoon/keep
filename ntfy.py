@@ -1,14 +1,11 @@
 """Publish one notification to one saved ntfy topic."""
 from dataclasses import dataclass
 import re
-import time
 from urllib.parse import urlsplit
-
-import requests
 
 import pushover
 
-from notifications import Outcome, provider_json
+from notifications import Outcome, post_json, safe_link
 
 
 DEFAULT_SERVER = 'https://ntfy.sh'
@@ -115,30 +112,13 @@ def send(endpoint, message):
         endpoint.validate()
     except ValueError:
         return Outcome('rejected', 'configuration')
-    headers = {'Accept-Encoding': 'identity'}
+    headers = {}
     if endpoint.token:
         headers['Authorization'] = 'Bearer ' + endpoint.token
     payload = dict(message, topic=endpoint.topic, priority=endpoint.priority)
-    deadline = time.monotonic() + 15
-    try:
-        with requests.Session() as session:
-            session.trust_env = False
-            with session.post(endpoint.server + '/', json=payload, headers=headers, timeout=(3, 5),
-                              stream=True, allow_redirects=False) as response:
-                status = response.status_code
-                if status == 429:
-                    delay = response.headers.get('Retry-After', '')
-                    seconds = int(delay) if re.fullmatch(r'[0-9]{1,8}', delay) else 60
-                    return Outcome('retry', 'quota', retry_at=time.time() + max(60, seconds))
-                if 400 <= status < 500:
-                    return Outcome('rejected', 'rejected')
-                if status == 200:
-                    receipt = provider_json(response, deadline)
-                    if (receipt.get('event') == 'message' and receipt.get('topic') == endpoint.topic
-                            and isinstance(receipt.get('id'), str) and receipt['id']):
-                        return Outcome('accepted')
-    except requests.ConnectTimeout:
-        return Outcome('retry', 'connect_failed')
-    except requests.RequestException:
-        pass
-    return Outcome('review', 'response_uncertain')
+
+    def accepted(receipt):
+        return (receipt.get('event') == 'message' and receipt.get('topic') == endpoint.topic
+                and isinstance(receipt.get('id'), str) and bool(receipt['id']))
+
+    return post_json(endpoint.server + '/', payload, accepted, headers=headers)
