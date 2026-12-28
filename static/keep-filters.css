@@ -144,7 +144,6 @@
 @media(max-width:760px){
  #filters .choices button{height:44px}
  #filters #show-results {font-size:14px}
- .library-management-ui .browse-controls .section-nav a{font-size:13px}
  #filters .range input,#filters select{height:46px}
 }
 @media(max-width:369px){
