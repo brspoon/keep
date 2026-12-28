@@ -64,7 +64,7 @@
     });
   }
   async function markup(url, signal) {
-    const response = await fetch(url, {credentials:'same-origin', signal});
+    const response = await fetch(url, {credentials:'same-origin', priority:'high', signal});
     if (!response.ok || response.redirected) throw Error('Unavailable');
     return response.text();
   }

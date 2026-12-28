@@ -31,7 +31,33 @@
     const observer = new ResizeObserver(() => requestAnimationFrame(resize));
     [controls, links, tools].filter(Boolean).forEach(row => observer.observe(row));
   }
-  const key = `keep-view:${location.pathname}`;
+  const scope = document.querySelector('.header-views')?.dataset.countScope || '';
+  const library = document.querySelector('[data-prepare-library]');
+  if (library && !window.navigator?.connection?.saveData) {
+    // Only prepare a visible owner's destination. Let the current page paint
+    // first. A pointer or keyboard approach can start the same request sooner.
+    const key = 'keep-library-ready:' + scope;
+    let lastAttempt = 0;
+    const prepare = () => {
+      const now = Date.now();
+      if (document.hidden || now - lastAttempt < 30000) return;
+      try {
+        if (now - Number(sessionStorage.getItem(key)) < 30000) return;
+        sessionStorage.setItem(key, String(now));
+      } catch (_) { /* Storage may be disabled. */ }
+      lastAttempt = now;
+      fetch('/api/library/prepare', {
+        headers: {'X-Keep-Prepare':'library'}, priority:'low', cache:'no-store'
+      }).catch(() => {}); // Navigation always works without preparation.
+    };
+    for (const event of ['pointerenter', 'focus', 'touchstart']) {
+      library.addEventListener(event, prepare, {once:true, passive:true});
+    }
+    window.addEventListener('load', () => {
+      requestAnimationFrame(() => requestAnimationFrame(prepare));
+    }, {once:true});
+  }
+  const key = `keep-view:${scope}:${location.pathname}`;
   const search = document.getElementById('media-search');
   document.addEventListener('click', event => {
     const link = event.target.closest('a[href]');
@@ -53,8 +79,10 @@
     try {
       const state = JSON.parse(sessionStorage.getItem(key) || 'null');
       if (!state) return;
-      search.value = state.query || '';
-      search.dispatchEvent(new Event('input', {bubbles:true}));
+      if (search.value !== (state.query || '')) {
+        search.value = state.query || '';
+        search.dispatchEvent(new Event('input', {bubbles:true}));
+      }
       if (state.scope === 'mine') document.querySelector('[data-keep-scope="mine"]')?.click();
       const historyVisit = window.performance?.getEntriesByType('navigation')[0]?.type === 'back_forward';
       if (!location.hash) requestAnimationFrame(() => window.scrollTo(0, historyVisit ? state.scroll || 0 : 0));

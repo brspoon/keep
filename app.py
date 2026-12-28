@@ -58,7 +58,7 @@ import fcntl
 from itsdangerous import URLSafeTimedSerializer, BadSignature
 import xml.etree.ElementTree as ET
 from contextlib import closing, contextmanager
-from functools import wraps
+from functools import lru_cache, wraps
 from email.message import EmailMessage
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -116,6 +116,10 @@ def security_headers(response):
     response.headers.setdefault('X-Content-Type-Options', 'nosniff')
     response.headers.setdefault('X-Frame-Options', 'DENY')
     response.headers.setdefault('Referrer-Policy', 'same-origin')
+    if (request.endpoint == 'static' and response.status_code == 200
+            and request.args.get('v') == APP_VERSION
+            and request.path.endswith(('.css', '.js', '.svg', '.png'))):
+        response.headers['Cache-Control'] = 'private, max-age=31536000, immutable'
     if request.path.startswith(('/settings/connections', '/setup', '/auth/plex')):
         response.headers['Cache-Control'] = 'no-store'
     return response
@@ -124,6 +128,9 @@ def security_headers(response):
 @app.context_processor
 def release_context():
     context = {"app_version": APP_VERSION, "theme_mode": "system"}
+    # Detail fragments have no navigation, admin badges or Preferences menu.
+    if request.endpoint == 'get_title_details':
+        return context
     user = session.get("plex_user")
     if user:
         profile = current_profile()
@@ -286,6 +293,8 @@ def notification_jobs_enabled():
 
 @app.before_request
 def load_settings_snapshot():
+    if request.endpoint == 'static':
+        return
     onboarding.cleanup()
     # Nested requests can share the application context (g), but not the
     # request. Restore exactly the snapshot each request replaced.
@@ -2412,11 +2421,21 @@ def get_collection_media(collection_id):
         return cache[cache_key]
     media_url = f"{connection_value('MAINTAINERR_URL')}/api/collections/media/{collection_id}/content/1"
 
-    media_response = requests.get(media_url, params={"size": 100}, timeout=10)
-    media_response.raise_for_status()
+    def read_media():
+        response = requests.get(media_url, params={"size": 100}, timeout=10)
+        response.raise_for_status()
+        return response.json()
 
-    media_data = media_response.json()
-    exclusions_data = get_collection_exclusions(collection_id)
+    if has_request_context() and request.endpoint == 'get_title_details':
+        # A title needs a fresh answer from both endpoints. Only the URL
+        # crosses threads, and neither result alone establishes membership.
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix='detail') as pool:
+            pending = pool.submit(read_media)
+            exclusions_data = get_collection_exclusions(collection_id)
+            media_data = pending.result()
+    else:
+        media_data = read_media()
+        exclusions_data = get_collection_exclusions(collection_id)
 
     excluded_ids = {
         str(item.get("mediaServerId"))
@@ -2485,9 +2504,14 @@ def get_kept_item_poster(media_server_id, *, timeout=10):
         return None
 
 
+_browse_exclusions = ContextVar('browse_exclusions', default=None)
+
+
 def get_collection_exclusions(collection_id):
     cache_key = (connection_value('MAINTAINERR_URL'), str(collection_id))
-    cache = g.setdefault('collection_exclusions', {}) if has_request_context() and request.method == 'GET' else {}
+    cache = _browse_exclusions.get()
+    if cache is None:
+        cache = g.setdefault('collection_exclusions', {}) if has_request_context() and request.method == 'GET' else {}
     if cache_key in cache:
         return cache[cache_key]
     url = f"{connection_value('MAINTAINERR_URL')}/api/collections/exclusions/{collection_id}/content/1"
@@ -2645,9 +2669,32 @@ def collection_items(loader):
     return {cid: loader(cid).get("items", []) for cid in get_collections()}
 
 
-def browse_lists(*, migrate=False):
-    leaving = collection_items(get_collection_media)
-    kept = collection_items(get_collection_exclusions)
+def browse_lists(*, migrate=False, kept_only=False):
+    ids = tuple(get_collections())
+    if len(ids) > 1 and has_request_context() and request.method == 'GET':
+        # Independent collections can load together. Within each collection use
+        # the same exclusions for filtering Leaving and building Kept. Workers
+        # never receive the Flask request, the session or an access decision.
+        settings = _settings_snapshot.get()
+
+        def read_pair(cid):
+            token = _settings_snapshot.set(settings)
+            cache_token = _browse_exclusions.set({})
+            try:
+                media = {} if kept_only else get_collection_media(cid)
+                return media, get_collection_exclusions(cid)
+            finally:
+                _browse_exclusions.reset(cache_token)
+                _settings_snapshot.reset(token)
+
+        leaving, kept = {}, {}
+        with ThreadPoolExecutor(max_workers=4, thread_name_prefix='browse') as pool:
+            for cid, (media, exclusions) in zip(ids, pool.map(read_pair, ids)):
+                leaving[cid] = media.get('items', [])
+                kept[cid] = exclusions.get('items', [])
+    else:
+        leaving = {} if kept_only else collection_items(get_collection_media)
+        kept = collection_items(get_collection_exclusions)
     if migrate:
         # Migrate every Keep, including titles the current viewer cannot see.
         migrate_existing_keep_schedules(kept)
@@ -2659,7 +2706,7 @@ def build_review_collections(leaving=None):
     if leaving is None:
         leaving, = visible_collections(collection_items(get_collection_media))
     for collection_id, collection_name in get_collections().items():
-        delete_after_days = get_collection_delete_after_days(collection_id)
+        delete_after_days = get_collection_delete_after_days(collection_id) if leaving[collection_id] else None
 
         items = sorted(leaving[collection_id],
                        key=lambda item: (((item.get("mediaData") or {}).get("title") or "Untitled").casefold(),
@@ -2755,12 +2802,19 @@ def build_kept_collections(kept=None):
 @app.get('/leaving/artwork/<int:media_server_id>', endpoint='leaving_artwork')
 @app.get('/kept/artwork/<int:media_server_id>')
 def kept_artwork(media_server_id):
+    import title_details
     if not session.get('plex_user'):
         return '', 401
     if not title_access(only_id=media_server_id).allows(media_server_id):
         return "", 404
-    poster = get_kept_item_poster(media_server_id)
-    if not poster or not poster.startswith(('https://', 'http://')):
+    def load_poster():
+        url = get_kept_item_poster(media_server_id)
+        return url if isinstance(url, str) and url.startswith(('https://', 'http://')) else None
+
+    key = ('poster', str(KEEP_DB_PATH), artwork_cache.namespace('maintainerr', connection_value),
+           session['plex_user']['id'], media_server_id)
+    poster = title_details.cached_display(key, load_poster)
+    if not poster:
         return '', 404
     response = redirect(poster)
     response.headers['Cache-Control'] = 'private, no-store'
@@ -2781,7 +2835,14 @@ def home():
     total_items = sum(map(len, leaving.values()))
     total_kept = sum(map(len, kept.values()))
 
-    return render_template_string(
+    return render_template(browse_template(), collections=collections, total_items=total_items,
+                           total_kept=total_kept, is_kept_view=is_kept_view)
+
+
+@lru_cache(maxsize=1)
+def browse_template():
+    # Compile once, like a file template. All viewer data is rendered per request.
+    return app.jinja_env.from_string(
         """
 <!doctype html>
 <html lang="en" data-theme="{{ theme_mode }}">
@@ -3490,6 +3551,7 @@ def home():
 
         <div class="media-view active">
             {% for collection in collections %}
+            {% set first_collection = loop.first %}
             <section id="collection-{{ collection.id }}" data-alphabet-section>
                 <div class="section-header">
                     <h2>
@@ -3519,7 +3581,7 @@ def home():
                                 class="poster"
                                 src="{{ item.image_path }}"
                                 alt="{{ item.mediaData.title }}"
-                                loading="lazy"
+                                loading="lazy"{% if first_collection and loop.index <= 2 %} fetchpriority="high"{% endif %}
                                 decoding="async"
                             >
                             {% endif %}
@@ -3693,12 +3755,11 @@ def home():
                 const cards = [...section.querySelectorAll(".card")];
                 let sectionMatches = 0, bytes = 0;
                 cards.forEach((card) => {
-                    const title = card.querySelector(".title")?.textContent || "";
-                    const year = card.querySelector(".year")?.textContent || "";
+                    const {title, year} = card.dataset;
                     const matchesSearch = !query || `${title} ${year}`.toLocaleLowerCase().includes(query);
                     const matchesScope = !myKeeps || card.dataset.keptByViewer === "true";
                     const matches = matchesSearch && matchesScope;
-                    card.hidden = !matches;
+                    if (card.hidden === matches) card.hidden = !matches;
                     if (matches) {
                         sectionMatches += 1;
                         if (browseSizes) bytes += browseSizes[card.dataset.plexId] ?? NaN;
@@ -3806,10 +3867,6 @@ def home():
             if (event.persisted) refreshCounts();
         });
 
-        window.addEventListener("load", () => {
-            setTimeout(() => window.scrollTo(0, 0), 0);
-        });
-
         document.querySelectorAll(".remove-kept-button").forEach((button) => {
             let confirmTimer;
 
@@ -3884,16 +3941,7 @@ def home():
     </script>
 </body>
 </html>
-        """,
-        collections=collections,
-        total_items=total_items,
-        total_kept=total_kept,
-        is_kept_view=is_kept_view,
-        plex_user=plex_user,
-        owner=is_owner(),
-        capabilities=user_capabilities(),
-        granted_libraries=granted_library_keys(),
-        csrf_token=get_csrf_token(),
+        """
     )
 
 
@@ -3995,6 +4043,10 @@ def leaving_membership():
         return {}
     matches = {}
     leaving, kept = browse_lists()
+    if has_request_context() and request.endpoint == 'library_management':
+        # These lists have already been filtered for this viewer.
+        request.environ['keep.browse_counts'] = dict(total_items=sum(map(len, leaving.values())),
+                                                    total_kept=sum(map(len, kept.values())))
     for cid in get_collections():
         for state, group in (('leaving', leaving), ('kept', kept)):
             for row in group[cid]:
@@ -4186,7 +4238,8 @@ def get_title_details(source, item_id):
                 return {**data, **payload}
             # The membership check above is deliberately outside this display-only cache.
             details = title_details.cached_metadata(
-                (str(KEEP_DB_PATH), artwork_cache.namespace('maintainerr', connection_value), item_id), load_metadata)
+                (str(KEEP_DB_PATH), artwork_cache.namespace('maintainerr', connection_value),
+                 session['plex_user']['id'], item_id), load_metadata)
         else:
             return 'Not found', 404
         if source in media_services.SERVICES:
@@ -4415,17 +4468,18 @@ def within_library_visibility(service, library, item, *, fresh=False, only_id=No
     return title_access(fresh=fresh, only_id=only_id).allows_item(service, library['library_key'], item)
 
 
-def library_item_visible(service, item, *, only_id=None):
+def library_item_visible(service, item, *, only_id=None, capabilities=None):
     """Enforce the same requester filter on direct details/artwork requests."""
     resolved = media_item_library(item, [row for row in media_libraries() if row['service'] == service])
-    if not resolved or resolved['library_key'] not in granted_library_keys():
+    capabilities = capabilities if capabilities is not None else user_capabilities()
+    if not resolved or resolved['library_key'] not in granted_library_keys(capabilities=capabilities):
         return False
     if not within_library_visibility(service, resolved, item, only_id=only_id):
         return False
-    if user_capabilities()['delete_any']:
+    if capabilities['delete_any']:
         return True
     snapshot, identities = title_request_history()
-    return library_deletion_access(service, item, snapshot, identities)[0]
+    return library_deletion_access(service, item, snapshot, identities, capabilities=capabilities)[0]
 
 
 def library_bytes(service, item):
@@ -4439,10 +4493,25 @@ def library_bytes(service, item):
     return next((n for n in sizes if type(n) is int and n >= 0), None)
 
 
-def build_library_sections(*, forecast_inputs=None, filter_items=None):
+_owner_inventory = artwork_cache.OwnerInventory()
+
+
+@app.get('/api/library/prepare')
+def prepare_library():
+    # Only the signed-in owner can request preparation. Never return a library
+    # list to the landing page, or initiate a scan from a cross-site link.
+    if request.headers.get('X-Keep-Prepare') != 'library' or not is_owner():
+        return '', 404
+    build_library_sections(prepare=True)
+    return '', 204, {'Cache-Control': 'private, no-store'}
+
+
+def build_library_sections(*, forecast_inputs=None, filter_items=None, prepare=False):
     render_cards = forecast_inputs is None and filter_items is None
     cache = library_artwork_cache() if render_cards else None
     capabilities = user_capabilities()
+    if prepare and not capabilities.get('owner'):
+        return []
     allowed = granted_library_keys(capabilities=capabilities)
     all_libraries = media_libraries()
     libraries = [library for library in all_libraries if library["library_key"] in allowed]
@@ -4453,16 +4522,50 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None):
     # Fetch only granted services. Workers share the connection snapshot,
     # never the Flask session, request cache or database connections.
     settings = _settings_snapshot.get()
+    # Only owner card rendering may reuse display fields. Re-evaluate grants,
+    # Keep membership and request history on each visit. Explicit reloads,
+    # filters, forecasts and restricted accounts still read the source.
+    scopes = {}
+    refresh = False
+    if render_cards and capabilities.get('owner') and has_request_context():
+        refresh = not prepare and (request.cache_control.no_cache or request.cache_control.max_age == 0)
+        for service, roots in by_service.items():
+            if connection_settings.configured(service, connection_value):
+                scopes[service] = (str(KEEP_DB_PATH), session['plex_user']['id'],
+                                   artwork_cache.namespace(service, connection_value),
+                                   tuple((row['library_key'], row['path']) for row in roots))
+
+    def read_service(service):
+        if prepare:
+            with media_services.request_budget(3):
+                rows = media_services.list_media(service, connection_value)
+        else:
+            rows = media_services.list_media(service, connection_value)
+        if cache is not None:
+            cache.remember_inventory(artwork_cache.namespace(service, connection_value), rows)
+        return rows
 
     def load_inventory(service):
         token = _settings_snapshot.set(settings)
         try:
-            return media_services.list_media(service, connection_value)
+            if service in scopes:
+                return _owner_inventory.read(service, scopes[service], lambda: read_service(service),
+                                             refresh=refresh)
+            return read_service(service)
         finally:
             _settings_snapshot.reset(token)
 
     with ThreadPoolExecutor(max_workers=2, thread_name_prefix='library-inventory') as pool:
-        inventories = {service: pool.submit(load_inventory, service) for service in by_service}
+        inventories = {service: pool.submit(load_inventory, service)
+                       for service in (scopes if prepare else by_service)}
+        if prepare:
+            for future in inventories.values():
+                try:
+                    future.result()
+                except (ValueError, requests.RequestException, sqlite3.Error):
+                    # Optional preparation failures are never cached.
+                    continue
+            return []
         # Verify Plex access once per inventory while the services load.
         # Local accounts are scoped by their mapped roots in granted_library_keys.
         access = None
@@ -4497,8 +4600,6 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None):
     for service, service_libraries in by_service.items():
         try:
             inventory = inventories[service].result()
-            if cache is not None:
-                cache.remember_inventory(artwork_cache.namespace(service, connection_value), inventory)
             error = ""
         except (ValueError, requests.RequestException):
             inventory, error = [], f"Could not load {service.title()} right now."
@@ -4835,7 +4936,7 @@ def library_filter(field):
 def browse_storage(view):
     if view not in ('leaving', 'kept'):
         return '', 404
-    leaving, kept = browse_lists()
+    leaving, kept = browse_lists(kept_only=view == 'kept')
     visible = kept if view == 'kept' else leaving
     keys = {str(item.get('mediaServerId')) for group in visible.values() for item in group}
     sizes = plex_watch_history.browse_sizes(connection_value, keys, time.monotonic() + 15)
@@ -4847,7 +4948,7 @@ def browse_storage(view):
 @app.get("/library")
 def library_management():
     capabilities = user_capabilities()
-    if not capabilities["delete_media"] or not granted_library_keys():
+    if not capabilities["delete_media"] or not granted_library_keys(capabilities=capabilities):
         return render_auth_page(
             title="Library access unavailable",
             message="Your Keep account does not have permission to manage a media library.",
@@ -4862,6 +4963,7 @@ def library_management():
         can_filter_requests=any(section.get('can_filter_requests') for section in sections),
         access_unavailable=access_unavailable, plex_user=session["plex_user"],
         owner=is_owner(), csrf_token=get_csrf_token(), capabilities=capabilities,
+        **request.environ.get('keep.browse_counts', {}),
     ))
     response.headers["Cache-Control"] = "no-store"
     return response
@@ -4873,22 +4975,23 @@ def library_artwork_cache():
 
 @app.get("/library/artwork/<service>/<int:item_id>")
 def library_artwork(service, item_id):
-    if service not in media_services.SERVICES or not user_capabilities()["delete_media"] \
-            or not granted_library_keys():
+    capabilities = user_capabilities()
+    if service not in media_services.SERVICES or not capabilities["delete_media"] \
+            or not granted_library_keys(capabilities=capabilities):
         return "Not found", 404
     try:
         cache = library_artwork_cache()
         key = artwork_cache.namespace(service, connection_value) + ':' + str(item_id)
         metadata = cache.get(key + ':metadata')
         item = json.loads(metadata[0]) if metadata else media_services.get_media(service, item_id, connection_value)
-        if metadata and (('tmdbId' if service == 'radarr' else 'seasons') not in item) and not user_capabilities()['delete_any']:
+        if metadata and (('tmdbId' if service == 'radarr' else 'seasons') not in item) and not capabilities['delete_any']:
             # Old cache entries predate requester-based artwork authorization.
             item = media_services.get_media(service, item_id, connection_value)
             cache.remember_item(key, item)
         if not metadata:
             cache.remember_item(key, item)
         # Resolve against all roots once so a more specific ungranted folder wins.
-        if not library_item_visible(service, item, only_id=request.args.get("plex_id")):
+        if not library_item_visible(service, item, only_id=request.args.get("plex_id"), capabilities=capabilities):
             return "Not found", 404
         poster_key = key + ':poster:' + hashlib.sha256(json.dumps(item.get('images'), sort_keys=True).encode()).hexdigest()
         artwork, content_type = cache.load(poster_key, lambda: media_services.artwork(
@@ -5010,8 +5113,12 @@ def serialized_keep_change(handler):
 @app.post("/api/library/delete")
 @serialized_keep_change
 def delete_library_media():
-    with media_services.request_budget():
-        return perform_library_deletion()
+    try:
+        with media_services.request_budget():
+            return perform_library_deletion()
+    finally:
+        # A timeout may mean the service already removed files.
+        _owner_inventory.clear()
 
 
 def deletion_timeout_message(error):

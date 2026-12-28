@@ -20,7 +20,9 @@
     applySearch();
     window.KeepAlphabet?.refresh();
   });
+  let appliedQuery;
   function applySearch() {
+    appliedQuery = search.value;
     const match = filters?.predicate();
     const query = search.value.trim().toLocaleLowerCase();
     clear.hidden = !search.value;
@@ -56,7 +58,9 @@
   search?.addEventListener('input', applySearch);
   clear?.addEventListener('click', () => { search.value = ''; applySearch(); search.focus({preventScroll:true}); });
   if (search) {
-    window.addEventListener('pageshow', applySearch);
+    window.addEventListener('pageshow', () => {
+      if (search.value !== appliedQuery) applySearch();
+    });
     applySearch();
   }
 
@@ -137,7 +141,9 @@
         const deadline = started + 150000;
         for (let attempt = 0; Date.now() < deadline; attempt++) {
           if (controller.signal.aborted) return;
-          const response = await fetch('/api/library/forecasts', {signal:controller.signal, cache:'no-store'});
+          const response = await fetch('/api/library/forecasts', {
+            signal:controller.signal, cache:'no-store', priority:byLeaving() ? 'auto' : 'low'
+          });
           if (!response.ok) throw new Error();
           const result = await response.json();
           if (controller.signal.aborted) return;
@@ -180,7 +186,11 @@
       return updateSort();
     });
     sort.addEventListener('change', updateSort);
-    window.addEventListener('pageshow', updateSort);
+    // The server already renders title order. A restored non-default sort
+    // still needs to run, including refreshes of time-sensitive estimates.
+    window.addEventListener('pageshow', event => {
+      if (sort.value !== 'title' || event.persisted) return updateSort();
+    });
     window.addEventListener('pagehide', () => {
       activeRequest?.abort();
       activeRequest = null;

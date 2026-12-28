@@ -4,10 +4,11 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const script = fs.readFileSync('templates/shared_header_counts.js', 'utf8');
 
-async function header({initial = '', scope = 'session', cache, response, blocked = false} = {}) {
+async function header({initial = '', scope = 'session', cache, response, blocked = false, pathname = '/'} = {}) {
     const leaving = {textContent: initial}, kept = {textContent: initial};
-    let calls = 0, changed;
+    let calls = 0, changed, restore;
     vm.runInNewContext(script, {
+        location: {pathname},
         document: {
             querySelector: () => ({dataset: {countScope: scope}}),
             getElementById: id => id === 'leaving-total' ? leaving : kept,
@@ -20,13 +21,23 @@ async function header({initial = '', scope = 'session', cache, response, blocked
             constructor(callback) { changed = callback; }
             observe() {}
         },
-        window: {addEventListener() {}},
+        window: {addEventListener(name, fn) { if (name === 'pageshow') restore = fn; }},
         fetch: async () => { calls++; return response; },
         AbortController, setTimeout, clearTimeout,
     });
     await new Promise(resolve => setImmediate(resolve));
-    return {leaving, kept, calls, changed, cache: () => cache};
+    return {leaving, kept, calls, changed, restore, cache: () => cache};
 }
+
+test('library uses its own totals and refreshes on a history restore without storage', async () => {
+    const page = await header({initial:'0', pathname:'/library', blocked:true,
+        response:{ok:true, json:async () => ({leaving:7, kept:2})}});
+    assert.equal(page.calls, 0);
+    page.restore({persisted:true});
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(page.leaving.textContent, '7');
+    assert.equal(page.kept.textContent, '2');
+});
 
 test('browse pages seed and update totals for subsequent navigation without another request', async () => {
     const browse = await header({initial: '0'});

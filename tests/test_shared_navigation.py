@@ -6,6 +6,7 @@ from html.parser import HTMLParser
 from unittest.mock import Mock, patch
 from onboarding import Onboarding, digest
 import test_keep
+import title_details
 keep = test_keep.keep
 
 
@@ -278,5 +279,8 @@ class SharedNavigationTests(unittest.TestCase):
             response = self.client.get('/kept/artwork/42')
             self.assertEqual(response.status_code, 302)
             self.assertEqual(response.location, 'https://image.example/poster.jpg')
-        with patch.object(keep, 'get_kept_item_poster', return_value=None):
+        with patch.object(keep, 'get_kept_item_poster', return_value=None) as offline:
+            self.assertEqual(self.client.get('/kept/artwork/42').status_code, 302)
+            offline.assert_not_called()
+            title_details._cache.clear()
             self.assertEqual(self.client.get('/kept/artwork/42').status_code, 404)

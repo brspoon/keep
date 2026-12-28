@@ -162,6 +162,21 @@ async function check(browser, width, height, theme, motion) {
     await respond(JSON.stringify([{name:'Movies',kind:'movie',paths:['Sample rule']}]));
     await page.waitForSelector('#faq-criteria details');
     assert.equal(await page.locator('.loading-criteria').count(),0);
+
+    // A delayed scroll-to-top after load used to undo history restoration.
+    await page.goto(origin + '/kept');
+    await page.locator('#media-search').fill('2026');
+    const saved = await page.evaluate(() => {
+      window.scrollTo({top:560, behavior:'instant'});
+      return window.scrollY;
+    });
+    assert.ok(saved > 0);
+    await page.goto(origin + '/library');
+    await page.goBack();
+    await page.waitForFunction(y => Math.abs(scrollY - y) <= 1, saved);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.ok(Math.abs(await scroll(page) - saved) <= 1);
+    assert.equal(await page.locator('#media-search').inputValue(), '2026');
     assert.deepEqual(errors,[]);
     console.log(width,height,theme,motion,'Leaving, Kept and Library passed');
   } finally {

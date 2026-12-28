@@ -59,6 +59,7 @@ test('slow optional status leaves basic details and request history visible',asy
   f.click();pending[0].resolve({ok:true,text:async()=>'<h2>Title</h2><p>Description</p><section>Request history</section><div data-status-url="/fresh-status"></div>'});await tick();
   assert.match(f.content.innerHTML,/Description/);assert.match(f.content.innerHTML,/Request history/);
   assert.equal(pending[1].url,'/fresh-status');assert.equal(pending[1].options.credentials,'same-origin');
+  assert.equal(pending[0].options.priority,'high');
   assert.equal(pending[1].options.signal,pending[0].options.signal);
   const live=f.content.live;assert.equal(live.attrs['aria-busy'],'true');
   pending[1].resolve({ok:true,text:async()=>'<p>Kept indefinitely</p>'});await tick();

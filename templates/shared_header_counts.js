@@ -13,8 +13,8 @@
         } catch { /* Storage may be disabled. */ }
     }
 
-    // Leaving and Kept render their own totals and refresh them while open.
-    if (leaving.textContent && kept.textContent) {
+    const rendered = leaving.textContent && kept.textContent;
+    if (rendered) {
         function capture() {
             const counts = {leaving: Number(leaving.textContent), kept: Number(kept.textContent)};
             if (valid(counts)) remember(counts);
@@ -22,7 +22,9 @@
         capture();
         const observer = new MutationObserver(capture);
         for (const badge of [leaving, kept]) observer.observe(badge, {childList: true});
-        return;
+        // Leaving and Kept have their own refresh logic. Library still
+        // needs the normal freshness check when restored from history.
+        if (location.pathname !== '/library') return;
     }
 
     function show(counts) {
@@ -56,5 +58,5 @@
 
     window.addEventListener('pagehide', () => request?.abort());
     window.addEventListener('pageshow', event => { if (event.persisted) load(); });
-    load();
+    if (!rendered) load();
 })();
