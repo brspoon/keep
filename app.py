@@ -17,6 +17,7 @@ import media_services
 import leaving_forecast
 import plex_watch_history
 import artwork_cache
+import discord_webhook
 import seerr
 import connection_monitor
 import background_jobs
@@ -787,12 +788,15 @@ def queue_keep_action(activity_id, kind, collection_id, item, title, days=None):
         return
     try:
         settings = notification_settings_store()
-        if not settings.installation_view()['ready']:
+        push_ready = settings.installation_view()['ready']
+        if not push_ready and not settings.discord_enabled():
             return
         collections = get_collections()
         actor_id, _ = activity_actor()
         payload = dict(actor_id=actor_id, owner_id=str(owner_id()), collection_id=collection_id)
-        targets = settings.destinations(available_collections=collections)
+        targets = settings.discord_destinations(collections)
+        if push_ready:
+            targets.extend(settings.destinations(available_collections=collections))
         if not any(notifications.Store.allows_keep(t, kind, payload) for t in targets):
             return
         with closing(attribution_db()) as db:
@@ -807,6 +811,7 @@ def queue_keep_action(activity_id, kind, collection_id, item, title, days=None):
             label += f' ({year})'
         payload.update(actor=' '.join((actor or 'Keep user').split())[:60], title=label,
                        collection=' '.join(collections[collection_id].split())[:100], days=days)
+        payload.update(poster_url=discord_webhook.poster(item.get('image_path')), poster_id=item.get('mediaServerId'))
         notification_store().queue_keep(activity_id, kind, payload)
     except Exception:
         # A notification failure must never turn a completed Keep into a failed request.
@@ -2434,11 +2439,11 @@ def find_collection_item(collection_name, media_server_id):
 
     return collection_id, None
 
-def get_kept_item_poster(media_server_id):
+def get_kept_item_poster(media_server_id, *, timeout=10):
     try:
         metadata = requests.get(
             f"{connection_value('MAINTAINERR_URL')}/api/media-server/meta/{media_server_id}",
-            timeout=10,
+            timeout=timeout,
         )
         metadata.raise_for_status()
         metadata = metadata.json()
@@ -2460,7 +2465,7 @@ def get_kept_item_poster(media_server_id):
         image = requests.get(
             f"{connection_value('MAINTAINERR_URL')}/api/metadata/image/{image_type}",
             params=params,
-            timeout=10,
+            timeout=timeout,
         )
         image.raise_for_status()
 
@@ -7698,6 +7703,7 @@ def keep_notification_item(cid, label, row, exclusion):
     media = exclusion.get('mediaData') or {}
     year = media.get('year')
     return dict(collection_id=cid, media_id=row['media_id'], expires_at=row['expires_at'],
+                poster_url=discord_webhook.poster(exclusion.get('image_path')), poster_id=exclusion.get('mediaServerId'),
                 collection=' '.join(label.split())[:100],
                 title=' '.join(str(media.get('title') or f"Plex item {row['media_id']}").split())[:160],
                 year=year if type(year) is int and 1800 <= year <= 9999 else None)
@@ -7715,6 +7721,9 @@ def keep_alert_recipients(targets, cid, row):
         target = targets.get(key)
         if target and cid in target.collections:
             yield target, account
+    for target in targets.values():
+        if target.provider == 'discord' and target.owner_id == owner and cid in target.collections:
+            yield target, owner
 
 
 def upcoming_keep_reminders(now, enabled):
@@ -7821,6 +7830,7 @@ def resolve_digest(events):
                 "title": media.get("title") or f"Plex item {event['media_id']}",
                 "year": media.get("year"),
                 "poster_url": item.get("image_path") or "",
+                "poster_id": item.get("mediaServerId"),
                 "days": calculate_days_left(add_date, retention),
                 "removal_date": calculate_removal_date(add_date, retention),
                 "urgent": urgent,
@@ -7843,6 +7853,7 @@ def fresh_notification_call(callback, *args):
 def notification_runtime():
     return notifications_app.Runtime(notifications_app.Helpers(
         store=lambda: notification_store(), settings=lambda: notification_settings_store(),
+        poster=lambda media_id: fresh_notification_call(lambda: get_kept_item_poster(media_id, timeout=2)),
         collections=lambda: fresh_notification_call(get_collections),
         email_preferences=lambda: get_recipient_delivery_preferences(),
         email_enabled=lambda: fresh_notification_call(email_enabled),

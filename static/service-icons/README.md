@@ -1,5 +1,6 @@
 Service logos sourced from https://github.com/homarr-labs/dashboard-icons (svg/sonarr.svg, svg/radarr.svg, svg/maintainerr.svg; svg/tautulli.svg retrieved 2026-09-23), others retrieved 2026-09-19.
 
+The Discord icon is the unmodified [Dashboard Icons SVG](https://github.com/homarr-labs/dashboard-icons/blob/638a84c865f3cdbab3a4b715c016f0543b1e530e/svg/discord.svg) from the same revision.
 The Pushover icon is the unmodified [Dashboard Icons SVG](https://github.com/homarr-labs/dashboard-icons/blob/638a84c865f3cdbab3a4b715c016f0543b1e530e/svg/pushover.svg)
 from the same Apache 2.0 revision as the other Dashboard Icons below.
 The Email envelope is original Keep artwork.
@@ -22,6 +23,7 @@ after its source-link header.
 
 | File | SHA-256 |
 | --- | --- |
+| discord.svg | c04059c1d13d99239ebd0b7df807e8c3d2f46439bd18a70c5fd3a0631bd7b310 |
 | plex.svg | 8bc418fec58f7ad3f14e72a03b45edab78cfe4f0428fac6cbb8b21053c29302d |
 | pushover.svg | 6004230c7c29b6a6238b0ddca0322c3a7fbd8751dc7b819928fa5232ac328def |
 | radarr.svg | c3d07ecdfab432ca97f26cf01fe06dbfc0993b5cb6093827b3de1c7421a6fb95 |

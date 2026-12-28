@@ -11,6 +11,7 @@ import time
 import uuid
 
 from connection_settings import ConnectionSettings, PUSHOVER_FIELDS, validate
+import discord_webhook
 import notifications
 import pushover
 
@@ -66,6 +67,13 @@ class Settings:
                 collections_json TEXT NOT NULL DEFAULT '[]',events_json TEXT NOT NULL DEFAULT '[]',
                 generation TEXT NOT NULL,provider_generation TEXT NOT NULL,
                 after_queue_id INTEGER NOT NULL DEFAULT 0,updated_at REAL NOT NULL
+            )''')
+            db.execute('''CREATE TABLE IF NOT EXISTS discord_channels (
+                id TEXT PRIMARY KEY,owner_id TEXT NOT NULL REFERENCES user_profiles(plex_id) ON DELETE CASCADE,
+                name TEXT NOT NULL COLLATE NOCASE,webhook TEXT NOT NULL,webhook_id TEXT NOT NULL UNIQUE,
+                enabled INTEGER NOT NULL,events_json TEXT NOT NULL,collections_json TEXT NOT NULL,
+                include_names INTEGER NOT NULL,generation TEXT NOT NULL,after_queue_id INTEGER NOT NULL,
+                UNIQUE(owner_id,name)
             )''')
             db.execute('''CREATE TABLE IF NOT EXISTS notification_email_events (
                 email TEXT PRIMARY KEY COLLATE NOCASE,events_json TEXT NOT NULL,
@@ -194,10 +202,10 @@ class Settings:
         return int(rows.get('notification_queue', 0)), int(rows.get('notification_operational_events', 0))
 
     @staticmethod
-    def _epoch(db, user_id, generation, queue_id, event_id, now):
+    def _epoch(db, user_id, generation, queue_id, event_id, now, *, provider='pushover'):
         db.execute('''INSERT OR IGNORE INTO notification_destination_epochs
             (provider,destination_id,generation,after_queue_id,after_event_id,activated_at)
-            VALUES ('pushover',?,?,?,?,?)''', (user_id, generation, queue_id, event_id, now))
+            VALUES (?,?,?,?,?,?)''', (provider, user_id, generation, queue_id, event_id, now))
 
     def synchronize(self, *, now=None):
         """Explicit worker/save mutation; never called by GET or destination reads."""
@@ -229,14 +237,18 @@ class Settings:
         if not row:
             return {'enabled': False, 'configured': False, 'user_key': '', 'device': '',
                     'collections': set(available_collections), 'events': set(notifications.MEDIA_EVENTS)}
+        return {'enabled': bool(row['enabled']), 'configured': bool(row['user_key']),
+                'user_key': '', 'device': row['device'], **Settings._topics(row, available_collections)}
+
+    @staticmethod
+    def _topics(row, available_collections):
         try:
             raw_collections = json.loads(row['collections_json'])
             collections = {cid for cid in raw_collections if type(cid) is int and cid > 0} & set(available_collections)
             events = set(json.loads(row['events_json'])) & notifications.PUSH_OPTIONS
         except (ValueError, TypeError, RecursionError):
             collections, events = set(), set()
-        return {'enabled': bool(row['enabled']), 'configured': bool(row['user_key']),
-                'user_key': '', 'device': row['device'], 'collections': collections, 'events': events}
+        return {'collections': collections, 'events': events}
 
     def preferences_view(self, actor, *, available_collections):
         with closing(self._connect(read_only=True)) as db:
@@ -368,6 +380,130 @@ class Settings:
             return None
         return Credentials(token, row['user_key'], row['device'])
 
+    def save_discord(self, actor, *, channel_id, name, webhook, enabled, events, collections,
+                     available_collections, include_names, now=None):
+        now = time.time() if now is None else now
+        with closing(self._connect()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            self._actor(db, actor, owner=True)
+            previous = db.execute('SELECT * FROM discord_channels WHERE id=? AND owner_id=?',
+                                  (channel_id, actor.user_id)).fetchone()
+            if channel_id and not previous:
+                raise ValueError('This channel is no longer available.')
+            if (not 1 <= len(name) <= 60 or not name.isprintable() or '/' in name
+                    or type(enabled) is not bool or type(include_names) is not bool):
+                raise ValueError('Enter a short channel name.')
+            if not webhook and previous:
+                webhook = previous['webhook']
+            endpoint = discord_webhook.webhook_id(webhook)
+            if db.execute('''SELECT 1 FROM discord_channels WHERE id!=? AND
+                    (webhook_id=? OR (owner_id=? AND name=? COLLATE NOCASE))''',
+                    (channel_id, endpoint, actor.user_id, name)).fetchone():
+                raise ValueError('Use a different channel name and webhook for each destination.')
+            if (not events <= notifications.PUSH_OPTIONS or not collections <= set(available_collections)
+                    or len(collections) > 200 or any(type(c) is not int or not 1 <= c <= 999999999 for c in collections)):
+                raise ValueError('Check your events and collections.')
+            if enabled and not events & notifications.PUSH_EVENTS:
+                raise ValueError('Select at least one event for this channel.')
+            if enabled and events & notifications.COLLECTION_EVENTS and not collections:
+                raise ValueError('Select at least one collection for these events.')
+            channel_id = channel_id or uuid.uuid4().hex
+            changed = not previous or webhook != previous['webhook'] or enabled != previous['enabled']
+            if changed:
+                generation = uuid.uuid4().hex
+                queue_id, event_id = self._watermarks(db)
+                self._epoch(db, channel_id, generation, queue_id, event_id, now, provider='discord')
+                self._cancel_discord(db, channel_id, now)
+            else:
+                generation, queue_id = previous['generation'], previous['after_queue_id']
+            db.execute('''INSERT INTO discord_channels
+                (id,owner_id,name,webhook,webhook_id,enabled,events_json,collections_json,
+                 include_names,generation,after_queue_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(id) DO UPDATE SET name=excluded.name,webhook=excluded.webhook,
+                    webhook_id=excluded.webhook_id,enabled=excluded.enabled,events_json=excluded.events_json,
+                    collections_json=excluded.collections_json,include_names=excluded.include_names,
+                    generation=excluded.generation,after_queue_id=excluded.after_queue_id''',
+                (channel_id, actor.user_id, name, webhook, endpoint, enabled, json.dumps(sorted(events)),
+                 json.dumps(sorted(collections)), include_names, generation, queue_id))
+            return channel_id
+
+    @staticmethod
+    def _cancel_discord(db, channel_id, now):
+        # Settle immediately, even if disabling the last active provider.
+        rows = db.execute("""UPDATE notification_dispatches SET state='cancelled',error_code='preferences_changed'
+            WHERE provider='discord' AND destination_id=? AND state IN ('pending','retry')
+            RETURNING batch_id""", (channel_id,)).fetchall()
+        for row in rows:
+            notifications.Store.settle_batch(db, row['batch_id'], now)
+
+    def remove_discord(self, actor, channel_id, *, now=None):
+        with closing(self._connect()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            self._actor(db, actor, owner=True)
+            if not db.execute('DELETE FROM discord_channels WHERE id=? AND owner_id=?',
+                              (channel_id, actor.user_id)).rowcount:
+                raise ValueError('This channel is no longer available.')
+            self._cancel_discord(db, channel_id, time.time() if now is None else now)
+
+    def discord_views(self, actor, available_collections):
+        with closing(self._connect(read_only=True)) as db:
+            self._actor(db, actor, owner=True)
+            if not self._has_table(db, 'discord_channels'):
+                return []
+            rows = db.execute('''SELECT id,name,enabled,generation,include_names,collections_json,events_json
+                FROM discord_channels WHERE owner_id=? ORDER BY name COLLATE NOCASE''', (actor.user_id,))
+            return [dict(id=r['id'], name=r['name'], generation=r['generation'], enabled=bool(r['enabled']),
+                         include_names=bool(r['include_names']), **self._topics(r, available_collections))
+                    for r in rows]
+
+    def _discord_rows(self, db, channel_id=None, *, first=False):
+        if not self._has_table(db, 'discord_channels'):
+            return []
+        owner = str(self.owner_id())
+        rows = db.execute('''SELECT id,owner_id,generation,after_queue_id,events_json,collections_json,include_names
+            FROM discord_channels WHERE enabled=1 AND owner_id=?
+            AND (? IS NULL OR id=?) LIMIT ?''', (owner, channel_id, channel_id, 1 if first else -1)).fetchall()
+        if rows:
+            profile = self._profile(db, owner)
+            if not profile or profile.get('auth_type') != 'plex' or profile.get('plex_access') != 'active':
+                return []
+        return rows
+
+    def discord_enabled(self):
+        with closing(self._connect(read_only=True)) as db:
+            return bool(self._discord_rows(db, first=True))
+
+    def _discord_target(self, row, available_collections):
+        topics = self._topics(row, available_collections)
+        return notifications.Destination('discord', row['id'], row['generation'],
+            frozenset(topics['collections']), frozenset(topics['events']), row['after_queue_id'],
+            provider_generation=row['id'], owner_verified=True, owner_id=row['owner_id'],
+            include_names=bool(row['include_names']))
+
+    def discord_destinations(self, available_collections):
+        with closing(self._connect(read_only=True)) as db:
+            return [self._discord_target(row, available_collections) for row in self._discord_rows(db)]
+
+    def discord_url(self, target, available_collections):
+        with closing(self._connect(read_only=True)) as db:
+            db.execute('BEGIN')
+            for row in self._discord_rows(db, target.id):
+                if target == self._discord_target(row, available_collections):
+                    saved = db.execute('''SELECT webhook FROM discord_channels
+                        WHERE id=? AND generation=? AND enabled=1 AND owner_id=?''',
+                        (target.id, target.generation, target.owner_id)).fetchone()
+                    return saved[0] if saved else None
+        return None
+
+    def discord_test_url(self, actor, reservation_id):
+        with closing(self._connect(read_only=True)) as db:
+            self._actor(db, actor, owner=True)
+            row = db.execute("""SELECT c.webhook FROM discord_channels c JOIN notification_test_attempts t
+                ON c.id=t.credential_scope AND c.generation=t.destination_generation AND c.owner_id=t.user_id
+                WHERE t.kind='discord' AND t.id=? AND t.state='reserved' AND c.enabled=1 AND c.owner_id=?""",
+                (reservation_id, actor.user_id)).fetchone()
+            return row[0] if row else None
+
     def _email_test_address(self, db, profile):
         email = profile.get('email') or ''
         if not email or not self._has_table(db, 'email_recipients'):
@@ -387,18 +523,36 @@ class Settings:
                     return None
         return email
 
-    def reserve_test(self, actor, kind, *, now=None):
+    def _test_scope(self, kind, channel_id):
+        if kind == 'discord':
+            return 'discord', channel_id, ''
+        if kind == 'email':
+            return 'email', 'email', ''
+        if kind in ('notification', 'validation'):
+            token = self._effective('PUSHOVER_APP_TOKEN')
+            return 'pushover', self._credential_scope(token), token
+        raise ValueError('Invalid notification test')
+
+    @staticmethod
+    def _last_test(db, actor, kind, channel_id):
+        return db.execute('''SELECT id,reserved_at,state FROM notification_test_attempts
+            WHERE user_id=? AND kind=? AND (kind!='discord' OR credential_scope=?)
+            ORDER BY reserved_at DESC LIMIT 1''', (actor.user_id, kind, channel_id)).fetchone()
+
+    def reserve_test(self, actor, kind, *, now=None, channel_id=''):
         """Persist intent before an explicit test; never sends or auto-replays."""
-        if kind not in ('validation', 'notification', 'email'):
-            raise ValueError('Invalid notification test')
         now = time.time() if now is None else now
-        token = self._effective('PUSHOVER_APP_TOKEN') if kind != 'email' else ''
-        credential_scope = self._credential_scope(token) if kind != 'email' else 'email'
+        provider, credential_scope, token = self._test_scope(kind, channel_id)
         result = None
         with closing(self._connect()) as db, db:
             db.execute('BEGIN IMMEDIATE')
             profile, _ = self._actor(db, actor, owner=kind != 'email')
-            if kind == 'email':
+            if kind == 'discord':
+                channels = self._discord_rows(db, channel_id)
+                if not channel_id or not channels:
+                    return TestReservation('unconfigured')
+                destination_generation = channels[0]['generation']
+            elif kind == 'email':
                 email = self._email_test_address(db, profile)
                 if not email:
                     return TestReservation('unconfigured')
@@ -408,17 +562,17 @@ class Settings:
                 if not token or not row or not pushover.KEY.fullmatch(row['user_key']) or not pushover.DEVICE.fullmatch(row['device']):
                     return TestReservation('unconfigured')
                 destination_generation = row['generation']
-            previous = db.execute('SELECT * FROM notification_test_attempts WHERE user_id=? AND kind=? ORDER BY reserved_at DESC LIMIT 1', (actor.user_id, kind)).fetchone()
+            previous = self._last_test(db, actor, kind, channel_id)
             if previous and previous['state'] == 'reserved' and now - previous['reserved_at'] > pushover.REQUEST_BUDGET + 30:
-                state = 'review' if kind in ('notification', 'email') else 'cancelled'
+                state = 'review' if kind in ('notification', 'email', 'discord') else 'cancelled'
                 db.execute('UPDATE notification_test_attempts SET state=?,error_code=?,finished_at=? WHERE id=?', (state, 'worker_interrupted', now, previous['id']))
-                result = TestReservation('review', previous['id']) if kind in ('notification', 'email') else None
-            elif previous and previous['state'] == 'review' and kind in ('notification', 'email'):
+                result = TestReservation('review', previous['id']) if kind in ('notification', 'email', 'discord') else None
+            elif previous and previous['state'] == 'review' and kind in ('notification', 'email', 'discord'):
                 result = TestReservation('review', previous['id'])
             if result is None and previous and now < previous['reserved_at'] + 60:
                 result = TestReservation('cooldown', retry_after_seconds=math.ceil(previous['reserved_at'] + 60 - now))
-            if result is None and kind == 'notification':
-                cooldown = db.execute("SELECT until_at FROM notification_cooldowns WHERE provider='pushover' AND generation=?", (credential_scope,)).fetchone()
+            if result is None and kind in ('notification', 'discord'):
+                cooldown = db.execute("SELECT until_at FROM notification_cooldowns WHERE provider=? AND generation=?", (provider, credential_scope)).fetchone()
                 if cooldown and cooldown[0] > now:
                     result = TestReservation('quota', retry_after_seconds=math.ceil(cooldown[0] - now))
             if result is None:
@@ -433,20 +587,20 @@ class Settings:
                 result = TestReservation('reserved', test_id)
         return result
 
-    def test_availability(self, actor, kind, *, now=None):
+    def test_availability(self, actor, kind, *, now=None, channel_id=''):
         """Read the reservation gates without reserving or recovering a test."""
-        if kind not in ('validation', 'notification', 'email'):
-            raise ValueError('Invalid notification test')
         now = time.time() if now is None else now
-        token = self._effective('PUSHOVER_APP_TOKEN') if kind != 'email' else ''
-        credential_scope = self._credential_scope(token) if kind != 'email' else 'email'
+        provider, credential_scope, token = self._test_scope(kind, channel_id)
 
         def view(state, retry=0):
             return {'can_test': state == 'ready', 'state': state, 'retry_after_seconds': retry}
 
         with closing(self._connect(read_only=True)) as db:
             profile, _ = self._actor(db, actor, owner=kind != 'email')
-            if kind == 'email':
+            if kind == 'discord':
+                if not channel_id or not self._discord_rows(db, channel_id):
+                    return view('unconfigured')
+            elif kind == 'email':
                 if not self._email_test_address(db, profile):
                     return view('unconfigured')
             else:
@@ -455,15 +609,15 @@ class Settings:
                     return view('unconfigured')
             if not self._has_table(db, 'notification_test_attempts'):
                 return view('ready')
-            previous = db.execute('SELECT reserved_at,state FROM notification_test_attempts WHERE user_id=? AND kind=? ORDER BY reserved_at DESC LIMIT 1', (actor.user_id, kind)).fetchone()
+            previous = self._last_test(db, actor, kind, channel_id)
             if previous:
                 stale = previous['state'] == 'reserved' and now - previous['reserved_at'] > pushover.REQUEST_BUDGET + 30
-                if kind in ('notification', 'email') and (previous['state'] == 'review' or stale):
+                if kind in ('notification', 'email', 'discord') and (previous['state'] == 'review' or stale):
                     return view('review')
                 if now < previous['reserved_at'] + 60:
                     return view('cooldown', math.ceil(previous['reserved_at'] + 60 - now))
-            if kind == 'notification' and self._has_table(db, 'notification_cooldowns'):
-                cooldown = db.execute("SELECT until_at FROM notification_cooldowns WHERE provider='pushover' AND generation=?", (credential_scope,)).fetchone()
+            if kind in ('notification', 'discord') and self._has_table(db, 'notification_cooldowns'):
+                cooldown = db.execute("SELECT until_at FROM notification_cooldowns WHERE provider=? AND generation=?", (provider, credential_scope)).fetchone()
                 if cooldown and cooldown[0] > now:
                     return view('quota', math.ceil(cooldown[0] - now))
             active = db.execute("SELECT reserved_at FROM notification_test_attempts WHERE state='reserved' AND reserved_at>=? ORDER BY reserved_at DESC LIMIT 1", (now - pushover.REQUEST_BUDGET - 30,)).fetchone()
@@ -486,12 +640,15 @@ class Settings:
         retry_at = min(now + 32 * 86400, max(now + 60, retry_at)) if type(retry_at) in (int, float) and math.isfinite(retry_at) else now + 3600
         with closing(self._connect()) as db, db:
             db.execute('BEGIN IMMEDIATE')
-            previous = db.execute("SELECT credential_scope FROM notification_test_attempts WHERE id=? AND (state='reserved' OR state='review' AND error_code='worker_interrupted')", (test_id,)).fetchone()
+            previous = db.execute("SELECT credential_scope,kind FROM notification_test_attempts WHERE id=? AND (state='reserved' OR state='review' AND error_code='worker_interrupted')", (test_id,)).fetchone()
             if not previous:
                 return False
             db.execute('UPDATE notification_test_attempts SET state=?,error_code=?,request_id=?,finished_at=? WHERE id=?', (state, code, request_id, now, test_id))
             if code == 'quota' and state == 'retry':
-                db.execute("INSERT INTO notification_cooldowns VALUES ('pushover',?,?) ON CONFLICT(provider,generation) DO UPDATE SET until_at=MAX(until_at,excluded.until_at)", (previous['credential_scope'], retry_at))
+                provider = 'discord' if previous['kind'] == 'discord' else 'pushover'
+                db.execute('''INSERT INTO notification_cooldowns VALUES (?,?,?)
+                    ON CONFLICT(provider,generation) DO UPDATE SET until_at=MAX(until_at,excluded.until_at)''',
+                    (provider, previous['credential_scope'], retry_at))
         return True
 
     def discard_test(self, actor, test_id, *, now=None):
@@ -502,7 +659,7 @@ class Settings:
             return bool(db.execute("""UPDATE notification_test_attempts
                 SET state='cancelled',error_code=NULL,finished_at=COALESCE(finished_at,?)
                 WHERE id=? AND user_id=? AND (state='review' OR
-                    state='reserved' AND kind IN ('notification','email') AND reserved_at<?)""",
+                    state='reserved' AND kind IN ('notification','email','discord') AND reserved_at<?)""",
                 (now, test_id, actor.user_id, now - pushover.REQUEST_BUDGET - 30)).rowcount)
 
     def test_views(self, actor, *, test_id=None):
@@ -517,11 +674,13 @@ class Settings:
             preference = db.execute('SELECT generation FROM pushover_preferences WHERE user_id=?', (actor.user_id,)).fetchone()
             email = self._email_test_address(db, profile)
             email_generation = self.email_generation(self._email_id(email)) if email else None
+            channels = {r['id']: r['generation'] for r in self._discord_rows(db)}
             rows = db.execute('''SELECT id,kind,reserved_at,finished_at,state,error_code,request_id,credential_scope,destination_generation
                 FROM notification_test_attempts WHERE user_id=? AND (? IS NULL OR id=?)
                 ORDER BY reserved_at DESC LIMIT 10''', (actor.user_id, test_id, test_id)).fetchall()
         return [{**{key: row[key] for key in ('id','kind','reserved_at','finished_at','state','error_code','request_id')},
-                 'current': (row['destination_generation'] == email_generation if row['kind'] == 'email' else
+                 'current': (channels.get(row['credential_scope']) == row['destination_generation'] if row['kind'] == 'discord' else
+                             row['destination_generation'] == email_generation if row['kind'] == 'email' else
                              bool(preference and row['credential_scope'] == token_scope and row['destination_generation'] == preference[0])),
                  'state': row['state'] if row['state'] in ('reserved', 'accepted', 'retry', 'rejected', 'review', 'cancelled') else 'review',
                  'error_code': row['error_code'] if row['error_code'] in notifications.SAFE_CODES else None,

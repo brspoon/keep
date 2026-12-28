@@ -17,10 +17,12 @@ import time
 
 from flask import redirect, render_template, request, session
 
+import discord_webhook
 import notifications
 import pushover
 
 
+TEST_KINDS = {'email': 'email', 'pushover': 'notification', 'discord': 'discord'}
 EVENT_LABELS = {
     notifications.ADDED: 'Leaving summaries',
     notifications.REMINDER: 'Seven-day reminders',
@@ -139,15 +141,15 @@ class Routes:
             return 'Unknown'
         return moment.strftime('%Y-%m-%d %H:%M UTC')
 
-    def _test_available(self, settings, actor, kind, configured):
+    def _test_available(self, settings, actor, kind, configured, **scope):
         if not configured:
             return False, 'Save the required notification settings first.'
-        view = settings.test_availability(actor, kind, now=self.now())
+        view = settings.test_availability(actor, kind, now=self.now(), **scope)
         return view['can_test'], {
             'unconfigured': 'Save the required notification settings first.',
             'review': 'A previous test delivery needs review.',
             'cooldown': 'Wait briefly before testing again.',
-            'quota': 'Pushover is temporarily unavailable. Try again later.',
+            'quota': 'Delivery is temporarily limited. Try again later.',
             'busy': 'A notification test is already running.',
         }.get(view['state'], '')
 
@@ -202,7 +204,13 @@ class Routes:
         names = {row['plex_id']: row['display_name'] or row['full_name'] or row['plex_username'] or 'Keep user'
                  for row in profiles}
 
+        channels = self._settings().discord_views(actor, ())
+        labels = {c['id']: c['name'] for c in channels}
+        active = {c['id']: c['generation'] for c in channels if c['enabled']}
+
         def destination(provider, recipient):
+            if provider == 'discord':
+                return labels.get(recipient, 'Removed channel')
             if recipient == 'legacy-held':
                 return 'Legacy email delivery'
             return names.get(recipient, 'Former user') if provider == 'pushover' else recipient
@@ -218,8 +226,8 @@ class Routes:
             # Match visible fields only. Test destinations, internal IDs and
             # provider credentials must never become searchable.
             push = provider == 'pushover' or (test and provider != 'email')
-            fields = ('Pushover' if push else 'Email',
-                      'Your account' if test else destination(provider, recipient),
+            fields = ('Discord' if provider == 'discord' else 'Pushover' if push else 'Email',
+                      'Your account' if test and provider != 'discord' else destination(provider, recipient),
                       'Test notification' if test else PUSH_LABELS.get(kind, 'Leaving summary'),
                       'Needs review' if state in ('review', 'rejected') else STATE_LABELS.get(state, STATE_LABELS['review'])[0],
                       explanation(state, error_code))
@@ -239,6 +247,8 @@ class Routes:
                 test = self._test_row(dict(id=row['batch_id'], kind=row['provider'], state=row['state'],
                                            request_id=row['request_id'], reserved_at=row['last_attempt'],
                                            finished_at=row['accepted_at']), actor.user_id)
+                if row['provider'] == 'discord':
+                    test['destination'] = destination('discord', row['destination_id'])
                 test['stamp'] = row['stamp']
                 test['explanation'] = explanation('review' if test['review_needed'] else row['state'], None)
                 rows.append(test)
@@ -253,7 +263,8 @@ class Routes:
                          'explanation': explanation(row['state'], row['error_code']),
                          'event_label': PUSH_LABELS.get(row['event_kind'], 'Leaving summary'),
                          'review_needed': row['state'] in ('review', 'rejected'),
-                         'can_retry': row['destination_id'] != 'legacy-held',
+                         'can_retry': (active.get(row['destination_id']) == row['channel_generation']
+                                       if row['provider'] == 'discord' else row['destination_id'] != 'legacy-held'),
                          'request_id': row['request_id']})
         return rows, cursor
 
@@ -263,13 +274,13 @@ class Routes:
             state = 'review'
         label, tone = STATE_LABELS.get(state, STATE_LABELS['review'])
         when = row['finished_at'] or row['reserved_at']
-        return {'batch_id': 'test:' + row['id'], 'provider': 'email' if row['kind'] == 'email' else 'pushover',
+        return {'batch_id': 'test:' + row['id'], 'provider': 'pushover' if row['kind'] == 'notification' else row['kind'],
                 'destination_id': user_id, 'destination': 'Your account', 'label': label, 'tone': tone,
                 'when': self._when(when), 'when_at': when, 'event_label': 'Test notification',
                 'review_needed': state == 'review', 'can_retry': False, 'request_id': row['request_id']}
 
     def render_page(self, *, error=None, status=200, expanded_provider='', expanded_recipient='', new_recipient_email='',
-                    push_draft=None, collection_error=None):
+                    push_draft=None, collection_error=None, discord_draft=None):
         denied = self._guard(owner=True)
         if denied:
             return denied
@@ -277,6 +288,16 @@ class Routes:
             settings, actor = self._settings(), self.adapter.actor()
             context = dict(fields=self.adapter.email_fields(), url_parts={}, setup_pending=self.adapter.setup_pending())
             push = self.pushover_context()
+            channels = settings.discord_views(actor, self.adapter.collections())
+            for channel in channels:
+                if channel['enabled']:
+                    channel['can_test'], channel['test_reason'] = self._test_available(
+                        settings, actor, 'discord', True, channel_id=channel['id'])
+            context.update(discord_channels=channels,
+                           discord_installation=dict(enabled=any(c['enabled'] for c in channels), configured=bool(channels)),
+                           discord_draft=discord_draft, open_channel=session.pop('discord_open_channel', None),
+                           new_channel=dict(id='', name='', enabled=True, events=notifications.MEDIA_EVENTS,
+                                            collections=set(), include_names=False))
             context.update(push, push_form=push_draft or push['push_preferences'],
                            collection_errors=COLLECTION_ERRORS, collection_error=collection_error,
                            keep_events=notifications.KEEP_COLLECTION_EVENTS, media_events=notifications.MEDIA_EVENTS,
@@ -347,19 +368,58 @@ class Routes:
         self.adapter.log_activity('notification-pushover-updated', 'Updated Pushover notifications')
         return self._redirect('Pushover settings saved.', provider='pushover')
 
-    def _run_test(self, provider):
+    def discord(self):
+        denied = self._guard(owner=True, csrf=True)
+        if denied:
+            return denied
+        form = request.form
+        channel_id = form.get('channel_id', '')
+        action = form.get('action')
+        if action not in ('save', 'remove') or (channel_id and not TEST_ID.fullmatch(channel_id)):
+            return self._response('Invalid Discord channel.', 400)
+        draft = None
+        try:
+            settings, actor = self._settings(initialize=True), self.adapter.actor()
+            if action == 'remove':
+                if form.get('confirm_remove') != '1':
+                    return self.render_page(error='Confirm removal first.', status=400, expanded_provider='discord')
+                settings.remove_discord(actor, channel_id, now=self.now())
+                message = 'Discord channel removed.'
+            else:
+                selected = form.getlist('collection_id')
+                if any(not c.isdecimal() or len(c) > 9 for c in selected):
+                    return self._response('Invalid collection.', 400)
+                draft = dict(name=form.get('name', '').strip(), enabled=form.get('enabled') == '1',
+                             events=set(form.getlist('event')), collections={int(c) for c in selected},
+                             include_names=form.get('include_names') == '1')
+                channel_id = settings.save_discord(actor, channel_id=channel_id,
+                    webhook=form.get('webhook', '').strip(), available_collections=self.adapter.collections(),
+                    now=self.now(), **draft)
+                session['discord_open_channel'] = channel_id
+                message = 'Discord channel saved.'
+        except PermissionError:
+            return self._response(ACCESS_ERROR, 403)
+        except ValueError as error:
+            return self.render_page(error=str(error), status=400, expanded_provider='discord',
+                                    discord_draft=dict(id=channel_id, **draft) if draft else None)
+        except (sqlite3.Error, OSError):
+            return self._response('Keep could not save the channel. Try again shortly.', 503)
+        self.adapter.log_activity('notification-discord-updated', message)
+        return self._redirect(message, provider='discord')
+
+    def _run_test(self, provider, **scope):
         settings, actor = self._settings(initialize=True), self.adapter.actor()
         if provider == 'email':
             installation = self._email_installation(settings, actor)
             if not installation['enabled'] or not installation['configured']:
                 return 'Enable and configure Email before testing.', False
-        reservation = settings.reserve_test(actor, 'email' if provider == 'email' else 'notification', now=self.now())
+        reservation = settings.reserve_test(actor, TEST_KINDS[provider], now=self.now(), **scope)
         if reservation.state != 'reserved':
             return {
                 'unconfigured': 'Save the required notification settings first.',
                 'review': 'A previous test delivery needs review.',
                 'cooldown': 'Wait briefly before testing again.',
-                'quota': 'Pushover is temporarily unavailable. Try again later.',
+                'quota': 'Delivery is temporarily limited. Try again later.',
                 'busy': 'A notification test is already running.',
             }.get(reservation.state, 'The test is unavailable. Try again later.'), False
         if not self.adapter.current_account_session():
@@ -367,7 +427,12 @@ class Routes:
         else:
             try:
                 actor = self.adapter.actor()
-                if provider == 'email':
+                if provider == 'discord':
+                    url = settings.discord_test_url(actor, reservation.id)
+                    result = (discord_webhook.send(url, discord_webhook.notice(
+                        'Keep test notification', 'Your Discord notifications are working.'))
+                        if url else notifications.Outcome('cancelled', 'preferences_changed'))
+                elif provider == 'email':
                     address = settings.email_test_recipient(actor, reservation_id=reservation.id)
                     installation = self._email_installation(settings, actor)
                     result = (self.adapter.send_email_test(address) if address and installation['enabled'] and installation['configured']
@@ -397,7 +462,14 @@ class Routes:
         if provider not in notifications.PROVIDERS:
             return self._response('Unknown notification provider.', 404)
         try:
-            message, accepted = self._run_test(provider)
+            scope = {}
+            if provider == 'discord':
+                channel_id = request.form.get('channel_id', '')
+                if not TEST_ID.fullmatch(channel_id):
+                    return self._response('Choose a saved Discord channel.', 400)
+                scope['channel_id'] = channel_id
+                session['discord_open_channel'] = channel_id
+            message, accepted = self._run_test(provider, **scope)
         except PermissionError:
             return self._response(ACCESS_ERROR, 403)
         except (sqlite3.Error, OSError, ValueError):
@@ -485,7 +557,7 @@ class Routes:
                 test_id, actor, settings = batch[5:], self.adapter.actor(), self._settings(initialize=True)
                 view = next((row for row in settings.test_views(actor, test_id=test_id) if row['id'] == test_id), None)
                 if (not TEST_ID.fullmatch(test_id) or destination != actor.user_id or not view or action != 'discard'
-                        or view['kind'] != ('email' if provider == 'email' else 'notification')):
+                        or view['kind'] != TEST_KINDS[provider]):
                     return self.render_page(error='That test delivery is unavailable for review.', status=404)
                 changed = settings.discard_test(actor, test_id, now=self.now())
             else:
@@ -516,6 +588,7 @@ def register_routes(app, adapter):
     routes = Routes(app, adapter)
     app.add_url_rule('/settings/notifications', 'settings_notifications', routes.render_page, methods=['GET'])
     app.add_url_rule('/settings/notifications/email', 'save_notification_email', routes.save_email, methods=['POST'])
+    app.add_url_rule('/settings/notifications/discord', 'save_notification_discord', routes.discord, methods=['POST'])
     app.add_url_rule('/settings/notifications/pushover', 'save_notification_pushover', routes.save_installation, methods=['POST'])
     app.add_url_rule('/settings/notifications/pushover/preferences', 'save_owner_pushover_preferences', routes.save_owner_preferences, methods=['POST'])
     app.add_url_rule('/settings/notifications/test/<provider>', 'test_notification_provider', routes.test, methods=['POST'])

@@ -23,7 +23,7 @@ Keep reads each collection’s Maintainerr rules automatically. Supported Plex r
 - **Make space together.** Give trusted users controlled access to library cleanup through Radarr and Sonarr.
 - **Follow Keep activity.** Owners can choose Pushover alerts for temporary Keeps, removals, extensions and indefinite Keeps in selected collections under Admin → Notifications. Each alert names the person who made the change. All four start off. Select **Include my own Keep actions** to receive your own alerts too.
 - **Keep track of temporary Keeps.** In Preferences, choose email alerts three days before your Keeps expire, when protection ends automatically, or both. Owners can separately enable Pushover alerts three days before expiration and when protection ends automatically.
-- **Stay informed.** Optional email and Pushover notifications, plus watch history, help people decide what to keep.
+- **Stay informed.** Optional email, Pushover and Discord notifications, plus watch history, help people decide what to keep.
 
 ## Sign-in and access
 
@@ -86,7 +86,7 @@ The installer downloads the release files into a `keep` folder in your home dire
 2. On **Set up Keep**, select **Configure services and collections** to open **Admin → Connections**. Save and test Maintainerr, then choose and save at least one collection Keep should track.
 3. Select **Return to Setup** and review the checklist. **Verify services and finish setup** becomes available once the required configuration is saved; the checklist explains anything still missing. Select it to verify Plex and the selected Maintainerr collections, plus SMTP if you enabled email. Select **Open Keep** after verification succeeds.
 
-Radarr, Sonarr, Seerr, Tautulli, email, and Pushover are optional. See the [installation guide](docs/INSTALLATION.md) to choose a port or address, use an HTTPS proxy, or troubleshoot setup. Keep the installation's `.env` file and data volume private, and back them up before upgrading.
+Radarr, Sonarr, Seerr, Tautulli, email, Pushover, and Discord are optional. See the [installation guide](docs/INSTALLATION.md) to choose a port or address, use an HTTPS proxy, or troubleshoot setup. Keep the installation's `.env` file and data volume private, and back them up before upgrading.
 
 **Admin → About** checks for releases and links to the
 [manual Docker upgrade guide](docs/MIGRATION.md#upgrade-an-installation).

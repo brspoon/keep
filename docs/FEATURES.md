@@ -68,6 +68,7 @@ See [Seerr setup and deletion policy](seerr-attribution.md) for request matching
 | Seerr | Optional | Request history and verified requester-based deletion access. Linking an account alone does not grant deletion permission. |
 | Tautulli | Optional | Additional playback history for Never watched and watched percentages for rules that use Tautulli. Supported Plex rules work without it. |
 | SMTP/email | Optional | Invitations, password resets, and Leaving email summaries. With email disabled, the owner can share private account setup/reset links. |
+| Discord | Optional | Send alerts to multiple channels with independent events, collections and username settings. |
 | Pushover | Optional | Owner-only Leaving summaries, reminders, and operational alerts, configured in Admin Notifications. |
 
 Plex and Maintainerr must already be running and reachable from Keep. Optional connections enable their associated features; forecasts require supported rules and verifiable media/watch data. See [installation and configuration](INSTALLATION.md) for setup.
@@ -76,9 +77,9 @@ Plex and Maintainerr must already be running and reachable from Keep. Optional c
 
 Viewers can turn emails on or off and choose collections in Preferences. Choose Leaving summaries, seven-day reminders, or both. Keep sends new-entry summaries and reminders when titles have seven days or less remaining; missed updates can make a reminder arrive later. Kept titles are excluded from Leaving emails. For your own temporary Keeps in the collections you follow, choose **3-day Keep reminders**, **My Keeps expired**, or both. The second email arrives only when protection ends automatically. Preferences also provide system, light, and dark appearance choices.
 
-In **Admin → Notifications**, the owner sets up SMTP and Pushover and tests delivery. Each card shows the latest delivery attempt in your local time. **Last sent** means the provider accepted the message. Manual tests leave this timestamp unchanged. Pushover is available only to the owner. Use **Admin → Users** to manage each account’s email subscription. Check **Admin → Activity → Notification deliveries** for past deliveries and any messages that need review.
+In **Admin → Notifications**, the owner sets up SMTP, Pushover and Discord and tests delivery. Each card shows the latest delivery attempt in your local time. **Last sent** means the provider accepted the message. Manual tests leave this timestamp unchanged. Pushover is available only to the owner. Use **Admin → Users** to manage each account’s email subscription. Check **Admin → Activity → Notification deliveries** for past deliveries and any messages that need review.
 
-Under **Temporary Keeps**, the owner can choose Pushover alerts three days before a Keep expires and when protection ends automatically. Both start off, follow the selected collections and include the owner’s Keeps. These choices are independent of personal email reminders.
+Under **Temporary Keeps**, the owner can choose Pushover or Discord alerts three days before a Keep expires and when protection ends automatically. Both start off, follow the selected collections and include the owner’s Keeps. These choices are independent of personal email reminders.
 
 The owner can opt into connection failures and recovery, failed jobs and recovery, and available Keep updates. These events are unavailable to other accounts. A failed connection alert follows two failed automatic checks. Notifications use recorded results; they do not start extra service checks.
 

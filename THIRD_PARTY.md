@@ -25,7 +25,7 @@ from the operator's services at runtime. Do not use private library artwork in
 public demos. Use synthetic data in examples and remove credentials and household
 information from screenshots or logs before sharing them.
 
-The Maintainerr, Pushover, Radarr, Sonarr and Tautulli logos come from the Homarr
+The Discord, Maintainerr, Pushover, Radarr, Sonarr and Tautulli logos come from the Homarr
 Dashboard Icons collection at revision `638a84c865f3cdbab3a4b715c016f0543b1e530e`.
 The collection's [Apache 2.0 license](https://github.com/homarr-labs/dashboard-icons/blob/638a84c865f3cdbab3a4b715c016f0543b1e530e/LICENSE),
 including its copyright attribution, is retained in

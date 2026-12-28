@@ -22,7 +22,7 @@ UNCONFIRMED = "action IN ('media-delete-unconfirmed','season-delete-unconfirmed'
 DELETION_REVIEW = UNCONFIRMED + """ AND NOT EXISTS
     (SELECT 1 FROM reviewed_deletions r WHERE r.activity_id=activity_log.id)"""
 DELIVERY_REVIEW = "d.state IN ('review','rejected')"
-TEST_OWNER = "user_id=:actor AND kind IN ('notification','email')"
+TEST_OWNER = "user_id=:actor AND kind IN ('notification','email','discord')"
 TEST_REVIEW = "(state='review' OR (state='reserved' AND reserved_at<:expired))"
 ACTIVITY_CATEGORIES = {
     'users': "action LIKE 'user-%' OR action LIKE 'password-%' OR action IN ('login','plex-access-changed','plex-user-discovered')",
@@ -70,7 +70,7 @@ KEEP_COLLECTION_EVENTS = KEEP_EVENTS | EXPIRY_EVENTS
 COLLECTION_EVENTS = MEDIA_EVENTS | KEEP_COLLECTION_EVENTS
 CONNECTIONS = frozenset(('plex', 'maintainerr', 'radarr', 'sonarr', 'seerr', 'tautulli', 'email', 'pushover'))
 STABLE_VERSION = re.compile(r'(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\Z')
-PROVIDERS = frozenset(('email', 'pushover'))
+PROVIDERS = frozenset(('email', 'pushover', 'discord'))
 STATES = frozenset(('pending', 'sending', 'accepted', 'retry', 'review', 'rejected', 'cancelled'))
 SAFE_CODES = frozenset(('configuration', 'connect_failed', 'rejected', 'quota', 'response_uncertain',
                         'email_uncertain', 'worker_interrupted', 'preparation_failed', 'preferences_changed'))
@@ -88,6 +88,8 @@ class Destination:
     after_queue_id: int = 0
     provider_generation: str = ''
     owner_verified: bool = False
+    owner_id: str = ''
+    include_names: bool = False
 
 
 @dataclass(frozen=True)
@@ -118,7 +120,8 @@ def _targets(values, enabled):
                 or type(target.after_queue_id) is not int or target.after_queue_id < 0
                 or not isinstance(target.collections, frozenset)
                 or any(type(cid) is not int or cid <= 0 for cid in target.collections)
-                or not isinstance(target.events, frozenset) or not target.events <= (PUSH_OPTIONS if target.provider == 'pushover' else EVENTS)
+                or not isinstance(target.events, frozenset) or not target.events <= (EVENTS if target.provider == 'email' else PUSH_OPTIONS)
+                or type(target.include_names) is not bool or not isinstance(target.owner_id, str)
                 or type(target.owner_verified) is not bool):
             raise ValueError('Invalid notification destination')
         key = (target.provider, target.id)
@@ -226,7 +229,7 @@ class Store:
             if row:
                 return row[0]
             sequence = db.execute("SELECT seq FROM sqlite_sequence WHERE name='notification_queue'").fetchone()
-            watermark = int(sequence[0]) if sequence and provider == 'pushover' else 0
+            watermark = int(sequence[0]) if sequence and provider != 'email' else 0
             event_sequence = db.execute("SELECT seq FROM sqlite_sequence WHERE name='notification_operational_events'").fetchone()
             event_watermark = int(event_sequence[0]) if event_sequence else 0
             db.execute('INSERT INTO notification_destination_epochs VALUES (?,?,?,?,?,?)',
@@ -464,7 +467,8 @@ class Store:
                 or item['collection_id'] not in target.collections
                 or not cls._expiry_eligible(db, kind, target, account_id, item, now)):
             return False
-        key = json.dumps((kind, target.provider, item['collection_id'], item['media_id'], item['expires_at']))
+        scope = (target.provider, target.id) if target.provider == 'discord' else target.provider
+        key = json.dumps((kind, scope, item['collection_id'], item['media_id'], item['expires_at']))
         # Avoid advancing the event sequence on every repeat scan.
         if db.execute('SELECT 1 FROM notification_operational_events WHERE event_key=?', (key,)).fetchone():
             return False
@@ -473,8 +477,8 @@ class Store:
 
     @staticmethod
     def _expiry_eligible(db, kind, target, account_id, item, now):
-        if target.provider == 'pushover':
-            if not target.owner_verified or target.id != account_id:
+        if target.provider in ('pushover', 'discord'):
+            if not target.owner_verified or (target.owner_id or target.id) != account_id:
                 return False
         elif target.provider == 'email':
             # Attribution is removed on automatic release. The account captured
@@ -492,7 +496,7 @@ class Store:
         return bool(db.execute("""SELECT 1 FROM keep_schedules s
             WHERE s.collection_id=? AND s.media_id=? AND s.expires_at=?
             AND unixepoch(s.expires_at) > ? AND unixepoch(s.expires_at) <= ?
-            AND (?='pushover' OR EXISTS (
+            AND (? != 'email' OR EXISTS (
                 SELECT 1 FROM keep_attribution a
                 WHERE a.collection_id=s.collection_id AND a.media_id=s.media_id AND a.user_id=?))""",
             (str(item['collection_id']), item['media_id'], item['expires_at'],
@@ -507,11 +511,12 @@ class Store:
 
     @staticmethod
     def allows_keep(target, kind, payload):
-        return (target.provider == 'pushover' and target.owner_verified and kind in target.events
-                and payload.get('owner_id') == target.id
+        owner = target.owner_id or target.id
+        return (target.provider in ('pushover', 'discord') and target.owner_verified and kind in target.events
+                and payload.get('owner_id') == owner
                 and payload.get('collection_id') in target.collections
                 and bool(payload.get('actor_id'))
-                and (payload['actor_id'] != target.id or INCLUDE_OWN in target.events))
+                and (payload['actor_id'] != owner or INCLUDE_OWN in target.events))
 
     @classmethod
     def _event_eligible(cls, db, event, target, now):
@@ -724,16 +729,20 @@ class Store:
 
     def _settle(self, batch_id, now):
         with closing(self._connect()) as db, db:
-            states = {row[0] for row in db.execute('SELECT state FROM notification_dispatches WHERE batch_id=?', (batch_id,))}
-            if states <= {'accepted', 'cancelled'}:
-                db.execute("UPDATE notification_batches SET status='sent',detail='Notification delivery completed' WHERE id=?", (batch_id,))
-                db.execute('UPDATE notification_runs SET finished_at=? WHERE batch_id=?', (now, batch_id))
-                db.execute('DELETE FROM notification_queue WHERE batch_id=?', (batch_id,))
-                db.execute('DELETE FROM notification_deliveries WHERE batch_id=?', (batch_id,))
-            else:
-                status = 'review' if states & {'review', 'rejected'} else 'building'
-                db.execute('UPDATE notification_batches SET status=?,detail=? WHERE id=?',
-                           (status, 'Notification delivery needs review' if status == 'review' else None, batch_id))
+            self.settle_batch(db, batch_id, now)
+
+    @staticmethod
+    def settle_batch(db, batch_id, now):
+        states = {row[0] for row in db.execute('SELECT state FROM notification_dispatches WHERE batch_id=?', (batch_id,))}
+        if states <= {'accepted', 'cancelled'}:
+            db.execute("UPDATE notification_batches SET status='sent',detail='Notification delivery completed' WHERE id=?", (batch_id,))
+            db.execute('UPDATE notification_runs SET finished_at=? WHERE batch_id=?', (now, batch_id))
+            db.execute('DELETE FROM notification_queue WHERE batch_id=?', (batch_id,))
+            db.execute('DELETE FROM notification_deliveries WHERE batch_id=?', (batch_id,))
+        else:
+            status = 'review' if states & {'review', 'rejected'} else 'building'
+            db.execute('UPDATE notification_batches SET status=?,detail=? WHERE id=?',
+                       (status, 'Notification delivery needs review' if status == 'review' else None, batch_id))
 
     @staticmethod
     def _event_value(row):
@@ -758,6 +767,9 @@ class Store:
                     or row['kind'].startswith('CONNECTION_') and entity not in CONNECTIONS):
                 raise ValueError('Invalid recorded operational transition')
             fields = {'entity': entity, 'episode': episode}
+        if row['kind'] in KEEP_COLLECTION_EVENTS:
+            fields['poster_url'] = payload.get('poster_url', '')
+            fields['poster_id'] = payload.get('poster_id')
         return {'id': row['id'], 'kind': row['kind'], 'created_at': row['created_at'], **fields}
 
     def _process_events(self, callbacks, targets, enabled, now, limit):
@@ -766,9 +778,9 @@ class Store:
         with closing(self._connect()) as db:
             rows = [dict(row) for row in db.execute('''SELECT d.*,e.id AS event_id,e.kind,e.payload_json,e.created_at AS event_created
                 FROM notification_dispatches d JOIN notification_operational_events e ON e.batch_id=d.batch_id
-                WHERE d.state IN ('pending','retry') AND d.next_attempt<=? AND d.provider IN (?,?)
+                WHERE d.state IN ('pending','retry') AND d.next_attempt<=? AND d.provider IN (SELECT value FROM json_each(?))
                 ORDER BY e.id,d.provider,d.destination_id LIMIT ?''',
-                (now, 'email' if 'email' in enabled else '', 'pushover' if 'pushover' in enabled else '', limit))]
+                (now, json.dumps(sorted(enabled)), limit))]
         for row in rows:
             try:
                 live_enabled = frozenset(callbacks.enabled_providers()) & PROVIDERS
@@ -840,14 +852,14 @@ class Store:
                 JOIN notification_batches b ON b.id=r.batch_id WHERE r.finished_at IS NULL
                 AND NOT EXISTS (SELECT 1 FROM notification_operational_events e WHERE e.batch_id=r.batch_id)
                 AND EXISTS (SELECT 1 FROM notification_dispatches d WHERE d.batch_id=r.batch_id
-                  AND d.state IN ('pending','retry') AND d.next_attempt<=? AND d.provider IN (?,?))
+                  AND d.state IN ('pending','retry') AND d.next_attempt<=? AND d.provider IN (SELECT value FROM json_each(?)))
                 ORDER BY b.created_at LIMIT ?''',
-                (now, 'email' if 'email' in enabled else '', 'pushover' if 'pushover' in enabled else '', batch_limit))] if include_media else []
+                (now, json.dumps(sorted(enabled)), batch_limit))] if include_media else []
         for batch_id in batches:
             events = self._events(batch_id)
             with closing(self._connect()) as db:
-                rows = [dict(row) for row in db.execute("SELECT * FROM notification_dispatches WHERE batch_id=? AND state IN ('pending','retry') AND next_attempt<=? AND provider IN (?,?) ORDER BY provider,destination_id",
-                    (batch_id, now, 'email' if 'email' in enabled else '', 'pushover' if 'pushover' in enabled else ''))]
+                rows = [dict(row) for row in db.execute("SELECT * FROM notification_dispatches WHERE batch_id=? AND state IN ('pending','retry') AND next_attempt<=? AND provider IN (SELECT value FROM json_each(?)) ORDER BY provider,destination_id",
+                    (batch_id, now, json.dumps(sorted(enabled))))]
             try:
                 items = callbacks.resolve(events)
             except Exception:
@@ -911,6 +923,12 @@ class Store:
             db.execute('BEGIN IMMEDIATE')
             if guard is not None:
                 guard(db)
+            if provider == 'discord' and action == 'retry':
+                if not db.execute('''SELECT 1 FROM notification_dispatches d
+                        JOIN discord_channels c ON c.id=d.destination_id AND c.generation=d.generation
+                        WHERE d.provider='discord' AND d.batch_id=? AND c.id=? AND c.enabled=1''',
+                        (batch_id, destination_id)).fetchone():
+                    return False
             changed = db.execute("UPDATE notification_dispatches SET state=?,error_code=NULL,next_attempt=? WHERE batch_id=? AND provider=? AND destination_id=? AND state IN ('review','rejected') AND destination_id!='legacy-held'",
                                  ('pending' if action == 'retry' else 'cancelled', now,
                                   batch_id, provider, destination_id)).rowcount
@@ -958,7 +976,7 @@ class Store:
                 queries.append("""SELECT unixepoch(occurred_at) AS stamp, 2 AS test, id AS seq,
                     NULL AS batch_id, NULL AS provider, NULL AS destination_id, NULL AS state,
                     NULL AS request_id, NULL AS last_attempt, NULL AS accepted_at, NULL AS event_kind,
-                    actor_name,description,occurred_at,NULL AS error_code,actor_id,action FROM activity_log""")
+                    actor_name,description,occurred_at,NULL AS error_code,actor_id,action,NULL AS channel_generation FROM activity_log""")
                 conditions = []
                 if actions:
                     conditions.append('(' + ' OR '.join(actions) + ')')
@@ -980,7 +998,8 @@ class Store:
                     d.batch_id, d.provider, d.destination_id, d.state, d.request_id,
                     d.last_attempt, d.accepted_at, e.kind AS event_kind,
                     NULL AS actor_name,NULL AS description,NULL AS occurred_at,d.error_code,
-                    NULL AS actor_id,NULL AS action
+                    NULL AS actor_id,NULL AS action,
+                    CASE WHEN d.provider='discord' THEN d.generation END AS channel_generation
                     FROM notification_dispatches d LEFT JOIN notification_operational_events e
                     ON e.batch_id=d.batch_id""")
                 if review_deliveries:
@@ -990,15 +1009,16 @@ class Store:
                         'matches_delivery(d.provider, d.destination_id, e.kind, d.state, 0, d.error_code)')
             if include_deliveries and 'notification_test_attempts' in tables:
                 queries.append("""SELECT reserved_at AS stamp, 1 AS test, rowid AS seq,
-                    id AS batch_id, kind AS provider, user_id AS destination_id, state, request_id,
+                    id AS batch_id, kind AS provider,
+                    CASE WHEN kind='discord' THEN credential_scope ELSE user_id END AS destination_id, state, request_id,
                     reserved_at AS last_attempt, finished_at AS accepted_at, NULL AS event_kind,
                     NULL AS actor_name,NULL AS description,NULL AS occurred_at,NULL AS error_code,
-                    NULL AS actor_id,NULL AS action FROM notification_test_attempts WHERE """ + TEST_OWNER)
+                    NULL AS actor_id,NULL AS action,NULL AS channel_generation FROM notification_test_attempts WHERE """ + TEST_OWNER)
                 if review_deliveries:
                     queries[-1] += ' AND ' + TEST_REVIEW
                 if match_delivery:
                     params['expired'] = review_params(user_id, now)['expired']
-                    queries[-1] += (f" AND matches_delivery(kind, NULL, NULL, CASE WHEN {TEST_REVIEW}"
+                    queries[-1] += (f" AND matches_delivery(kind, CASE WHEN kind='discord' THEN credential_scope END, NULL, CASE WHEN {TEST_REVIEW}"
                                     " THEN 'review' ELSE state END, 1, NULL)")
                 params['actor'] = user_id
             if not queries:

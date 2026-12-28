@@ -2,6 +2,22 @@
 .notifications-ui { color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif; }
 .notification-provider-editor { border-top:1px solid var(--border); padding:20px 24px 24px; }
 .notification-provider-editor > form { max-width:800px; }
+.discord-channels { display:grid; gap:12px; }
+.discord-channel { min-width:0; border:1px solid var(--border); border-radius:12px; }
+.discord-channel > summary { display:flex; align-items:center; gap:14px; padding:16px; font-size:15px; cursor:pointer; list-style:none; }
+.discord-channel > summary::-webkit-details-marker { display:none; }
+.discord-channel > summary strong { margin-right:auto; overflow-wrap:anywhere; }
+.discord-channel > summary .status-indicator { font-size:13px; color:var(--muted); }
+.discord-channel[open] > summary .creation-chevron { transform:rotate(180deg); }
+.discord-channel .discord-settings { display:grid; gap:16px; padding:0 16px 16px; }
+.discord-channel .help { margin:0; }
+.discord-fields { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); }
+.discord-settings .save-button { justify-self:start; }
+.discord-actions { display:flex; flex-wrap:wrap; align-items:start; justify-content:space-between; gap:12px; padding:16px; border-top:1px solid var(--border); }
+.discord-actions .help { margin-top:8px; }
+.discord-remove { min-width:0; overflow-wrap:anywhere; }
+.discord-remove summary { padding:12px 0; color:var(--negative); font-size:14px; font-weight:600; cursor:pointer; }
+.discord-remove button { margin-top:8px; }
 .notifications-ui .notification-recipients > .panel-head { margin-bottom:16px; }
 .notifications-ui .notification-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:18px; }
 .notifications-ui h2 { margin:0; font-size:20px; }

@@ -68,7 +68,7 @@ both to become healthy. It then prints a setup address such as
 4. Select **Return to Setup** to review the setup checklist. It explains any missing configuration, and **Verify services and finish setup** stays disabled until the required settings are saved. Once available, select it to verify Plex's identity and server access, retrieve Maintainerr's collections, and check that every selected collection still exists. If email is enabled, Keep also checks the SMTP connection and configured authentication without sending an email.
 5. When **Setup verified** appears, select **Open Keep**.
 
-Radarr, Sonarr, Seerr, Tautulli, email, and Pushover are optional. The
+Radarr, Sonarr, Seerr, Tautulli, email, Pushover, and Discord are optional. The
 [Maintainerr webhook](#maintainerr-webhook-for-notifications) supplies new Leaving
 events for either notification channel. The checklist requires a saved Plex address, server
 identity, and credential; a Maintainerr address; and at least one selected
@@ -383,7 +383,7 @@ Test SMTP checks the saved connection, TLS and optional authentication without
 sending an email. It does not verify sender acceptance or inbox delivery.
 
 With email disabled, email digests pause without consuming their queued work.
-Pushover notifications continue if separately configured and enabled. Self-service
+Pushover and Discord continue if separately configured and enabled. Self-service
 password reset directs users to the owner. Creating a local account or requesting
 its setup/reset link as owner displays a private one-use link, valid for 24 hours,
 for delivery out of band. The page is not cached and sends no referrer. Reissuing
@@ -402,7 +402,7 @@ must be reviewed by the owner and recipients.
 
 ## Pushover and notification preferences
 
-Open **Admin → Notifications** to set up email or Pushover. Manage email
+Open **Admin → Notifications** to set up email, Pushover or Discord. Manage email
 subscriptions in **Admin → Users** and review deliveries in **Admin → Activity**.
 When upgrading, Keep pauses enabled subscriptions without a unique account
 match. A dot on the account menu leads the owner to Admin and the tabs that
@@ -424,13 +424,27 @@ generation. Account disablement, lost Plex access, or a change of owner stops
 the former owner's push notifications. Existing user keys remain saved on
 upgrade, but non-owner accounts cannot configure or receive Pushover notifications.
 
+For Discord, go to **Edit Channel → Integrations → Webhooks** in Discord and
+copy the webhook URL. In **Admin → Notifications → Discord**, select **Add
+channel**, enter a name and paste the URL. Only the Keep owner can configure
+channels. Treat the URL like a password. Keep stores it in its database and
+leaves the field blank on future visits. Protect the database and backups.
+
+Choose events and collections separately for each channel. Everyone in the
+channel can see the selected notifications, including titles, available poster
+art and links to Keep. **Show usernames** starts off. Leaving summaries show
+up to ten titles and a count of any others. Save and enable a channel before
+choosing **Send test to channel**. Replacing the webhook or re-enabling a
+channel starts with new events. Removing it stops delivery from Keep and
+leaves the webhook in Discord.
+
 **Send me a test** sends a fixed message only to the owner's saved
 destination. The email test requires enabled, configured email; the Pushover test
 requires a saved application token and personal user key. Tests are limited to
 prevent repeated sends. Provider acceptance does not prove inbox or device delivery.
 
 The owner can choose connection, job, and available-update alerts in Preferences
-for email or in Admin Notifications for Pushover. Other accounts can opt in or
+for email or in Admin Notifications for Pushover and Discord. Other accounts can opt in or
 out of email, choose collections and select Leaving summaries, seven-day
 reminders or both.
 
@@ -587,7 +601,7 @@ Configure this in Maintainerr, separately from Keep's service connection:
    collection you selected in Keep, and save each rule group. Collection names
    for new-entry events must match Keep's saved labels; refresh/resave the selected
    collections after renaming them in Maintainerr.
-6. Configure email or Pushover in Keep, then verify a controlled event with a
+6. Configure email, Pushover or Discord in Keep, then verify a controlled event with a
    disposable title and an explicitly chosen test recipient. Maintainerr's generic
    Test notification is ignored by Keep and does not prove media-event queuing or
    inbox delivery. A Keep response of `queued` proves queue acceptance only.
@@ -615,8 +629,8 @@ excluded. Unknown dates or retention never create guessed reminders. The normal
 The same scan checks temporary Keeps in the final three days of protection.
 In **Preferences → Email → Events**, viewers can choose a three-day reminder,
 an email after their own Keeps expire automatically, or both.
-Owners can choose separate Pushover alerts before and after automatic expiry
-under **Admin → Notifications → Pushover**. Each channel follows its own
+Owners can choose Pushover or Discord alerts before and after automatic expiry
+under **Admin → Notifications**. Each channel follows its own
 collection selections. Extending a Keep moves the reminder to the new deadline.
 
 A durable SQLite reminder claim identifies each collection, title, and Leaving
