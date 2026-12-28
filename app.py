@@ -3050,11 +3050,6 @@ def home():
             margin-bottom: 58px;
         }
 
-        section + section {
-            padding-top: 34px;
-            border-top: 1px solid rgba(255, 255, 255, 0.09);
-        }
-
         .section-header {
             display: flex;
             align-items: center;
@@ -3429,11 +3424,6 @@ def home():
 <script defer src="/static/keep-storage.js?v={{ app_version }}"></script>
 <script defer src="/static/keep-interactions.js?v={{ app_version }}"></script>
 <script defer src="/static/keep-duration.js?v={{ app_version }}"></script>
-<style>
-@media (prefers-reduced-motion: no-preference) {
-    @view-transition { navigation: auto; }
-}
-</style>
 {% include 'shared_assets.html' %}
 </head>
 
@@ -3484,9 +3474,9 @@ def home():
                             {{ collection.name }}
                         {% endif %}
                     </h2>
-                    <span class="storage"><span><span class="count">{{ collection["items"]|length }}</span>
+                    <span class="storage browse-storage"><span><span class="count">{{ collection["items"]|length }}</span>
                         <span class="unit">{{ 'title' if collection["items"]|length == 1 else 'titles' }}</span></span>
-                        <i aria-hidden="true"></i><strong>Checking size…</strong></span>
+                        <i aria-hidden="true"></i><span class="storage-size"></span></span>
                 </div>
 
                 {% if collection["items"] %}
@@ -3690,7 +3680,7 @@ def home():
                 });
                 const count = section.querySelector(".count");
                 if (count) count.textContent = filtering ? sectionMatches : cards.length;
-                if (browseSizes) window.KeepStorage?.heading(section, sectionMatches, bytes);
+                window.KeepStorage?.heading(section, sectionMatches, browseSizes ? bytes : undefined);
                 totalMatches += sectionMatches;
             });
             if (sectionNav) sectionNav.hidden = sectionLinks.filter((link) => !link.hidden).length < 2;
@@ -4677,12 +4667,14 @@ _filter_jobs = {}
 def library_filter_values(field, rows, settings):
     deadline = time.monotonic() + 120
     if field == 'unseen':
-        targets = {}
-        for kind, external in rows.values():
+        targets, show_ids = {}, {}
+        for kind, external, tmdb in rows.values():
             if external:
                 targets.setdefault(kind, set()).add(external)
-        flags = plex_watch_history.never_watched(settings, targets, deadline)
-        return {key: flags[target] for key, target in rows.items() if target in flags}
+                if kind == 'show' and tmdb:
+                    show_ids.setdefault(tmdb, set()).add(external)
+        flags = plex_watch_history.never_watched(settings, targets, deadline, show_ids=show_ids)
+        return {key: flags[row[:2]] for key, row in rows.items() if row[:2] in flags}
 
     values, missing = {}, []
     for key, (service, item_id, label) in rows.items():
@@ -4723,6 +4715,9 @@ def library_filter(field):
 
     config = {key: connection_value(key) for key in (
         'RADARR_URL', 'RADARR_API_KEY', 'SONARR_URL', 'SONARR_API_KEY', 'PLEX_SERVER_URL', 'PLEX_ADMIN_TOKEN')}
+    if field == 'unseen':
+        config.update({key: connection_value(key) for key in (
+            'PLEX_MACHINE_IDENTIFIER', 'TAUTULLI_URL', 'TAUTULLI_API_KEY')})
     scope = (field, str(session['plex_user']['id']), tuple(sorted(libraries)), capabilities['delete_any'],
              hashlib.sha256(repr(config).encode()).digest())
     with _filter_lock:
@@ -4742,7 +4737,7 @@ def library_filter(field):
         movie = service == 'radarr'
         external = str(item.get('tmdbId' if movie else 'tvdbId') or '')
         if field == 'unseen':
-            rows[key] = ('movie' if movie else 'show', external)
+            rows[key] = ('movie' if movie else 'show', external, str(item.get('tmdbId') or ''))
         else:
             file = item.get('movieFile') if movie else None
             label = media_services.resolution_label(file) if file else None

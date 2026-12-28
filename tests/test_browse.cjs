@@ -47,6 +47,26 @@ function fixture() {
     }};
 }
 
+test('collection headings show the count immediately and distinguish missing data from zero', () => {
+  const window = {};
+  vm.runInNewContext(fs.readFileSync('static/keep-storage.js','utf8'), {window});
+  const amount = {}, unit = {};
+  const total = {classList:{contains:name=>name==='browse-storage'},
+    querySelector:selector=>selector==='.storage-size'?amount:unit};
+  const section = {querySelector:()=>total};
+  window.KeepStorage.heading(section, 1, undefined);
+  assert.equal(unit.textContent, 'title');
+  assert.equal(amount.textContent, '');
+  window.KeepStorage.heading(section, 2, NaN);
+  assert.equal(unit.textContent, 'titles');
+  assert.equal(amount.textContent, 'Size N/A');
+  assert.equal(amount.title, 'Size unavailable');
+  window.KeepStorage.heading(section, 1, 0);
+  assert.equal(amount.title, '');
+  assert.equal(amount.textContent, '0 B');
+  assert.equal(window.KeepStorage.format(NaN), 'Size unavailable');
+});
+
 test('storage follows My Keeps, search and missing size data', () => {
   const f = fixture();
   f.movies.cards[0].dataset.plexId = '3';

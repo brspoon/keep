@@ -128,6 +128,7 @@
 .admin-nav #admin-sections { display:flex; flex:none; gap:inherit; }
 .admin-ui .admin-nav.compact { display:block; position:relative; overflow:visible; border:0; }
 .admin-nav .admin-section-toggle[hidden] { display:none; }
+.admin-nav.compact { touch-action:manipulation; }
 .admin-nav .admin-section-toggle {
   display:flex; align-items:center; justify-content:space-between; box-sizing:border-box;
   width:100%; min-height:var(--control-height); padding:10px 16px; cursor:pointer;

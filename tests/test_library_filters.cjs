@@ -9,7 +9,7 @@ function fixture(fetch, linked = true, {mobile = false, reduced = false} = {}) {
       classList:{toggle(){}}, setAttribute(name, val){ this[name] = val; },
       getAttribute(name){ return this[name]; }, querySelector:()=>element(),
       querySelectorAll:()=>[], addEventListener(){}, append(node){node.parentElement=this;},
-      replaceChildren(){}, removeAttribute(name){delete this[name];}, before(){},
+      replaceChildren(...nodes){this.children=nodes;}, removeAttribute(name){delete this[name];}, before(){},
       getBoundingClientRect:()=>({top:100}), focus(){document.activeElement=this;}};
   }
   const elements = {};
@@ -47,12 +47,34 @@ test('desktop filters disable the letter rail and keep the result count with the
   assert.equal(get('applied').hidden, false);
 });
 
+test('collapsed reset clears all chips, keeps search and returns focus to Filters', () => {
+  const {get, states, document} = fixture();
+  get('filters').hidden = true;
+  get('media-search').value = 'Dune';
+  states[1].onclick();
+  get('added').value = '30';
+  get('added').onchange();
+  const applied = get('applied'), reset = get('clear-applied');
+  assert.equal(applied.children.length, 3);
+  assert.equal(applied.children.at(-1), reset);
+  reset.onclick();
+  assert.equal(applied.hidden, true);
+  assert.equal(states[1]['aria-pressed'], 'false');
+  assert.equal(get('added').value, '');
+  assert.equal(get('media-search').value, 'Dune');
+  assert.equal(document.activeElement, get('filter'));
+  states[1].onclick();
+  assert.equal(applied.children.at(-1), reset);
+  applied.children[0].onclick();
+  assert.equal(document.activeElement, get('filter'));
+});
+
 function sheet(reduced = false) {
   const f = fixture(null, true, {mobile:true, reduced});
   f.get('filters').hidden = true;
   for (const id of ['filters', 'shade']) {
-    f.get(id).animate = function(){
-      return this.animation = {reversals:0, reverse(){this.reversals++;}, cancel(){this.cancelled=true;}};
+    f.get(id).animate = function(frames,timing){
+      return this.animation = {frames,timing,reversals:0, reverse(){this.reversals++;}, cancel(){this.cancelled=true;}};
     };
   }
   f.get('filter').onclick();
@@ -70,6 +92,8 @@ test('tap away, close, show results and Escape reverse the sheet before restorin
     get('shade').onclick();
     assert.equal(panel.animation.reversals, 1);
     assert.equal(shade.animation.reversals, 1);
+    assert.equal(panel.animation.timing.fill, 'both');
+    assert.equal(shade.animation.timing.fill, 'both');
     assert.equal(background.inert, true);
     assert.equal(panel.hidden || shade.hidden, false);
     panel.animation.onfinish();
@@ -78,6 +102,25 @@ test('tap away, close, show results and Escape reverse the sheet before restorin
     assert.equal(document.activeElement, get('filter'));
     assert.equal(states[2]['aria-pressed'], 'true');
   }
+});
+
+test('a fully opened sheet stays offscreen until the close callback hides it', () => {
+  const {get, background} = sheet();
+  const panel = get('filters'), shade = get('shade');
+  const entrance = panel.animation;
+  entrance.playState = 'finished';
+  get('shade').onclick();
+  assert.equal(entrance.cancelled, true);
+  for (const el of [panel, shade]) {
+    assert.equal(el.animation.timing.direction, 'reverse');
+    assert.equal(el.animation.timing.fill, 'both');
+  }
+  assert.equal(panel.animation.frames[0].transform, 'translateY(100%)');
+  assert.equal(shade.animation.frames[0].opacity, 0);
+  assert.equal(background.inert, true);
+  panel.animation.onfinish();
+  assert.equal(panel.hidden && shade.hidden, true);
+  assert.equal(background.inert, false);
 });
 
 test('reduced motion dismisses immediately and resizing cancels an in-flight sheet', () => {
@@ -164,4 +207,21 @@ test('unseen requires affirmative history and ignores a response after clearing'
   requests[2](reply(true));
   await new Promise(setImmediate);
   assert(f.match()({mediaKey:'a'}));
+});
+
+test('reselecting Never watched refreshes a completed lookup and drops stale results', async () => {
+  let plays = 0;
+  const f = fixture(async () => ({ok:true, json:async () => ({
+    state:'ready', values:{a:plays++ === 0}
+  })}));
+  f.get('unseen').checked = true;
+  f.match();
+  await new Promise(setImmediate);
+  assert(f.match()({mediaKey:'a'}));
+  f.get('clear-phone').onclick();
+  f.get('unseen').checked = true;
+  assert(!f.match()({mediaKey:'a'}));
+  await new Promise(setImmediate);
+  assert(!f.match()({mediaKey:'a'}));
+  assert.equal(plays, 2);
 });

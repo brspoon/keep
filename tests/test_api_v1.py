@@ -1197,6 +1197,21 @@ class ApiV1Tests(unittest.TestCase):
         self.assertIn(replay.status_code, (403, 404),
                       'replay must recheck live object permission before returning cached data')
 
+    def test_reference_shows_the_contract_overview_before_endpoints_load(self):
+        with keep.app.open_resource('static/openapi.json') as contract:
+            spec = json.load(contract)
+        required = {op['x-required-scope'] for path in spec['paths'].values()
+                    for op in path.values() if 'x-required-scope' in op}
+        page = self.client.get('/settings/api-reference').get_data(as_text=True)
+        intro = page.split('id="api-search"')[0]
+        self.assertIn('<div id="api-contract-overview">', intro)
+        self.assertIn('Authorization: Bearer YOUR_KEEP_API_KEY', intro)
+        self.assertIn('Replace YOUR_KEEP_API_KEY with your key.', intro)
+        self.assertNotIn('Use the API key in the Authorization header', intro)
+        self.assertEqual(re.findall(r'<li><code>([^<]+)</code>', intro), sorted(required))
+        for scope in required:
+            self.assertIn(spec['x-scope-descriptions'][scope], intro)
+
     def test_openapi_routes_match_live_api_methods(self):
         from pathlib import Path
         spec = json.loads(Path('static/openapi.json').read_text())

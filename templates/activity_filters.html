@@ -14,7 +14,8 @@
     {% for key, label in activity_filters.items() %}
     <label><input type="checkbox" name="filter" value="{{ key }}"{% if key in selected_filters %} checked{% endif %}><span>{{ label }}</span></label>
     {% endfor %}
-    <button type="submit">Search</button>
+    <button type="submit" hidden>Search</button>
+    <noscript><button type="submit">Search</button></noscript>
   </div>
   <span class="visually-hidden" role="status"></span>
 </form>

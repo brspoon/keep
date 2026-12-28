@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" data-theme="{{ theme_mode }}">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script src="/static/keep-theme.js?v={{ app_version }}"></script>
 <title>Connections · Keep Admin</title>
 {% include 'shared_brand_head.html' %}
@@ -39,7 +39,7 @@
 ('radarr', 'Radarr', 'Movies available to permission-scoped Library Management.', ['RADARR_URL', 'RADARR_API_KEY']),
 ('sonarr', 'Sonarr', 'Series available to permission-scoped Library Management.', ['SONARR_URL', 'SONARR_API_KEY']),
 ('seerr', 'Seerr', 'Read-only request history and verified requester identities.', ['SEERR_URL', 'SEERR_API_KEY']),
-('tautulli', 'Tautulli', 'Optional. Supplies watch history and watched percentages for Maintainerr rules that use Tautulli.', ['TAUTULLI_URL', 'TAUTULLI_API_KEY'])] %}
+('tautulli', 'Tautulli', 'Optional. Supplies playback history for Never watched and watched percentages for Maintainerr rules that use Tautulli.', ['TAUTULLI_URL', 'TAUTULLI_API_KEY'])] %}
 <details class="panel service-panel" aria-labelledby="{{ key }}-title" id="{{ key }}" {% if owner_review and key in owner_review.connections %}data-review-target {% endif %}{% if key in open_services %}open{% endif %}>
 {% set configured = namespace(ok=true) %}{% for name in names %}{% if name in ('PLEX_SERVER_URL', 'MAINTAINERR_URL', 'RADARR_URL', 'SONARR_URL', 'TAUTULLI_URL', 'SMTP_HOST') and not fields[name].value %}{% set configured.ok = false %}{% endif %}{% if name in ('RADARR_API_KEY', 'SONARR_API_KEY', 'TAUTULLI_API_KEY', 'PLEX_ADMIN_TOKEN') and not fields[name].configured %}{% set configured.ok = false %}{% endif %}{% endfor %}
 <summary class="service-summary"><span class="service-heading"><span class="service-icon{% if key == 'plex' %} service-icon-plex{% endif %}" aria-hidden="true">{% if key == 'email' %}@{% else %}<img src="/static/service-icons/{{ key }}.svg?v={{ app_version }}" alt="" width="{{ 28 if key == 'plex' else 32 }}" height="{{ 13 if key == 'plex' else 32 }}">{% endif %}</span><span><span class="service-name"><strong id="{{ key }}-title">{{ title }}</strong>{% if (key in mapping_editors and mapping_editors[key].reviews) or (owner_review and key in owner_review.connections) %}{% include 'review_badge.html' %}{% endif %}</span><span class="help">{{ description }}</span><span class="service-state help status-indicator" data-state="{{ automatic_states[key].kind }}" data-status="{{ 'ok' if automatic_states[key].kind == 'success' else 'error' if automatic_states[key].kind == 'error' else 'warn' if automatic_states[key].kind == 'warning' or automatic_states[key].label == 'Setup needed' else 'neutral' }}">Automatic: {{ automatic_states[key].label }}</span>{% if automatic_states[key].checked_at %}<time class="service-test-time" datetime="{{ automatic_states[key].checked_at_iso }}">Checked {{ automatic_states[key].checked_at }}</time>{% endif %}</span></span><svg class="creation-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></summary>

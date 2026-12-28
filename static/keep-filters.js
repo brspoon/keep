@@ -2,6 +2,7 @@
 window.KeepLibraryFilters = (applySearch) => {
   const get = id => document.getElementById(id);
   const panel = get('filters'), toggle = get('filter'), applied = get('applied');
+  const clearApplied = get('clear-applied');
   const shade = get('shade');
   const feedback = get('filter-feedback'), retry = get('filter-retry');
   const small = matchMedia('(max-width:760px)');
@@ -41,17 +42,24 @@ window.KeepLibraryFilters = (applySearch) => {
       entry.partial = true;
     } finally {
       entry.pending = false;
-      if (data.get(key) === entry && needed(key)) applySearch();
+      if (data.get(key) === entry && needed(key)) {
+        // If a notice changes the sheet height, keep the last checkbox in
+        // view without pulling someone back down after they've scrolled away.
+        const body = panel.querySelector('.filter-body');
+        const atEnd = !shade.hidden && checked('unseen') &&
+          body.scrollHeight - body.scrollTop - body.clientHeight < 44;
+        applySearch();
+        if (atEnd) body.scrollTop = body.scrollHeight;
+      }
     }
   }
 
   function metadata() {
-    const notices = [];
-    let partial = false;
+    const notices = [], missing = [];
     for (const [key, label] of [['unseen','watch history'], ['resolution','resolutions']]) {
       const entry = data.get(key);
       if (!needed(key)) {
-        if (entry?.pending) {
+        if (entry && (entry.pending || key === 'unseen')) {
           data.delete(key);
           entry.controller.abort();
         }
@@ -59,17 +67,19 @@ window.KeepLibraryFilters = (applySearch) => {
       }
       if (!entry) load(key);
       if (data.get(key).pending) notices.push('Checking ' + label + '…');
-      else if (entry.partial) {
-        notices.push('Some titles were excluded because ' + label + ' could not be verified.');
-        partial = true;
-      }
+      else if (entry.partial) missing.push(label);
     }
+    const pendingCount = notices.length;
+    if (missing.length) notices.push('Some titles were excluded because ' + missing.join(' and ') +
+      ' could not be verified.');
     if (states.slice(1).some(pressed) && document.querySelector('[data-status-unavailable]')) {
       notices.push('Status is unavailable. Reload to try again.');
     }
+    // The mobile results button already announces a pending lookup.
+    feedback.classList.toggle('progress-only', notices.length === pendingCount);
     feedback.hidden = !notices.length;
     feedback.querySelector('span').textContent = notices.join(' ');
-    retry.hidden = !partial;
+    retry.hidden = !missing.length;
   }
 
   function dates() {
@@ -153,9 +163,11 @@ window.KeepLibraryFilters = (applySearch) => {
     toggle.classList.toggle('on', Boolean(chips.length));
     applied.hidden = !panel.hidden || !chips.length;
     get('clear-desk').disabled = get('clear-phone').disabled = !chips.length && !invalid;
-    applied.replaceChildren();
-    if (applied.hidden) return;
-    chips.forEach(([label, remove], i) => {
+    if (applied.hidden) {
+      applied.replaceChildren(clearApplied);
+      return;
+    }
+    const tags = chips.map(([label, remove], i) => {
       const button = document.createElement('button'), x = document.createElement('span');
       button.textContent = label;
       button.setAttribute('aria-label', 'Remove ' + label);
@@ -163,30 +175,41 @@ window.KeepLibraryFilters = (applySearch) => {
       x.textContent = '×';
       x.setAttribute('aria-hidden', 'true');
       button.append(x);
-      applied.append(button);
       button.onclick = () => {
         remove();
         update();
-        (applied.children[i] || toggle).focus({preventScroll:true});
+        (applied.hidden ? toggle : applied.children[i]).focus({preventScroll:true});
       };
+      return button;
     });
-    const clear = document.createElement('button');
-    clear.className = 'clear';
-    clear.textContent = 'Clear filters';
-    clear.onclick = () => { resetFilters(); toggle.focus({preventScroll:true}); };
-    applied.append(clear);
+    applied.replaceChildren(...tags, clearApplied);
   }
 
   let motion;
+  function slide(direction) {
+    // Hold the last frame until we hide the sheet, even if onfinish runs late.
+    const timing = {duration:220, easing:'ease-out', direction, fill:'both'};
+    return {
+      panel: panel.animate([{transform:'translateY(100%)'}, {transform:'translateY(0)'}], timing),
+      shade: shade.animate([{opacity:0}, {opacity:1}], timing)
+    };
+  }
+
   function dismiss() {
     if (!motion || reduced.matches) return setOpen(false);
     if (motion.closing) return;
-    // Keep the backdrop, focus trap and scroll lock until the sheet is offscreen.
-    // Reversing also handles a tap during the entrance without a jump.
+    // Reverse an interrupted entrance in place. Reversing an already finished
+    // animation can briefly seek to the wrong end in WebKit.
+    if (motion.panel.playState === 'finished') {
+      motion.panel.cancel();
+      motion.shade.cancel();
+      motion = slide('reverse');
+    } else {
+      motion.panel.reverse();
+      motion.shade.reverse();
+    }
     motion.closing = true;
     motion.panel.onfinish = () => setOpen(false);
-    motion.panel.reverse();
-    motion.shade.reverse();
   }
 
   function setOpen(open) {
@@ -215,13 +238,7 @@ window.KeepLibraryFilters = (applySearch) => {
     toggle.setAttribute('aria-expanded', String(open));
     summary();
     if (open) panel.querySelector('.filter-body').scrollTop = 0;
-    if (sheet && !reduced.matches && panel.animate) {
-      const timing = {duration:220, easing:'ease-out'};
-      motion = {
-        panel: panel.animate([{transform:'translateY(100%)'}, {transform:'translateY(0)'}], timing),
-        shade: shade.animate([{opacity:0}, {opacity:1}], timing)
-      };
-    }
+    if (sheet && !reduced.matches && panel.animate) motion = slide('normal');
     if (sheet) get('dismiss').focus({preventScroll:true});
     else if (!open || wasSheet) toggle.focus({preventScroll:true});
     if (open && !sheet && panel.getBoundingClientRect().top < 55) {
@@ -254,6 +271,7 @@ window.KeepLibraryFilters = (applySearch) => {
   toggle.onclick = () => panel.hidden ? setOpen(true) : dismiss();
   for (const id of ['shade','show-results','dismiss']) get(id).onclick = dismiss;
   for (const id of ['clear-desk','clear-phone']) get(id).onclick = resetFilters;
+  clearApplied.onclick = () => { resetFilters(); toggle.focus({preventScroll:true}); };
   retry.onclick = () => {
     for (const [key, entry] of data) if (entry.partial) data.delete(key);
     update();

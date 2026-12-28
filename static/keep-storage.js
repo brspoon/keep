@@ -1,7 +1,8 @@
 /* Sum exact file bytes before rounding. Missing sizes never count as zero. */
 window.KeepStorage = (() => {
+  const available = bytes => Number.isSafeInteger(bytes) && bytes >= 0;
   function format(bytes) {
-    if (!Number.isSafeInteger(bytes) || bytes < 0) return 'Size unavailable';
+    if (!available(bytes)) return 'Size unavailable';
     let value = bytes;
     for (const unit of ['B', 'KB', 'MB', 'GB', 'TB']) {
       if (value < 1024 || unit === 'TB') {
@@ -15,7 +16,11 @@ window.KeepStorage = (() => {
     const total = section.querySelector('.storage');
     if (!total) return;
     total.querySelector('.unit').textContent = count === 1 ? 'title' : 'titles';
-    total.querySelector('strong').textContent = format(bytes);
+    const amount = total.querySelector('.storage-size');
+    const pending = bytes === undefined;
+    const compactError = !pending && !available(bytes) && total.classList.contains('browse-storage');
+    amount.textContent = pending ? '' : compactError ? 'Size N/A' : format(bytes);
+    amount.title = compactError ? 'Size unavailable' : '';
   }
 
   return {format, heading};

@@ -17,7 +17,7 @@
 <a class="skip-link" href="#main-content">Skip to content</a>
 {% include 'shared_header.html' %}
 <main class="page" id="main-content" tabindex="-1">
-<div class="page-heading"><h2>About</h2></div>
+<div class="page-heading"><h2>About</h2><p class="subtitle">Check your version of Keep and see what’s new.</p></div>
 {% include 'shared_admin_tabs.html' %}
 {% set busy = about_snapshot.check_state in ('queued', 'running') %}
 {% set feedback = error or notice or (about_snapshot.message if about_snapshot.status in ('failed', 'rate_limited') else '') %}
@@ -43,7 +43,7 @@
   <button id="about-refresh" class="about-button secondary" type="button" hidden>Refresh status</button>
 </section>
 <section class="about-panel" aria-labelledby="about-releases-title">
-  <div class="about-section-heading"><h2 id="about-releases-title">Recent releases</h2><button id="whats-new-open" class="about-button secondary" type="button" aria-haspopup="dialog" aria-controls="whats-new-dialog" hidden>What’s new</button></div>
+  <div class="about-section-heading"><h2 id="about-releases-title">Recent releases</h2><button id="whats-new-open" class="about-button secondary" type="button" aria-haspopup="dialog" aria-controls="whats-new-dialog">What’s new</button></div>
   <p id="about-releases-empty" class="about-empty" {% if about_snapshot.releases %}hidden{% endif %}>No releases checked yet.</p>
   <div id="about-releases" class="about-release-list">
     {% for release in about_snapshot.releases %}<article class="about-release">

@@ -644,7 +644,16 @@ class ApiV1:
         denied = self.keep.require_owner()
         if denied:
             return denied
-        return render_template('api_reference.html')
+        # Render the introduction before the endpoint browser loads so the
+        # search field stays where it first appears.
+        try:
+            with self.app.open_resource('static/openapi.json') as contract:
+                descriptions = json.load(contract).get('x-scope-descriptions', {})
+        except (OSError, ValueError):
+            # The endpoint browser provides a retry if the spec is unavailable.
+            descriptions = {}
+        return render_template('api_reference.html', scopes=sorted(SCOPES),
+                               scope_descriptions=descriptions)
 
     def legacy_reference(self):
         denied = self.keep.require_owner()

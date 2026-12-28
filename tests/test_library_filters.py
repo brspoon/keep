@@ -9,6 +9,11 @@ import plex_watch_history as plex
 import seerr
 
 
+PLEX = {'PLEX_SERVER_URL': 'http://plex', 'PLEX_ADMIN_TOKEN': 'token',
+        'PLEX_MACHINE_IDENTIFIER': 'server'}
+CONNECTED = dict(PLEX, TAUTULLI_URL='http://history', TAUTULLI_API_KEY='key')
+
+
 class MetadataTests(unittest.TestCase):
     def test_movie_file_wins_and_shows_use_downloaded_bytes(self):
         item = {'movieFile': {'size': 25}, 'statistics': {'sizeOnDisk': 120}}
@@ -71,7 +76,7 @@ class MetadataTests(unittest.TestCase):
             plex, '_pages', side_effect=[movies, [{'ratingKey': 11, 'accountID': 8, 'viewedAt': 1}],
                                         shows, [{'ratingKey': 54, 'accountID': 9, 'viewedAt': 4,
                                                  'grandparentRatingKey': '22'}]]) as pages:
-            flags = plex.never_watched(lambda _: 'configured', targets, time.monotonic()+2)
+            flags = plex.never_watched(PLEX.get, targets, time.monotonic()+2)
         self.assertEqual(flags, {('movie', '11'): False, ('movie', '12'): True,
                                  ('show', '21'): True, ('show', '22'): False})
         self.assertNotIn('accountID', pages.call_args.args[2])
@@ -81,8 +86,72 @@ class MetadataTests(unittest.TestCase):
         rows = [{'type': 'show', 'ratingKey': 12, 'Guid': [{'id': 'tvdb://45'}]}]
         with patch.object(plex, '_get_json', return_value=catalog), patch.object(
             plex, '_pages', side_effect=[rows, ValueError('partial'), ValueError('unavailable')]):
-            flags = plex.never_watched(lambda _: 'configured', {'show': {'45', '46'}}, time.monotonic()+2)
+            flags = plex.never_watched(PLEX.get, {'show': {'45', '46'}}, time.monotonic()+2)
         self.assertEqual(flags, {})
+
+    def test_episode_parent_path_and_missing_tvdb_id(self):
+        catalog = {'MediaContainer': {'size': 1, 'Directory': [{'type': 'show', 'key': 2}]}}
+        shows = [
+            {'type': 'show', 'ratingKey': 12, 'Guid': [{'id': 'tmdb://55'}]},
+            {'type': 'show', 'ratingKey': 13, 'Guid': [{'id': 'tmdb://56'}, {'id': 'tvdb://88'}]},
+            {'type': 'show', 'ratingKey': 14, 'Guid': [{'id': 'tmdb://57'}]}]
+        plays = [{'ratingKey': 70, 'grandparentKey': '/library/metadata/12', 'viewedAt': 42}]
+        rows = {'sonarr:1': ('show', '45', '55'), 'sonarr:2': ('show', '46', '56'),
+                'sonarr:3': ('show', '47', '57'), 'sonarr:4': ('show', '48', '57')}
+        with patch.object(plex, '_get_json', return_value=catalog), patch.object(
+                plex, '_pages', side_effect=[shows, plays]), patch.object(plex, 'tautulli_api') as api:
+            self.assertEqual(keep.library_filter_values('unseen', rows, PLEX.get), {'sonarr:1': False})
+        api.assert_not_called()
+
+    def test_plex_play_markers_on_either_copy_beat_empty_history(self):
+        catalog = {'MediaContainer': {'size': 2, 'Directory': [
+            {'type': 'movie', 'key': 1}, {'type': 'movie', 'key': 2}]}}
+        movies = [{'type': 'movie', 'ratingKey': i, 'Guid': [{'id': f'tmdb://{i}'}]}
+                  for i in range(1, 5)]
+        copies = [dict(movies[i], ratingKey=i+10, **{field: 1}) for i, field in
+                  enumerate(('viewCount', 'lastViewedAt', 'viewOffset'))]
+        with patch.object(plex, '_get_json', return_value=catalog), patch.object(
+                plex, '_pages', side_effect=[movies, [], copies, []]):
+            flags = plex.never_watched(PLEX.get, {'movie': {'1','2','3','4'}}, time.monotonic()+2)
+        self.assertEqual(flags, {('movie', str(i)): i == 4 for i in range(1, 5)})
+
+    def test_tautulli_matches_plays_across_imports_without_matching_remakes_by_title(self):
+        catalog = {'MediaContainer': {'size': 2, 'Directory': [
+            {'type': 'movie', 'key': 1}, {'type': 'show', 'key': 2}]}}
+        movies = [{'type': 'movie', 'ratingKey': i, 'title': 'Remake', 'guid': f'plex://movie/{i}',
+                   'Guid': [{'id': f'tmdb://{i}'}]} for i in (10, 11, 12)]
+        shows = [{'type': 'show', 'ratingKey': i, 'leafCount': 1, 'Guid': [{'id': f'tvdb://{i}'}]}
+                 for i in (20, 21, 22, 23)]
+        leaves = [{'type': 'episode', 'grandparentRatingKey': i, 'ratingKey': i+100,
+                   'guid': f'plex://episode/{i}'} for i in (21, 22)]
+        events = [{'row_id': 1, 'media_type': 'movie', 'rating_key': 10, 'percent_complete': 15},
+                  {'row_id': 2, 'media_type': 'movie', 'rating_key': 77, 'guid': 'plex://movie/11'},
+                  {'row_id': 3, 'media_type': 'episode', 'grandparent_rating_key': '20'},
+                  {'row_id': 4, 'media_type': 'episode', 'grandparent_rating_key': '78',
+                   'guid': 'plex://episode/21'}]
+        pages = [{'recordsFiltered': 4, 'data': rows} for rows in (events[:2], events[2:])]
+        with patch.object(plex, '_get_json', return_value=catalog), patch.object(
+                plex, '_pages', side_effect=[movies, [], shows, [], leaves]) as lookup, patch.object(
+                plex, 'tautulli_api', side_effect=[{'machine_identifier':'server'}, *pages]) as api:
+            flags = plex.never_watched(CONNECTED.get, {'movie': {'10','11','12'},
+                                       'show': {'20','21','22','23'}}, time.monotonic()+2)
+        self.assertEqual(flags, {('movie','10'): False, ('movie','11'): False, ('movie','12'): True,
+                                 ('show','20'): False, ('show','21'): False, ('show','22'): True})
+        self.assertEqual(lookup.call_args.args[2]['show.id'], '21,22,23')
+        self.assertEqual(api.call_args.kwargs['start'], 2)
+        self.assertNotIn('user_id', api.call_args.kwargs)
+
+    def test_mismatched_or_incomplete_secondary_history_cannot_establish_never(self):
+        identity = {'machine_identifier': 'server'}
+        event = {'row_id': 1, 'media_type': 'movie', 'rating_key': '42'}
+        first = {'recordsFiltered': 2, 'data': [event]}
+        for responses in ([{'machine_identifier': 'other'}], [identity, first, first],
+                          [identity, first, {'recordsFiltered': 2, 'data': []}],
+                          [identity, first, {'recordsFiltered': 1, 'data': []}],
+                          [identity, {'recordsFiltered': 1, 'data': [{}]}]):
+            with self.subTest(responses=responses), patch.object(
+                    plex, 'tautulli_api', side_effect=responses), self.assertRaises(ValueError):
+                plex._tautulli_plays(CONNECTED.get, time.monotonic()+2)
 
 
 class LibraryFilterRoutes(unittest.TestCase):

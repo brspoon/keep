@@ -40,9 +40,12 @@
       closeSections();
       toggle.focus();
     });
+    // Keep the menu over the outgoing page until the destination is ready.
+    // Close it before history caching so Back returns to a collapsed menu.
     document.addEventListener('click', event => {
-      if (!navigation.contains(event.target) || links.contains(event.target)) closeSections();
+      if (!navigation.contains(event.target)) closeSections();
     });
+    window.addEventListener('pagehide', closeSections);
     document.addEventListener('focusin', event => {
       if (navigation.contains(event.target) || toggle.getAttribute('aria-expanded') !== 'true') return;
       // The selected link becomes hidden when unsaved edits interrupt navigation.

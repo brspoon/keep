@@ -75,7 +75,7 @@ function fixture(spec = contract(), options = {}) {
     focus(options) { document.activeElement = this; this.focusOptions = options; }
   }
   document = new Element('document');
-  const ids = Object.fromEntries(['api-operation-list', 'api-load-status', 'api-load-retry', 'api-contract-overview', 'api-search', 'api-search-clear', 'api-search-status', 'api-empty'].map(id => [id, new Element()]));
+  const ids = Object.fromEntries(['api-operation-list', 'api-load-status', 'api-load-retry', 'api-search', 'api-search-clear', 'api-search-status', 'api-empty'].map(id => [id, new Element()]));
   ids['api-operation-list'].dataset.specUrl = '/static/openapi.json';
   ids['api-load-retry'].hidden = true;
   document.getElementById = id => ids[id]; document.createElement = tag => new Element(tag); document.createTextNode = text => new Element('#text', text);
@@ -129,16 +129,6 @@ test('renders every named request and response example, their descriptions, and 
   assert.equal(f.calls[0].url, '/static/openapi.json');
   assert.equal(f.calls[0].init.credentials, 'same-origin');
   assert.deepEqual(Object.keys(f.calls[0].init.headers), ['Accept']);
-});
-
-test('keeps quick start concise and shows the authorization header and every required scope', async () => {
-  const f = fixture(); await f.settle();
-  const text = f.ids['api-contract-overview'].textContent;
-  assert.doesNotMatch(text, /Keys are created in Admin|Scopes do not grant|Use the API key in the Authorization header/);
-  assert.match(text, /Authorization: Bearer YOUR_KEEP_API_KEY/);
-  assert.match(text, /Replace YOUR_KEEP_API_KEY with your key/);
-  assert.match(text, /keeps:write.*Manage permitted Keep protection/);
-  assert.equal(f.ids['api-contract-overview'].hidden, false);
 });
 
 test('renders hostile contract strings as text and shell-quotes hostile JSON examples', async () => {

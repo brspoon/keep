@@ -163,7 +163,7 @@ class LibraryManagementTests(unittest.TestCase):
               patch.object(keep.plex_watch_history, 'never_watched') as history):
             html = self.client.get('/library').get_data(as_text=True)
             self.assertIn('data-bytes="1073741824" data-added="2026-11-10"', html)
-            self.assertIn('<strong>1.0 GB</strong>', html)
+            self.assertIn('<span class="storage-size">1.0 GB</span>', html)
             self.assertNotIn('data-title="Hidden"', html)
             self.assertNotIn('data-title="Wrong root"', html)
             self.assertNotIn('id="mine"', html)
@@ -175,6 +175,13 @@ class LibraryManagementTests(unittest.TestCase):
             self.assertEqual(self.client.get(url).json['values'], {'radarr:34': ['1080p']})
             files.assert_not_called()
             history.assert_not_called()
+            history.return_value = {('movie', '100'): True, ('movie', '200'): True}
+            url = '/api/library/filters/unseen'
+            self.assertEqual(self.client.get(url).json['state'], 'pending')
+            for _, job, _ in jobs.values():
+                job.result(timeout=3)
+            self.assertEqual(self.client.get(url).json, {'state': 'ready', 'values': {'radarr:34': True}})
+            self.assertEqual(history.call_args.args[1], {'movie': {'100'}})
 
     @patch.object(keep.media_services, 'list_media')
     def test_requested_by_me_uses_only_verified_links_and_does_not_grant_deletion(self, inventory):

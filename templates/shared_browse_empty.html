@@ -1,4 +1,4 @@
-<div id="browse-empty" class="empty browse-empty" role="status"
+<div id="{{ empty_id|default('browse-empty') }}" class="empty browse-empty" role="status"
      data-title="{{ empty_title }}" data-description="{{ empty_description }}"{% if empty_hidden %} hidden{% endif %}>
   <img class="browse-empty-icon" src="/static/keep-icon.svg?v={{ app_version }}" width="80" height="80" alt="" aria-hidden="true">
   <h2 data-browse-empty-title>{{ empty_title }}</h2>

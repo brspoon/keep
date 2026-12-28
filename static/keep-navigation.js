@@ -5,19 +5,30 @@
     document.querySelectorAll('[data-pending]').forEach(link => link.removeAttribute('data-pending'));
   };
   const controls = document.querySelector('.browse-controls') || document.querySelector('.section-nav');
+  const links = document.querySelector('.browse-controls .section-nav');
+  const tools = document.querySelector('.browse-controls .media-search');
   const resize = () => {
     if (!controls) return;
-    const height = controls.getBoundingClientRect().height;
-    // Long toolbars must leave enough space to read and operate the grid.
+    // On short screens the wrapper has no box. Measure its rows there so
+    // switching to links alone doesn't make the toolbar immediately stick again.
+    const height = getComputedStyle(controls).display === 'contents'
+      ? (links?.getBoundingClientRect().height || 0) + (tools?.getBoundingClientRect().height || 0)
+      : controls.getBoundingClientRect().height;
     const scrollAway = height > window.innerHeight / 4;
     controls.toggleAttribute('data-scroll-away', scrollAway);
-    // Manage Library also lets its toolbar scroll away on narrow screens.
-    const sticky = !scrollAway && getComputedStyle(controls).position === 'sticky';
-    document.documentElement.style.setProperty('--browse-offset', `${sticky ? height : 0}px`);
+    const sticky = scrollAway ? links : controls;
+    const style = sticky && getComputedStyle(sticky);
+    const stickyHeight = style?.position === 'sticky' ? sticky.getBoundingClientRect().height : 0;
+    const offset = stickyHeight ? stickyHeight + (parseFloat(style.top) || 0) : 0;
+    document.documentElement.style.setProperty('--browse-offset', `${offset}px`);
   };
   resize();
   window.addEventListener('resize', resize);
-  if (controls && window.ResizeObserver) new ResizeObserver(resize).observe(controls);
+  if (controls && window.ResizeObserver) {
+    // Changing the sticky rows can itself resize the observed wrapper.
+    const observer = new ResizeObserver(() => requestAnimationFrame(resize));
+    [controls, links, tools].filter(Boolean).forEach(row => observer.observe(row));
+  }
   const key = `keep-view:${location.pathname}`;
   const search = document.getElementById('media-search');
   document.addEventListener('click', event => {

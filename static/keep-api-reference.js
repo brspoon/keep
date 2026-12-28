@@ -3,7 +3,6 @@
   const list = document.getElementById('api-operation-list');
   const loadStatus = document.getElementById('api-load-status');
   const retry = document.getElementById('api-load-retry');
-  const overview = document.getElementById('api-contract-overview');
   const search = document.getElementById('api-search');
   const clear = document.getElementById('api-search-clear');
   const searchStatus = document.getElementById('api-search-status');
@@ -263,28 +262,6 @@
     details.dataset.search = [method, path, operation.summary, operation.description, scopes, ...parameters.map(parameter => parameter.name)].filter(Boolean).join(' ').toLocaleLowerCase();
     return details;
   };
-  const renderOverview = spec => {
-    if (!overview) return;
-    const content = [];
-    Object.values(spec.components?.securitySchemes || {}).forEach(scheme => {
-      const prefix = scheme.type === 'http' && scheme.scheme?.toLowerCase() === 'bearer' ? 'Authorization: Bearer YOUR_KEEP_API_KEY' : `${scheme.name || scheme.scheme || scheme.type} (${scheme.in || 'authorization'})`;
-      content.push(element('p', 'api-auth-header', prefix));
-    });
-    content.push(element('p', 'api-quick-start-note', 'Replace YOUR_KEEP_API_KEY with your key.'));
-    const scopes = new Set();
-    Object.values(spec.paths).forEach(path => Object.values(path).forEach(operation => {
-      const required = operation?.['x-required-scope'];
-      (Array.isArray(required) ? required : required ? [required] : []).forEach(scope => scopes.add(scope));
-    }));
-    const scopeList = element('ul', 'api-scope-list');
-    [...scopes].sort().forEach(scope => {
-      const row = element('li'); row.append(element('code', '', scope));
-      if (spec['x-scope-descriptions']?.[scope]) row.append(document.createTextNode(` — ${spec['x-scope-descriptions'][scope]}`));
-      scopeList.append(row);
-    });
-    if (scopes.size) content.push(element('h3', '', 'Available scopes'), scopeList);
-    overview.replaceChildren(...content); overview.hidden = false;
-  };
   const updateSearch = () => {
     const query = (search?.value || '').trim().toLocaleLowerCase();
     let visible = 0;
@@ -318,7 +295,7 @@
       }));
       if (!operations.length) throw new Error('No endpoint definitions');
       list.replaceChildren(...operations);
-      renderOverview(spec); loadStatus.hidden = true; updateSearch();
+      loadStatus.hidden = true; updateSearch();
     } catch (_) {
       loadStatus.textContent = 'Endpoint details could not be loaded. Try again or download the OpenAPI specification to review the contract.';
       loadStatus.classList.add('api-load-error');

@@ -73,6 +73,9 @@ class BrowseCollectionsTests(unittest.TestCase):
                 self.assertEqual(re.findall(r'href="#collection-([^\"]+)"', page),
                                  [str(self.cid)])
                 self.assertRegex(page, r'id="browse-empty"[^>]* hidden')
+                self.assertNotIn('Checking size', page)
+                self.assertIn('class="storage browse-storage"', page)
+                self.assertIn('<i aria-hidden="true"></i><span class="storage-size"></span>', page)
 
     def test_small_collections_keep_distinct_headings_and_flag_only_near_departures(self):
         for size in (2, 3):
@@ -101,6 +104,17 @@ class BrowseCollectionsTests(unittest.TestCase):
                 self.assertIn(f'<h2 data-browse-empty-title>{note}</h2>', page)
                 self.assertNotRegex(page, r'id="browse-empty"[^>]* hidden')
                 self.assertNotIn('No titles are currently', page)
+
+    def test_browse_pages_opt_in_to_desktop_transitions_before_the_shell_stylesheet(self):
+        for path in ('/', '/kept', '/library'):
+            with self.subTest(path=path):
+                page = self.library_page([]) if path == '/library' else self.page(path, [])
+                head = page.split('</head>', 1)[0]
+                self.assertIn('/static/keep-shell.css', head)
+                early = head.split('/static/keep-shell.css', 1)[0]
+                self.assertRegex(early, r'@media\s*\(min-width:\s*761px\) and \(hover:\s*hover\) and '
+                                        r'\(prefers-reduced-motion:\s*no-preference\)\s*\{\s*'
+                                        r'@view-transition\s*\{\s*navigation:\s*auto;')
 
     def test_leaving_and_kept_use_library_case_insensitive_title_year_order(self):
         items = [{**self.item, 'mediaServerId': str(index),
@@ -316,6 +330,26 @@ class BrowseCollectionsTests(unittest.TestCase):
         page = self.library_page([{**section, 'access_unavailable': True}])
         self.assertIn('Your requests can’t be verified right now', page)
         self.assertRegex(page, r'id="browse-empty"[^>]* hidden')
+
+    def test_library_filter_resets_share_the_same_icon_and_label(self):
+        page = self.library_page([])
+        for name in ('clear-applied', 'clear-desk', 'clear-phone'):
+            with self.subTest(name=name):
+                self.assertEqual(page.count(f'id="{name}"'), 1)
+                button = page.split(f'id="{name}"', 1)[1].split('</button>', 1)[0]
+                self.assertIn('aria-hidden="true"', button)
+                self.assertIn('</svg>', button)
+                self.assertTrue(button.strip().endswith('Clear filters'))
+
+    def test_library_no_matches_uses_a_separate_hidden_browse_note(self):
+        page = self.library_page([])
+        self.assertEqual(page.count('id="browse-empty"'), 1)
+        self.assertEqual(page.count('id="search-empty"'), 1)
+        note = page.split('id="search-empty"', 1)[1].split('</div>', 1)[0]
+        self.assertRegex(note, r'class="empty browse-empty" role="status"[^>]* hidden>')
+        self.assertIn('class="browse-empty-icon" src="/static/keep-icon.svg?', note)
+        self.assertIn('<h2 data-browse-empty-title>Nothing made the cut</h2>', note)
+        self.assertIn('Try a different search or remove a filter.', note)
 
 
 if __name__ == '__main__':

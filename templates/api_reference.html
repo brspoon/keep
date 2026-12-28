@@ -21,7 +21,16 @@
     {% include 'shared_admin_tabs.html' %}
     <section class="api-quick-start" aria-labelledby="api-quick-start-title">
       <div class="api-section-heading"><div><h2 id="api-quick-start-title">Get started</h2><p>Create a key in API keys and choose the scopes your integration needs.</p></div></div>
-      <div id="api-contract-overview" hidden></div>
+      <div id="api-contract-overview">
+        <p class="api-auth-header">Authorization: Bearer YOUR_KEEP_API_KEY</p>
+        <p class="api-quick-start-note">Replace YOUR_KEEP_API_KEY with your key.</p>
+        <h3>Available scopes</h3>
+        <ul class="api-scope-list">
+          {% for scope in scopes %}
+          <li><code>{{ scope }}</code>{% if scope_descriptions.get(scope) %} — {{ scope_descriptions[scope] }}{% endif %}</li>
+          {% endfor %}
+        </ul>
+      </div>
       <noscript><p>Enable JavaScript to browse endpoint details, or download the OpenAPI specification.</p></noscript>
     </section>
     <section class="api-endpoints" aria-labelledby="api-endpoints-title">
