@@ -606,11 +606,17 @@ without a collection name. Keep resolves those title IDs against the currently
 configured, active collections in the worker.
 
 The email worker also scans those collections on startup and every 15 minutes by
-default. The owner can change the Leaving reminders frequency under **Admin → Jobs**.
+default. The owner can change the Title reminders frequency under **Admin → Jobs**.
 Active, unprotected titles with a known future deadline within seven days are
 queued even if the original webhook was missed. Kept or removed titles are
 excluded. Unknown dates or retention never create guessed reminders. The normal
 10-minute quiet window consolidates events; recipients keep their chosen lists.
+
+The same scan checks temporary Keeps in the final three days of protection.
+Viewers can opt in under **Preferences → Email → Events** for their own Keeps.
+Owners can choose separate Pushover alerts before and after automatic expiry
+under **Admin → Notifications → Pushover**. Each channel follows its own
+collection selections. Extending a Keep moves the reminder to the new deadline.
 
 A durable SQLite reminder claim identifies each collection, title, and Leaving
 entry timestamp. It survives queue cleanup and restarts; repeated scans or

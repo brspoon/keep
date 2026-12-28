@@ -24,13 +24,14 @@ import pushover
 EVENT_LABELS = {
     notifications.ADDED: 'Leaving summaries',
     notifications.REMINDER: 'Seven-day reminders',
+    notifications.KEEP_EXPIRING: 'My Keeps expiring in 3 days',
     'CONNECTION_FAILED': 'Connection failures',
     'CONNECTION_RESTORED': 'Connection recovery',
     'JOB_FAILED': 'Job failures',
     'JOB_RESTORED': 'Job recovery',
     'UPDATE_AVAILABLE': 'Keep updates',
 }
-PUSH_LABELS = {**EVENT_LABELS, **notifications.KEEP_LABELS}
+PUSH_LABELS = {**EVENT_LABELS, **notifications.KEEP_LABELS, **notifications.EXPIRY_LABELS}
 COLLECTION_ERRORS = {
     'keep': 'Select at least one collection to receive Keep activity notifications.',
     'media': 'Select at least one collection to receive library activity notifications.',
@@ -38,6 +39,7 @@ COLLECTION_ERRORS = {
 PUSH_GROUPS = {
     'Library activity': {k: v for k, v in EVENT_LABELS.items() if k in notifications.MEDIA_EVENTS},
     'Keep activity': notifications.KEEP_LABELS,
+    'Temporary Keeps': notifications.EXPIRY_LABELS,
     'System': {k: v for k, v in EVENT_LABELS.items() if k in notifications.OPERATIONAL_EVENTS},
 }
 NOTICES = {
@@ -168,10 +170,12 @@ class Routes:
         """Email choices for full-page and fragment Preferences rendering."""
         settings, actor = self._settings(), self.adapter.actor()
         with closing(self.adapter.db()) as db:
-            _, owner = settings.validate_actor(actor, db)
+            profile, owner = settings.validate_actor(actor, db)
+            own_address = (profile.get('email') or '').strip().casefold()
             email_events = (settings.email_event_preferences(email_address, db=db)['events']
-                            if email_address else notifications.MEDIA_EVENTS)
-        allowed = notifications.EVENTS if owner and actor.owner else notifications.MEDIA_EVENTS
+                            if own_address and own_address == (email_address or '').strip().casefold()
+                            else notifications.MEDIA_EVENTS)
+        allowed = notifications.EVENTS if owner and actor.owner else notifications.PERSONAL_EVENTS
         return {'email_events': set(email_events & allowed),
                 'event_labels': {key: label for key, label in EVENT_LABELS.items() if key in allowed}}
 
@@ -274,7 +278,7 @@ class Routes:
             push = self.pushover_context()
             context.update(push, push_form=push_draft or push['push_preferences'],
                            collection_errors=COLLECTION_ERRORS, collection_error=collection_error,
-                           keep_events=notifications.KEEP_EVENTS, media_events=notifications.MEDIA_EVENTS,
+                           keep_events=notifications.KEEP_COLLECTION_EVENTS, media_events=notifications.MEDIA_EVENTS,
                            push_groups=PUSH_GROUPS, include_own=notifications.INCLUDE_OWN,
                            latest_sends=self._core().latest_sends(), send_labels=SEND_LABELS,
                            pushover_installation=settings.installation_view(), owner_push=push['push_preferences'],
@@ -427,7 +431,7 @@ class Routes:
                 result['push_draft'] = dict(enabled=enabled, events=events, collections=collections,
                                             device=form.get('device', previous['device'])[:25])
                 if enabled and not collections and events & notifications.COLLECTION_EVENTS:
-                    group = 'keep' if events & notifications.KEEP_EVENTS else 'media'
+                    group = 'keep' if events & notifications.KEEP_COLLECTION_EVENTS else 'media'
                     result['collection_error'] = result['error'] = COLLECTION_ERRORS[group]
                     return result
                 settings.save_preferences(actor, enabled=enabled, collections=collections, events=events,

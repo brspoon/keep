@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from contextlib import closing
 import copy
 from dataclasses import dataclass, field
+from datetime import datetime
 import hashlib
 from html import escape
 import math
@@ -197,7 +198,27 @@ class Runtime:
 
     def render_event(self, target, event):
         kind = event['kind']
-        if kind in notifications.KEEP_EVENTS:
+        if kind in notifications.EXPIRY_EVENTS:
+            if kind not in target.events or event['collection_id'] not in target.collections:
+                return None
+            if target.provider == 'email':
+                if (kind != notifications.KEEP_EXPIRING or self.helpers.filter_email_items is None
+                        or not self._email_items(target, [event])):
+                    return None
+            elif target.provider != 'pushover' or not target.owner_verified:
+                return None
+            title = event['title'] + (f" ({event['year']})" if event['year'] else '')
+            collection = event['collection'].removesuffix(' Leaving Plex Soon')
+            if kind == notifications.KEEP_EXPIRING:
+                subject = 'Protection expiring soon'
+                deadline = datetime.fromisoformat(event['expires_at']).strftime('%b %d, %Y at %H:%M UTC')
+                text = f'Protection for {title} in {collection} expires on {deadline}. Open Kept to review it.'
+            else:
+                subject = 'Protection expired'
+                text = f'Temporary protection for {title} in {collection} ended automatically.'
+            if target.provider == 'pushover':
+                subject = 'Keep: ' + subject
+        elif kind in notifications.KEEP_EVENTS:
             if not notifications.Store.allows_keep(target, kind, event):
                 raise ValueError('Keep notification preferences changed')
             actor, title, days = event['actor'], event['title'], event['days']
@@ -227,6 +248,8 @@ class Runtime:
         else:
             raise ValueError('Invalid recorded notification event')
         url = self._url()
+        if kind == notifications.KEEP_EXPIRING and url:
+            url = url.rstrip('/') + '/kept'
         if target.provider == 'email' and self.helpers.build_event_email is not None:
             subject, html, text = self.helpers.build_event_email(subject, text, url)
             return Message(subject, text, html, url)

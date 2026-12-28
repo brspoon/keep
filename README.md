@@ -22,6 +22,7 @@ Keep reads each collection’s Maintainerr rules automatically. Supported Plex r
 - **Keep your watch plans.** Open title details to start or manage a Keep when available. See who kept each title and when protection expires.
 - **Make space together.** Give trusted users controlled access to library cleanup through Radarr and Sonarr.
 - **Follow Keep activity.** Owners can choose Pushover alerts for temporary Keeps, removals, extensions and indefinite Keeps in selected collections under Admin → Notifications. Each alert names the person who made the change. All four start off. Select **Include my own Keep actions** to receive your own alerts too.
+- **Keep track of temporary Keeps.** In Preferences, choose email reminders three days before your Keeps expire. Owners can separately enable Pushover alerts three days before expiration and when protection ends automatically.
 - **Stay informed.** Optional email and Pushover notifications, plus watch history, help people decide what to keep.
 
 ## Sign-in and access

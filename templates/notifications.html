@@ -115,7 +115,9 @@
         {% for event, label in choices.items() %}
         <label class="subscription"><input type="checkbox" name="pushover_event" value="{{ event }}" {% if event in keep_events %}data-collection-event="keep" {% elif event in media_events %}data-collection-event="media" {% endif %}{% if event in push_form.events %}checked{% endif %}>{{ label }}</label>
         {% endfor %}
-        {% if group == 'Keep activity' %}
+        {% if group == 'Temporary Keeps' %}
+        <p class="help">Reminders arrive three days before expiration. Both alerts include your own Keeps.</p>
+        {% elif group == 'Keep activity' %}
         <label class="subscription"><input type="checkbox" name="pushover_event" value="{{ include_own }}" {% if include_own in push_form.events %}checked{% endif %}>Include my own Keep actions</label>
         {% endif %}
       </fieldset>

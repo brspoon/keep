@@ -560,7 +560,7 @@ class Settings:
         personal = self._has_table(db, 'personal_email_choices') and db.execute(
             'SELECT 1 FROM personal_email_choices WHERE email=?',(email,)).fetchone()
         if not owner:
-            events = (events & notifications.MEDIA_EVENTS) if personal else notifications.MEDIA_EVENTS
+            events = (events & notifications.PERSONAL_EVENTS) if personal else notifications.MEDIA_EVENTS
         return {'events': events,
                 'owner_verified': owner, 'generation': self.email_generation(email)}
 
@@ -586,11 +586,11 @@ class Settings:
         personal = self._has_table(db, 'personal_email_choices') and db.execute(
             'SELECT 1 FROM personal_email_choices WHERE email=?',(email,)).fetchone()
         if not owner:
-            selected = (selected & notifications.MEDIA_EVENTS) if personal else notifications.MEDIA_EVENTS
+            selected = (selected & notifications.PERSONAL_EVENTS) if personal else notifications.MEDIA_EVENTS
         if selected & notifications.OPERATIONAL_EVENTS and (not owner or email != self._active_owner_email(db)):
             raise PermissionError('Operational email alerts require the active owner account address.')
         if email != self._active_owner_email(db):
-            selected = selected & notifications.MEDIA_EVENTS if personal else notifications.MEDIA_EVENTS
+            selected = selected & notifications.PERSONAL_EVENTS if personal else notifications.MEDIA_EVENTS
         previous = db.execute('SELECT owner_alerts_activated_at FROM notification_email_events WHERE email=?', (email,)).fetchone()
         activated_at = previous[0] if previous else None
         if selected & notifications.OPERATIONAL_EVENTS and activated_at is None:

@@ -50,7 +50,12 @@ REMINDER = 'MEDIA_ABOUT_TO_BE_HANDLED'
 MEDIA_EVENTS = frozenset((ADDED, REMINDER))
 OPERATIONAL_EVENTS = frozenset(('CONNECTION_FAILED', 'CONNECTION_RESTORED',
                                 'JOB_FAILED', 'JOB_RESTORED', 'UPDATE_AVAILABLE'))
-EVENTS = MEDIA_EVENTS | OPERATIONAL_EVENTS
+KEEP_EXPIRING = 'KEEP_EXPIRING'
+KEEP_EXPIRED = 'KEEP_EXPIRED'
+EXPIRY_LABELS = {KEEP_EXPIRING: 'Keep expiring soon', KEEP_EXPIRED: 'Keep expired'}
+EXPIRY_EVENTS = frozenset(EXPIRY_LABELS)
+PERSONAL_EVENTS = MEDIA_EVENTS | {KEEP_EXPIRING}
+EVENTS = PERSONAL_EVENTS | OPERATIONAL_EVENTS
 KEEP_LABELS = {
     'KEEP_ADDED': 'Item kept',
     'KEEP_REMOVED': 'Item removed from Kept',
@@ -59,9 +64,10 @@ KEEP_LABELS = {
 }
 KEEP_EVENTS = frozenset(KEEP_LABELS)
 INCLUDE_OWN = 'INCLUDE_OWN_KEEPS'
-PUSH_EVENTS = EVENTS | KEEP_EVENTS
+PUSH_EVENTS = EVENTS | KEEP_EVENTS | EXPIRY_EVENTS
 PUSH_OPTIONS = PUSH_EVENTS | {INCLUDE_OWN}
-COLLECTION_EVENTS = MEDIA_EVENTS | KEEP_EVENTS
+KEEP_COLLECTION_EVENTS = KEEP_EVENTS | EXPIRY_EVENTS
+COLLECTION_EVENTS = MEDIA_EVENTS | KEEP_COLLECTION_EVENTS
 CONNECTIONS = frozenset(('plex', 'maintainerr', 'radarr', 'sonarr', 'seerr', 'tautulli', 'email', 'pushover'))
 STABLE_VERSION = re.compile(r'(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\Z')
 PROVIDERS = frozenset(('email', 'pushover'))
@@ -451,6 +457,41 @@ class Store:
         with closing(self._connect()) as db, db:
             return self._queue_event(db, f'keep:{activity_id}', kind, payload, time.time())
 
+    @classmethod
+    def queue_expiry(cls, db, kind, target, account_id, item, now):
+        """Claim a schedule once per channel, in the worker's transaction."""
+        if (kind not in EXPIRY_EVENTS or kind not in target.events
+                or item['collection_id'] not in target.collections
+                or not cls._expiry_eligible(db, kind, target, account_id, item, now)):
+            return False
+        key = json.dumps((kind, target.provider, item['collection_id'], item['media_id'], item['expires_at']))
+        # Avoid advancing the event sequence on every repeat scan.
+        if db.execute('SELECT 1 FROM notification_operational_events WHERE event_key=?', (key,)).fetchone():
+            return False
+        payload = dict(item, provider=target.provider, generation=target.generation, account_id=account_id)
+        return cls._queue_event(db, key, kind, payload, now)
+
+    @staticmethod
+    def _expiry_eligible(db, kind, target, account_id, item, now):
+        if target.provider == 'pushover':
+            if not target.owner_verified or target.id != account_id:
+                return False
+        elif target.provider != 'email' or kind != KEEP_EXPIRING or not account_id:
+            return False
+        if kind == KEEP_EXPIRED:
+            return True
+        # A renewal, manual removal or change of account invalidates pending
+        # reminders, including retries. Check again under the reservation lock.
+        return bool(db.execute("""SELECT 1 FROM keep_schedules s
+            WHERE s.collection_id=? AND s.media_id=? AND s.expires_at=?
+            AND unixepoch(s.expires_at) > ? AND unixepoch(s.expires_at) <= ?
+            AND (?='pushover' OR EXISTS (
+                SELECT 1 FROM keep_attribution a JOIN user_profiles u ON u.plex_id=a.user_id
+                WHERE a.collection_id=s.collection_id AND a.media_id=s.media_id
+                AND a.user_id=? AND u.email=? COLLATE NOCASE AND u.status='active'))""",
+            (str(item['collection_id']), item['media_id'], item['expires_at'],
+             now, now + 3 * 86400, target.provider, account_id, target.id)).fetchone())
+
     def observe_update(self, version, *, now=None):
         if not isinstance(version, str) or not STABLE_VERSION.fullmatch(version):
             raise ValueError('Invalid notification release version')
@@ -467,8 +508,18 @@ class Store:
                 and (payload['actor_id'] != target.id or INCLUDE_OWN in target.events))
 
     @classmethod
-    def _owner_eligible(cls, db, event, target):
-        if not target.owner_verified or event['kind'] not in target.events:
+    def _event_eligible(cls, db, event, target, now):
+        if event['kind'] not in target.events:
+            return False
+        if event['kind'] in EXPIRY_EVENTS:
+            try:
+                item = json.loads(event['payload_json'])
+                return (target.provider == item['provider'] and target.generation == item['generation']
+                        and item['collection_id'] in target.collections
+                        and cls._expiry_eligible(db, event['kind'], target, item['account_id'], item, now))
+            except (KeyError, ValueError, TypeError):
+                return False
+        if not target.owner_verified:
             return False
         if event['kind'] in KEEP_EVENTS:
             try:
@@ -495,7 +546,7 @@ class Store:
                 db.execute('INSERT INTO notification_runs(batch_id) VALUES (?)', (batch_id,))
                 db.execute('UPDATE notification_operational_events SET batch_id=? WHERE id=?', (batch_id, event['id']))
                 for target in targets.values():
-                    if self._owner_eligible(db, event, target):
+                    if self._event_eligible(db, event, target, now):
                         self._seed(db, batch_id, target, 'pending', now)
                 claimed.append(batch_id)
         return claimed
@@ -620,8 +671,8 @@ class Store:
                     return False
             else:
                 event = db.execute('SELECT * FROM notification_operational_events WHERE id=? AND batch_id=?', (operational_id, row['batch_id'])).fetchone()
-                if not event or not self._owner_eligible(db, event, target):
-                    if event and event['kind'] in ('JOB_FAILED', 'JOB_RESTORED'):
+                if not event or not self._event_eligible(db, event, target, now):
+                    if event and (event['kind'] in ('JOB_FAILED', 'JOB_RESTORED') or event['kind'] in EXPIRY_EVENTS):
                         db.execute('''UPDATE notification_dispatches SET state='cancelled',error_code=NULL,next_attempt=0
                             WHERE batch_id=? AND provider=? AND destination_id=? AND state IN ('pending','retry')''',
                             (row['batch_id'], row['provider'], row['destination_id']))
@@ -681,11 +732,14 @@ class Store:
     @staticmethod
     def _event_value(row):
         payload = json.loads(row['payload_json'])
-        if not isinstance(payload, dict) or row['kind'] not in OPERATIONAL_EVENTS | KEEP_EVENTS:
+        if not isinstance(payload, dict) or row['kind'] not in OPERATIONAL_EVENTS | KEEP_COLLECTION_EVENTS:
             raise ValueError('Invalid recorded operational event')
         if row['kind'] in KEEP_EVENTS:
             fields = {key: payload[key] for key in
                       ('actor', 'actor_id', 'owner_id', 'collection_id', 'collection', 'title', 'days')}
+        elif row['kind'] in EXPIRY_EVENTS:
+            fields = {key: payload[key] for key in
+                      ('collection_id', 'media_id', 'collection', 'title', 'year', 'expires_at')}
         elif row['kind'] == 'UPDATE_AVAILABLE':
             version = payload.get('version')
             if not isinstance(version, str) or not STABLE_VERSION.fullmatch(version):
@@ -715,7 +769,8 @@ class Store:
                 if row['provider'] not in live_enabled:
                     continue
                 target = _targets(callbacks.destinations(), live_enabled).get((row['provider'], row['destination_id']))
-                if (not target or not target.owner_verified or target.generation != row['generation']
+                if (not target or (not target.owner_verified and row['kind'] != KEEP_EXPIRING)
+                        or target.generation != row['generation']
                         or target.provider_generation != row['provider_generation'] or row['kind'] not in target.events):
                     self._cancel(row)
                     report['cancelled'] += 1
@@ -727,6 +782,10 @@ class Store:
                     report['cancelled'] += 1
                     continue
                 message = callbacks.render_event(target, event)
+                if message is None:
+                    self._cancel(row)
+                    report['cancelled'] += 1
+                    continue
                 refreshed = _targets(callbacks.destinations(), frozenset(callbacks.enabled_providers()) & PROVIDERS).get((target.provider, target.id))
                 if refreshed != target:
                     self._defer_preparation(row, now)
@@ -981,7 +1040,7 @@ class Store:
                 FROM notification_dispatches d LEFT JOIN notification_operational_events e ON e.batch_id=d.batch_id
                 WHERE (? IS NULL OR d.batch_id=?) ORDER BY d.created_at DESC,d.provider,d.destination_id LIMIT ?''', (batch_id, batch_id, limit)).fetchall()
         return [{**dict(row), 'state': row['state'] if row['state'] in STATES else 'review',
-                 'event_kind': row['event_kind'] if row['event_kind'] in OPERATIONAL_EVENTS | KEEP_EVENTS else 'MEDIA_DIGEST',
+                 'event_kind': row['event_kind'] if row['event_kind'] in OPERATIONAL_EVENTS | KEEP_COLLECTION_EVENTS else 'MEDIA_DIGEST',
                  'error_code': row['error_code'] if row['error_code'] in SAFE_CODES else None,
                  'request_id': row['request_id'] if isinstance(row['request_id'], str) and REQUEST_ID.fullmatch(row['request_id']) else None}
                 for row in rows]

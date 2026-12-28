@@ -74,9 +74,11 @@ Plex and Maintainerr must already be running and reachable from Keep. Optional c
 
 ## Notifications and personal preferences
 
-Viewers can turn emails on or off and choose collections in Preferences. Choose Leaving summaries, seven-day reminders or both. Keep sends new-entry summaries and reminders when titles have seven days or less remaining; missed updates can make a reminder arrive later. Kept titles are excluded. Preferences also provide system, light, and dark appearance choices.
+Viewers can turn emails on or off and choose collections in Preferences. Choose Leaving summaries, seven-day reminders, or both. Keep sends new-entry summaries and reminders when titles have seven days or less remaining; missed updates can make a reminder arrive later. Kept titles are excluded from Leaving emails. You can also opt into reminders three days before your own temporary Keeps expire in the collections you follow. Preferences also provide system, light, and dark appearance choices.
 
 In **Admin → Notifications**, the owner sets up SMTP and Pushover and tests delivery. Each card shows the latest delivery attempt in your local time. **Last sent** means the provider accepted the message. Manual tests leave this timestamp unchanged. Pushover is available only to the owner. Use **Admin → Users** to manage each account’s email subscription. Check **Admin → Activity → Notification deliveries** for past deliveries and any messages that need review.
+
+Under **Temporary Keeps**, the owner can choose Pushover alerts three days before a Keep expires and when protection ends automatically. Both start off, follow the selected collections and include the owner’s Keeps. These choices are independent of personal email reminders.
 
 The owner can opt into connection failures and recovery, failed jobs and recovery, and available Keep updates. These events are unavailable to other accounts. A failed connection alert follows two failed automatic checks. Notifications use recorded results; they do not start extra service checks.
 
@@ -116,7 +118,7 @@ to a local account after it loses server access. Both conversions preserve Keeps
 Seerr requester names use the linked user's display name, falling back to their
 Plex username. Custom names and existing access choices are preserved.
 
-**Admin → Jobs** shows each job's schedule, next run, and latest result. **Run now** queues an available job to run shortly. **Edit** changes the frequency of Plex account access checks, Leaving reminders, Seerr request history refreshes, and service connection checks. Lifecycle tasks such as temporary Keep expiry, reminder reconciliation, and cleanup keep their fixed schedules. Running notification delivery still respects recipient preferences and the quiet period; it does not resend completed deliveries.
+**Admin → Jobs** shows each job's schedule, next run, and latest result. **Run now** queues an available job to run shortly. **Edit** changes the frequency of Plex account access checks, title reminders, Seerr request history refreshes, and service connection checks. Lifecycle tasks such as temporary Keep expiry, reminder reconciliation, and cleanup keep their fixed schedules. Running notification delivery still respects recipient preferences and the quiet period; it does not resend completed deliveries.
 
 **What’s New** opens when Keep has a new feature announcement for your account. Once you dismiss it, that choice carries across devices. Maintenance updates keep the same announcement. Reopen it from **FAQ** or, as the owner, from **Admin → About**.
 

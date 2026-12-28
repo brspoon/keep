@@ -5242,7 +5242,7 @@ def email_preferences_page():
             except ValueError:
                 selected = set()
                 error = 'Invalid collection preference.'
-            allowed_events = notifications.EVENTS if actor.owner else notifications.MEDIA_EVENTS
+            allowed_events = notifications.EVENTS if actor.owner else notifications.PERSONAL_EVENTS
             if requested_theme not in ('system', 'light', 'dark'):
                 error = 'Choose System, Light, or Dark appearance.'
             elif not chosen_events.issubset(allowed_events):
@@ -5251,7 +5251,7 @@ def email_preferences_page():
                 error = 'Your Keep account does not have an email address. Ask the owner to add one.'
             elif receive_email and not chosen_events:
                 error = 'Select at least one event or turn off email notifications.'
-            elif receive_email and chosen_events & notifications.MEDIA_EVENTS and not selected:
+            elif receive_email and chosen_events & notifications.PERSONAL_EVENTS and not selected:
                 error = 'Select at least one collection or turn off email delivery.'
             elif not selected.issubset(choices):
                 error = 'Invalid collection preference.'
@@ -7442,9 +7442,9 @@ def _background_maintenance_once(state):
                 result_fn=lambda count: ('success', f'Queued {count} reminders'))
             state['reminder_scan'] = time.monotonic()
             if queued:
-                app.logger.warning("Queued %s seven-day catch-up reminders", queued)
+                app.logger.warning("Queued %s catch-up reminders", queued)
         except Exception:
-            app.logger.error("Seven-day reminder scan failed; retrying in 30 seconds")
+            app.logger.error("Reminder scan failed; retrying in 30 seconds")
     run_maintenance_job(jobs, 'reminder-reconcile', reconcile_reminder_queue)
     removed = run_maintenance_job(jobs, 'queue-cleanup', prune_notification_queue,
         result_fn=lambda count: ('success', f'Removed {count} titles'))
@@ -7600,7 +7600,7 @@ def maintainerr_webhook():
     return {"status": "queued", "items": len(ids)}, 200
 
 
-def digest_collection_items(collection_id):
+def digest_collection_items(collection_id, *, kept=None):
     # Rule runs can add more than the first 100 titles returned by Maintainerr.
     def pages(category):
         result = []
@@ -7622,7 +7622,9 @@ def digest_collection_items(collection_id):
             if len(items) < 100:
                 return result
             page += 1
-    excluded = {str(item.get("mediaServerId")) for item in pages("exclusions")}
+    excluded = {str(item.get("mediaServerId")): item for item in pages("exclusions")}
+    if kept is not None:
+        kept.update(excluded)
     return {str(item.get("mediaServerId")): item for item in pages("media")
             if str(item.get("mediaServerId")) not in excluded}
 
@@ -7692,22 +7694,70 @@ def reconcile_reminder_queue():
                 db.execute("DELETE FROM notification_queue WHERE id = ?", (row["id"],))
 
 
+def keep_notification_item(cid, label, row, exclusion):
+    media = exclusion.get('mediaData') or {}
+    year = media.get('year')
+    return dict(collection_id=cid, media_id=row['media_id'], expires_at=row['expires_at'],
+                collection=' '.join(label.split())[:100],
+                title=' '.join(str(media.get('title') or f"Plex item {row['media_id']}").split())[:160],
+                year=year if type(year) is int and 1800 <= year <= 9999 else None)
+
+
+def upcoming_keep_reminders(now, enabled):
+    """Match temporary Keeps to the keeper's email and the owner's push settings."""
+    start = datetime.fromtimestamp(now, timezone.utc)
+    with closing(attribution_db()) as db:
+        rows = db.execute("""SELECT s.*, a.user_id, u.email FROM keep_schedules s
+            LEFT JOIN keep_attribution a USING(collection_id, media_id)
+            LEFT JOIN user_profiles u ON u.plex_id=a.user_id
+            WHERE s.expires_at > ? AND s.expires_at <= ?""",
+            (db_timestamp(start), db_timestamp(start + timedelta(days=3)))).fetchall()
+    if not rows:
+        return {}
+    targets = {(t.provider, t.id): t for t in notification_runtime().destinations()
+               if t.provider in enabled and notifications.KEEP_EXPIRING in t.events}
+    pending = {}
+    owner = str(owner_id())
+    for row in rows:
+        if not row['collection_id'].isdecimal():
+            continue
+        cid = int(row['collection_id'])
+        for key, account in [(('email', (row['email'] or '').strip().casefold()), row['user_id']),
+                             (('pushover', owner), owner)]:
+            target = targets.get(key)
+            if target and cid in target.collections:
+                pending.setdefault(cid, []).append((row, target, account))
+    return pending
+
+
 def queue_due_reminders(now=None):
-    """Catch up active, unprotected titles with at most seven days remaining.
+    """Catch up seven-day Leaving reminders and three-day temporary Keep alerts.
 
     Only queues notifications; recipient preferences and batching safeguards
     still apply. Dates, retention and collection membership must be known.
     """
-    if not notification_enabled_providers():
+    enabled = notification_enabled_providers()
+    if not enabled:
         return 0
     now = time.time() if now is None else now
     reconcile_reminder_queue()
+    upcoming = upcoming_keep_reminders(now, enabled)
+    reminders = []
     candidates = []
-    for cid in get_collections():
+    for cid, label in get_collections().items():
         retention = get_collection_delete_after_days(cid)
         if isinstance(retention, bool) or not isinstance(retention, (int, float)) or not math.isfinite(retention) or retention <= 0:
             raise ValueError("Reminder scan needs a valid collection retention")
-        for media_id, item in digest_collection_items(cid).items():
+        if cid in upcoming:
+            kept = {}
+            active = digest_collection_items(cid, kept=kept)
+            for row, target, account in upcoming[cid]:
+                if row['media_id'] in kept:
+                    item = keep_notification_item(cid, label, row, kept[row['media_id']])
+                    reminders.append((target, account, item))
+        else:
+            active = digest_collection_items(cid)
+        for media_id, item in active.items():
             episode = reminder_episode(item)
             if episode is None:
                 continue
@@ -7718,6 +7768,8 @@ def queue_due_reminders(now=None):
     queued = 0
     with closing(attribution_db()) as db, db:
         db.execute("BEGIN IMMEDIATE")
+        for target, account, item in reminders:
+            queued += notifications.Store.queue_expiry(db, notifications.KEEP_EXPIRING, target, account, item, now)
         for cid, media_id, episode in candidates:
             if db.execute("""SELECT 1 FROM notification_reminders
                 WHERE collection_id = ? AND media_id = ? AND episode = ?""",
@@ -7832,6 +7884,20 @@ def update_digest_worker_heartbeat(now=None):
     os.utime(DIGEST_WORKER_HEARTBEAT_PATH, (timestamp, timestamp))
 
 
+def queue_expired_keep(db, cid, label, row, exclusion, now):
+    try:
+        settings = notification_settings_store()
+        if settings.installation_view()['ready']:
+            for target in settings.destinations(available_collections=get_collections()):
+                if notifications.KEEP_EXPIRED in target.events and cid in target.collections:
+                    item = keep_notification_item(cid, label, row, exclusion)
+                    notifications.Store.queue_expiry(db, notifications.KEEP_EXPIRED, target,
+                                                     str(owner_id()), item, now.timestamp())
+    except Exception:
+        # An alert cannot roll back a successful release in Maintainerr.
+        app.logger.error('Could not queue Keep expiration notification')
+
+
 def expire_due_keeps(now=None):
     """Release due exclusions, retaining local state whenever Maintainerr fails."""
     migrate_existing_keep_schedules()
@@ -7869,7 +7935,7 @@ def expire_due_keeps(now=None):
                     # collection response was being read. Check under the same
                     # lock held by every user protection change.
                     with closing(attribution_db()) as db:
-                        still_due = db.execute("""SELECT 1 FROM keep_schedules
+                        still_due = db.execute("""SELECT media_id, expires_at FROM keep_schedules
                             WHERE collection_id = ? AND media_id = ?
                             AND expires_at IS NOT NULL AND expires_at <= ?""",
                             (collection_id, row["media_id"], db_timestamp(now))).fetchone()
@@ -7893,6 +7959,8 @@ def expire_due_keeps(now=None):
                         missing += 1
 
                     with closing(attribution_db()) as db, db:
+                        if exclusion is not None:
+                            queue_expired_keep(db, numeric_collection_id, collection_label, still_due, exclusion, now)
                         db.execute("DELETE FROM keep_schedules WHERE collection_id = ? AND media_id = ?",
                                    (collection_id, row["media_id"]))
                         db.execute("DELETE FROM keep_attribution WHERE collection_id = ? AND media_id = ?",
