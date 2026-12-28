@@ -2,7 +2,7 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const source = fs.readFileSync(require('node:path').join(__dirname,'../static/keep-about.js'), 'utf8');
+const source = fs.readFileSync('static/keep-time.js', 'utf8') + fs.readFileSync(require('node:path').join(__dirname,'../static/keep-about.js'), 'utf8');
 const baseline = changes => ({status:'success', comparison:'up_to_date', installed_version:'2.25.0', latest_version:'2.25.0', latest_tag:'2.25.0',
   last_attempt_at:'2026-10-11T12:00:00Z', last_success_at:'2026-10-11T12:00:00Z', stale:false, check_state:'idle', can_check:true,
   worker_available:true, reason:'', retry_after_seconds:0, message:'Release information checked.', releases:[{version:'2.25.0', tag:'2.25.0', published_at:'2026-10-11T12:00:00Z', url:'https://github.com/brspoon/keep/releases/tag/2.25.0'}], ...changes});
@@ -26,7 +26,7 @@ function fixture({snapshot=baseline(), clipboard=true, fetchAvailable=true, init
     focus(options){const before=document.activeElement;document.activeElement=this;this.focusOptions=options;if(before!==this)void before?.fire('blur');}
     select(){this.selectionStart=0;this.selectionEnd=this.value.length;this.selected=true;}
   }
-  document=new Element();document.hidden=hidden;document.activeElement=null;document.createElement=tag=>new Element(tag);
+  document=new Element();document.querySelectorAll=()=>[];document.hidden=hidden;document.activeElement=null;document.createElement=tag=>new Element(tag);
   const window=new Element();if(toast)window.showToast=(message,tone)=>toasts.push({message,tone});window.events=[];window.dispatchEvent=event=>{window.events.push(event.type);return true;};
   const ids={};
   for(const id of ['about-feedback','about-copy','about-diagnostics','about-diagnostics-details','about-copy-feedback','about-check-form','about-check','about-refresh','about-snapshot','about-installed','about-latest','about-comparison','about-latest-stale','about-last-check','about-check-state','about-check-reason','about-releases-empty','about-releases'])ids[id]=new Element();

@@ -1,6 +1,6 @@
 <article class="activity-row delivery-event">
-  <span class="activity-when" title="{{ delivery.created_utc|default(delivery.when) }}">{{ delivery.relative }}</span>
-  <span class="activity-actor">{{ 'Pushover' if delivery.provider == 'pushover' else 'Email' }}</span>
+  {{ activity_time(delivery.stamp, delivery.relative) }}
+  <span class="activity-actor">{{ 'ntfy' if delivery.provider == 'ntfy' else delivery.provider|capitalize }}</span>
   <div class="delivery-detail">
     <div class="notification-delivery-title">
       <span>{{ delivery.event_label }} · {{ delivery.destination }}</span>

@@ -1,0 +1,16 @@
+{% macro service_summary(key, title, description, kind, status, review=false, panel_id=none) -%}
+<summary class="service-summary">
+  <span class="service-heading">
+    <span class="service-icon{% if key == 'plex' %} service-icon-plex{% endif %}" aria-hidden="true">
+      <img src="/static/service-icons/{{ key }}.svg?v={{ app_version }}" alt="" width="{{ 28 if key == 'plex' else 32 }}" height="{{ 13 if key == 'plex' else 32 }}">
+    </span>
+    <span>
+      <span class="service-name"><strong id="{{ panel_id or key }}-title">{{ title }}</strong>{% if review %}{% include 'review_badge.html' %}{% endif %}</span>
+      <span class="help">{{ description }}</span>
+      <span class="service-state help status-indicator" data-state="{{ kind }}" data-status="{{ {'success':'ok', 'warning':'warn', 'error':'error'}.get(kind, 'neutral') }}">{{ status }}</span>
+      {{ caller() }}
+    </span>
+  </span>
+  <svg class="creation-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+</summary>
+{%- endmacro %}

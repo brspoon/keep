@@ -1,6 +1,6 @@
 name: keep
 x-keep: &keep
-  image: ${KEEP_IMAGE:-brspoon/keep:2.38.1}
+  image: ${KEEP_IMAGE:-brspoon/keep:2.39.0}
   restart: unless-stopped
   env_file: .env
   volumes:

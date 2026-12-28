@@ -13,6 +13,9 @@ function fixture() {
     addEventListener(name, handler) { this.listeners[name] = handler; },
     setAttribute(name, value) { this[name] = value; }, focus() {}});
   const search = element(), clear = element(), status = element(), searchEmpty = element();
+  const searchDescription = element();
+  searchEmpty.dataset.description = 'Try a different title or year.';
+  searchEmpty.querySelector = selector => selector === '[data-browse-empty-description]' ? searchDescription : null;
   const browseEmpty = element(), emptyTitle = element(), emptyDescription = element(), nav = element();
   browseEmpty.dataset = {title:'Nothing kept just yet', description:'Give a favorite a Keep.'};
   browseEmpty.querySelector = selector => selector === '[data-browse-empty-title]' ? emptyTitle : emptyDescription;
@@ -39,7 +42,7 @@ function fixture() {
     heading(section, count, bytes) { section.storage = {count, bytes}; }
   }}};
   vm.runInNewContext(controls, context);
-  return {search, clear, status, searchEmpty, browseEmpty, emptyTitle, emptyDescription, nav,
+  return {search, clear, status, searchEmpty, searchDescription, browseEmpty, emptyTitle, emptyDescription, nav,
     scopeAll, scopeMine, movies, shows, links, apply:context.applyMediaSearch,
     sizes(values) {
       context.values = values;
@@ -96,6 +99,25 @@ test('My Keeps hides sections and jump links with no personal keeps, then restor
   assert.equal(f.movies.count.textContent, 2); assert.equal(f.browseEmpty.hidden, true);
 });
 
+test('no matches preserves the shared panel across searches, storage updates and scope changes', () => {
+  const f = fixture();
+  f.search.value = 'Missing'; f.search.listeners.input();
+  assert.equal(f.searchEmpty.hidden, false);
+  assert.equal(f.browseEmpty.hidden, true);
+  assert.equal(f.searchDescription.textContent, f.searchEmpty.dataset.description);
+  f.scopeMine.listeners.click();
+  f.sizes({});
+  assert.match(f.searchDescription.textContent, /switch to All Keeps/);
+  f.scopeAll.listeners.click();
+  assert.equal(f.searchDescription.textContent, f.searchEmpty.dataset.description);
+  assert.equal(f.searchEmpty.textContent, '');
+  f.clear.listeners.click();
+  assert.equal(f.searchEmpty.hidden, true);
+  assert.equal(f.movies.hidden, false);
+  assert.equal(f.shows.hidden, false);
+  assert.equal(f.nav.hidden, false);
+});
+
 test('empty My Keeps and searches show the appropriate page note and recover on clear', () => {
   const f = fixture(); f.movies.cards[0].dataset.keptByViewer = 'false'; f.scopeMine.listeners.click();
   assert.equal(f.movies.hidden, true); assert.equal(f.shows.hidden, true);
@@ -104,7 +126,7 @@ test('empty My Keeps and searches show the appropriate page note and recover on 
   assert.match(f.emptyDescription.textContent, /haven’t kept any titles/);
   f.search.value = 'Alpha'; f.search.listeners.input();
   assert.equal(f.browseEmpty.hidden, true); assert.equal(f.searchEmpty.hidden, false);
-  assert.equal(f.searchEmpty.textContent, 'No titles in My Keeps match your search.');
+  assert.match(f.searchDescription.textContent, /switch to All Keeps/);
   f.scopeAll.listeners.click();
   assert.equal(f.movies.hidden, false); assert.equal(f.shows.hidden, true);
   assert.equal(f.links[0].hidden, false); assert.equal(f.links[1].hidden, true);

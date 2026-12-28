@@ -1,0 +1,19 @@
+{# Keep calendar dates literal. Only instants carry a machine-readable UTC offset. #}
+{% macro local_time(value, style='stamp', label='', fallback='Unknown') -%}
+  {%- set instant = value|ui_instant -%}
+  {%- if instant -%}
+    {%- set utc = instant.strftime('%Y-%m-%d %H:%M:%S UTC') -%}
+    <time datetime="{{ instant.isoformat() }}" data-local-time="{{ 'relative' if label else style }}" title="{{ utc }}"{% if label %} aria-label="{{ label }}, {{ utc }}"{% endif %}>{{ label or utc }}</time>
+  {%- else -%}
+    {{ label or (value if value is calendar_date else fallback) }}
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro activity_time(value, label) -%}
+  {%- set instant = value|ui_instant -%}
+  {%- if instant -%}
+    <details class="activity-when"><summary title="{{ instant.strftime('%Y-%m-%d %H:%M:%S UTC') }}">{{ label }}</summary>{{ local_time(instant, 'exact') }}</details>
+  {%- else -%}
+    <span class="activity-when">{{ label }}</span>
+  {%- endif -%}
+{%- endmacro %}

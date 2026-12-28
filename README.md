@@ -21,8 +21,9 @@ Keep reads each collection’s Maintainerr rules automatically. Supported Plex r
 - **See what's leaving.** Browse selected Maintainerr collections and the time remaining before possible removal.
 - **Keep your watch plans.** Open title details to start or manage a Keep when available. See who kept each title and when protection expires.
 - **Make space together.** Give trusted users controlled access to library cleanup through Radarr and Sonarr.
-- **Follow Keep activity.** Owners can choose Pushover alerts for temporary Keeps, removals, extensions and indefinite Keeps in selected collections under Admin → Notifications. Each alert names the person who made the change. All four start off. Select **Include my own Keep actions** to receive your own alerts too.
-- **Stay informed.** Optional email and Pushover notifications, plus watch history, help people decide what to keep.
+- **Follow Keep activity.** Owners can choose alerts for temporary Keeps, removals, extensions and indefinite Keeps in selected collections under Admin → Notifications. Pushover includes usernames. Other destinations hide them by default. All four start off. Select **Include my own Keep actions** to receive your own alerts too.
+- **Keep track of temporary Keeps.** In Preferences, choose email alerts three days before your Keeps expire, when protection ends automatically, or both. Owners can also enable these alerts for selected collections in Admin → Notifications.
+- **Stay informed.** Send notifications by email, Pushover, Discord, ntfy, Telegram, Gotify or outgoing webhooks.
 
 ## Sign-in and access
 
@@ -70,13 +71,13 @@ After installing the prerequisites, run one command for your system on the compu
 **Linux / macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.38.1/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.39.0/install.sh | sh
 ```
 
 **Windows — PowerShell**
 
 ```powershell
-irm https://raw.githubusercontent.com/brspoon/keep/2.38.1/install.ps1 | iex
+irm https://raw.githubusercontent.com/brspoon/keep/2.39.0/install.ps1 | iex
 ```
 
 The installer downloads the release files into a `keep` folder in your home directory, creates private configuration and secrets, pulls the prebuilt image, and starts the web app and background worker. Once both services are healthy, it prints a local setup address and a temporary owner setup code.
@@ -85,7 +86,7 @@ The installer downloads the release files into a `keep` folder in your home dire
 2. On **Set up Keep**, select **Configure services and collections** to open **Admin → Connections**. Save and test Maintainerr, then choose and save at least one collection Keep should track.
 3. Select **Return to Setup** and review the checklist. **Verify services and finish setup** becomes available once the required configuration is saved; the checklist explains anything still missing. Select it to verify Plex and the selected Maintainerr collections, plus SMTP if you enabled email. Select **Open Keep** after verification succeeds.
 
-Radarr, Sonarr, Seerr, Tautulli, email, and Pushover are optional. See the [installation guide](docs/INSTALLATION.md) to choose a port or address, use an HTTPS proxy, or troubleshoot setup. Keep the installation's `.env` file and data volume private, and back them up before upgrading.
+Radarr, Sonarr, Seerr, Tautulli and all notification services are optional. See the [installation guide](docs/INSTALLATION.md) to choose a port or address, use an HTTPS proxy, or troubleshoot setup. Keep the installation's `.env` file and data volume private, and back them up before upgrading.
 
 **Admin → About** checks for releases and links to the
 [manual Docker upgrade guide](docs/MIGRATION.md#upgrade-an-installation).

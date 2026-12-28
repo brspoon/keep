@@ -19,7 +19,9 @@
     const sticky = scrollAway ? links : controls;
     const style = sticky && getComputedStyle(sticky);
     const stickyHeight = style?.position === 'sticky' ? sticky.getBoundingClientRect().height : 0;
-    const offset = stickyHeight ? stickyHeight + (parseFloat(style.top) || 0) : 0;
+    // A lone heading still has to clear the status bar when all tools scroll away.
+    const offset = stickyHeight ? stickyHeight + (parseFloat(style.top) || 0)
+      : parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--browse-safe-top')) || 0;
     document.documentElement.style.setProperty('--browse-offset', `${offset}px`);
   };
   resize();

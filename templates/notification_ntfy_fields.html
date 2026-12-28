@@ -1,0 +1,28 @@
+        <p class="help">Anyone who knows a public topic can read or send alerts. Restrict access in ntfy before sharing library details. Use a different display name for Activity.</p>
+        <div class="destination-fields">
+          <div class="notification-field">
+            <label for="{{ key }}-name">Display name</label>
+            <input id="{{ key }}-name" type="text" name="name" maxlength="60" autocomplete="off" value="{{ channel.name }}" required>
+          </div>
+          <div class="notification-field">
+            <label for="{{ key }}-server">Server URL</label>
+            <input id="{{ key }}-server" type="url" name="server" maxlength="300" value="{{ saved.server|default('https://ntfy.sh') }}" autocomplete="off" spellcheck="false" required>
+          </div>
+          <div class="notification-field">
+            <label for="{{ key }}-topic">Topic</label>
+            <input id="{{ key }}-topic" type="password" name="topic" maxlength="64" autocomplete="new-password" spellcheck="false" {% if saved.id %}placeholder="Keep saved topic"{% else %}required{% endif %}>
+          </div>
+          <div class="notification-field">
+            <label for="{{ key }}-token">Access token (optional)</label>
+            <input id="{{ key }}-token" type="password" name="token" maxlength="512" autocomplete="new-password" spellcheck="false" {% if saved.has_token %}placeholder="Keep saved token"{% endif %}>
+          </div>
+          <div class="notification-field">
+            <label for="{{ key }}-priority">Priority</label>
+            <select id="{{ key }}-priority" name="priority">
+              {% for level in ['Minimum', 'Low', 'Default', 'High', 'Maximum'] %}
+              <option value="{{ loop.index }}" {% if loop.index == saved.priority|default(3) %}selected{% endif %}>{{ level }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+        {% if saved.has_token %}<label class="notification-choice"><input type="checkbox" name="clear_token" value="1">Remove saved token</label>{% endif %}

@@ -13,6 +13,7 @@ from unittest.mock import Mock, patch
 from flask import Flask, jsonify, request, session
 
 from connection_settings import ConnectionSettings
+from leaving_forecast import parse_date
 import notification_settings
 import notifications
 import notifications_routes
@@ -88,6 +89,8 @@ class NotificationRoutesTests(unittest.TestCase):
         self.core = notifications.Store(self.path)
         self.connections.save({'EMAIL_ENABLED': 'true', 'SMTP_HOST': 'smtp.example.test', 'SMTP_FROM': 'keep@example.test'})
         self.app = Flask(__name__, template_folder=str(Path(__file__).resolve().parents[1] / 'templates'))
+        self.app.add_template_filter(parse_date, 'ui_instant')
+        self.app.add_template_test(lambda value: False, 'calendar_date')
         self.app.secret_key = 'synthetic-test-secret'
         self.app.config['TESTING'] = True
         self.email_send = Mock(return_value=notifications.Outcome('accepted'))
@@ -219,37 +222,65 @@ class NotificationRoutesTests(unittest.TestCase):
         response = self.client.get('/settings/notifications')
         self.assertEqual(response.status_code, 200)
         markup = NotificationProviderMarkup(response.text)
-        self.assertEqual(set(markup.providers), {'notification-email', 'notification-pushover'})
+        self.assertEqual(set(markup.providers), {'notification-email', 'notification-pushover', 'notification-discord', 'notification-ntfy', 'notification-telegram', 'notification-gotify', 'notification-webhook'})
         self.assertEqual(markup.opened(), set())
         for text in ('Active email recipients','Next email digest','Email recipients','id="recent-deliveries"'):
             self.assertNotIn(text,response.text)
         self.assertIn('SMTP_HOST',response.text)
 
     def test_collapsed_headers_show_one_description_and_the_provider_state(self):
-        markup = NotificationProviderMarkup(self.client.get('/settings/notifications').text)
-        self.assertIn('Enabled', markup.summary('email'))
-        self.assertNotIn('SMTP configured in Connections.', markup.summary('email'))
-        self.assertEqual(markup.summary('pushover'), 'Pushover Disabled Push notifications for the Keep owner.')
+        page = self.client.get('/settings/notifications').text
+        markup = NotificationProviderMarkup(page)
+        for provider in ('email', 'pushover', 'discord', 'ntfy', 'telegram', 'gotify', 'webhook'):
+            self.assertIn('service-panel', markup.providers['notification-' + provider]['class'].split())
+            self.assertIn(f'/static/service-icons/{provider}.svg?v=', page)
+            self.assertNotIn('Automatic:', markup.summary(provider))
+        self.assertEqual(markup.summary('email'), 'Email Leaving summaries and reminders. Enabled No notifications sent yet')
+        self.assertEqual(markup.summary('pushover'), 'Pushover Push alerts for the Keep owner. Disabled No notifications sent yet')
         self.connections.save({'SMTP_HOST': ''})
         markup = NotificationProviderMarkup(self.client.get('/settings/notifications').text)
-        self.assertNotIn('SMTP setup needed in Connections.', markup.summary('email'))
+        self.assertIn('Setup needed', markup.summary('email'))
         self.install()
         self.push_preferences()
         markup = NotificationProviderMarkup(self.client.get('/settings/notifications').text)
-        self.assertEqual(markup.summary('pushover'), 'Pushover Enabled Push notifications for the Keep owner.')
+        self.assertEqual(markup.summary('pushover'), 'Pushover Push alerts for the Keep owner. Enabled No notifications sent yet')
         self.assertEqual(markup.opened(), set())
         self.settings.save_installation(notification_settings.Actor('owner', True, True), enabled=False)
         markup = NotificationProviderMarkup(self.client.get('/settings/notifications').text)
-        self.assertEqual(markup.summary('pushover'), 'Pushover Disabled Push notifications for the Keep owner.')
+        self.assertEqual(markup.summary('pushover'), 'Pushover Push alerts for the Keep owner. Disabled No notifications sent yet')
         self.assertEqual(markup.opened(), set())
 
-    def test_provider_configuration_error_remains_visible_in_its_collapsed_header(self):
+    def test_provider_summaries_exclude_manual_tests_and_private_delivery_details(self):
+        self.install()
+        self.push_preferences()
+        for provider in ('email', 'pushover'):
+            response = self.client.post('/settings/notifications/test/' + provider,
+                                        data={'csrf_token': 'synthetic-csrf'})
+            self.assertEqual(response.status_code, 303)
+        self.assertEqual(self.client.get('/settings/notifications').text.count('No notifications sent yet'), 7)
+        self.held_delivery(state='rejected', destination='secret@example.test')
+        self.held_delivery(state='retry', provider='pushover', destination='private-destination', batch='push')
+        html = self.client.get('/settings/notifications').text
+        markup = NotificationProviderMarkup(html)
+        self.assertIn('Last send failed 1970-01-01 00:01:50 UTC', markup.summary('email'))
+        self.assertIn('Waiting to retry', markup.summary('pushover'))
+        self.assertIn('datetime="1970-01-01T00:01:50+00:00" data-local-time="stamp"', html)
+        self.assertNotIn('secret@example.test', html)
+        self.assertNotIn('private-destination', html)
+        for state, label in [('review', 'Last send unconfirmed'), ('sending', 'Sending'),
+                             ('pending', 'Retry queued'), ('accepted', 'Last sent')]:
+            self.query("UPDATE notification_dispatches SET state=? WHERE provider='email'", (state,))
+            markup = NotificationProviderMarkup(self.client.get('/settings/notifications').text)
+            self.assertIn(label, markup.summary('email'))
+
+    def test_provider_configuration_error_flags_header_and_explains_inside(self):
         with patch.dict(os.environ, {'PUSHOVER_APP_TOKEN': 'invalid-private-token'}):
             response = self.client.get('/settings/notifications')
         markup = NotificationProviderMarkup(response.text)
         self.assertEqual(markup.opened(), set())
         self.assertIn('NEEDS REVIEW', markup.summary('pushover'))
-        self.assertIn('Check the Pushover settings and app token.', markup.summary('pushover'))
+        self.assertIn('Setup needed', markup.summary('pushover'))
+        self.assertIn('Check the Pushover settings and app token.', response.text)
         self.assertNotIn('invalid-private-token', response.text)
 
     def test_native_provider_validation_errors_open_only_the_affected_disclosure(self):

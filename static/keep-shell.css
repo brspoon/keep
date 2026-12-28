@@ -69,7 +69,7 @@ body.preferences-ui { display:block; padding:0; }
 }
 .welcome-dialog h2 { font-size:28px; margin:0; letter-spacing:-.7px; }
 .app-tagline { white-space:nowrap; }
-.library-ui .browse-controls { position:sticky; top:0; z-index:30; background:var(--background); padding:8px 0; margin-bottom:18px; }
+.library-ui .browse-controls { position:sticky; top:var(--browse-safe-top, 0px); z-index:30; background:var(--background); padding:8px 0; margin-bottom:18px; }
 .library-ui .browse-controls .section-nav { position:static; margin:0; padding:4px 0; }
 .library-ui .section-nav { display:flex; position:sticky; top:0; z-index:30; gap:8px; overflow-x:auto; margin:0 0 18px; padding:8px 0; background:var(--background); }
 .library-ui .section-nav a { flex:none; border:1px solid var(--border); background:var(--surface); }
@@ -111,7 +111,7 @@ body.preferences-ui { display:block; padding:0; }
 .row-chevron { display:inline-block; font-size:24px; transition:transform 180ms ease; }
 [aria-expanded=true] .row-chevron { transform:rotate(180deg); }
 .admin-ui .service-panel { padding:0; }
-.admin-ui.connections-ui details.panel.service-panel { padding:0; }
+.admin-ui details.panel.service-panel { padding:0; }
 .admin-ui .service-summary { padding:24px; width:100%; box-sizing:border-box; }
 .admin-ui .service-editor { margin:0 24px 24px; }
 .admin-add-button { min-height:48px; padding:12px 20px; border:0; border-radius:12px; background:var(--accent); color:#17191e; font:inherit; font-weight:600; cursor:pointer; }
@@ -210,7 +210,7 @@ button:disabled { cursor:default; }
   display:flex; flex-wrap:wrap; align-items:flex-start; gap:var(--space-3) var(--space-6);
   padding:var(--space-2) 0; margin-bottom:var(--space-3);
 }
-.library-ui .browse-controls[data-scroll-away] { position:relative; }
+.library-ui .browse-controls[data-scroll-away] { position:relative; top:auto; }
 .library-ui .browse-controls .section-nav { margin:0; padding:0; min-width:0; }
 .library-ui .browse-controls .section-nav a { overflow-wrap:anywhere; }
 .library-ui .browse-controls .section-nav:not(:has(a:not([hidden]) ~ a:not([hidden]))) { display:none; }
@@ -239,7 +239,7 @@ button:disabled { cursor:default; }
   /* Paint the inset above pinned links without shifting the toolbar at rest. */
   .library-ui .browse-controls:not([data-scroll-away]):has(.section-nav:not([hidden]) a:not([hidden]) ~ a:not([hidden])),
   .library-ui .browse-controls[data-scroll-away] .section-nav {
-    top:var(--space-2);
+    top:calc(var(--browse-safe-top, 0px) + var(--space-2));
     border-image-outset:var(--space-2) 100vw 0;
   }
   .library-ui .browse-controls[data-scroll-away] .media-search { margin-bottom:var(--space-4); }
@@ -465,9 +465,9 @@ dialog.season-dialog .season-footer {
   .keep-duration-option[aria-busy="true"] > span:last-child { animation:keep-spin .8s linear infinite; }
   .title-details-dialog .details-muted[role="status"] { animation:keep-pulse 1.4s ease-in-out .25s 3; }
   @starting-style {
-    .media-view section:not([hidden]) .section-header { opacity:.7; }
+    .media-view section:not([hidden]) .section-header > * { opacity:.7; }
   }
-  .media-view .section-header { transition:opacity .14s ease-out; }
+  .media-view .section-header > * { transition:opacity .14s ease-out; }
 }
 @keyframes keep-spin { to { transform:rotate(1turn); } }
 @keyframes keep-pulse { 50% { opacity:.7; } }
@@ -510,7 +510,7 @@ dialog.season-dialog .season-footer {
 }
 .admin-ui .review-note { padding:14px 16px; border-radius:var(--radius-control); margin:0 0 16px; }
 .admin-ui :is(p,span).review-note { font-size:var(--text-label); line-height:1.5; overflow-wrap:anywhere; }
-.admin-ui :is(.notification-provider-info,.review-detail) .review-note { margin:0; }
+.admin-ui .review-detail .review-note { margin:0; }
 .admin-ui :is(.delivery-detail,.job-summary) .review-note { margin:10px 0 0; }
 .admin-ui .review-summary:not([hidden]) { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
 .admin-ui .upgrade-summary { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; }

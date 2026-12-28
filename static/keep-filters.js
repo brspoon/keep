@@ -82,11 +82,21 @@ window.KeepLibraryFilters = (applySearch) => {
     retry.hidden = !missing.length;
   }
 
+  // Do calendar arithmetic on the viewer's year/month/day. A day need not
+  // contain 24 hours, and a date input has no time zone to convert.
+  function calendarDay(date) {
+    return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  }
+  function addedDay(value) {
+    if (!value || /^\d{4}-\d\d-\d\d$/.test(value)) return value;
+    const day = calendarDay(new Date(value));
+    return Number.isFinite(day.getTime()) ? day.toISOString().slice(0, 10) : '';
+  }
   function dates() {
     const choice = value('added');
     if (!choice) return [];
     if (choice === 'range') return [value('from'), value('to')];
-    const date = new Date();
+    const date = calendarDay(new Date());
     const stamp = () => date.toISOString().slice(0, 10);
     if (choice === '30' || choice === '90') {
       const today = stamp();
@@ -118,7 +128,10 @@ window.KeepLibraryFilters = (applySearch) => {
     const min = Number(low) * 1024 ** 3, max = high ? Number(high) * 1024 ** 3 : Infinity;
     return row => {
       if ((low || high) && (!row.bytes || !(row.bytes >= min && row.bytes <= max))) return false;
-      if ((from || to) && (!row.added || (from && row.added < from) || (to && row.added > to))) return false;
+      if (from || to) {
+        const added = addedDay(row.added);
+        if (!added || (from && added < from) || (to && added > to)) return false;
+      }
       if (status.length && (row.statusUnavailable || !status.includes(row.state || 'neither'))) return false;
       if (mine && row.requested !== 'true') return false;
       if (unseen && data.get('unseen').values[row.mediaKey] !== true) return false;

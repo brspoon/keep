@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.39.0 — 2026-12-28
+
+- Choose email reminders three days before your temporary Keeps expire, when protection ends automatically, or both.
+- Send notifications to Discord, ntfy, Telegram, Gotify and outgoing webhooks. Choose events and collections separately for each destination.
+- See the latest delivery on each notification card. Review failed or unconfirmed sends in Activity.
+- Show dates and times in your local time zone.
+- Keep posters out of the pinned header while scrolling. Show the same no-results message across Leaving, Kept and Manage Library.
+- Move Seerr request history refreshes to Jobs. Connections still warns you when the history is stale or a refresh fails.
+
 ## 2.38.1 — 2026-12-27
 
 - Keep library links visible while scrolling on phones. Line up section headings when jumping between libraries.

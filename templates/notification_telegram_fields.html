@@ -1,0 +1,18 @@
+        {% if not saved.id %}
+        <p class="help">Create a bot with /newbot in <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">@BotFather</a>. Start a private chat with the bot, add it to a group, or give it permission to post in a channel.</p>
+        <p class="help">Use @channelname for a public channel. For a numeric ID, send the bot a command or post in the channel. Look for chat.id in the bot’s getUpdates response. Keep the minus sign for groups and channels.</p>
+        {% endif %}
+        <div class="destination-fields">
+          <div class="notification-field">
+            <label for="{{ key }}-name">Display name</label>
+            <input id="{{ key }}-name" type="text" name="name" maxlength="60" autocomplete="off" value="{{ channel.name }}" required>
+          </div>
+          <div class="notification-field">
+            <label for="{{ key }}-token">Bot token</label>
+            <input id="{{ key }}-token" type="password" name="token" maxlength="149" autocomplete="new-password" spellcheck="false" {% if saved.id %}placeholder="Keep saved token"{% else %}required{% endif %}>
+          </div>
+          <div class="notification-field">
+            <label for="{{ key }}-chat">Chat ID or @channelname</label>
+            <input id="{{ key }}-chat" type="password" name="chat_id" maxlength="33" autocomplete="new-password" spellcheck="false" {% if saved.id %}placeholder="Keep saved chat"{% else %}required{% endif %}>
+          </div>
+        </div>

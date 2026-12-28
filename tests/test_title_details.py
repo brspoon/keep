@@ -23,6 +23,17 @@ class TitleDetailsTests(unittest.TestCase):
         self.assertIn('after the next scheduled rule check', html)
         self.assertNotIn('next rule check', html)
 
+    def test_status_localizes_instants_but_preserves_dates_and_relative_labels(self):
+        status = dict(state='kept', days=2, expires_at='2026-01-01 02:10:00',
+                      played='2025-12-10T22:01:00-06:00', plex_played='2025-12-12', viewer='Alex')
+        with keep.app.test_request_context():
+            html = render_template('title_details_status.html', details={}, title_status=status)
+        self.assertIn('datetime="2026-01-01T02:10:00+00:00" data-local-time="relative"', html)
+        self.assertIn('>Keep expires in 2 days</time>', html)
+        self.assertIn('datetime="2025-12-11T04:01:00+00:00" data-local-time="date"', html)
+        self.assertIn('>2025-12-11 04:01:00 UTC</time>', html)
+        self.assertIn('Last viewed in Plex: <strong>2025-12-12</strong>', html)
+
     def test_missing_watch_history_has_plain_language_explanation(self):
         details = title_details.normalize({'title': 'A movie', 'type': 'movie'})
         status = {'state': '', 'forecast': None, 'connected': False,
@@ -305,7 +316,7 @@ class TitleDetailsTests(unittest.TestCase):
             self.assertFalse(any(key.lower().startswith('on') or 'href' in key for key in node.attrib))
         self.assertIn('Copyright (c) 2020 sct', (root / 'static/service-icons/seerr-LICENSE.txt').read_text())
         self.assertIn('/static/service-icons/{{ key }}.svg?v={{ app_version }}',
-                      (root / 'templates/connections.html').read_text())
+                      (root / 'templates/service_summary.html').read_text())
 
 
 if __name__ == '__main__':

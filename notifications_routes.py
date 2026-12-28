@@ -17,20 +17,24 @@ import time
 
 from flask import redirect, render_template, request, session
 
+from notification_settings import CHANNELS
 import notifications
 import pushover
 
 
+TEST_KINDS = {'email': 'email', 'pushover': 'notification', **{key: key for key in CHANNELS}}
 EVENT_LABELS = {
     notifications.ADDED: 'Leaving summaries',
     notifications.REMINDER: 'Seven-day reminders',
+    notifications.KEEP_EXPIRING: '3-day Keep reminders',
+    notifications.KEEP_EXPIRED: 'My Keeps expired',
     'CONNECTION_FAILED': 'Connection failures',
     'CONNECTION_RESTORED': 'Connection recovery',
     'JOB_FAILED': 'Job failures',
     'JOB_RESTORED': 'Job recovery',
     'UPDATE_AVAILABLE': 'Keep updates',
 }
-PUSH_LABELS = {**EVENT_LABELS, **notifications.KEEP_LABELS}
+PUSH_LABELS = {**EVENT_LABELS, **notifications.KEEP_LABELS, **notifications.EXPIRY_LABELS}
 COLLECTION_ERRORS = {
     'keep': 'Select at least one collection to receive Keep activity notifications.',
     'media': 'Select at least one collection to receive library activity notifications.',
@@ -38,6 +42,7 @@ COLLECTION_ERRORS = {
 PUSH_GROUPS = {
     'Library activity': {k: v for k, v in EVENT_LABELS.items() if k in notifications.MEDIA_EVENTS},
     'Keep activity': notifications.KEEP_LABELS,
+    'Temporary Keeps': notifications.EXPIRY_LABELS,
     'System': {k: v for k, v in EVENT_LABELS.items() if k in notifications.OPERATIONAL_EVENTS},
 }
 NOTICES = {
@@ -49,6 +54,11 @@ STATE_LABELS = {
     'sending': ('Sending', 'neutral'), 'accepted': ('Sent', 'success'),
     'retry': ('Waiting to retry', 'neutral'), 'rejected': ('Delivery failed', 'error'),
     'review': ('Delivery needs review', 'warning'), 'cancelled': ('Discarded', 'neutral'),
+}
+SEND_LABELS = {
+    'accepted': 'Last sent', 'rejected': 'Last send failed', 'review': 'Last send unconfirmed',
+    'sending': 'Sending since', 'retry': 'Waiting to retry · Last attempt',
+    'pending': 'Retry queued · Last attempt',
 }
 DELIVERY_EXPLANATIONS = {
     'email_uncertain': 'The mail server did not confirm delivery.',
@@ -131,15 +141,15 @@ class Routes:
             return 'Unknown'
         return moment.strftime('%Y-%m-%d %H:%M UTC')
 
-    def _test_available(self, settings, actor, kind, configured):
+    def _test_available(self, settings, actor, kind, configured, **scope):
         if not configured:
             return False, 'Save the required notification settings first.'
-        view = settings.test_availability(actor, kind, now=self.now())
+        view = settings.test_availability(actor, kind, now=self.now(), **scope)
         return view['can_test'], {
             'unconfigured': 'Save the required notification settings first.',
             'review': 'A previous test delivery needs review.',
             'cooldown': 'Wait briefly before testing again.',
-            'quota': 'Pushover is temporarily unavailable. Try again later.',
+            'quota': 'Delivery is temporarily limited. Try again later.',
             'busy': 'A notification test is already running.',
         }.get(view['state'], '')
 
@@ -163,10 +173,12 @@ class Routes:
         """Email choices for full-page and fragment Preferences rendering."""
         settings, actor = self._settings(), self.adapter.actor()
         with closing(self.adapter.db()) as db:
-            _, owner = settings.validate_actor(actor, db)
+            profile, owner = settings.validate_actor(actor, db)
+            own_address = (profile.get('email') or '').strip().casefold()
             email_events = (settings.email_event_preferences(email_address, db=db)['events']
-                            if email_address else notifications.MEDIA_EVENTS)
-        allowed = notifications.EVENTS if owner and actor.owner else notifications.MEDIA_EVENTS
+                            if own_address and own_address == (email_address or '').strip().casefold()
+                            else notifications.MEDIA_EVENTS)
+        allowed = notifications.EVENTS if owner and actor.owner else notifications.PERSONAL_EVENTS
         return {'email_events': set(email_events & allowed),
                 'event_labels': {key: label for key, label in EVENT_LABELS.items() if key in allowed}}
 
@@ -192,7 +204,13 @@ class Routes:
         names = {row['plex_id']: row['display_name'] or row['full_name'] or row['plex_username'] or 'Keep user'
                  for row in profiles}
 
+        channels = self._settings().channel_views(actor, ())
+        labels = {(key, c['id']): c['name'] for key in channels for c in channels[key]}
+        active = {(key, c['id']): c['generation'] for key in channels for c in channels[key] if c['enabled']}
+
         def destination(provider, recipient):
+            if provider in CHANNELS:
+                return labels.get((provider, recipient), 'Removed ' + CHANNELS[provider].UNIT)
             if recipient == 'legacy-held':
                 return 'Legacy email delivery'
             return names.get(recipient, 'Former user') if provider == 'pushover' else recipient
@@ -208,8 +226,8 @@ class Routes:
             # Match visible fields only. Test destinations, internal IDs and
             # provider credentials must never become searchable.
             push = provider == 'pushover' or (test and provider != 'email')
-            fields = ('Pushover' if push else 'Email',
-                      'Your account' if test else destination(provider, recipient),
+            fields = (CHANNELS[provider].TITLE if provider in CHANNELS else 'Pushover' if push else 'Email',
+                      'Your account' if test and provider not in CHANNELS else destination(provider, recipient),
                       'Test notification' if test else PUSH_LABELS.get(kind, 'Leaving summary'),
                       'Needs review' if state in ('review', 'rejected') else STATE_LABELS.get(state, STATE_LABELS['review'])[0],
                       explanation(state, error_code))
@@ -229,20 +247,24 @@ class Routes:
                 test = self._test_row(dict(id=row['batch_id'], kind=row['provider'], state=row['state'],
                                            request_id=row['request_id'], reserved_at=row['last_attempt'],
                                            finished_at=row['accepted_at']), actor.user_id)
+                if row['provider'] in CHANNELS:
+                    test['destination'] = destination(row['provider'], row['destination_id'])
                 test['stamp'] = row['stamp']
                 test['explanation'] = explanation('review' if test['review_needed'] else row['state'], None)
                 rows.append(test)
                 continue
             label, tone = STATE_LABELS.get(row['state'], STATE_LABELS['review'])
+            when = row['accepted_at'] or row['last_attempt'] or row['stamp']
             rows.append({'batch_id': row['batch_id'], 'provider': row['provider'],
                          'destination_id': row['destination_id'],
                          'destination': destination(row['provider'], row['destination_id']),
                          'label': label, 'tone': tone, 'stamp': row['stamp'],
-                         'when': self._when(row['accepted_at'] or row['last_attempt'] or row['stamp']),
+                         'when': self._when(when), 'when_at': when,
                          'explanation': explanation(row['state'], row['error_code']),
                          'event_label': PUSH_LABELS.get(row['event_kind'], 'Leaving summary'),
                          'review_needed': row['state'] in ('review', 'rejected'),
-                         'can_retry': row['destination_id'] != 'legacy-held',
+                         'can_retry': (active.get((row['provider'], row['destination_id'])) == row['channel_generation']
+                                       if row['provider'] in CHANNELS else row['destination_id'] != 'legacy-held'),
                          'request_id': row['request_id']})
         return rows, cursor
 
@@ -251,13 +273,14 @@ class Routes:
         if state == 'reserved' and self.now() - row['reserved_at'] > pushover.REQUEST_BUDGET + 30:
             state = 'review'
         label, tone = STATE_LABELS.get(state, STATE_LABELS['review'])
-        return {'batch_id': 'test:' + row['id'], 'provider': 'email' if row['kind'] == 'email' else 'pushover',
+        when = row['finished_at'] or row['reserved_at']
+        return {'batch_id': 'test:' + row['id'], 'provider': 'pushover' if row['kind'] == 'notification' else row['kind'],
                 'destination_id': user_id, 'destination': 'Your account', 'label': label, 'tone': tone,
-                'when': self._when(row['finished_at'] or row['reserved_at']), 'event_label': 'Test notification',
+                'when': self._when(when), 'when_at': when, 'event_label': 'Test notification',
                 'review_needed': state == 'review', 'can_retry': False, 'request_id': row['request_id']}
 
     def render_page(self, *, error=None, status=200, expanded_provider='', expanded_recipient='', new_recipient_email='',
-                    push_draft=None, collection_error=None):
+                    push_draft=None, collection_error=None, channel_draft=None):
         denied = self._guard(owner=True)
         if denied:
             return denied
@@ -265,10 +288,25 @@ class Routes:
             settings, actor = self._settings(), self.adapter.actor()
             context = dict(fields=self.adapter.email_fields(), url_parts={}, setup_pending=self.adapter.setup_pending())
             push = self.pushover_context()
+            channels = settings.channel_views(actor, self.adapter.collections())
+            providers = {}
+            for key, module in CHANNELS.items():
+                saved = channels[key]
+                for channel in saved:
+                    if channel['enabled']:
+                        channel['can_test'], channel['test_reason'] = self._test_available(
+                            settings, actor, key, True, channel_id=channel['id'])
+                providers[key] = dict(title=module.TITLE, unit=module.UNIT, description=module.DESCRIPTION,
+                                      enabled=any(c['enabled'] for c in saved), configured=bool(saved), channels=saved)
+            context.update(channel_providers=providers, channel_draft=channel_draft,
+                           open_channel=session.pop('notification_open_channel', None),
+                           new_channel=dict(id='', name='', enabled=True, events=notifications.MEDIA_EVENTS,
+                                            collections=set(), include_names=False))
             context.update(push, push_form=push_draft or push['push_preferences'],
                            collection_errors=COLLECTION_ERRORS, collection_error=collection_error,
-                           keep_events=notifications.KEEP_EVENTS, media_events=notifications.MEDIA_EVENTS,
+                           keep_events=notifications.KEEP_COLLECTION_EVENTS, media_events=notifications.MEDIA_EVENTS,
                            push_groups=PUSH_GROUPS, include_own=notifications.INCLUDE_OWN,
+                           latest_sends=self._core().latest_sends(), send_labels=SEND_LABELS,
                            pushover_installation=settings.installation_view(), owner_push=push['push_preferences'],
                            email_installation=self._email_installation(settings, actor))
         except PermissionError:
@@ -334,19 +372,58 @@ class Routes:
         self.adapter.log_activity('notification-pushover-updated', 'Updated Pushover notifications')
         return self._redirect('Pushover settings saved.', provider='pushover')
 
-    def _run_test(self, provider):
+    def channel(self, provider):
+        denied = self._guard(owner=True, csrf=True)
+        if denied:
+            return denied
+        form = request.form
+        channel_id = form.get('channel_id', '')
+        action = form.get('action')
+        if action not in ('save', 'remove') or (channel_id and not TEST_ID.fullmatch(channel_id)):
+            return self._response('Invalid destination.', 400)
+        draft = None
+        label = 'Webhook' if provider == 'webhook' else CHANNELS[provider].TITLE + ' ' + CHANNELS[provider].UNIT
+        try:
+            settings, actor = self._settings(initialize=True), self.adapter.actor()
+            if action == 'remove':
+                if form.get('confirm_remove') != '1':
+                    return self.render_page(error='Confirm removal first.', status=400, expanded_provider=provider)
+                settings.remove_channel(actor, provider, channel_id, now=self.now())
+                message = label + ' removed.'
+            else:
+                selected = form.getlist('collection_id')
+                if any(not c.isdecimal() or len(c) > 9 for c in selected):
+                    return self._response('Invalid collection.', 400)
+                draft = dict(name=form.get('name', '').strip(), enabled=form.get('enabled') == '1',
+                             events=set(form.getlist('event')), collections={int(c) for c in selected},
+                             include_names=form.get('include_names') == '1')
+                channel_id = settings.save_channel(actor, provider, channel_id=channel_id,
+                    form=form, available_collections=self.adapter.collections(), now=self.now(), **draft)
+                session['notification_open_channel'] = channel_id
+                message = label + ' saved.'
+        except PermissionError:
+            return self._response(ACCESS_ERROR, 403)
+        except ValueError as error:
+            return self.render_page(error=str(error), status=400, expanded_provider=provider,
+                                    channel_draft=dict(id=channel_id, **draft) if draft else None)
+        except (sqlite3.Error, OSError):
+            return self._response('Keep could not save the destination. Try again shortly.', 503)
+        self.adapter.log_activity(f'notification-{provider}-updated', message)
+        return self._redirect(message, provider=provider)
+
+    def _run_test(self, provider, **scope):
         settings, actor = self._settings(initialize=True), self.adapter.actor()
         if provider == 'email':
             installation = self._email_installation(settings, actor)
             if not installation['enabled'] or not installation['configured']:
                 return 'Enable and configure Email before testing.', False
-        reservation = settings.reserve_test(actor, 'email' if provider == 'email' else 'notification', now=self.now())
+        reservation = settings.reserve_test(actor, TEST_KINDS[provider], now=self.now(), **scope)
         if reservation.state != 'reserved':
             return {
                 'unconfigured': 'Save the required notification settings first.',
                 'review': 'A previous test delivery needs review.',
                 'cooldown': 'Wait briefly before testing again.',
-                'quota': 'Pushover is temporarily unavailable. Try again later.',
+                'quota': 'Delivery is temporarily limited. Try again later.',
                 'busy': 'A notification test is already running.',
             }.get(reservation.state, 'The test is unavailable. Try again later.'), False
         if not self.adapter.current_account_session():
@@ -354,7 +431,13 @@ class Routes:
         else:
             try:
                 actor = self.adapter.actor()
-                if provider == 'email':
+                if provider in CHANNELS:
+                    module = CHANNELS[provider]
+                    endpoint = settings.channel_test_endpoint(actor, provider, reservation.id)
+                    result = (module.send(endpoint, module.notice(
+                        'Keep test notification', f'Your {module.TITLE} notifications are working.'))
+                        if endpoint is not None else notifications.Outcome('cancelled', 'preferences_changed'))
+                elif provider == 'email':
                     address = settings.email_test_recipient(actor, reservation_id=reservation.id)
                     installation = self._email_installation(settings, actor)
                     result = (self.adapter.send_email_test(address) if address and installation['enabled'] and installation['configured']
@@ -375,6 +458,9 @@ class Routes:
                    'rejected': 'Test notification was rejected. Check the saved settings.',
                    'retry': 'The test could not be sent. Try again later.',
                    'cancelled': 'Settings changed before the test. Try again.'}.get(state, 'Test delivery needs review.')
+        status = getattr(result, 'http_status', None)
+        if provider == 'webhook' and type(status) is int and 100 <= status <= 599:
+            message = f'HTTP {status} · {message}'
         return message, state == 'accepted'
 
     def test(self, provider):
@@ -384,7 +470,14 @@ class Routes:
         if provider not in notifications.PROVIDERS:
             return self._response('Unknown notification provider.', 404)
         try:
-            message, accepted = self._run_test(provider)
+            scope = {}
+            if provider in CHANNELS:
+                channel_id = request.form.get('channel_id', '')
+                if not TEST_ID.fullmatch(channel_id):
+                    return self._response('Choose a saved destination.', 400)
+                scope['channel_id'] = channel_id
+                session['notification_open_channel'] = channel_id
+            message, accepted = self._run_test(provider, **scope)
         except PermissionError:
             return self._response(ACCESS_ERROR, 403)
         except (sqlite3.Error, OSError, ValueError):
@@ -419,7 +512,7 @@ class Routes:
                 result['push_draft'] = dict(enabled=enabled, events=events, collections=collections,
                                             device=form.get('device', previous['device'])[:25])
                 if enabled and not collections and events & notifications.COLLECTION_EVENTS:
-                    group = 'keep' if events & notifications.KEEP_EVENTS else 'media'
+                    group = 'keep' if events & notifications.KEEP_COLLECTION_EVENTS else 'media'
                     result['collection_error'] = result['error'] = COLLECTION_ERRORS[group]
                     return result
                 settings.save_preferences(actor, enabled=enabled, collections=collections, events=events,
@@ -472,7 +565,7 @@ class Routes:
                 test_id, actor, settings = batch[5:], self.adapter.actor(), self._settings(initialize=True)
                 view = next((row for row in settings.test_views(actor, test_id=test_id) if row['id'] == test_id), None)
                 if (not TEST_ID.fullmatch(test_id) or destination != actor.user_id or not view or action != 'discard'
-                        or view['kind'] != ('email' if provider == 'email' else 'notification')):
+                        or view['kind'] != TEST_KINDS[provider]):
                     return self.render_page(error='That test delivery is unavailable for review.', status=404)
                 changed = settings.discard_test(actor, test_id, now=self.now())
             else:
@@ -503,6 +596,9 @@ def register_routes(app, adapter):
     routes = Routes(app, adapter)
     app.add_url_rule('/settings/notifications', 'settings_notifications', routes.render_page, methods=['GET'])
     app.add_url_rule('/settings/notifications/email', 'save_notification_email', routes.save_email, methods=['POST'])
+    for key in CHANNELS:
+        app.add_url_rule('/settings/notifications/' + key, 'save_notification_' + key,
+                         routes.channel, defaults={'provider': key}, methods=['POST'])
     app.add_url_rule('/settings/notifications/pushover', 'save_notification_pushover', routes.save_installation, methods=['POST'])
     app.add_url_rule('/settings/notifications/pushover/preferences', 'save_owner_pushover_preferences', routes.save_owner_preferences, methods=['POST'])
     app.add_url_rule('/settings/notifications/test/<provider>', 'test_notification_provider', routes.test, methods=['POST'])

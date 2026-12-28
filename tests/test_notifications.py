@@ -46,6 +46,32 @@ class NotificationTests(unittest.TestCase):
         with closing(sqlite3.connect(self.path)) as db, db:
             return db.execute(sql, args).fetchall()
 
+    def test_latest_sends_use_attempts_or_receipts_not_queue_dates(self):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.executemany("""INSERT INTO notification_dispatches
+                (provider,batch_id,destination_id,generation,state,created_at,last_attempt,accepted_at)
+                VALUES (?,?,'private','v1',?,?,?,?)""", [
+                ('email', 'newer-batch', 'accepted', 200, 201, 203),
+                ('email', 'older-batch', 'rejected', 100, 250, None),
+                ('email', 'unsent', 'pending', 300, None, None),
+                ('email', 'discarded', 'cancelled', 310, 311, None),
+                ('pushover', 'sent', 'accepted', 200, 201, 209),
+                ('pushover', 'quota-hold', 'retry', 400, None, None),
+            ])
+        self.assertEqual(self.store.latest_sends(), {
+            'email': {'state': 'rejected', 'stamp': 250},
+            'pushover': {'state': 'accepted', 'stamp': 209},
+        })
+        with closing(sqlite3.connect(self.path)) as db, db:
+            self.store._seed(db, 'legacy', self.email, 'accepted', 450, accepted_at=260)
+        self.assertEqual(self.store.latest_sends()['email'], {'state': 'accepted', 'stamp': 260})
+
+    def test_latest_sends_without_dispatch_table_does_not_initialize_it(self):
+        path = self.path.with_name('empty.sqlite3')
+        path.touch()
+        self.assertEqual(notifications.Store(path, initialize=False).latest_sends(), {})
+        self.assertEqual(path.stat().st_size, 0)
+
     def queue(self, media_id='1', collection=1, kind=notifications.ADDED, now=100, batch=None):
         with closing(sqlite3.connect(self.path)) as db, db:
             return db.execute('INSERT INTO notification_queue(collection_id,media_id,kind,received_at,batch_id) VALUES (?,?,?,?,?)',

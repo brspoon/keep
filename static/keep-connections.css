@@ -28,6 +28,7 @@ h3 { font-size: 15px; font-weight: 600; }
 input, select { width: 100%; padding: 12px 13px; border: 1px solid #3b3f48; color: var(--text); }
 .managed-value { min-height: 48px; padding: 11px 0; color: var(--text); border-bottom: 1px solid var(--border); overflow-wrap: anywhere; font-size: 15px; }
 button { padding: 10px 16px; border: 0; border-radius: 10px; cursor: pointer; color: #17120a; }
+.service-editor .review-note a { color: inherit; font-weight: 600; text-underline-offset: 2px; white-space: nowrap; }
 .service-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
 .action-hint, small { color: var(--muted); font-size: 12px; }
 .credential-saved { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
@@ -84,25 +85,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .connections-ui .connection-guidance { margin:0 0 18px; }
 .connection-field > small { display:block; margin-top:8px; line-height:1.5; }
 .service-test-time { display:block; margin-top:2px; color:var(--muted); font-size:12px; line-height:1.4; }
-.connection-section-heading { display:flex; align-items:center; justify-content:space-between; gap:24px; }
-.connection-section-heading form { flex-shrink:0; }
-.connection-section-heading button { margin-top:0; }
-.connection-metrics { display:grid; grid-template-columns:2fr repeat(3,1fr); gap:20px; padding:18px; margin:20px 0; border:1px solid var(--border); border-radius:12px; }
-.connection-metrics dt { color:var(--muted); font-size:12px; margin-bottom:6px; }
-.connection-metrics dd { margin:0; font-size:14px; overflow-wrap:anywhere; }
-.connection-subheading { margin-top:28px; margin-bottom:16px; }
-.seerr-account { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr); align-items:center; gap:20px; padding:18px 0; border-top:1px solid var(--border); }
-.seerr-account > .help { margin:0; }
-.seerr-link-form { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:0; }
-.seerr-link-form select { min-width:0; max-width:100%; flex:1; font:inherit; font-size:16px; color:var(--text); background:var(--surface-2); padding:12px; border:1px solid var(--border); border-radius:12px; }
 @media (max-width:600px) {
-  .plex-connect, .connection-section-heading { flex-direction:column; align-items:flex-start; gap:16px; }
-  .connection-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
-  .connection-metrics > div:first-child { grid-column:1 / -1; }
-  .seerr-account { grid-template-columns:minmax(0,1fr); gap:8px; }
-  .seerr-link-form { display:grid; grid-template-columns:minmax(0,1fr); }
-  .seerr-link-form select { width:100%; }
-  .seerr-link-form button { justify-self:start; }
+  .plex-connect { flex-direction:column; align-items:flex-start; gap:16px; }
 }
 
 /* Official full-color wordmark: keep its dark field and clear space in both themes. */
@@ -138,7 +122,7 @@ html[data-appearance] .connections-ui .service-icon-plex { background: #191919; 
   .connections-ui .mapping-row + .mapping-row { padding-top:16px; border-top:1px solid var(--border); }
 }
 .connections-ui .library-mapping .service-actions { padding-top:0; border:0; margin-top:16px; }
-.connections-ui .service-name { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; }
+.service-summary .service-name { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; }
 .connections-ui .library-mapping { scroll-margin-top:20px; }
 .connections-ui .mapping-row .mapping-reason { grid-column:1 / -1; margin:0; }
 .connections-ui [data-mapping-issue] .mapping-folder svg { color:var(--accent-ink); }

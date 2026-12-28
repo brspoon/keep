@@ -183,7 +183,9 @@ class OwnerReviewTests(TestCase):
                 self.assertEqual(editor.count('<p class="review-note">'), int(provider in affected))
                 self.assertEqual('data-review-target' in summary, provider in affected)
                 self.assertEqual(summary.count('>NEEDS REVIEW</span>'), int(provider in affected))
-                self.assertEqual('notification-state status-badge' in summary, provider not in affected)
+                self.assertIn('service-state help status-indicator', summary)
+                self.assertNotIn('Automatic:', summary)
+                self.assertNotIn('notification-state status-badge', summary)
 
         expect()
         self.check('email')

@@ -1,0 +1,36 @@
+        {% if not saved.id %}<p class="help">Keep sends a JSON POST for each selected notification. Only use a URL you trust. Save the webhook before sending a test.</p>{% endif %}
+        <div class="destination-fields">
+          <div class="notification-field">
+            <label for="{{ key }}-name">Display name</label>
+            <input id="{{ key }}-name" type="text" name="name" maxlength="60" autocomplete="off" value="{{ channel.name }}" required>
+          </div>
+          <div class="notification-field">
+            <label for="{{ key }}-url">Webhook URL</label>
+            <input id="{{ key }}-url" type="password" name="url" maxlength="2048" autocomplete="new-password" spellcheck="false" {% if saved.id %}placeholder="Keep saved URL"{% else %}required{% endif %}>
+          </div>
+        </div>
+        <details class="destination-options">
+          <summary>Authentication headers{% if saved.has_headers %} · Saved{% endif %}</summary>
+          <p class="help">Use HTTPS. Enter up to two headers. Leave both rows blank to keep saved headers. Entering a new set replaces both rows.</p>
+          {% for suffix in ['', '_2'] %}
+          <div class="destination-fields">
+            <div class="notification-field">
+              <label for="{{ key }}-header{{ suffix }}">Header {{ loop.index }}</label>
+              <input id="{{ key }}-header{{ suffix }}" name="header_name{{ suffix }}" type="text" autocomplete="off" spellcheck="false" maxlength="64" placeholder="{{ 'Authorization' if not suffix else 'X-API-Key' }}">
+            </div>
+            <div class="notification-field">
+              <label for="{{ key }}-value{{ suffix }}">Value {{ loop.index }}</label>
+              <input id="{{ key }}-value{{ suffix }}" name="header_value{{ suffix }}" type="password" autocomplete="new-password" spellcheck="false" maxlength="1024">
+            </div>
+          </div>
+          {% endfor %}
+          {% if saved.has_headers %}<label class="notification-choice"><input type="checkbox" name="clear_headers" value="1">Remove saved headers</label>{% endif %}
+        </details>
+        <details class="destination-options">
+          <summary>JSON payload{% if saved.body_template %} · Custom{% endif %}</summary>
+          <div class="notification-field">
+            <p class="help">Leave blank for the standard payload. In a custom JSON object, use <code>{event}</code>, <code>{title}</code>, <code>{message}</code> and <code>{url}</code> in text values. Put secrets in authentication headers.</p>
+            <label for="{{ key }}-body">Custom JSON (optional)</label>
+            <textarea id="{{ key }}-body" name="body_template" rows="4" maxlength="4096" spellcheck="false" autocomplete="off" placeholder='{"text": "{title} · {message}", "link": "{url}"}'>{{ saved.body_template|default('') }}</textarea>
+          </div>
+        </details>

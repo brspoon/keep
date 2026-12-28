@@ -17,6 +17,7 @@ import media_services
 import leaving_forecast
 import plex_watch_history
 import artwork_cache
+import discord_webhook
 import seerr
 import connection_monitor
 import background_jobs
@@ -787,12 +788,15 @@ def queue_keep_action(activity_id, kind, collection_id, item, title, days=None):
         return
     try:
         settings = notification_settings_store()
-        if not settings.installation_view()['ready']:
+        push_ready = settings.installation_view()['ready']
+        if not push_ready and not settings.enabled_channels():
             return
         collections = get_collections()
         actor_id, _ = activity_actor()
         payload = dict(actor_id=actor_id, owner_id=str(owner_id()), collection_id=collection_id)
-        targets = settings.destinations(available_collections=collections)
+        targets = settings.channel_destinations(collections)
+        if push_ready:
+            targets.extend(settings.destinations(available_collections=collections))
         if not any(notifications.Store.allows_keep(t, kind, payload) for t in targets):
             return
         with closing(attribution_db()) as db:
@@ -807,18 +811,34 @@ def queue_keep_action(activity_id, kind, collection_id, item, title, days=None):
             label += f' ({year})'
         payload.update(actor=' '.join((actor or 'Keep user').split())[:60], title=label,
                        collection=' '.join(collections[collection_id].split())[:100], days=days)
+        payload.update(poster_url=discord_webhook.poster(item.get('image_path')), poster_id=item.get('mediaServerId'))
         notification_store().queue_keep(activity_id, kind, payload)
     except Exception:
         # A notification failure must never turn a completed Keep into a failed request.
         app.logger.error('Could not queue Keep activity notification')
 
 
+@app.template_test('calendar_date')
+def is_calendar_date(value):
+    return isinstance(value, str) and re.fullmatch(r'\d{4}-\d{2}-\d{2}', value) is not None
+
+
+@app.template_filter('ui_instant')
+def ui_instant(value):
+    """Normalize instants for HTML. SQLite timestamps without an offset are UTC."""
+    if is_calendar_date(value):
+        return None
+    try:
+        return leaving_forecast.parse_date(value)
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+
+
 def relative_timestamp(value):
     if not value:
         return "Never"
-    try:
-        moment = datetime.strptime(value, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
-    except (TypeError, ValueError):
+    moment = ui_instant(value)
+    if moment is None:
         return "Unknown"
     seconds = max(0, int((datetime.now(timezone.utc) - moment).total_seconds()))
     if seconds < 60:
@@ -2419,11 +2439,11 @@ def find_collection_item(collection_name, media_server_id):
 
     return collection_id, None
 
-def get_kept_item_poster(media_server_id):
+def get_kept_item_poster(media_server_id, *, timeout=10):
     try:
         metadata = requests.get(
             f"{connection_value('MAINTAINERR_URL')}/api/media-server/meta/{media_server_id}",
-            timeout=10,
+            timeout=timeout,
         )
         metadata.raise_for_status()
         metadata = metadata.json()
@@ -2445,7 +2465,7 @@ def get_kept_item_poster(media_server_id):
         image = requests.get(
             f"{connection_value('MAINTAINERR_URL')}/api/metadata/image/{image_type}",
             params=params,
-            timeout=10,
+            timeout=timeout,
         )
         image.raise_for_status()
 
@@ -2697,25 +2717,20 @@ def build_kept_collections(kept=None):
                 expiry = datetime.strptime(expires_at, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
                 seconds = max(0, int((expiry - now).total_seconds()))
                 item["keep_days_left"] = (seconds + 86399) // 86400
-                item["keep_expiry_label"] = f"{expiry.strftime('%B')} {expiry.day}, {expiry.year}"
+                item["keep_expiry"] = expiry
                 next_expiry = max(now, expiry) + timedelta(days=keep_days)
                 available_at = schedule.get("extension_available_at") if schedule else None
                 available = (datetime.strptime(available_at, "%Y-%m-%d %H:%M:%S").replace(
                     tzinfo=timezone.utc) if available_at else None)
                 item["keep_can_extend"] = not available or now >= available
-                item["keep_extension_available_label"] = (
-                    f"{available.strftime('%B')} {available.day}, {available.year}"
-                    if available and now < available else ""
-                )
+                item["keep_extension_available"] = available if available and now < available else None
             else:
                 item["keep_days_left"] = None
-                item["keep_expiry_label"] = None
+                item["keep_expiry"] = None
                 next_expiry = now + timedelta(days=keep_days)
                 item["keep_can_extend"] = False
-                item["keep_extension_available_label"] = ""
-            item["keep_next_temporary_label"] = (
-                f"{next_expiry.strftime('%B')} {next_expiry.day}, {next_expiry.year}"
-            )
+                item["keep_extension_available"] = None
+            item["keep_next_temporary"] = next_expiry
 
         collections.append({
             "id": collection_id,
@@ -3042,8 +3057,7 @@ def home():
         }
 
         .search-status { color: var(--muted); font-size: 12px; font-weight: 700; white-space: nowrap; }
-        .search-empty { margin-bottom: 34px; }
-        .card[hidden], section[hidden], .search-empty[hidden] { display: none; }
+        .card[hidden], section[hidden] { display: none; }
 
         section {
             scroll-margin-top: 84px;
@@ -3454,9 +3468,10 @@ def home():
             <div id="search-status" class="search-status" aria-live="polite"></div>
         </div>
         </div>
-        <div id="search-empty" class="empty search-empty" hidden>
-            No movies or shows match your search.
-        </div>
+        {% with empty_id='search-empty', empty_hidden=true, empty_title='Nothing made the cut',
+                empty_description='Try a different title or year.' %}
+            {% include 'shared_browse_empty.html' %}
+        {% endwith %}
         {% set empty_title = 'Nothing kept just yet' if is_kept_view else 'The coast is clear' %}
         {% set empty_description = 'Found a favorite in Leaving? Give it a Keep and it will have a home here.' if is_kept_view else 'No movies or shows are leaving right now. Enjoy what’s on the shelves.' %}
         {% set empty_hidden = collections|length > 0 %}
@@ -3498,9 +3513,10 @@ def home():
 
                             {% if is_kept_view %}
                             {% if item.keep_is_temporary %}
-                            <div class="days-left-badge keep-policy-badge"
-                                 aria-label="{{ item.keep_days_left }} {{ 'day' if item.keep_days_left == 1 else 'days' }} remaining. Expires {{ item.keep_expiry_label }}."
-                                 title="Expires {{ item.keep_expiry_label }}">
+                            <div class="days-left-badge keep-policy-badge" role="img"
+                                 data-keep-expiry="{{ item.keep_expiry.isoformat() }}"
+                                 aria-label="{{ item.keep_days_left }} {{ 'day' if item.keep_days_left == 1 else 'days' }} remaining. Expires {{ item.keep_expiry.strftime('%Y-%m-%d %H:%M UTC') }}."
+                                 title="Expires {{ item.keep_expiry.strftime('%Y-%m-%d %H:%M UTC') }}">
                                 {{ item.keep_days_left }} {{ 'day' if item.keep_days_left == 1 else 'days' }}
                             </div>
                             {% else %}
@@ -3533,10 +3549,10 @@ def home():
                                         data-collection-id="{{ collection.id }}"
                                         data-is-temporary="{{ 'true' if item.keep_is_temporary else 'false' }}"
                                         data-days-left="{{ item.keep_days_left if item.keep_is_temporary else '' }}"
-                                        data-expiry-label="{{ item.keep_expiry_label or '' }}"
-                                        data-next-temporary-label="{{ item.keep_next_temporary_label }}"
+                                        data-expiry="{{ item.keep_expiry.isoformat() if item.keep_expiry else '' }}"
+                                        data-next-temporary="{{ item.keep_next_temporary.isoformat() }}"
                                         data-can-extend="{{ 'true' if item.keep_can_extend else 'false' }}"
-                                        data-extension-available-label="{{ item.keep_extension_available_label }}"
+                                        data-extension-available="{{ item.keep_extension_available.isoformat() if item.keep_extension_available else '' }}"
                                         aria-haspopup="dialog" aria-controls="manage-keep-dialog">
                                     Manage Keep
                                 </button>
@@ -3645,6 +3661,7 @@ def home():
         const searchClear = document.getElementById("search-clear");
         const searchStatus = document.getElementById("search-status");
         const searchEmpty = document.getElementById("search-empty");
+        const searchEmptyDescription = searchEmpty.querySelector("[data-browse-empty-description]");
         const browseEmpty = document.getElementById("browse-empty");
         const browseEmptyTitle = browseEmpty.querySelector("[data-browse-empty-title]");
         const browseEmptyDescription = browseEmpty.querySelector("[data-browse-empty-description]");
@@ -3684,15 +3701,18 @@ def home():
                 totalMatches += sectionMatches;
             });
             if (sectionNav) sectionNav.hidden = sectionLinks.filter((link) => !link.hidden).length < 2;
-            searchEmpty.hidden = !query || totalMatches > 0;
+            const noMatches = query && totalMatches === 0;
+            if (noMatches) {
+                searchEmptyDescription.textContent = myKeeps
+                    ? "Try a different search or switch to All Keeps."
+                    : searchEmpty.dataset.description;
+            }
+            searchEmpty.hidden = !noMatches;
             browseEmpty.hidden = Boolean(query) || totalMatches > 0;
             browseEmptyTitle.textContent = myKeeps ? "Your favorites are waiting" : browseEmpty.dataset.title;
             browseEmptyDescription.textContent = myKeeps
                 ? "You haven’t kept any titles yet. Find a favorite in Leaving and give it a Keep."
                 : browseEmpty.dataset.description;
-            searchEmpty.textContent = myKeeps
-                ? (query ? "No titles in My Keeps match your search." : "You haven’t kept any titles yet.")
-                : "No movies or shows match your search.";
             searchStatus.textContent = filtering
                 ? `${totalMatches} ${totalMatches === 1 ? "title" : "titles"}${myKeeps ? " in My Keeps" : " found"}`
                 : "";
@@ -3913,7 +3933,7 @@ def current_account_session():
 
 
 # Change this only for a meaningful user-facing announcement, not every app version.
-ANNOUNCEMENT_VERSION = "library-storage-and-filters"
+ANNOUNCEMENT_VERSION = "keep-reminders-and-notifications"
 
 
 def announcement_seen(user_id):
@@ -4039,6 +4059,7 @@ def title_forecast(details, source, item_id, collection_id=None, arr_data=None, 
                 if schedule and schedule['expires_at']:
                     expiry = forecast.parse_date(schedule['expires_at'])
                     if expiry:
+                        result['expires_at'] = expiry
                         result['days'] = max(0, math.ceil((expiry - datetime.now(timezone.utc)).total_seconds() / 86400))
                 else:
                     result['days'] = '∞'
@@ -4500,14 +4521,17 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None):
             # and provider identity with the viewer credential on every read.
             hint = access.item_key(service, library['library_key'], item) if access is not None else None
             size = library_bytes(service, item)
-            added = leaving_forecast.parse_date(item.get('added'))
+            added = item.get('added')
+            if not is_calendar_date(added):
+                instant = ui_instant(added)
+                added = instant.isoformat() if instant else ''
             grouped[library["library_key"]].append({
                 "plex_id": hint,
                 "id": item["id"], "title": item.get("title") or "Untitled",
                 "year": item.get("year") or "", "service": service,
                 "library_key": library["library_key"],
                 "size": human_size(size) if size is not None else 'Size unavailable',
-                "bytes": size, "added": added.date().isoformat() if added else '',
+                "bytes": size, "added": added,
                 "requested": bool(requested and external_id and (kind, external_id) in requested),
                 "status_unavailable": status_unavailable or ambiguous,
                 "episode_count": stats.get("episodeFileCount") if service == "sonarr" else None,
@@ -5223,7 +5247,7 @@ def email_preferences_page():
             except ValueError:
                 selected = set()
                 error = 'Invalid collection preference.'
-            allowed_events = notifications.EVENTS if actor.owner else notifications.MEDIA_EVENTS
+            allowed_events = notifications.EVENTS if actor.owner else notifications.PERSONAL_EVENTS
             if requested_theme not in ('system', 'light', 'dark'):
                 error = 'Choose System, Light, or Dark appearance.'
             elif not chosen_events.issubset(allowed_events):
@@ -5232,7 +5256,7 @@ def email_preferences_page():
                 error = 'Your Keep account does not have an email address. Ask the owner to add one.'
             elif receive_email and not chosen_events:
                 error = 'Select at least one event or turn off email notifications.'
-            elif receive_email and chosen_events & notifications.MEDIA_EVENTS and not selected:
+            elif receive_email and chosen_events & notifications.PERSONAL_EVENTS and not selected:
                 error = 'Select at least one collection or turn off email delivery.'
             elif not selected.issubset(choices):
                 error = 'Invalid collection preference.'
@@ -5751,8 +5775,8 @@ def settings_connections():
                 thresholds = leaving_forecast.tautulli_thresholds(connection_value)
                 notice = f"Tautulli connected. Watched thresholds: movies {thresholds['movie']}%, TV {thresholds['tv']}%."
             elif action == "refresh-seerr":
-                snapshot = seerr_store().refresh(connection_value)
-                notice = f"Attribution refreshed: {len(snapshot['requests'])} requests and {len(snapshot['users'])} accounts. Deletion permissions are unchanged."
+                seerr_store().refresh(connection_value)
+                notice = "Refreshed Seerr request history."
                 log_activity('seerr-refreshed', 'Owner refreshed read-only requester attribution')
             elif action == "smtp":
                 test_smtp_connection()
@@ -5794,7 +5818,7 @@ def settings_connections():
             mapping_error = action in ('map-radarr', 'map-sonarr')
             notice = ("Library mapping wasn’t saved. Review the current folders and Plex libraries, then try again."
                       if mapping_error else
-                      "Seerr request history could not be imported. Its response was incomplete, changed during refresh, or exceeded import limits. Try Refresh attribution again; any previous snapshot has been preserved."
+                      "Seerr request history could not be imported. Any previous history is preserved. Try again in Jobs."
                       if action == 'refresh-seerr' else
                       connection_failure_message(checked_service, exc)
                       if checked_service else
@@ -5807,6 +5831,8 @@ def settings_connections():
             notice = connection_failure_message(checked_service or 'email', exc)
         if checked_service:
             connection_settings.record_check(checked_service, check_fingerprint, not error)
+        if action == 'refresh-seerr' and request.form.get('return_jobs'):
+            return jobs_action_response(notice, 400 if error else 200)
     if error and request.form.get('action') in ('maintainerr', 'discover-collections', 'collections'):
         collection_error = True
         collection_diagnostic = notice
@@ -5829,7 +5855,7 @@ def settings_connections():
     response = app.make_response(render_template("connections.html", mapping_editors=mapping_editors, fields=fields,
         url_parts={name: split_service_url(name, connection_value(name)) for name in SERVICE_URL_PORTS},
         open_services=([action[4:]] if request.method=='POST' and action in ('map-radarr','map-sonarr') else connection_open_services(request.form, request.form.get('action'))),
-        seerr_review=seerr_review(),
+        seerr_warning=seerr_history_warning(),
         automatic_states=connection_settings.automatic_states(connection_value),
         notice=notice, error=error, csrf_token=get_csrf_token(), setup_pending=onboarding.pending(),
         discovered=discovered, collection_error=collection_error,
@@ -5851,16 +5877,13 @@ def seerr_profiles():
             "SELECT plex_id,auth_type,display_name,plex_username FROM user_profiles ORDER BY display_name")]
 
 
-def seerr_review():
-    store = seerr_store()
-    snapshot = store.read(connection_value)
-    profiles = seerr_profiles()
-    identities = store.identities(connection_value, snapshot, profiles)
-    links = {str(profile['plex_id']): key for key, profile in identities.items()}
-    return {**snapshot, 'profiles': profiles, 'links': links,
-            'scope': seerr.namespace(connection_value),
-            'linked_count': len(identities),
-            'stamp': datetime.fromtimestamp(snapshot['updated'], timezone.utc).strftime('%Y-%m-%d %H:%M UTC') if snapshot['updated'] else 'Not refreshed'}
+def seerr_history_warning():
+    if not connection_settings.configured('seerr', connection_value):
+        return None
+    return {
+        'failed': 'Keep couldn’t refresh Seerr request history.',
+        'stale': 'Seerr request history is out of date.',
+    }.get(seerr_store().refresh_problem(connection_value))
 
 
 @app.post("/settings/connections/reveal")
@@ -5933,6 +5956,12 @@ def settings_jobs():
     snapshot = jobs_snapshot()
     if not connection_settings.configured('seerr',connection_value):
         snapshot = dict(snapshot,jobs=[j for j in snapshot['jobs'] if not j['id'].startswith('seerr-')])
+    elif not snapshot['worker']['available']:
+        # Web-only installations can still refresh directly without queueing a job.
+        for job in snapshot['jobs']:
+            if job['id'] == 'seerr-history' and not job['queued'] and job['status'] not in ('running', 'disabled'):
+                job['manual_refresh'] = True
+                job['action_reason'] = 'The worker is offline. You can refresh history here.'
     if request.args.get('format') == 'json':
         response = jsonify(dict(snapshot, review_jobs=owner_review_summary().jobs))
     else:
@@ -6228,6 +6257,15 @@ def activity_history(db, users):
             continue
         event['actor_name'], event['description'] = display(
             event['action'], event['actor_id'], event['actor_name'], event['description'])
+        # Existing API key events store the expiry as the final field of the audit text.
+        if event['action'] in ('api-key-create', 'api-key-rotate'):
+            prefix, _, expiry = event['description'].rpartition('; expires ')
+            if '; scopes: ' in prefix:
+                try:
+                    event['key_expiry'] = datetime.strptime(expiry, '%d %b %Y, %H:%M UTC').replace(tzinfo=timezone.utc)
+                    event['description'] = prefix + '; expires '
+                except ValueError:
+                    pass  # Keep unrecognized historical descriptions intact.
         if event['action'] in ('media-delete-unconfirmed', 'season-delete-unconfirmed'):
             event['deletion_pending'] = not db.execute(
                 'SELECT 1 FROM reviewed_deletions WHERE activity_id=?', (event['id'],)).fetchone()
@@ -6307,12 +6345,8 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
             activity["when"] = relative_timestamp(activity["occurred_at"])
         else:
             # Match the creation time used to sort and paginate this timeline.
-            try:
-                created = datetime.fromtimestamp(activity['stamp'], timezone.utc)
-                activity['created_utc'] = created.strftime('%Y-%m-%d %H:%M UTC')
-                activity['relative'] = relative_timestamp(created.strftime('%Y-%m-%d %H:%M:%S'))
-            except (TypeError, ValueError, OverflowError, OSError):
-                activity['relative'] = activity['when']
+            created = ui_instant(activity['stamp'])
+            activity['relative'] = relative_timestamp(created) if created else activity['when']
     if section == 'activity' and request.headers.get('X-Keep-History') == 'activity':
         return render_template('activity_history.html', csrf_token=get_csrf_token(),
                                **activity_context), 200, {'Cache-Control': 'no-store'}
@@ -6518,6 +6552,7 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
         </form>
     </section>
     <section class="panel admin-card-list">
+        {% from 'shared_time.html' import local_time %}
         {% for user in users %}
         {% set user_name = user.display_name or user.plex_username or "Local user" %}
         <article class="user-card" data-filters="{{ user.auth_type }} {{ user.status }}{% if user.account_review %} review{% endif %}{% if user.expired %} expired{% endif %}">
@@ -6534,9 +6569,9 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
             {% if can_convert %}<div data-plex-editor{% if converting %} hidden{% endif %}>{% endif %}
             <div class="account-meta">
                 {% if user.auth_type == "plex" and user.plex_username %}<span>Plex username: {{ user.plex_username }}</span>{% endif %}
-                <span>Last sign-in: {{ user.last_seen_label }}</span>
-                {% if user.auth_type == "plex" %}<span>Plex access checked: {{ user.plex_checked_label }}</span>{% endif %}
-                {% if user.auth_type == "local" and user.status == "pending" %}<span>{{ user.invite_label }}</span>{% endif %}
+                <span>Last sign-in: {{ local_time(user.last_seen_at, label=user.last_seen_label) }}</span>
+                {% if user.auth_type == "plex" %}<span>Plex access checked: {{ local_time(user.plex_checked_at, label=user.plex_checked_label) }}</span>{% endif %}
+                {% if user.auth_type == "local" and user.status == "pending" %}<span>{{ local_time(user.invite_expires_at, label=user.invite_label) }}</span>{% endif %}
             </div>
             {% if user.conflict and not user.conflict.ignored %}
                 {% include 'account_conversion.html' %}
@@ -6681,7 +6716,7 @@ def save_local_requester(db, store, uid):
         snapshot = store.read(connection_value)
         match = next((u for u in snapshot['users'] if str(u['id']) == selected), None)
         if snapshot['state'] != 'current' or not match:
-            raise RequesterError('Refresh Seerr in Connections before linking this account.')
+            raise RequesterError('Refresh Seerr request history in Jobs before linking this account.')
         if db.execute("SELECT 1 FROM user_profiles WHERE auth_type='plex' AND plex_id=?",
                       (match['plex_id'],)).fetchone() or db.execute(
                 "SELECT 1 FROM seerr_links WHERE scope=? AND seerr_id=?", (scope, match['id'])).fetchone():
@@ -7412,9 +7447,9 @@ def _background_maintenance_once(state):
                 result_fn=lambda count: ('success', f'Queued {count} reminders'))
             state['reminder_scan'] = time.monotonic()
             if queued:
-                app.logger.warning("Queued %s seven-day catch-up reminders", queued)
+                app.logger.warning("Queued %s catch-up reminders", queued)
         except Exception:
-            app.logger.error("Seven-day reminder scan failed; retrying in 30 seconds")
+            app.logger.error("Reminder scan failed; retrying in 30 seconds")
     run_maintenance_job(jobs, 'reminder-reconcile', reconcile_reminder_queue)
     removed = run_maintenance_job(jobs, 'queue-cleanup', prune_notification_queue,
         result_fn=lambda count: ('success', f'Removed {count} titles'))
@@ -7570,7 +7605,7 @@ def maintainerr_webhook():
     return {"status": "queued", "items": len(ids)}, 200
 
 
-def digest_collection_items(collection_id):
+def digest_collection_items(collection_id, *, kept=None):
     # Rule runs can add more than the first 100 titles returned by Maintainerr.
     def pages(category):
         result = []
@@ -7592,7 +7627,9 @@ def digest_collection_items(collection_id):
             if len(items) < 100:
                 return result
             page += 1
-    excluded = {str(item.get("mediaServerId")) for item in pages("exclusions")}
+    excluded = {str(item.get("mediaServerId")): item for item in pages("exclusions")}
+    if kept is not None:
+        kept.update(excluded)
     return {str(item.get("mediaServerId")): item for item in pages("media")
             if str(item.get("mediaServerId")) not in excluded}
 
@@ -7662,22 +7699,83 @@ def reconcile_reminder_queue():
                 db.execute("DELETE FROM notification_queue WHERE id = ?", (row["id"],))
 
 
+def keep_notification_item(cid, label, row, exclusion):
+    media = exclusion.get('mediaData') or {}
+    year = media.get('year')
+    return dict(collection_id=cid, media_id=row['media_id'], expires_at=row['expires_at'],
+                poster_url=discord_webhook.poster(exclusion.get('image_path')), poster_id=exclusion.get('mediaServerId'),
+                collection=' '.join(label.split())[:100],
+                title=' '.join(str(media.get('title') or f"Plex item {row['media_id']}").split())[:160],
+                year=year if type(year) is int and 1800 <= year <= 9999 else None)
+
+
+def keep_alert_targets(kind, enabled):
+    return {(t.provider, t.id): t for t in notification_runtime().destinations()
+            if t.provider in enabled and kind in t.events}
+
+
+def keep_alert_recipients(targets, cid, row):
+    owner = str(owner_id())
+    email = (row['email'] or '').strip().casefold()
+    for key, account in [(('email', email), row['user_id']), (('pushover', owner), owner)]:
+        target = targets.get(key)
+        if target and cid in target.collections:
+            yield target, account
+    for target in targets.values():
+        if target.provider in notifications.CHANNEL_TABLES and target.owner_id == owner and cid in target.collections:
+            yield target, owner
+
+
+def upcoming_keep_reminders(now, enabled):
+    """Match temporary Keeps to the keeper's email and the owner's push settings."""
+    start = datetime.fromtimestamp(now, timezone.utc)
+    with closing(attribution_db()) as db:
+        rows = db.execute("""SELECT s.*, a.user_id, u.email FROM keep_schedules s
+            LEFT JOIN keep_attribution a USING(collection_id, media_id)
+            LEFT JOIN user_profiles u ON u.plex_id=a.user_id
+            WHERE s.expires_at > ? AND s.expires_at <= ?""",
+            (db_timestamp(start), db_timestamp(start + timedelta(days=3)))).fetchall()
+    if not rows:
+        return {}
+    targets = keep_alert_targets(notifications.KEEP_EXPIRING, enabled)
+    pending = {}
+    for row in rows:
+        if not row['collection_id'].isdecimal():
+            continue
+        cid = int(row['collection_id'])
+        for target, account in keep_alert_recipients(targets, cid, row):
+            pending.setdefault(cid, []).append((row, target, account))
+    return pending
+
+
 def queue_due_reminders(now=None):
-    """Catch up active, unprotected titles with at most seven days remaining.
+    """Catch up seven-day Leaving reminders and three-day temporary Keep alerts.
 
     Only queues notifications; recipient preferences and batching safeguards
     still apply. Dates, retention and collection membership must be known.
     """
-    if not notification_enabled_providers():
+    enabled = notification_enabled_providers()
+    if not enabled:
         return 0
     now = time.time() if now is None else now
     reconcile_reminder_queue()
+    upcoming = upcoming_keep_reminders(now, enabled)
+    reminders = []
     candidates = []
-    for cid in get_collections():
+    for cid, label in get_collections().items():
         retention = get_collection_delete_after_days(cid)
         if isinstance(retention, bool) or not isinstance(retention, (int, float)) or not math.isfinite(retention) or retention <= 0:
             raise ValueError("Reminder scan needs a valid collection retention")
-        for media_id, item in digest_collection_items(cid).items():
+        if cid in upcoming:
+            kept = {}
+            active = digest_collection_items(cid, kept=kept)
+            for row, target, account in upcoming[cid]:
+                if row['media_id'] in kept:
+                    item = keep_notification_item(cid, label, row, kept[row['media_id']])
+                    reminders.append((target, account, item))
+        else:
+            active = digest_collection_items(cid)
+        for media_id, item in active.items():
             episode = reminder_episode(item)
             if episode is None:
                 continue
@@ -7688,6 +7786,8 @@ def queue_due_reminders(now=None):
     queued = 0
     with closing(attribution_db()) as db, db:
         db.execute("BEGIN IMMEDIATE")
+        for target, account, item in reminders:
+            queued += notifications.Store.queue_expiry(db, notifications.KEEP_EXPIRING, target, account, item, now)
         for cid, media_id, episode in candidates:
             if db.execute("""SELECT 1 FROM notification_reminders
                 WHERE collection_id = ? AND media_id = ? AND episode = ?""",
@@ -7730,6 +7830,7 @@ def resolve_digest(events):
                 "title": media.get("title") or f"Plex item {event['media_id']}",
                 "year": media.get("year"),
                 "poster_url": item.get("image_path") or "",
+                "poster_id": item.get("mediaServerId"),
                 "days": calculate_days_left(add_date, retention),
                 "removal_date": calculate_removal_date(add_date, retention),
                 "urgent": urgent,
@@ -7752,6 +7853,7 @@ def fresh_notification_call(callback, *args):
 def notification_runtime():
     return notifications_app.Runtime(notifications_app.Helpers(
         store=lambda: notification_store(), settings=lambda: notification_settings_store(),
+        poster=lambda media_id: fresh_notification_call(lambda: get_kept_item_poster(media_id, timeout=2)),
         collections=lambda: fresh_notification_call(get_collections),
         email_preferences=lambda: get_recipient_delivery_preferences(),
         email_enabled=lambda: fresh_notification_call(email_enabled),
@@ -7802,6 +7904,17 @@ def update_digest_worker_heartbeat(now=None):
     os.utime(DIGEST_WORKER_HEARTBEAT_PATH, (timestamp, timestamp))
 
 
+def queue_expired_keep(db, targets, cid, label, row, exclusion, now):
+    try:
+        item = keep_notification_item(cid, label, row, exclusion)
+        for target, account in keep_alert_recipients(targets, cid, row):
+            notifications.Store.queue_expiry(db, notifications.KEEP_EXPIRED, target,
+                                             account, item, now.timestamp())
+    except Exception:
+        # An alert cannot roll back a successful release in Maintainerr.
+        app.logger.error('Could not queue Keep expiration notification')
+
+
 def expire_due_keeps(now=None):
     """Release due exclusions, retaining local state whenever Maintainerr fails."""
     migrate_existing_keep_schedules()
@@ -7815,6 +7928,14 @@ def expire_due_keeps(now=None):
     missing = 0
     failed = 0
     configured = get_collections()
+    targets = {}
+    if due:
+        try:
+            enabled = notification_enabled_providers()
+            if enabled:
+                targets = keep_alert_targets(notifications.KEEP_EXPIRED, enabled)
+        except Exception:
+            app.logger.error('Could not load Keep expiration preferences')
     for collection_id in sorted({row["collection_id"] for row in due}):
         try:
             numeric_collection_id = int(collection_id)
@@ -7839,9 +7960,11 @@ def expire_due_keeps(now=None):
                     # collection response was being read. Check under the same
                     # lock held by every user protection change.
                     with closing(attribution_db()) as db:
-                        still_due = db.execute("""SELECT 1 FROM keep_schedules
-                            WHERE collection_id = ? AND media_id = ?
-                            AND expires_at IS NOT NULL AND expires_at <= ?""",
+                        still_due = db.execute("""SELECT s.media_id, s.expires_at, a.user_id, u.email
+                            FROM keep_schedules s LEFT JOIN keep_attribution a USING(collection_id, media_id)
+                            LEFT JOIN user_profiles u ON u.plex_id=a.user_id
+                            WHERE s.collection_id = ? AND s.media_id = ?
+                            AND s.expires_at IS NOT NULL AND s.expires_at <= ?""",
                             (collection_id, row["media_id"], db_timestamp(now))).fetchone()
                     if not still_due:
                         continue
@@ -7863,6 +7986,9 @@ def expire_due_keeps(now=None):
                         missing += 1
 
                     with closing(attribution_db()) as db, db:
+                        if exclusion is not None and targets:
+                            queue_expired_keep(db, targets, numeric_collection_id, collection_label,
+                                               still_due, exclusion, now)
                         db.execute("DELETE FROM keep_schedules WHERE collection_id = ? AND media_id = ?",
                                    (collection_id, row["media_id"]))
                         db.execute("DELETE FROM keep_attribution WHERE collection_id = ? AND media_id = ?",

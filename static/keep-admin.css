@@ -68,6 +68,8 @@
 }
 .admin-ui .activity-row { padding-block:13px; }
 .admin-ui .activity-when { color:var(--muted); font-size:13px; }
+.admin-ui .activity-when summary { cursor:pointer; width:fit-content; padding-block:6px; margin-block:-6px; }
+.admin-ui .activity-when time { display:block; margin-top:4px; text-wrap:balance; }
 .admin-ui .activity-actor { font-weight:600; }
 .admin-ui .activity-tools { margin:0 0 18px; }
 .admin-ui .activity-tools .panel-head { align-items:center; flex-wrap:wrap; gap:12px; margin:0; }
@@ -120,7 +122,6 @@
   .admin-ui .summary { gap:16px; }
   .admin-ui .summary .stat { min-width:120px; }
   .admin-ui .summary .stat-value { font-size:18px; overflow-wrap:anywhere; }
-  .admin-ui .notification-panel { padding:16px; }
   .admin-ui .settings-panels > section { padding:16px; }
 }
 

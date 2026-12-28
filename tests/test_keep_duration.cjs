@@ -39,7 +39,7 @@ function fixture(fetcher = async () => ({ok:true,json:async()=>({})}), {duration
   const context={document,fetch:async(...args)=>{request=args;return fetcher(...args);},
     refreshCounts(){counts++;},showToast(...args){toast=args;},applyMediaSearch(){searches++;},
     setTimeout,window:{KeepUI:null,location:{reload(){}}}};
-  vm.runInNewContext(fs.readFileSync('static/keep-duration.js','utf8'),context);
+  vm.runInNewContext(fs.readFileSync('static/keep-time.js','utf8')+fs.readFileSync('static/keep-duration.js','utf8'),context);
   return {dialog,opener,temporary,indefinite,close,cancel,error,heading,card,
     request:()=>request,toast:()=>toast,counts:()=>counts,searches:()=>searches,document,classes};
 }
@@ -100,7 +100,7 @@ function directFixture({durationDays,fetcher=async()=>({ok:true,json:async()=>({
   const context={document,fetch:async(...args)=>{request=args;return fetcher(...args);},
     refreshCounts(){},showToast(message){toast=message;},applyMediaSearch(){},setTimeout,clearTimeout,
     window:{KeepUI:null,showToast(message){toast=message;},location:{reload(){}}}};
-  vm.runInNewContext(fs.readFileSync('static/keep-duration.js','utf8'),context);
+  vm.runInNewContext(fs.readFileSync('static/keep-time.js','utf8')+fs.readFileSync('static/keep-duration.js','utf8'),context);
   return {opener,card,request:()=>request,toast:()=>toast};
 }
 
@@ -136,8 +136,8 @@ function manageFixture({temporary=true, canExtend=true, durationDays, fetcher=as
   const card={querySelector:s=>s==='.title'?title:null};
   const opener=Object.assign(element(),{textContent:'Manage Keep',dataset:{
     mediaId:'42',collectionId:'1',isTemporary:String(temporary),daysLeft:temporary?'18':'',
-    expiryLabel:temporary?'September 28, 2026':'',nextTemporaryLabel:temporary?'October 28, 2026':'October 10, 2026',
-    canExtend:String(canExtend),extensionAvailableLabel:canExtend?'':'September 28, 2026'
+    expiry:temporary?'2026-09-28T12:00:00Z':'',nextTemporary:temporary?'2026-10-28T12:00:00Z':'2026-10-10T12:00:00Z',
+    canExtend:String(canExtend),extensionAvailable:canExtend?'':'2026-09-28T12:00:00Z'
   },closest:()=>card});
   const dialog=Object.assign(element(),{open:false,dataset:{csrf:'csrf'},
     querySelector:s=>({h2:heading,'.welcome-intro':description,'.welcome-close':close,'.keep-duration-cancel':cancel,'.welcome-error':error}[s]),
@@ -149,10 +149,13 @@ function manageFixture({temporary=true, canExtend=true, durationDays, fetcher=as
     getElementById:id=>id==='manage-keep-dialog'?dialog:null,
     querySelectorAll:s=>s==='.keep-manage-button'?[opener]:[]};
   let request,toast,replay,reloads=0;
-  const context={document,fetch:async(...args)=>{request=args;return fetcher(...args);},
+  const localIntl={DateTimeFormat:function(_,options){
+    return new Intl.DateTimeFormat('en-US',{...options,timeZone:'America/Chicago'});
+  }};
+  const context={document,Intl:localIntl,fetch:async(...args)=>{request=args;return fetcher(...args);},
     refreshCounts(){},showToast(...args){toast=args;},applyMediaSearch(){},
     setTimeout(fn){fn();},window:{KeepUI:null,KeepToastAfterReload(message){replay=message;},location:{reload(){reloads++;}}}};
-  vm.runInNewContext(fs.readFileSync('static/keep-duration.js','utf8'),context);
+  vm.runInNewContext(fs.readFileSync('static/keep-time.js','utf8')+fs.readFileSync('static/keep-duration.js','utf8'),context);
   return {dialog,opener,temporaryChoice,indefiniteChoice,temporaryTitle,temporaryDetail,
     indefiniteDetail,description,heading,close,cancel,error,document,classes,
     request:()=>request,toast:()=>toast,replay:()=>replay,reloads:()=>reloads};

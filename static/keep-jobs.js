@@ -1,6 +1,5 @@
 (() => {
   'use strict';
-  const format = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeStyle: 'short'});
   const rows = new Map(Array.from(document.querySelectorAll('[data-job-id]'), row => [row.dataset.jobId, row]));
   const feedback = document.getElementById('jobs-feedback');
   const dialog = document.getElementById('job-schedule-dialog');
@@ -37,8 +36,9 @@
     const date = new Date(element.dateTime);
     if (Number.isNaN(date.getTime())) return;
     if (element.hasAttribute('data-relative')) formatCountdown(element, date);
-    else text(element, format.format(date));
-    element.title = date.toLocaleString(undefined, {timeZoneName: 'short'});
+    else text(element, window.KeepTime.format(date, 'compact'));
+    element.title = window.KeepTime.format(date, 'exact');
+    if (element.hasAttribute('data-relative')) element.setAttribute('aria-description', element.title);
   }
   function updateTime(container, value, fallback, isRelative = false) {
     if (!container) return;
@@ -110,6 +110,8 @@
     const editable = row.dataset.editable === 'true', enhanced = row.dataset.scheduleEnhanced === 'true';
     const run = row.querySelector('[data-run-job] button');
     if (run) run.disabled = pending || busy || row.dataset.canRun !== 'true';
+    const refresh = row.querySelector('[data-refresh-seerr] button');
+    if (refresh) refresh.disabled = pending || busy;
     const edit = row.querySelector('[data-edit-job]');
     if (edit) { edit.disabled = pending || !editable; edit.hidden = !enhanced || !editable; }
     const fallback = row.querySelector('[data-schedule-fallback]');
@@ -146,6 +148,11 @@
     row.dataset.interval = job.interval == null ? '' : String(job.interval);
     row.dataset.status = job.status;
     row.dataset.lastAttempt = job.last_run || '';
+    const manual = row.querySelector('[data-refresh-seerr]');
+    if (manual) {
+      manual.hidden = !job.manual_refresh;
+      row.querySelector('[data-run-job]').hidden = Boolean(job.manual_refresh);
+    }
     updateStatus(row, job.status, job.label, needsReview);
     const result = row.querySelector('[data-job-result]');
     text(result, job.result);

@@ -1,5 +1,6 @@
 """Notification integration through Keep's real authenticated Flask routes."""
 from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 import json
 import os
@@ -171,7 +172,7 @@ class NotificationAppRoutesTests(TestCase):
         self.push()
         page = self.client.get('/settings/notifications').get_data(as_text=True)
         self.assertIn('Include my own Keep actions', page)
-        for event in notifications.KEEP_EVENTS | {notifications.INCLUDE_OWN}:
+        for event in notifications.KEEP_COLLECTION_EVENTS | {notifications.INCLUDE_OWN}:
             self.assertIn(f'value="{event}"', page)
             self.assertNotIn(f'value="{event}" checked', page)
         self.select_keep_events(*notifications.KEEP_EVENTS)
@@ -212,6 +213,184 @@ class NotificationAppRoutesTests(TestCase):
 
         self.assertEqual({r['event_kind'] for r in keep.notification_store().snapshot()},
                          notifications.KEEP_EVENTS)
+
+    deadline = datetime(2027, 1, 3, 18, tzinfo=timezone.utc)
+
+    def schedule(self, user='8', *, deadline=deadline, cid=None):
+        cid = str(cid or self.cid)
+        with closing(keep.attribution_db()) as db, db:
+            db.execute("""INSERT OR REPLACE INTO keep_attribution(collection_id,media_id,user_id,username)
+                VALUES (?, '42', ?, 'Viewer')""", (cid, user))
+            db.execute("""INSERT OR REPLACE INTO keep_schedules(collection_id,media_id,expires_at)
+                VALUES (?, '42', ?)""", (cid, keep.db_timestamp(deadline) if deadline else None))
+
+    def scan(self, seconds_left=3 * 86400, *, present=True):
+        def response(url, **kwargs):
+            result = Mock()
+            result.json.return_value = {'items': [self.item] if present and '/exclusions/' in url else []}
+            return result
+        with patch.object(keep.requests, 'get', side_effect=response), \
+                patch.object(keep, 'get_collection_delete_after_days', return_value=30):
+            return keep.queue_due_reminders(self.deadline.timestamp() - seconds_left)
+
+    def subscribe(self, user='8', event=notifications.KEEP_EXPIRING):
+        self.login(user)
+        response = self.post('/preferences', receive_email='1', email_event_present='1',
+            email_event=event, collection_id=str(self.cid))
+        self.assertEqual(response.status_code, 302)
+
+    def test_reminders_are_opt_in_scoped_and_deduplicated_per_channel(self):
+        self.install()
+        self.push()
+        self.schedule()
+        self.assertEqual(self.scan(), 0)
+        self.select_keep_events(notifications.KEEP_EXPIRING)
+        self.subscribe('7')
+        self.subscribe()
+        test_keep.grant_test_titles(self, '42')
+        self.schedule(cid=3)
+        self.assertEqual(self.scan(3 * 86400 + 1), 0)
+        self.assertEqual(self.scan(present=False), 0)
+        self.assertEqual(self.scan(), 2)
+        self.assertEqual(self.scan(3600), 0)
+        self.email_send.assert_not_called()
+        self.push_send.assert_not_called()
+        now = self.deadline.timestamp() - 3600
+        for _ in range(2):
+            keep.notification_runtime().process_operational(now=now)
+        self.email_send.assert_called_once()
+        recipients, subject, html, plain = self.email_send.call_args.args
+        self.assertEqual(recipients, ['viewer@example.com'])
+        self.assertEqual(subject, 'Keep: Protection expiring soon')
+        self.assertIn('Test Movie (2026)', html)
+        self.assertIn('Jan 03, 2027 at 18:00 UTC', plain)
+        self.push_send.assert_called_once()
+        self.assertEqual(self.push_send.call_args.kwargs['title'], subject)
+        self.assertIn('Test Movie (2026)', self.push_send.call_args.args[2])
+        self.assertEqual(self.scan(60), 0)
+        self.assertEqual({r['event_kind'] for r in keep.notification_store().snapshot()}, {notifications.KEEP_EXPIRING})
+
+    def test_personal_reminder_checks_title_access_and_original_keeper_before_sending(self):
+        self.subscribe()
+        self.subscribe('7')
+        self.schedule()
+        access = test_keep.grant_test_titles(self)
+        self.assertEqual(self.scan(1000), 1)
+        now = self.deadline.timestamp() - 900
+        keep.notification_runtime().process_operational(now=now)
+        self.assertEqual(self.query('SELECT state FROM notification_dispatches'), [('cancelled',)])
+        access.titles.add('42')
+        self.schedule(deadline=self.deadline + timedelta(days=1))
+        self.assertEqual(self.scan(500), 1)
+        self.schedule(user='7', deadline=self.deadline + timedelta(days=1))
+        keep.notification_runtime().process_operational(now=now+600)
+        self.email_send.assert_not_called()
+        self.push_send.assert_not_called()
+
+    def test_reminder_follows_renewal_and_cancels_after_protection_changes(self):
+        self.install()
+        self.push()
+        self.select_keep_events(notifications.KEEP_EXPIRING)
+        self.schedule('7')
+        self.assertEqual(self.scan(), 1)
+        self.schedule('7', deadline=self.deadline + timedelta(days=1))
+        now = self.deadline.timestamp() - 300
+        keep.notification_runtime().process_operational(now=now)
+        self.push_send.assert_not_called()
+        self.assertEqual(self.scan(240), 1)
+        keep.notification_runtime().process_operational(now=now+60)
+        self.push_send.assert_called_once()
+        self.assertIn('Jan 04', self.push_send.call_args.args[2])
+        self.schedule(deadline=self.deadline + timedelta(days=2))
+        self.assertEqual(self.scan(180), 1)
+        self.schedule(deadline=None)
+        self.assertEqual(self.scan(120), 0)
+        keep.notification_runtime().process_operational(now=now+240)
+        self.push_send.assert_called_once()
+        self.email_send.assert_not_called()
+
+    def test_pending_reminders_stop_on_opt_out_and_retry_stops_at_expiry(self):
+        self.install()
+        self.push()
+        self.select_keep_events(notifications.KEEP_EXPIRING)
+        self.subscribe()
+        test_keep.grant_test_titles(self, '42')
+        self.schedule()
+        self.assertEqual(self.scan(90), 2)
+        saved = self.post('/preferences', receive_email='1', email_event_present='1',
+            email_event=notifications.REMINDER, collection_id=str(self.cid))
+        self.assertEqual(saved.status_code, 302)
+        self.push_send.return_value = pushover.Result('retry', 'connect_failed')
+        keep.notification_runtime().process_operational(now=self.deadline.timestamp()-60)
+        self.assertEqual(self.query("SELECT provider, state FROM notification_dispatches"), [('pushover', 'retry')])
+        keep.notification_runtime().process_operational(now=self.deadline.timestamp())
+        self.assertEqual(self.query("SELECT state FROM notification_dispatches"), [('cancelled',)])
+        self.assertEqual(self.scan(0), 0)
+        self.push_send.assert_called_once()
+        self.email_send.assert_not_called()
+
+    def test_expired_email_is_independent_and_only_for_the_original_keeper(self):
+        self.subscribe('7', notifications.KEEP_EXPIRED)
+        self.subscribe('8', notifications.KEEP_EXPIRED)
+        test_keep.grant_test_titles(self, '42')
+        self.schedule()
+        self.schedule(cid=3)
+        self.assertEqual(self.scan(), 0)
+        with patch.object(keep, 'get_collection_exclusions', return_value={'items': [self.item]}), \
+                patch.object(keep, 'change_maintainerr_exclusion'):
+            self.assertEqual(keep.expire_due_keeps(self.deadline)['released'], 2)
+            self.assertEqual(keep.expire_due_keeps(self.deadline)['released'], 0)
+        self.assertEqual(self.query('SELECT * FROM keep_attribution'), [])
+        self.email_send.assert_not_called()
+        for _ in range(2):
+            keep.notification_runtime().process_operational(now=self.deadline.timestamp())
+        self.email_send.assert_called_once()
+        recipients, subject, html, plain = self.email_send.call_args.args
+        self.assertEqual(recipients, ['viewer@example.com'])
+        self.assertEqual(subject, 'Keep: Protection expired')
+        self.assertIn('Test Movie (2026)', html)
+        self.assertIn('ended automatically', plain)
+        self.push_send.assert_not_called()
+
+    def test_expired_email_checks_access_after_release_without_blocking_push(self):
+        self.install()
+        self.push()
+        self.select_keep_events(notifications.KEEP_EXPIRED)
+        self.subscribe('8', notifications.KEEP_EXPIRED)
+        self.schedule()
+        with patch.object(keep, 'get_collection_exclusions', return_value={'items': [self.item]}), \
+                patch.object(keep, 'change_maintainerr_exclusion'):
+            self.assertEqual(keep.expire_due_keeps(self.deadline)['released'], 1)
+        test_keep.grant_test_titles(self)
+        keep.notification_runtime().process_operational(now=self.deadline.timestamp())
+        self.assertEqual(dict(self.query('SELECT provider, state FROM notification_dispatches')),
+                         {'email': 'cancelled', 'pushover': 'accepted'})
+        self.email_send.assert_not_called()
+        self.push_send.assert_called_once()
+
+    def test_expired_push_only_after_successful_automatic_release(self):
+        self.install()
+        self.push()
+        self.select_keep_events(notifications.KEEP_EXPIRED)
+        self.schedule('7')
+        self.assertEqual(self.scan(), 0)
+        with patch.object(keep, 'get_collection_exclusions', return_value={'items': [self.item]}) as excluded, \
+                patch.object(keep, 'change_maintainerr_exclusion') as change:
+            change.side_effect = keep.requests.RequestException()
+            self.assertEqual(keep.expire_due_keeps(self.deadline)['failed'], 1)
+            self.assertEqual(self.query('SELECT kind FROM notification_operational_events'), [])
+            change.side_effect = None
+            self.assertEqual(keep.expire_due_keeps(self.deadline)['released'], 1)
+            self.schedule(deadline=self.deadline + timedelta(days=1))
+            excluded.return_value = {'items': []}
+            self.assertEqual(keep.expire_due_keeps(self.deadline + timedelta(days=1))['missing'], 1)
+        self.assertEqual(self.query('SELECT kind FROM notification_operational_events'), [('KEEP_EXPIRED',)])
+        keep.notification_runtime().process_operational(now=self.deadline.timestamp())
+        self.push_send.assert_called_once()
+        self.assertEqual(keep.notification_store().snapshot()[0]['event_kind'], notifications.KEEP_EXPIRED)
+        self.assertEqual(self.push_send.call_args.kwargs['title'], 'Keep: Protection expired')
+        self.assertIn('Test Movie (2026)', self.push_send.call_args.args[2])
+        self.email_send.assert_not_called()
 
     def test_keep_filter_alone_or_missing_collection_cannot_enable_push(self):
         self.install()
@@ -302,7 +481,12 @@ class NotificationAppRoutesTests(TestCase):
                     self.assertTrue(all('value' not in field for form in forms for field in form['fields'] if field.get('type') == 'password'))
                     self.assertEqual('value="JOB_FAILED"' in html, user_id == '7')
                     shown_events = {field.get('value') for field in channels[0]['fields'] if field.get('name') == 'email_event'}
-                    self.assertEqual(shown_events, notifications.EVENTS if user_id == '7' else notifications.MEDIA_EVENTS)
+                    self.assertEqual(shown_events, notifications.EVENTS if user_id == '7' else notifications.PERSONAL_EVENTS)
+                    self.assertIn('3-day Keep reminders', html)
+                    self.assertIn('My Keeps expired', html)
+                    for field in channels[0]['fields']:
+                        if field.get('value') in notifications.EXPIRY_EVENTS:
+                            self.assertNotIn('checked', field)
                     if 'fragment' in path:
                         self.assertNotIn('<html', html)
                     else:
@@ -425,7 +609,7 @@ class NotificationAppRoutesTests(TestCase):
         self.assertEqual(self.query("SELECT device FROM pushover_preferences WHERE user_id='7'"), [('phone',)])
         self.assertEqual(self.settings().email_event_preferences('owner@example.com')['events'], notifications.MEDIA_EVENTS)
 
-    def test_viewer_pushover_is_forbidden_and_only_media_events_can_be_selected(self):
+    def test_viewer_pushover_is_forbidden_and_only_personal_events_can_be_selected(self):
         self.install()
         self.push('8')
         self.login('8')
@@ -433,10 +617,10 @@ class NotificationAppRoutesTests(TestCase):
         response = self.post('/preferences?fragment=1', action='pushover', receive_pushover='1',
             pushover_collection_id=str(self.cid), pushover_event='JOB_FAILED')
         self.assertEqual(response.status_code, 403)
-        for events in ([], [notifications.ADDED], [notifications.REMINDER], sorted(notifications.OPERATIONAL_EVENTS), ['unknown']):
+        for events in ([], [notifications.ADDED], [notifications.REMINDER], [notifications.KEEP_EXPIRING], [notifications.KEEP_EXPIRED], sorted(notifications.OPERATIONAL_EVENTS), ['unknown']):
             response = self.post('/preferences?fragment=1', action='email', receive_email='1',
                 collection_id=str(self.cid), email_event_present='1', email_event=events)
-            if len(events)==1 and events[0] in notifications.MEDIA_EVENTS:
+            if len(events)==1 and events[0] in notifications.PERSONAL_EVENTS:
                 self.assertEqual(response.status_code,302)
                 self.assertEqual(self.settings().email_event_preferences('viewer@example.com')['events'],set(events))
             else:

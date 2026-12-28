@@ -6,6 +6,12 @@
   const keepDurationDays = validDurationDays(configuredDurationDays) ? configuredDurationDays : 30;
   const durationLabel = days => `${days} ${days === 1 ? 'day' : 'days'}`;
   const appliedDurationDays = result => validDurationDays(result?.durationDays) ? result.durationDays : keepDurationDays;
+  for (const badge of document.querySelectorAll('[data-keep-expiry]')) {
+    const expiry = window.KeepTime.format(badge.dataset.keepExpiry, 'exact');
+    if (!expiry) continue;
+    badge.title = `Expires ${expiry}`;
+    badge.setAttribute('aria-label', `${badge.textContent.trim()} remaining. ${badge.title}.`);
+  }
 
   function trapFocus(dialog, controls, isSubmitting) {
     dialog.addEventListener('keydown', event => {
@@ -185,12 +191,12 @@
       const days = Number(opener.dataset.daysLeft);
       heading.textContent = `Manage ${opener.closest('.card').querySelector('.title').textContent.trim()}`;
       description.textContent = isTemporary
-        ? `Currently protected for ${days} ${days === 1 ? 'day' : 'days'}, through ${opener.dataset.expiryLabel}. Choose a change below; selecting it applies immediately.`
+        ? `Currently protected for ${days} ${days === 1 ? 'day' : 'days'}, through ${window.KeepTime.format(opener.dataset.expiry, 'date')}. Choose a change below; selecting it applies immediately.`
         : 'Currently protected indefinitely. Choose a change below; selecting it applies immediately.';
       temporaryTitle.textContent = isTemporary ? `Extend by ${durationLabel(keepDurationDays)}` : `Switch to a ${keepDurationDays}-day keep`;
       temporaryDetail.textContent = isTemporary && !canExtend
-        ? `Available ${opener.dataset.extensionAvailableLabel}`
-        : `${isTemporary ? 'New expiration' : 'Expires'}: ${opener.dataset.nextTemporaryLabel}`;
+        ? `Available ${window.KeepTime.format(opener.dataset.extensionAvailable, 'date')}`
+        : `${isTemporary ? 'New expiration' : 'Expires'}: ${window.KeepTime.format(opener.dataset.nextTemporary, 'date')}`;
       if (indefiniteDetail) indefiniteDetail.textContent = isTemporary
           ? 'Protected until someone removes the keep'
           : 'Current protection';

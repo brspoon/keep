@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from contextlib import closing
 import copy
 from dataclasses import dataclass, field
+from datetime import datetime
 import hashlib
 from html import escape
 import math
@@ -17,7 +18,9 @@ import time
 from urllib.parse import urlsplit
 
 import background_jobs
+import discord_webhook
 import notifications
+from notification_settings import CHANNELS
 import pushover
 
 
@@ -50,6 +53,7 @@ class Helpers:
     filter_email_items: object = None
     email_generation: object = None
     email_watermark: object = None
+    poster: object = None
 
 
 @dataclass(frozen=True)
@@ -109,6 +113,8 @@ def recorded_connections(path):
 class Runtime:
     def __init__(self, helpers):
         self.helpers = helpers
+        self._posters = {}
+        self._artwork_deadline = None
 
     def enabled_providers(self):
         providers = {'email'} if self.helpers.email_enabled() else set()
@@ -119,6 +125,7 @@ class Runtime:
             ready = False
         if ready:
             providers.add('pushover')
+        providers.update(self.helpers.settings().enabled_channels())
         return providers
 
     def _emails(self, collections):
@@ -161,7 +168,23 @@ class Runtime:
             push = self.helpers.settings().destinations(available_collections=collections)
         except ValueError:
             push = []
-        return email + list(push)
+        return email + list(push) + self.helpers.settings().channel_destinations(collections)
+
+    def _poster(self, item):
+        image = discord_webhook.poster(item.get('poster_url'))
+        media_id = str(item.get('poster_id') or '')
+        if image or not self.helpers.poster or not media_id.isdecimal() or len(media_id) > 19:
+            return image
+        # Share lookups across channels in this worker pass. Stop starting new
+        # requests if the optional artwork service is slow.
+        if self._artwork_deadline is None:
+            self._artwork_deadline = time.monotonic() + 4
+        if media_id not in self._posters and time.monotonic() < self._artwork_deadline:
+            try:
+                self._posters[media_id] = discord_webhook.poster(self.helpers.poster(media_id))
+            except Exception:
+                self._posters[media_id] = ''
+        return self._posters.get(media_id, '')
 
     def _url(self):
         return _link(self.helpers.value('KEEP_URL'))
@@ -193,14 +216,39 @@ class Runtime:
                 return Message('', '', url=url, items=originals, media=True)
             subject, html, text = self.helpers.build_email(list(filtered), url)
             return Message(subject, text, html, url, originals, True, tuple(copy.deepcopy(filtered)))
+        if target.provider in CHANNELS:
+            return CHANNELS[target.provider].digest(items, url, artwork=self._poster)
         return Message('Keep', pushover.digest_message(items), url=url if len(url) <= 512 else '')
 
     def render_event(self, target, event):
         kind = event['kind']
-        if kind in notifications.KEEP_EVENTS:
+        if kind in notifications.EXPIRY_EVENTS:
+            if kind not in target.events or event['collection_id'] not in target.collections:
+                return None
+            if target.provider == 'email':
+                if self.helpers.filter_email_items is None or not self._email_items(target, [event]):
+                    return None
+            elif target.provider not in ('pushover', *CHANNELS) or not target.owner_verified:
+                return None
+            title = event['title'] + (f" ({event['year']})" if event['year'] else '')
+            collection = event['collection'].removesuffix(' Leaving Plex Soon')
+            if kind == notifications.KEEP_EXPIRING:
+                subject = 'Protection expiring soon'
+                deadline = datetime.fromisoformat(event['expires_at']).strftime('%b %d, %Y at %H:%M UTC')
+                text = f'Protection for {title} in {collection} expires on {deadline}. Open Kept to review it.'
+            else:
+                subject = 'Protection expired'
+                text = f'Temporary protection for {title} in {collection} ended automatically.'
+            if target.provider == 'pushover':
+                subject = 'Keep: ' + subject
+        elif kind in notifications.KEEP_EVENTS:
             if not notifications.Store.allows_keep(target, kind, event):
                 raise ValueError('Keep notification preferences changed')
             actor, title, days = event['actor'], event['title'], event['days']
+            if target.provider in CHANNELS:
+                if not target.include_names:
+                    actor = 'Someone'
+                event = dict(event, collection=event['collection'].removesuffix(' Leaving Plex Soon'))
             duration = f"{days} {'day' if days == 1 else 'days'}"
             subject = 'Keep: ' + notifications.KEEP_LABELS[kind]
             text = {
@@ -227,6 +275,24 @@ class Runtime:
         else:
             raise ValueError('Invalid recorded notification event')
         url = self._url()
+        if kind == notifications.KEEP_EXPIRING and url:
+            url = url.rstrip('/') + '/kept'
+        if target.provider in CHANNELS:
+            path = ''
+            if kind in notifications.KEEP_EVENTS and kind != 'KEEP_REMOVED':
+                path = '/kept'
+            elif kind == 'UPDATE_AVAILABLE':
+                path = '/settings/about'
+            elif kind.startswith('CONNECTION_'):
+                path = '/settings/notifications' if event['entity'] in ('email', 'pushover') else '/settings/connections'
+            elif kind.startswith('JOB_'):
+                path = '/settings/jobs'
+                subject = 'Keep job recovered' if restored else 'Keep job failed'
+                text = f'{label} · Open Jobs for details.'
+            if url and path:
+                url = url.rstrip('/') + path
+            image = self._poster(event) if CHANNELS[target.provider].ARTWORK else ''
+            return CHANNELS[target.provider].notice(subject, text.replace('\n', ' · '), url, image, kind=kind)
         if target.provider == 'email' and self.helpers.build_event_email is not None:
             subject, html, text = self.helpers.build_event_email(subject, text, url)
             return Message(subject, text, html, url)
@@ -276,6 +342,11 @@ class Runtime:
         if target.provider not in self.enabled_providers():
             return notifications.Outcome('cancelled', 'preferences_changed')
         collections = frozenset(self.helpers.collections())
+        if target.provider in CHANNELS:
+            endpoint = self.helpers.settings().channel_endpoint(target, collections)
+            if endpoint is None:
+                return notifications.Outcome('cancelled', 'preferences_changed')
+            return CHANNELS[target.provider].send(endpoint, message)
         credentials = self.helpers.settings().sending_credentials(target, available_collections=collections)
         if credentials is None:
             return notifications.Outcome('cancelled', 'preferences_changed')

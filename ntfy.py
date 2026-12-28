@@ -1,0 +1,103 @@
+"""Publish one notification to one saved ntfy topic."""
+from dataclasses import dataclass
+import re
+from urllib.parse import urlsplit
+
+import pushover
+
+from notifications import Outcome, post_json, safe_link, server_origin
+
+
+DEFAULT_SERVER = 'https://ntfy.sh'
+RESERVED = {'docs', 'static', 'file', 'app', 'metrics', 'account', 'settings', 'signup', 'login', 'v1'}
+
+
+TITLE = 'ntfy'
+UNIT = 'topic'
+DESCRIPTION = 'Push alerts for ntfy.sh or your own server.'
+ARTWORK = False
+PUBLIC_COLUMNS = ",server,priority,token != '' AS has_token"
+
+
+def configure(form, previous):
+    server = server_url(form.get('server', '').strip())
+    topic = form.get('topic', '').strip()
+    token = form.get('token', '').strip()
+    clear = form.get('clear_token') == '1'
+    if clear and token:
+        raise ValueError('Choose whether to replace or remove the token.')
+    if previous:
+        if server != previous['server'] and (not topic or (previous['token'] and not token and not clear)):
+            raise ValueError('For a new server, enter the topic again and replace or remove any saved token.')
+        topic = topic or previous['topic']
+        if not token and not clear:
+            token = previous['token']
+    priority = form.get('priority', '3')
+    if priority not in ('1', '2', '3', '4', '5'):
+        raise ValueError('Choose a priority for this topic.')
+    fields = dict(server=server, topic=topic, token=token, priority=int(priority))
+    Endpoint(**fields).validate()
+    return fields, ('server', 'topic', 'token')
+
+
+def endpoint(row):
+    return Endpoint(row['server'], row['topic'], row['token'], row['priority'])
+
+
+def server_url(value):
+    origin = server_origin(value)
+    if urlsplit(origin).hostname == 'ntfy.sh' and origin.startswith('http://'):
+        raise ValueError('Use HTTPS for ntfy.sh.')
+    return origin
+
+
+@dataclass(frozen=True, repr=False)
+class Endpoint:
+    server: str
+    topic: str
+    token: str
+    priority: int
+
+    def validate(self):
+        if server_url(self.server) != self.server:
+            raise ValueError('Check the ntfy server URL.')
+        if self.topic in RESERVED or not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', self.topic):
+            raise ValueError('Choose a non-reserved topic with up to 64 letters, numbers, dashes or underscores.')
+        if self.token and not self.server.startswith('https://'):
+            raise ValueError('Use HTTPS to send an access token.')
+        if self.token and (len(self.token) > 512 or not re.fullmatch(r'[A-Za-z0-9._~+/-]+=*', self.token)):
+            raise ValueError('Check the ntfy access token.')
+        if type(self.priority) is not int or not 1 <= self.priority <= 5:
+            raise ValueError('Choose a priority for this topic.')
+
+
+def digest(items, url, *, artwork=None):
+    return notice('Keep · Leaving', pushover.digest_message(items), url)
+
+
+def notice(title, text, url='', image='', *, kind='test'):
+    # ntfy limits message bytes, not characters. Keep one receipt per dispatch.
+    if len(text.encode()) > 4096:
+        text = text.encode()[:4093].decode('utf-8', errors='ignore') + '…'
+    result = {'title': title, 'message': text}
+    if link := safe_link(url):
+        result['click'] = link
+    return result
+
+
+def send(endpoint, message):
+    """Only a matching publish receipt confirms acceptance. Never replay uncertain sends."""
+    try:
+        endpoint.validate()
+    except ValueError:
+        return Outcome('rejected', 'configuration')
+    headers = {}
+    if endpoint.token:
+        headers['Authorization'] = 'Bearer ' + endpoint.token
+    payload = dict(message, topic=endpoint.topic, priority=endpoint.priority)
+
+    def accepted(receipt):
+        return (receipt.get('event') == 'message' and receipt.get('topic') == endpoint.topic
+                and isinstance(receipt.get('id'), str) and bool(receipt['id']))
+
+    return post_json(endpoint.server + '/', payload, accepted, headers=headers)

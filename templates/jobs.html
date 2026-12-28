@@ -15,6 +15,14 @@
 <body class="admin-ui jobs-ui">
 <a class="skip-link" href="#main-content">Skip to content</a>
 {% include 'shared_header.html' %}
+{% macro job_time(value, fallback, relative=false) -%}
+  {%- set instant = value|ui_instant -%}
+  {%- if instant -%}
+    <time datetime="{{ instant.isoformat() }}"{% if relative %} data-relative{% endif %}>{{ instant.strftime('%Y-%m-%d %H:%M UTC') }}</time>
+  {%- else -%}
+    {{ fallback }}
+  {%- endif -%}
+{%- endmacro %}
 <main class="page" id="main-content" tabindex="-1">
 <div class="page-heading"><h2>Jobs</h2><p class="subtitle">Run scheduled tasks and choose how often they check for work.</p></div>
 {% include 'shared_admin_tabs.html' %}
@@ -49,14 +57,22 @@
       <span class="visually-hidden" data-job-announcement role="status" aria-live="polite" aria-atomic="true"></span>
     </div>
     <dl class="job-details">
-      <div><dt>Last run</dt><dd><span data-last-run>{% if job.last_run %}<time datetime="{{ job.last_run }}">{{ job.last_run }}</time>{% else %}Not run yet{% endif %}</span><small data-job-duration {% if not job.duration %}hidden{% endif %}>{{ job.duration or '' }}</small></dd></div>
-      <div><dt>Next run</dt><dd data-next-run>{% if job.next_run %}<time datetime="{{ job.next_run }}" data-relative>{{ job.next_run }}</time>{% else %}—{% endif %}</dd></div>
+      <div><dt>Last run</dt><dd><span data-last-run>{{ job_time(job.last_run, 'Not run yet') }}</span><small data-job-duration {% if not job.duration %}hidden{% endif %}>{{ job.duration or '' }}</small></dd></div>
+      <div><dt>Next run</dt><dd data-next-run>{{ job_time(job.next_run, '—', relative=true) }}</dd></div>
       <div><dt>Frequency</dt><dd data-job-schedule>{{ job.schedule }}</dd></div>
     </dl>
     <div class="job-actions">
       <div class="job-action-buttons">
         {% if job.interval_options %}<button type="button" class="job-button job-edit secondary" data-edit-job aria-haspopup="dialog" aria-controls="job-schedule-dialog" aria-label="Edit frequency for {{ job.title }}" hidden {% if not job.editable %}disabled{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 4 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z"/></svg><span>Edit</span></button>{% endif %}
-        <form method="post" action="/settings/jobs/{{ job.id }}/run" data-run-job>
+        {% if job.id == 'seerr-history' %}
+        <form method="post" action="/settings/connections" data-refresh-seerr{% if not job.manual_refresh %} hidden{% endif %}>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="return_jobs" value="1">
+          <input type="hidden" name="action" value="refresh-seerr">
+          <button type="submit" class="job-button job-run" aria-label="Refresh Seerr request history now" aria-describedby="job-reason-{{ job.id }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 4 12 8-12 8z"/></svg>Refresh now</button>
+        </form>
+        {% endif %}
+        <form method="post" action="/settings/jobs/{{ job.id }}/run" data-run-job{% if job.manual_refresh %} hidden{% endif %}>
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <button type="submit" class="job-button job-run" {% if not job.can_run %}disabled{% endif %} aria-label="Run {{ job.title }} now" aria-describedby="job-reason-{{ job.id }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 4 12 8-12 8z"/></svg><span data-run-label>{{ 'Queued' if job.queued else 'Running' if job.status == 'running' else 'Run now' }}</span></button>
         </form>

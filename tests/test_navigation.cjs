@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 
-function fixture(navigationType = 'navigate', controlsHeight = null, position = 'sticky', rows = null, top = '0px') {
+function fixture(navigationType = 'navigate', controlsHeight = null, position = 'sticky', rows = null, top = '0px', safeTop = '0px') {
   const handlers = {}, classes = new Set(), attributes = new Set();
   const search = {value:'Example', dispatchEvent:()=>{}};
   const storage = new Map();
@@ -31,7 +31,8 @@ function fixture(navigationType = 'navigate', controlsHeight = null, position = 
     observe(row){observed.push(row);}
   };
   vm.runInNewContext(fs.readFileSync('static/keep-navigation.js','utf8'), {document,window,location,URL,ResizeObserver:window.ResizeObserver,
-    getComputedStyle:el=>({position,top,display:el===controls && split?'contents':'flex'}),
+    getComputedStyle:el=>({position,top,display:el===controls && split?'contents':'flex',
+      getPropertyValue:name=>name==='--browse-safe-top'?safeTop:''}),
     sessionStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)},
     requestAnimationFrame:fn=>fn(), Event:class {}});
   return {handlers,classes,attributes,search,styles,window,observed,restored:()=>restored,click:extra=>handlers.click({target:{closest:()=>link},button:0,...extra}),
@@ -90,6 +91,19 @@ test('section jumps include the top inset only when the pinned row is visible',(
   rows.tools=160;
   f.handlers.observe();
   assert.equal(f.styles['--browse-offset'],'0px');
+});
+
+test('section jumps clear the status area once, even when no controls stay pinned',()=>{
+  const rows={links:52,tools:102};
+  const f=fixture('navigate',154,'sticky',rows,'67px','59px');
+  assert.equal(f.styles['--browse-offset'],'221px');
+  f.window.innerHeight=568;
+  f.handlers.resize();
+  assert.equal(f.styles['--browse-offset'],'119px');
+  rows.links=0;
+  rows.tools=160;
+  f.handlers.observe();
+  assert.equal(f.styles['--browse-offset'],'59px');
 });
 
 test('mobile library headings reserve space only while the toolbar is sticky',()=>{

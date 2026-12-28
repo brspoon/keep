@@ -2,7 +2,7 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
-const source = fs.readFileSync('static/keep-jobs.js', 'utf8');
+const source = fs.readFileSync('static/keep-time.js', 'utf8') + fs.readFileSync('static/keep-jobs.js', 'utf8');
 
 function deferred() {
   let resolve;
@@ -427,3 +427,17 @@ for (const [reason, options] of [['fetch unavailable', {fetchAvailable: false}],
     assert.equal(f.fallback.hidden, false); assert.equal(f.edit.hidden, true);
   });
 }
+
+test('Seerr history switches between direct and queued refresh as the worker recovers', async () => {
+  const f = fixture(), queued = f.row.nodes['[data-run-job]'];
+  const direct = {hidden: true};
+  f.row.nodes['[data-refresh-seerr]'] = direct;
+  f.setJob({manual_refresh: true, can_run: false});
+  await f.poll();
+  assert.equal(direct.hidden, false);
+  assert.equal(queued.hidden, true);
+  f.setJob({manual_refresh: undefined, can_run: true});
+  await f.poll();
+  assert.equal(direct.hidden, true);
+  assert.equal(queued.hidden, false);
+});

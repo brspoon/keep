@@ -42,7 +42,7 @@ html[data-appearance="light"] :is(.library-ui .section-nav a,.library-ui .user-l
   .app-header .user-links :is(a,button),.back,.logout-link,.secondary,.local-button,
   .admin-ui .user-edit-label,.faq-popular-links a,.faq-criteria details,
   .appearance-choices .choice,.preferences-dialog .choice,.choice,.subscription,
-  .collection-choice,.security-choices .check-choice,.badge,.connection-metrics) {
+  .collection-choice,.security-choices .check-choice,.badge) {
   background:var(--surface); color:var(--text); border-color:var(--border);
 }
 html[data-appearance="light"] :is(.library-ui .section-nav a,.library-ui .user-links > :is(a,button),
@@ -155,7 +155,7 @@ html[data-appearance="light"] :is(.auth-ui .plex-button, .auth-ui .local-form bu
  .setup-ui button, .setup-ui .button, .onboarding-ui button,
  .connections-ui .service-actions button:not(.secondary), .connections-ui .plex-connect button,
  .connections-ui .collections button[type=submit]:not(.secondary), .connections-ui .seerr-link-form button:not(.secondary),
- .connections-ui .connection-section-heading button:not(.secondary), .admin-ui .save-button:where(:not([data-save-state=pristine])),
+ .admin-ui .save-button:where(:not([data-save-state=pristine])),
  .admin-create-dialog button[type="submit"], .whats-new-done) {
  background:var(--accent); color:var(--on-accent);
 }

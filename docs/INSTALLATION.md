@@ -30,7 +30,7 @@ is missing or unusable. It does not install prerequisites or change Docker's
 permissions automatically. See [missing prerequisite help](#missing-prerequisites).
 
 Keep starts on your trusted local network. Git, a domain, and a reverse proxy
-are not required. The installation uses the prebuilt `brspoon/keep:2.38.1` image
+are not required. The installation uses the prebuilt `brspoon/keep:2.39.0` image
 for both the web app and worker, with a shared `keep-data` volume. Docker selects
 the amd64 or arm64 image for your server.
 
@@ -43,13 +43,13 @@ are optional alternatives; they are not additional steps for a default install.
 **Linux / macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.38.1/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.39.0/install.sh | sh
 ```
 
 **Windows — PowerShell**
 
 ```powershell
-irm https://raw.githubusercontent.com/brspoon/keep/2.38.1/install.ps1 | iex
+irm https://raw.githubusercontent.com/brspoon/keep/2.39.0/install.ps1 | iex
 ```
 
 The installer checks prerequisites, downloads the release files into your home
@@ -68,7 +68,7 @@ both to become healthy. It then prints a setup address such as
 4. Select **Return to Setup** to review the setup checklist. It explains any missing configuration, and **Verify services and finish setup** stays disabled until the required settings are saved. Once available, select it to verify Plex's identity and server access, retrieve Maintainerr's collections, and check that every selected collection still exists. If email is enabled, Keep also checks the SMTP connection and configured authentication without sending an email.
 5. When **Setup verified** appears, select **Open Keep**.
 
-Radarr, Sonarr, Seerr, Tautulli, email, and Pushover are optional. The
+Radarr, Sonarr, Seerr, Tautulli and all notification services are optional. The
 [Maintainerr webhook](#maintainerr-webhook-for-notifications) supplies new Leaving
 events for either notification channel. The checklist requires a saved Plex address, server
 identity, and credential; a Maintainerr address; and at least one selected
@@ -125,13 +125,13 @@ server. You can also choose another available port or installation directory:
 **Linux / macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.38.1/install.sh | sh -s -- --bind-address 192.168.1.100 --port 5001 --directory "$HOME/keep"
+curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.39.0/install.sh | sh -s -- --bind-address 192.168.1.100 --port 5001 --directory "$HOME/keep"
 ```
 
 **Windows — PowerShell**
 
 ```powershell
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/brspoon/keep/2.38.1/install.ps1'))) --bind-address 192.168.1.100 --port 5001 --directory "$HOME\keep"
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/brspoon/keep/2.39.0/install.ps1'))) --bind-address 192.168.1.100 --port 5001 --directory "$HOME\keep"
 ```
 
 Replace the example address with your server's address. If automatic detection
@@ -150,7 +150,7 @@ The commands above execute a versioned installation script. To review the Linux/
 macOS launcher first, download the same file, read it, then run it:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.38.1/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.39.0/install.sh -o install.sh
 less install.sh
 sh install.sh
 ```
@@ -159,7 +159,7 @@ On Windows, fetch the PowerShell launcher into a variable, inspect it, then
 execute that exact text:
 
 ```powershell
-$installer = irm 'https://raw.githubusercontent.com/brspoon/keep/2.38.1/install.ps1'
+$installer = irm 'https://raw.githubusercontent.com/brspoon/keep/2.39.0/install.ps1'
 $installer
 & ([scriptblock]::Create($installer))
 ```
@@ -200,13 +200,13 @@ HTTP. Replace the example hostname with the hostname configured in your proxy.
 **Linux / macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.38.1/install.sh | sh -s -- --url https://keep.example.com
+curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.39.0/install.sh | sh -s -- --url https://keep.example.com
 ```
 
 **Windows — PowerShell**
 
 ```powershell
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/brspoon/keep/2.38.1/install.ps1'))) --url https://keep.example.com
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/brspoon/keep/2.39.0/install.ps1'))) --url https://keep.example.com
 ```
 
 HTTPS mode binds the app to `127.0.0.1:5000` by default and uses secure session
@@ -383,7 +383,7 @@ Test SMTP checks the saved connection, TLS and optional authentication without
 sending an email. It does not verify sender acceptance or inbox delivery.
 
 With email disabled, email digests pause without consuming their queued work.
-Pushover notifications continue if separately configured and enabled. Self-service
+Other enabled notification services continue to work. Self-service
 password reset directs users to the owner. Creating a local account or requesting
 its setup/reset link as owner displays a private one-use link, valid for 24 hours,
 for delivery out of band. The page is not cached and sends no referrer. Reissuing
@@ -402,7 +402,12 @@ must be reviewed by the owner and recipients.
 
 ## Pushover and notification preferences
 
-Open **Admin → Notifications** to set up email or Pushover. Manage email
+Open **Admin → Notifications** to set up email, Pushover, Discord, ntfy,
+Telegram, Gotify or outgoing webhooks. Only the owner can configure these
+services. Each channel, topic, chat, application or webhook has separate
+events and collections. Usernames start hidden for these destinations.
+Save and enable a destination before testing it. Keep stores credentials in
+its database. Protect the database and its backups. Manage email
 subscriptions in **Admin → Users** and review deliveries in **Admin → Activity**.
 When upgrading, Keep pauses enabled subscriptions without a unique account
 match. A dot on the account menu leads the owner to Admin and the tabs that
@@ -424,13 +429,72 @@ generation. Account disablement, lost Plex access, or a change of owner stops
 the former owner's push notifications. Existing user keys remain saved on
 upgrade, but non-owner accounts cannot configure or receive Pushover notifications.
 
+For Discord, go to **Edit Channel → Integrations → Webhooks** in Discord and
+copy the webhook URL. In **Admin → Notifications → Discord**, select **Add
+channel**, enter a name and paste the URL. Only the Keep owner can configure
+channels. Treat the URL like a password. Keep stores it in its database and
+leaves the field blank on future visits. Protect the database and backups.
+
+Choose events and collections separately for each channel. Everyone in the
+channel can see the selected notifications, including titles, available poster
+art and links to Keep. **Show usernames** starts off. Leaving summaries show
+up to ten titles and a count of any others. Save and enable a channel before
+choosing **Send test to channel**. Replacing the webhook or re-enabling a
+channel starts with new events. Removing it stops delivery from Keep and
+leaves the webhook in Discord.
+
+For **ntfy**, choose **Add topic**. Enter a display name for Activity, the server
+URL (default `https://ntfy.sh`), the topic you subscribe to, and an optional
+access token. Use HTTPS for tokens. Only use HTTP on a trusted private network.
+Choose a priority, events and collections, then save and send a test. Keep hides
+the saved topic and token. Changing servers requires entering the topic again
+and replacing or removing any saved token.
+
+Anyone who knows a public topic can read or send messages. Restrict access
+in [ntfy](https://docs.ntfy.sh/config/#access-control) before sharing library
+details. A token for publishing alone does not make a topic private.
+
+For **Telegram**, create a bot with `/newbot` in [BotFather](https://t.me/BotFather).
+Start a private chat with the bot, add it to a group, or grant it permission to
+post in a channel. Use a public channel’s `@username` or a numeric chat ID.
+Send a command to the bot or post in the channel. Use the Telegram Bot API’s
+[getUpdates](https://core.telegram.org/bots/api#getupdates) method with your
+bot token and look for `message.chat.id` or `channel_post.chat.id`. Include
+any minus sign. If your bot already has a webhook, use the ID from its
+existing updates. Keep never reads your conversations.
+
+Choose **Add chat** and enter a display name, bot token and chat ID. Everyone
+in that chat can see the selected messages, including available posters and
+links to Keep. Save and test each chat separately.
+
+For **Gotify**, open **Apps** on your Gotify server and create an application.
+Choose **Add application** in Keep and enter its name, server URL and
+application token. Use HTTPS to protect the token. Only use plain HTTP on a
+trusted private network. Re-enter the token when changing servers. Choose
+priorities from 0 to 10. Connection and job failures default to 8 and other
+messages default to 5. Save and send a test.
+
+For **Webhooks**, add a display name and the destination URL. Keep sends an
+outgoing JSON POST. Use HTTPS for credentials, authentication headers and query
+strings. Keep hides the URL and header values after saving. Entering new headers
+replaces the saved set. When changing the URL, replace or remove any saved headers.
+
+The standard body contains `event`, `title`, `message` and `url`. Leaving summaries
+use `LEAVING_SUMMARY` and include an `items` array with the title, year, collection,
+days remaining and reminder flag. Tests use `test`. To customize the body, enter a
+JSON object such as `{"text":"{title} — {message}","link":"{url}"}`. You can also
+use `{event}` in string values. Keep shows this template in settings, so put
+secrets in authentication headers. A test shows the HTTP response status when
+available. A 2xx response means the endpoint accepted the message. Keep never
+follows redirects. Check uncertain sends in Activity before retrying.
+
 **Send me a test** sends a fixed message only to the owner's saved
 destination. The email test requires enabled, configured email; the Pushover test
 requires a saved application token and personal user key. Tests are limited to
 prevent repeated sends. Provider acceptance does not prove inbox or device delivery.
 
 The owner can choose connection, job, and available-update alerts in Preferences
-for email or in Admin Notifications for Pushover. Other accounts can opt in or
+for email or in Admin → Notifications for other services. Other accounts can opt in or
 out of email, choose collections and select Leaving summaries, seven-day
 reminders or both.
 
@@ -587,7 +651,7 @@ Configure this in Maintainerr, separately from Keep's service connection:
    collection you selected in Keep, and save each rule group. Collection names
    for new-entry events must match Keep's saved labels; refresh/resave the selected
    collections after renaming them in Maintainerr.
-6. Configure email or Pushover in Keep, then verify a controlled event with a
+6. Configure a notification service in Keep, then verify a controlled event with a
    disposable title and an explicitly chosen test recipient. Maintainerr's generic
    Test notification is ignored by Keep and does not prove media-event queuing or
    inbox delivery. A Keep response of `queued` proves queue acceptance only.
@@ -606,11 +670,18 @@ without a collection name. Keep resolves those title IDs against the currently
 configured, active collections in the worker.
 
 The email worker also scans those collections on startup and every 15 minutes by
-default. The owner can change the Leaving reminders frequency under **Admin → Jobs**.
+default. The owner can change the Title reminders frequency under **Admin → Jobs**.
 Active, unprotected titles with a known future deadline within seven days are
 queued even if the original webhook was missed. Kept or removed titles are
 excluded. Unknown dates or retention never create guessed reminders. The normal
 10-minute quiet window consolidates events; recipients keep their chosen lists.
+
+The same scan checks temporary Keeps in the final three days of protection.
+In **Preferences → Email → Events**, viewers can choose a three-day reminder,
+an email after their own Keeps expire automatically, or both.
+Owners can choose alerts before and after automatic expiry
+under **Admin → Notifications**. Each channel follows its own
+collection selections. Extending a Keep moves the reminder to the new deadline.
 
 A durable SQLite reminder claim identifies each collection, title, and Leaving
 entry timestamp. It survives queue cleanup and restarts; repeated scans or

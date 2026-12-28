@@ -45,14 +45,24 @@
     // Follow first appearances in the existing DOM, including the # bucket.
     control.available = [...control.targets.keys()];
   };
+  let pinned = null;
   const chooseContext = () => {
-    if (focusContext && shown(focusContext)) return focusContext;
-    const view = viewport(), probe = view.top + offset() + 8;
-    const visible = controls.filter(control => {
+    const view = viewport(), top = offset(), probe = view.top + top + 8;
+    let current = null, heading = null;
+    for (const control of controls) {
+      if (!shown(control)) continue;
       const rect = control.section.getBoundingClientRect();
-      return shown(control) && rect.bottom > probe && rect.top < view.top + view.height;
-    });
-    return [...visible].reverse().find(control => control.section.getBoundingClientRect().top <= probe) || visible[0] || null;
+      // Native anchor jumps can round a fractional section position to a whole pixel.
+      if (rect.top <= top + 1 && rect.bottom > top) heading = control.header;
+      if (rect.bottom > probe && rect.top < view.top + view.height && (!current || rect.top <= probe)) current = control;
+    }
+    // The divider follows the pinned heading even when focus holds the index elsewhere.
+    if (pinned !== heading) {
+      pinned?.classList.remove('is-pinned');
+      heading?.classList.add('is-pinned');
+      pinned = heading;
+    }
+    return focusContext || current;
   };
   const hideIndex = previous => {
     // A responsive rule can already have dropped focus to body before its change

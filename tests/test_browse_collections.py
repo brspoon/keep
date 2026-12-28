@@ -341,15 +341,18 @@ class BrowseCollectionsTests(unittest.TestCase):
                 self.assertIn('</svg>', button)
                 self.assertTrue(button.strip().endswith('Clear filters'))
 
-    def test_library_no_matches_uses_a_separate_hidden_browse_note(self):
-        page = self.library_page([])
-        self.assertEqual(page.count('id="browse-empty"'), 1)
-        self.assertEqual(page.count('id="search-empty"'), 1)
-        note = page.split('id="search-empty"', 1)[1].split('</div>', 1)[0]
-        self.assertRegex(note, r'class="empty browse-empty" role="status"[^>]* hidden>')
-        self.assertIn('class="browse-empty-icon" src="/static/keep-icon.svg?', note)
-        self.assertIn('<h2 data-browse-empty-title>Nothing made the cut</h2>', note)
-        self.assertIn('Try a different search or remove a filter.', note)
+    def test_no_matches_uses_a_separate_hidden_browse_note(self):
+        for path in ('/', '/kept', '/library'):
+            with self.subTest(path=path):
+                page = self.library_page([]) if path == '/library' else self.page(path, [self.item])
+                self.assertEqual(page.count('id="browse-empty"'), 1)
+                self.assertEqual(page.count('id="search-empty"'), 1)
+                note = page.split('id="search-empty"', 1)[1].split('</div>', 1)[0]
+                self.assertRegex(note, r'class="empty browse-empty" role="status"[^>]* hidden>')
+                self.assertIn('class="browse-empty-icon" src="/static/keep-icon.svg?', note)
+                self.assertIn('<h2 data-browse-empty-title>Nothing made the cut</h2>', note)
+                self.assertIn('Try a different search or remove a filter.' if path == '/library'
+                              else 'Try a different title or year.', note)
 
 
 if __name__ == '__main__':

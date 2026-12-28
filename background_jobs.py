@@ -24,7 +24,7 @@ JOBS = (
     ('release-check', 'Release checks', 'Check published stable releases of Keep.'),
     ('plex-access-sync', 'Plex account access', 'Discover server users and refresh their Plex access.'),
     ('keep-expiry', 'Temporary Keeps', 'Release expired Keep protection.'),
-    ('reminder-scan', 'Leaving reminders', 'Find titles eligible for a seven-day reminder.'),
+    ('reminder-scan', 'Title reminders', 'Check for titles leaving within seven days and Keeps expiring within three days.'),
     ('reminder-reconcile', 'Reminder reconciliation', 'Resolve and deduplicate queued reminders.'),
     ('queue-cleanup', 'Notification queue cleanup', 'Remove queued titles that are no longer eligible.'),
     ('email-digest', 'Notification delivery', 'Send queued notifications after the quiet period.'),

@@ -20,6 +20,11 @@
 !notifications_app.py
 !notifications_routes.py
 !pushover.py
+!discord_webhook.py
+!outgoing_webhook.py
+!gotify.py
+!telegram_bot.py
+!ntfy.py
 !media_services.py
 !seerr.py
 !title_details.py
