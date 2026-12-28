@@ -71,6 +71,7 @@ See [Seerr setup and deletion policy](seerr-attribution.md) for request matching
 | ntfy | Optional | Choose topics, priorities, events and collections on ntfy.sh or a self-hosted server. |
 | Telegram | Optional | Send formatted bot messages with posters and links to private chats, groups and channels. |
 | Gotify | Optional | Set a default priority and a separate priority for connection and job failures per application. |
+| webhooks | Optional | POST JSON to multiple endpoints with optional authentication headers and custom payloads. |
 | Discord | Optional | Send alerts to multiple channels with independent events, collections and username settings. |
 | Pushover | Optional | Owner-only Leaving summaries, reminders, and operational alerts, configured in Admin Notifications. |
 

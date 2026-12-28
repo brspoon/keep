@@ -382,7 +382,7 @@ class Routes:
         if action not in ('save', 'remove') or (channel_id and not TEST_ID.fullmatch(channel_id)):
             return self._response('Invalid destination.', 400)
         draft = None
-        label = CHANNELS[provider].TITLE + ' ' + CHANNELS[provider].UNIT
+        label = 'Webhook' if provider == 'webhook' else CHANNELS[provider].TITLE + ' ' + CHANNELS[provider].UNIT
         try:
             settings, actor = self._settings(initialize=True), self.adapter.actor()
             if action == 'remove':
@@ -458,6 +458,9 @@ class Routes:
                    'rejected': 'Test notification was rejected. Check the saved settings.',
                    'retry': 'The test could not be sent. Try again later.',
                    'cancelled': 'Settings changed before the test. Try again.'}.get(state, 'Test delivery needs review.')
+        status = getattr(result, 'http_status', None)
+        if provider == 'webhook' and type(status) is int and 100 <= status <= 599:
+            message = f'HTTP {status} · {message}'
         return message, state == 'accepted'
 
     def test(self, provider):

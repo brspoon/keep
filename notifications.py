@@ -28,7 +28,8 @@ DELETION_REVIEW = UNCONFIRMED + """ AND NOT EXISTS
 DELIVERY_REVIEW = "d.state IN ('review','rejected')"
 CHANNEL_TABLES = {'discord': 'discord_channels', 'ntfy': 'ntfy_topics',
                   'telegram': 'telegram_chats',
-                  'gotify': 'gotify_apps'}
+                  'gotify': 'gotify_apps',
+                  'webhook': 'outgoing_webhooks'}
 CHANNEL_SQL = ','.join(f"'{key}'" for key in CHANNEL_TABLES)
 TEST_OWNER = f"user_id=:actor AND kind IN ('notification','email',{CHANNEL_SQL})"
 TEST_REVIEW = "(state='review' OR (state='reserved' AND reserved_at<:expired))"
@@ -83,6 +84,10 @@ def post_json(url, payload, accepted, *, headers=None, quota_delay=None):
                               timeout=(3, 5),
                               stream=True, allow_redirects=False) as response:
                 status = response.status_code
+                # Generic webhooks acknowledge with a status alone. Never read their response body.
+                code = status if accepted is None else None
+                if code is not None and 200 <= code < 300:
+                    return Outcome('accepted', http_status=code)
                 if status == 429:
                     delay = response.headers.get('Retry-After', '')
                     seconds = int(delay) if re.fullmatch(r'[0-9]{1,8}', delay) else 60
@@ -90,9 +95,11 @@ def post_json(url, payload, accepted, *, headers=None, quota_delay=None):
                         wait = quota_delay(provider_json(response, deadline))
                         if type(wait) is int and 0 < wait <= 32 * 86400:
                             seconds = max(seconds, wait)
-                    return Outcome('retry', 'quota', retry_at=time.time() + max(60, seconds))
+                    return Outcome('retry', 'quota', retry_at=time.time() + max(60, seconds), http_status=code)
                 if 400 <= status < 500:
-                    return Outcome('rejected', 'rejected')
+                    return Outcome('rejected', 'rejected', http_status=code)
+                if code is not None:
+                    return Outcome('review', 'response_uncertain', http_status=code)
                 if status == 200 and accepted(provider_json(response, deadline)):
                     return Outcome('accepted')
     except requests.ConnectTimeout:
@@ -182,6 +189,7 @@ class Outcome:
     code: str | None = None
     request_id: str | None = None
     retry_at: float | None = None
+    http_status: int | None = None
 
 
 @dataclass(frozen=True)

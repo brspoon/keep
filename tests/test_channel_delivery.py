@@ -14,6 +14,8 @@ import test_notification_app_routes as fixture
 keep = fixture.keep
 BOT = '123456789:synthetic_' + 'x' * 30
 DESTINATIONS = {
+    'webhook': (dict(url='https://example.test/hook/private', header_name='X-Api-Key', header_value='synthetic-key'),
+                dict(url='https://example.test/hook/updates')),
     'gotify': (dict(server='https://notify.example', token='A-test-123'), dict(token='B-test-456')),
     'telegram': (dict(token=BOT, chat_id='-100987654321'), dict(chat_id='8989101')),
     'ntfy': (dict(server='https://push.example', topic='film-private', token='tk_sample'), dict(topic='jobs-private')),
@@ -116,6 +118,72 @@ def response(session, code, body):
     reply.status_code, reply.headers = code, {}
     reply.iter_content.return_value = [json.dumps(body).encode()]
     return client
+
+
+class WebhookTests(TestCase):
+    @patch.object(requests, 'Session')
+    def test_payload_is_structured_and_response_body_is_ignored(self, session):
+        hook = CHANNELS['webhook']
+        form = dict(DESTINATIONS['webhook'][0], header_name_2='Authorization', header_value_2='Bearer sample',
+                    body_template='{"text":"{title} {message}","meta":[true,"{event}","{url}"]}')
+        fields, _ = hook.configure(form, None)
+        endpoint = hook.endpoint(fields)
+        msg = hook.notice('Keep', 'Movie "A" {event}', 'https://keep.test', kind='KEEP_ADDED')
+        client = response(session, 202, {'secret':'never read'})
+        result = hook.send(endpoint, msg)
+        self.assertEqual((result.state, result.http_status), ('accepted', 202))
+        args = client.post.call_args.kwargs
+        self.assertEqual(args['json'], dict(text='Keep Movie "A" {event}', meta=[True, 'KEEP_ADDED', 'https://keep.test']))
+        self.assertEqual(args['headers']['Authorization'], 'Bearer sample')
+        self.assertEqual(args['headers']['X-Api-Key'], 'synthetic-key')
+        client.post.return_value.__enter__.return_value.iter_content.assert_not_called()
+        self.assertFalse(args['allow_redirects'])
+        for status, state in ((401, 'rejected'), (429, 'retry'), (307, 'review'), (502, 'review')):
+            response(session, status, {})
+            result = hook.send(endpoint, msg)
+            self.assertEqual((result.state, result.http_status), (state, status))
+
+    def test_standard_digest_omits_private_data(self):
+        hook = CHANNELS['webhook']
+        item = dict(title='Movie', year=2025, collection='Films', urgent=True, actor_id='private',
+                    poster_url='private', media_id='private', days=5)
+        msg = hook.digest([item], 'https://keep.test?secret')
+        self.assertEqual(msg['event'], 'LEAVING_SUMMARY')
+        self.assertTrue(msg['items'][0]['reminder'])
+        self.assertNotIn('private', str(msg))
+        self.assertNotIn('secret', str(msg))
+
+    def test_validates_url_headers_and_template(self):
+        hook = CHANNELS['webhook']
+        fields, _ = hook.configure(DESTINATIONS['webhook'][0], None)
+        for form in (dict(url='file:///tmp/other'), dict(url='https://name:pass@host'),
+                     dict(url='https://other.test'), dict(header_name='Host', header_value='other'),
+                     dict(header_name='X-Key', header_value='one\r\nTwo'),
+                     dict(header_name='X-Key', header_value='one', header_name_2='X-key', header_value_2='two'),
+                     dict(body_template='[]'), dict(body_template='{"n":NaN}'), dict(body_template='{invalid')):
+            with self.subTest(form=form), self.assertRaises(ValueError):
+                hook.configure(form, fields)
+        cleared, _ = hook.configure(dict(clear_headers='1', url='https://other.test'), fields)
+        self.assertEqual(cleared['headers_json'], '{}')
+
+    @patch.object(requests, 'Session')
+    def test_manual_test_reports_only_http_status(self, session):
+        case = fixture.NotificationAppRoutesTests()
+        self.addCleanup(case.doCleanups)
+        case.setUp()
+        case.login('7')
+        route = '/settings/notifications/'
+        result = case.post(route+'webhook', action='save', name='Cinema', enabled='1',
+                           event='JOB_FAILED', **DESTINATIONS['webhook'][0])
+        self.assertEqual(result.status_code, 303)
+        key = case.query('SELECT id FROM outgoing_webhooks')[0][0]
+        for code in (204, 403):
+            case.clock += 90
+            response(session, code, {'secret':'synthetic-response'})
+            result = case.post(route+'test/webhook', channel_id=key)
+            page = case.client.get(route[:-1]).text if code == 204 else result.text
+            self.assertIn('HTTP ' + str(code), page)
+            self.assertNotIn('synthetic-response', page)
 
 
 class GotifyTests(TestCase):

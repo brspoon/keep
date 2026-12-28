@@ -12,16 +12,18 @@ import uuid
 
 from connection_settings import ConnectionSettings, PUSHOVER_FIELDS, validate
 import discord_webhook
+import gotify
 import notifications
 import ntfy
+import outgoing_webhook
 import pushover
-import gotify
 import telegram_bot
 
 
 CHANNELS = {'discord': discord_webhook, 'ntfy': ntfy,
             'telegram': telegram_bot,
-            'gotify': gotify}
+            'gotify': gotify,
+            'webhook': outgoing_webhook}
 
 
 @dataclass(frozen=True)
@@ -105,6 +107,14 @@ class Settings:
                 enabled INTEGER NOT NULL,events_json TEXT NOT NULL,collections_json TEXT NOT NULL,
                 include_names INTEGER NOT NULL,generation TEXT NOT NULL,after_queue_id INTEGER NOT NULL,
                 UNIQUE(owner_id,name), UNIQUE(server,token)
+            )''')
+            db.execute('''CREATE TABLE IF NOT EXISTS outgoing_webhooks (
+                id TEXT PRIMARY KEY,owner_id TEXT NOT NULL REFERENCES user_profiles(plex_id) ON DELETE CASCADE,
+                name TEXT NOT NULL COLLATE NOCASE,url TEXT NOT NULL,headers_json TEXT NOT NULL,
+                body_template TEXT NOT NULL,
+                enabled INTEGER NOT NULL,events_json TEXT NOT NULL,collections_json TEXT NOT NULL,
+                include_names INTEGER NOT NULL,generation TEXT NOT NULL,after_queue_id INTEGER NOT NULL,
+                UNIQUE(owner_id,name), UNIQUE(url)
             )''')
             db.execute('''CREATE TABLE IF NOT EXISTS notification_email_events (
                 email TEXT PRIMARY KEY COLLATE NOCASE,events_json TEXT NOT NULL,

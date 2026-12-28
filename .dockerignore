@@ -21,6 +21,7 @@
 !notifications_routes.py
 !pushover.py
 !discord_webhook.py
+!outgoing_webhook.py
 !gotify.py
 !telegram_bot.py
 !ntfy.py

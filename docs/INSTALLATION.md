@@ -469,6 +469,20 @@ trusted private network. Re-enter the token when changing servers. Choose
 priorities from 0 to 10. Connection and job failures default to 8 and other
 messages default to 5. Save and send a test.
 
+For **Webhooks**, add a display name and the destination URL. Keep sends an
+outgoing JSON POST. Use HTTPS for credentials, authentication headers and query
+strings. Keep hides the URL and header values after saving. Entering new headers
+replaces the saved set. When changing the URL, replace or remove any saved headers.
+
+The standard body contains `event`, `title`, `message` and `url`. Leaving summaries
+use `LEAVING_SUMMARY` and include an `items` array with the title, year, collection,
+days remaining and reminder flag. Tests use `test`. To customize the body, enter a
+JSON object such as `{"text":"{title} — {message}","link":"{url}"}`. You can also
+use `{event}` in string values. Keep shows this template in settings, so put
+secrets in authentication headers. A test shows the HTTP response status when
+available. A 2xx response means the endpoint accepted the message. Keep never
+follows redirects. Check uncertain sends in Activity before retrying.
+
 **Send me a test** sends a fixed message only to the owner's saved
 destination. The email test requires enabled, configured email; the Pushover test
 requires a saved application token and personal user key. Tests are limited to

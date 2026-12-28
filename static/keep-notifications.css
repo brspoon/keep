@@ -12,6 +12,12 @@
 .destination-channel .destination-settings { display:grid; gap:16px; padding:0 16px 16px; }
 .destination-channel .help { margin:0; }
 .destination-fields { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); }
+.destination-settings textarea { resize:vertical; font:14px/1.5 ui-monospace,monospace; }
+.destination-settings .help { overflow-wrap:anywhere; }
+.destination-options { min-width:0; }
+.destination-options > summary { cursor:pointer; padding:10px 0; font-size:14px; font-weight:600; }
+.destination-options > .destination-fields { margin-top:12px; }
+.destination-options .notification-choice { margin-top:14px; }
 .destination-settings .save-button { justify-self:start; }
 .destination-actions { display:flex; flex-wrap:wrap; align-items:start; justify-content:space-between; gap:12px; padding:16px; border-top:1px solid var(--border); }
 .destination-actions .help { margin-top:8px; }
@@ -53,7 +59,7 @@
 .notification-secret > label, .notification-field > label, [data-secret-replacement] > label { color:var(--muted); font-size:13px; }
 [data-secret-replacement] { display:grid; gap:8px; }
 [data-secret-replacement][hidden] { display:none; }
-.notification-secret :is(input,select), .notification-field :is(input, select) { box-sizing:border-box; width:100%; min-width:0; min-height:48px; margin:0; padding:11px 12px; border:1px solid var(--border); border-radius:10px; color:var(--text); background:var(--surface-2); font:inherit; font-size:16px; }
+.notification-secret :is(input,select), .notification-field :is(input, select, textarea) { box-sizing:border-box; width:100%; min-width:0; min-height:48px; margin:0; padding:11px 12px; border:1px solid var(--border); border-radius:10px; color:var(--text); background:var(--surface-2); font:inherit; font-size:16px; }
 .notifications-ui .summary .eyebrow { color:var(--muted); font-size:12px; }
 .notifications-ui .summary .stat-value { margin-top:4px; color:var(--text); font-weight:650; }
 .notifications-ui .notice, .notifications-ui .settings-error { margin:0 0 20px; padding:12px 16px; border:1px solid var(--positive-border); background:var(--positive-surface); color:var(--positive); }
