@@ -14,6 +14,7 @@ import test_notification_app_routes as fixture
 keep = fixture.keep
 BOT = '123456789:synthetic_' + 'x' * 30
 DESTINATIONS = {
+    'gotify': (dict(server='https://notify.example', token='A-test-123'), dict(token='B-test-456')),
     'telegram': (dict(token=BOT, chat_id='-100987654321'), dict(chat_id='8989101')),
     'ntfy': (dict(server='https://push.example', topic='film-private', token='tk_sample'), dict(topic='jobs-private')),
 }
@@ -115,6 +116,29 @@ def response(session, code, body):
     reply.status_code, reply.headers = code, {}
     reply.iter_content.return_value = [json.dumps(body).encode()]
     return client
+
+
+class GotifyTests(TestCase):
+    @patch.object(requests, 'Session')
+    def test_failure_priority_link_and_token_scope(self, session):
+        gotify = CHANNELS['gotify']
+        form = dict(server='https://push.test/gotify/', token='A-synthetic', priority='3', failure_priority='9')
+        fields, _ = gotify.configure(form, None)
+        saved = gotify.endpoint(fields)
+        for kind, priority in [('JOB_FAILED', 9), ('CONNECTION_FAILED', 9), ('JOB_RESTORED', 3), ('KEEP_EXPIRED', 3)]:
+            client = response(session, 200, {'id':1234})
+            message = gotify.notice('Keep', 'Alert', 'https://keep.test', kind=kind)
+            self.assertEqual(gotify.send(saved, message).state, 'accepted')
+            args = client.post.call_args
+            self.assertEqual(args.args[0], 'https://push.test/gotify/message')
+            self.assertEqual(args.kwargs['headers']['X-Gotify-Key'], 'A-synthetic')
+            self.assertEqual(args.kwargs['json']['priority'], priority)
+            self.assertIn('https://keep.test', str(args.kwargs['json']['extras']))
+            self.assertNotIn('A-synthetic', str(args.kwargs['json']))
+        for changes in (dict(server='https://other.test', token=''), dict(priority='20'),
+                        dict(server='https://other.test?x'), dict(server='https://user:secret@host')):
+            with self.assertRaises(ValueError):
+                gotify.configure({**form, **changes}, fields)
 
 
 class TelegramTests(TestCase):

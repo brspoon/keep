@@ -15,11 +15,13 @@ import discord_webhook
 import notifications
 import ntfy
 import pushover
+import gotify
 import telegram_bot
 
 
 CHANNELS = {'discord': discord_webhook, 'ntfy': ntfy,
-            'telegram': telegram_bot}
+            'telegram': telegram_bot,
+            'gotify': gotify}
 
 
 @dataclass(frozen=True)
@@ -95,6 +97,14 @@ class Settings:
                 enabled INTEGER NOT NULL,events_json TEXT NOT NULL,collections_json TEXT NOT NULL,
                 include_names INTEGER NOT NULL,generation TEXT NOT NULL,after_queue_id INTEGER NOT NULL,
                 UNIQUE(owner_id,name), UNIQUE(bot_id,chat_id)
+            )''')
+            db.execute('''CREATE TABLE IF NOT EXISTS gotify_apps (
+                id TEXT PRIMARY KEY,owner_id TEXT NOT NULL REFERENCES user_profiles(plex_id) ON DELETE CASCADE,
+                name TEXT NOT NULL COLLATE NOCASE,server TEXT NOT NULL,token TEXT NOT NULL,
+                priority INTEGER NOT NULL,failure_priority INTEGER NOT NULL,
+                enabled INTEGER NOT NULL,events_json TEXT NOT NULL,collections_json TEXT NOT NULL,
+                include_names INTEGER NOT NULL,generation TEXT NOT NULL,after_queue_id INTEGER NOT NULL,
+                UNIQUE(owner_id,name), UNIQUE(server,token)
             )''')
             db.execute('''CREATE TABLE IF NOT EXISTS notification_email_events (
                 email TEXT PRIMARY KEY COLLATE NOCASE,events_json TEXT NOT NULL,

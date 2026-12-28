@@ -27,7 +27,8 @@ DELETION_REVIEW = UNCONFIRMED + """ AND NOT EXISTS
     (SELECT 1 FROM reviewed_deletions r WHERE r.activity_id=activity_log.id)"""
 DELIVERY_REVIEW = "d.state IN ('review','rejected')"
 CHANNEL_TABLES = {'discord': 'discord_channels', 'ntfy': 'ntfy_topics',
-                  'telegram': 'telegram_chats'}
+                  'telegram': 'telegram_chats',
+                  'gotify': 'gotify_apps'}
 CHANNEL_SQL = ','.join(f"'{key}'" for key in CHANNEL_TABLES)
 TEST_OWNER = f"user_id=:actor AND kind IN ('notification','email',{CHANNEL_SQL})"
 TEST_REVIEW = "(state='review' OR (state='reserved' AND reserved_at<:expired))"
@@ -38,6 +39,27 @@ ACTIVITY_CATEGORIES = {
     'keeps': "action LIKE 'keep-%' OR action LIKE 'api-keep-%'",
     'library': "action LIKE 'media-%' OR action LIKE 'season%-%'",
 }
+
+
+def server_origin(value):
+    """Normalize the server origin separately from paths and credentials."""
+    error = 'Enter the server URL without a path, credentials or query string.'
+    if (not isinstance(value, str) or len(value) > 300 or
+            not re.fullmatch(r'https?://(?:[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*|\[[a-fA-F0-9:.]+\])(?::[0-9]{1,5})?/?', value)):
+        raise ValueError(error)
+    try:
+        parsed = urlsplit(value)
+        port = parsed.port
+    except ValueError:
+        raise ValueError(error) from None
+    if port == 0:
+        raise ValueError(error)
+    host = parsed.hostname
+    if ':' in host:
+        host = f'[{host}]'
+    if port and port != (443 if parsed.scheme == 'https' else 80):
+        host += f':{port}'
+    return f'{parsed.scheme}://{host}'
 
 
 def safe_link(url):

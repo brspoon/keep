@@ -1,0 +1,27 @@
+        {% if not saved.id %}<p class="help">Create an application in Gotify under Apps and copy its token. Use HTTPS to protect the token and your notifications in transit.</p>{% endif %}
+        <div class="destination-fields">
+          <div class="notification-field">
+            <label for="{{ key }}-name">Display name</label>
+            <input id="{{ key }}-name" type="text" name="name" maxlength="60" autocomplete="off" value="{{ channel.name }}" required>
+          </div>
+          <div class="notification-field">
+            <label for="{{ key }}-server">Server URL</label>
+            <input id="{{ key }}-server" type="url" name="server" maxlength="300" value="{{ saved.server|default('') }}" placeholder="https://gotify.example.com" autocomplete="off" spellcheck="false" required>
+          </div>
+          <div class="notification-field">
+            <label for="{{ key }}-token">Application token</label>
+            <input id="{{ key }}-token" type="password" name="token" maxlength="512" autocomplete="new-password" spellcheck="false" {% if saved.id %}placeholder="Keep saved token"{% else %}required{% endif %}>
+          </div>
+        </div>
+        <div class="destination-fields">
+          {% for field, label, initial in [('priority', 'Default priority', 5), ('failure_priority', 'Connection and job failure priority', 8)] %}
+          <div class="notification-field">
+            <label for="{{ key }}-{{ field }}">{{ label }}</label>
+            <select id="{{ key }}-{{ field }}" name="{{ field }}">
+              {% for level in range(11) %}
+              <option value="{{ level }}" {% if level == saved[field]|default(initial) %}selected{% endif %}>{{ level }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          {% endfor %}
+        </div>

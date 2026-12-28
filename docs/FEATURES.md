@@ -70,6 +70,7 @@ See [Seerr setup and deletion policy](seerr-attribution.md) for request matching
 | SMTP/email | Optional | Invitations, password resets, and Leaving email summaries. With email disabled, the owner can share private account setup/reset links. |
 | ntfy | Optional | Choose topics, priorities, events and collections on ntfy.sh or a self-hosted server. |
 | Telegram | Optional | Send formatted bot messages with posters and links to private chats, groups and channels. |
+| Gotify | Optional | Set a default priority and a separate priority for connection and job failures per application. |
 | Discord | Optional | Send alerts to multiple channels with independent events, collections and username settings. |
 | Pushover | Optional | Owner-only Leaving summaries, reminders, and operational alerts, configured in Admin Notifications. |
 

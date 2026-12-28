@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 import pushover
 
-from notifications import Outcome, post_json, safe_link
+from notifications import Outcome, post_json, safe_link, server_origin
 
 
 DEFAULT_SERVER = 'https://ntfy.sh'
@@ -45,26 +45,10 @@ def endpoint(row):
 
 
 def server_url(value):
-    """Only a server origin. Topics and credentials travel separately."""
-    error = 'Enter the ntfy server URL without a topic, credentials or query string.'
-    if (not isinstance(value, str) or len(value) > 300 or
-            not re.fullmatch(r'https?://(?:[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*|\[[a-fA-F0-9:.]+\])(?::[0-9]{1,5})?/?', value)):
-        raise ValueError(error)
-    try:
-        parsed = urlsplit(value)
-        port = parsed.port
-    except ValueError:
-        raise ValueError(error) from None
-    if port == 0:
-        raise ValueError(error)
-    host = parsed.hostname
-    if host == 'ntfy.sh' and parsed.scheme != 'https':
+    origin = server_origin(value)
+    if urlsplit(origin).hostname == 'ntfy.sh' and origin.startswith('http://'):
         raise ValueError('Use HTTPS for ntfy.sh.')
-    if ':' in host:
-        host = f'[{host}]'
-    if port and port != (443 if parsed.scheme == 'https' else 80):
-        host += f':{port}'
-    return f'{parsed.scheme}://{host}'
+    return origin
 
 
 @dataclass(frozen=True, repr=False)

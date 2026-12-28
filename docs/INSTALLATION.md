@@ -462,6 +462,13 @@ Choose **Add chat** and enter a display name, bot token and chat ID. Everyone
 in that chat can see the selected messages, including available posters and
 links to Keep. Save and test each chat separately.
 
+For **Gotify**, open **Apps** on your Gotify server and create an application.
+Choose **Add application** in Keep and enter its name, server URL and
+application token. Use HTTPS to protect the token. Only use plain HTTP on a
+trusted private network. Re-enter the token when changing servers. Choose
+priorities from 0 to 10. Connection and job failures default to 8 and other
+messages default to 5. Save and send a test.
+
 **Send me a test** sends a fixed message only to the owner's saved
 destination. The email test requires enabled, configured email; the Pushover test
 requires a saved application token and personal user key. Tests are limited to
