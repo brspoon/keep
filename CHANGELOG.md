@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.39.3 — 2026-12-28
+
+- Hide request history on TV seasons and the Seerr refresh instructions in FAQ until Seerr is connected.
+- Remove the prompt to connect Radarr or Sonarr when editing Plex accounts without either service.
+- Hide jobs for unconfigured services in Admin → Jobs. Keep reminders and delivery available when you use push notifications without email.
+- Clarify that every API operation requires a key belonging to the current Keep owner.
+
 ## 2.39.2 — 2026-12-28
 
 - Open movie and show details at a consistent size on Leaving, Kept and Manage Library. Scroll through longer descriptions, history and seasons while the title and close button stay in place.
