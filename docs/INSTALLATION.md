@@ -30,7 +30,7 @@ is missing or unusable. It does not install prerequisites or change Docker's
 permissions automatically. See [missing prerequisite help](#missing-prerequisites).
 
 Keep starts on your trusted local network. Git, a domain, and a reverse proxy
-are not required. The installation uses the prebuilt `brspoon/keep:2.38.1` image
+are not required. The installation uses the prebuilt `brspoon/keep:2.39.0` image
 for both the web app and worker, with a shared `keep-data` volume. Docker selects
 the amd64 or arm64 image for your server.
 
@@ -43,13 +43,13 @@ are optional alternatives; they are not additional steps for a default install.
 **Linux / macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.38.1/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.39.0/install.sh | sh
 ```
 
 **Windows — PowerShell**
 
 ```powershell
-irm https://raw.githubusercontent.com/brspoon/keep/2.38.1/install.ps1 | iex
+irm https://raw.githubusercontent.com/brspoon/keep/2.39.0/install.ps1 | iex
 ```
 
 The installer checks prerequisites, downloads the release files into your home
@@ -68,7 +68,7 @@ both to become healthy. It then prints a setup address such as
 4. Select **Return to Setup** to review the setup checklist. It explains any missing configuration, and **Verify services and finish setup** stays disabled until the required settings are saved. Once available, select it to verify Plex's identity and server access, retrieve Maintainerr's collections, and check that every selected collection still exists. If email is enabled, Keep also checks the SMTP connection and configured authentication without sending an email.
 5. When **Setup verified** appears, select **Open Keep**.
 
-Radarr, Sonarr, Seerr, Tautulli, email, Pushover, and Discord are optional. The
+Radarr, Sonarr, Seerr, Tautulli and all notification services are optional. The
 [Maintainerr webhook](#maintainerr-webhook-for-notifications) supplies new Leaving
 events for either notification channel. The checklist requires a saved Plex address, server
 identity, and credential; a Maintainerr address; and at least one selected
@@ -125,13 +125,13 @@ server. You can also choose another available port or installation directory:
 **Linux / macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.38.1/install.sh | sh -s -- --bind-address 192.168.1.100 --port 5001 --directory "$HOME/keep"
+curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.39.0/install.sh | sh -s -- --bind-address 192.168.1.100 --port 5001 --directory "$HOME/keep"
 ```
 
 **Windows — PowerShell**
 
 ```powershell
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/brspoon/keep/2.38.1/install.ps1'))) --bind-address 192.168.1.100 --port 5001 --directory "$HOME\keep"
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/brspoon/keep/2.39.0/install.ps1'))) --bind-address 192.168.1.100 --port 5001 --directory "$HOME\keep"
 ```
 
 Replace the example address with your server's address. If automatic detection
@@ -150,7 +150,7 @@ The commands above execute a versioned installation script. To review the Linux/
 macOS launcher first, download the same file, read it, then run it:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.38.1/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.39.0/install.sh -o install.sh
 less install.sh
 sh install.sh
 ```
@@ -159,7 +159,7 @@ On Windows, fetch the PowerShell launcher into a variable, inspect it, then
 execute that exact text:
 
 ```powershell
-$installer = irm 'https://raw.githubusercontent.com/brspoon/keep/2.38.1/install.ps1'
+$installer = irm 'https://raw.githubusercontent.com/brspoon/keep/2.39.0/install.ps1'
 $installer
 & ([scriptblock]::Create($installer))
 ```
@@ -200,13 +200,13 @@ HTTP. Replace the example hostname with the hostname configured in your proxy.
 **Linux / macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.38.1/install.sh | sh -s -- --url https://keep.example.com
+curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.39.0/install.sh | sh -s -- --url https://keep.example.com
 ```
 
 **Windows — PowerShell**
 
 ```powershell
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/brspoon/keep/2.38.1/install.ps1'))) --url https://keep.example.com
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/brspoon/keep/2.39.0/install.ps1'))) --url https://keep.example.com
 ```
 
 HTTPS mode binds the app to `127.0.0.1:5000` by default and uses secure session
@@ -383,7 +383,7 @@ Test SMTP checks the saved connection, TLS and optional authentication without
 sending an email. It does not verify sender acceptance or inbox delivery.
 
 With email disabled, email digests pause without consuming their queued work.
-Pushover and Discord continue if separately configured and enabled. Self-service
+Other enabled notification services continue to work. Self-service
 password reset directs users to the owner. Creating a local account or requesting
 its setup/reset link as owner displays a private one-use link, valid for 24 hours,
 for delivery out of band. The page is not cached and sends no referrer. Reissuing
@@ -402,7 +402,12 @@ must be reviewed by the owner and recipients.
 
 ## Pushover and notification preferences
 
-Open **Admin → Notifications** to set up email, Pushover or Discord. Manage email
+Open **Admin → Notifications** to set up email, Pushover, Discord, ntfy,
+Telegram, Gotify or outgoing webhooks. Only the owner can configure these
+services. Each channel, topic, chat, application or webhook has separate
+events and collections. Usernames start hidden for these destinations.
+Save and enable a destination before testing it. Keep stores credentials in
+its database. Protect the database and its backups. Manage email
 subscriptions in **Admin → Users** and review deliveries in **Admin → Activity**.
 When upgrading, Keep pauses enabled subscriptions without a unique account
 match. A dot on the account menu leads the owner to Admin and the tabs that
@@ -489,7 +494,7 @@ requires a saved application token and personal user key. Tests are limited to
 prevent repeated sends. Provider acceptance does not prove inbox or device delivery.
 
 The owner can choose connection, job, and available-update alerts in Preferences
-for email or in Admin Notifications for Pushover and Discord. Other accounts can opt in or
+for email or in Admin → Notifications for other services. Other accounts can opt in or
 out of email, choose collections and select Leaving summaries, seven-day
 reminders or both.
 
@@ -646,7 +651,7 @@ Configure this in Maintainerr, separately from Keep's service connection:
    collection you selected in Keep, and save each rule group. Collection names
    for new-entry events must match Keep's saved labels; refresh/resave the selected
    collections after renaming them in Maintainerr.
-6. Configure email, Pushover or Discord in Keep, then verify a controlled event with a
+6. Configure a notification service in Keep, then verify a controlled event with a
    disposable title and an explicitly chosen test recipient. Maintainerr's generic
    Test notification is ignored by Keep and does not prove media-event queuing or
    inbox delivery. A Keep response of `queued` proves queue acceptance only.
@@ -674,7 +679,7 @@ excluded. Unknown dates or retention never create guessed reminders. The normal
 The same scan checks temporary Keeps in the final three days of protection.
 In **Preferences → Email → Events**, viewers can choose a three-day reminder,
 an email after their own Keeps expire automatically, or both.
-Owners can choose Pushover or Discord alerts before and after automatic expiry
+Owners can choose alerts before and after automatic expiry
 under **Admin → Notifications**. Each channel follows its own
 collection selections. Extending a Keep moves the reminder to the new deadline.
 

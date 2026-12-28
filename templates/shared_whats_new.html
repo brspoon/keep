@@ -3,15 +3,14 @@
         data-version="{{ announcement_version }}" data-csrf="{{ csrf_token }}">
   <button type="button" class="welcome-close" aria-label="Close what's new">×</button>
   <div class="whats-new-eyebrow">NEW IN KEEP</div>
-  <h2 id="whats-new-title" tabindex="-1" autofocus>See how much space your titles use</h2>
+  <h2 id="whats-new-title" tabindex="-1" autofocus>Get a reminder before a Keep expires</h2>
   <ul class="whats-new-list">
-    <li>Leaving and Kept show the total size of the titles in each library.</li>
-    <li>Search for a title or switch to My Keeps to see the total for just those results.</li>
-    {% if capabilities.delete_media and granted_libraries %}
-    <li>Sort Manage Library by size or filter by resolution, status, date added, and more.</li>
-    <li>See how much space the seasons you select take up before deleting them.</li>
+    <li>If email is available, open Preferences to get a reminder three days before a Keep expires. You can also get an email when protection ends automatically.</li>
+    <li>Keep now shows dates and times in your local time zone.</li>
+    {% if owner %}
+    <li>Set up Discord, ntfy, Telegram, Gotify and outgoing webhooks in Admin → Notifications. Choose events and collections for each destination.</li>
+    <li>Review deliveries in Activity and retry failed notifications.</li>
     {% endif %}
-    {% if owner %}<li>Search Activity and select multiple categories to narrow the results.</li>{% endif %}
   </ul>
   <p class="whats-new-error" role="alert" hidden>Couldn’t save. Select Got it to retry, or close for now.</p>
   <div class="whats-new-actions">
