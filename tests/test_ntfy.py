@@ -31,6 +31,7 @@ class TransportTests(TestCase):
     def test_posts_one_authenticated_message_and_checks_receipt(self):
         target = ntfy.Endpoint('https://push.test', 'secret-topic', 'tk_sample', 4)
         message = ntfy.notice('Keep', 'A movie', 'https://keep.test/kept')
+        self.assertNotIn('click', ntfy.notice('Keep', 'A movie', 'https://keep.test/?token=private'))
         receipt = dict(id='sample', event='message', topic=target.topic)
         with patch.object(requests, 'Session') as session:
             client = session.return_value.__enter__.return_value

@@ -153,6 +153,15 @@ class WebhookTests(TestCase):
         self.assertNotIn('private', str(msg))
         self.assertNotIn('secret', str(msg))
 
+    def test_template_limit_counts_substitutions_across_decoded_values(self):
+        hook = CHANNELS['webhook']
+        form = dict(DESTINATIONS['webhook'][0])
+        form['body_template'] = '{"a":"{title}","b":["' + r'\u007bmessage}' * 23 + '"]}'
+        hook.configure(form, None)
+        form['body_template'] = form['body_template'].replace('{title}', '{title}{event}')
+        with self.assertRaisesRegex(ValueError, '24 substitutions'):
+            hook.configure(form, None)
+
     def test_validates_url_headers_and_template(self):
         hook = CHANNELS['webhook']
         fields, _ = hook.configure(DESTINATIONS['webhook'][0], None)

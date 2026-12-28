@@ -48,6 +48,15 @@ def _validate(url, headers):
 
 def _custom_body(template, message):
     # Substitute in string values after parsing so media text cannot inject JSON keys.
+    substitutions = 0
+
+    def replace(match):
+        nonlocal substitutions
+        substitutions += 1
+        if substitutions > 24:
+            raise ValueError
+        return message[match[1]]
+
     def expand(value, depth=0):
         if depth > 10:
             raise ValueError
@@ -56,11 +65,11 @@ def _custom_body(template, message):
         if isinstance(value, list):
             return [expand(v, depth + 1) for v in value]
         if isinstance(value, str):
-            return VARIABLE.sub(lambda match: message[match[1]], value)
+            return VARIABLE.sub(replace, value)
         return value
 
     try:
-        if len(template) > 4096 or len(VARIABLE.findall(template)) > 24:
+        if len(template) > 4096:
             raise ValueError
         data = json.loads(template)
         if not isinstance(data, dict) or not data:

@@ -80,13 +80,8 @@ def notice(title, text, url='', image='', *, kind='test'):
     if len(text.encode()) > 4096:
         text = text.encode()[:4093].decode('utf-8', errors='ignore') + '…'
     result = {'title': title, 'message': text}
-    if url and len(url) <= 2048 and not re.search(r'[\s\\?#]', url):
-        try:
-            parsed = urlsplit(url)
-            if parsed.scheme in ('http', 'https') and parsed.hostname and parsed.username is None:
-                result['click'] = url
-        except ValueError:
-            pass
+    if link := safe_link(url):
+        result['click'] = link
     return result
 
 
