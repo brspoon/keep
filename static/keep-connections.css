@@ -122,7 +122,7 @@ html[data-appearance] .connections-ui .service-icon-plex { background: #191919; 
   .connections-ui .mapping-row + .mapping-row { padding-top:16px; border-top:1px solid var(--border); }
 }
 .connections-ui .library-mapping .service-actions { padding-top:0; border:0; margin-top:16px; }
-.connections-ui .service-name { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; }
+.service-summary .service-name { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; }
 .connections-ui .library-mapping { scroll-margin-top:20px; }
 .connections-ui .mapping-row .mapping-reason { grid-column:1 / -1; margin:0; }
 .connections-ui [data-mapping-issue] .mapping-folder svg { color:var(--accent-ink); }

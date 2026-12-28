@@ -122,7 +122,6 @@
   .admin-ui .summary { gap:16px; }
   .admin-ui .summary .stat { min-width:120px; }
   .admin-ui .summary .stat-value { font-size:18px; overflow-wrap:anywhere; }
-  .admin-ui .notification-panel { padding:16px; }
   .admin-ui .settings-panels > section { padding:16px; }
 }
 

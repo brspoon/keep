@@ -18,7 +18,7 @@
 <a class="skip-link" href="#main-content">Skip to content</a>
 {% include 'shared_header.html' %}
 <main class="page" id="main-content" tabindex="-1">
-<div class="page-heading"><div><h2>Notifications</h2><p class="subtitle">Choose how Keep sends notifications and review recent deliveries.</p></div>{% if setup_pending %}<a class="back" href="/setup">Return to Setup</a>{% endif %}</div>
+<div class="page-heading"><div><h2>Notifications</h2><p class="subtitle">Choose how Keep sends notifications and check the latest delivery for each provider.</p></div>{% if setup_pending %}<a class="back" href="/setup">Return to Setup</a>{% endif %}</div>
 {% include 'shared_admin_tabs.html' %}
 {% if notice %}<div class="notice" id="settings-saved-notice" role="status">{{ notice }}</div>{% endif %}
 {% if settings_error %}<div class="settings-error" id="settings-error-notice" role="alert">{{ settings_error }}</div>{% endif %}
@@ -29,22 +29,20 @@
   <button type="button" class="secondary" data-review-section>Review providers</button>
 </div>
 {% endif %}
-<div class="notification-providers">
-  <details class="notification-panel notification-provider" id="notification-email" {% if "email" in issues %}data-review-target{% endif %} aria-labelledby="notification-email-title" {% if expanded_provider == 'email' %}open{% endif %}>
-    <summary class="notification-provider-summary">
-      <span class="notification-provider-info">
-        <span class="notification-provider-title">
-          <strong id="notification-email-title">Email</strong>
-          {% if "email" in issues %}
-            {% include 'review_badge.html' %}
-          {% else %}
-            <span class="notification-state status-badge" data-status="{{ 'ok' if email_installation.enabled and email_installation.configured else 'warn' if email_installation.enabled else 'neutral' }}">{{ 'Enabled' if email_installation.enabled else 'Disabled' }}</span>
-          {% endif %}
-        </span>
-        <span class="help">Leaving summaries and reminders by email.</span>
-      </span>
-      {% include 'admin_chevron.html' %}
-    </summary>
+{% from 'service_summary.html' import service_summary with context %}
+{% from 'shared_time.html' import local_time %}
+{% macro provider_summary(key, title, description, installation, missing_key=false) %}
+  {% set error = installation.configuration_error|default('') %}
+  {% set incomplete = error or (installation.enabled and (not installation.configured or missing_key)) %}
+  {% set kind = 'warning' if incomplete else 'success' if installation.enabled else 'neutral' %}
+  {% set status = 'Setup needed' if incomplete else 'Enabled' if installation.enabled else 'Disabled' %}
+  {% call service_summary(key, title, description, kind, status, key in issues or error, 'notification-' ~ key) %}
+    {% set send = latest_sends.get(key) %}
+    <span class="service-test-time">{% if send %}{{ send_labels[send.state] }} {{ local_time(send.stamp) }}{% else %}No notifications sent yet{% endif %}</span>
+  {% endcall %}
+{% endmacro %}
+  <details class="panel service-panel notification-provider" id="notification-email" {% if "email" in issues %}data-review-target{% endif %} aria-labelledby="notification-email-title" {% if expanded_provider == 'email' %}open{% endif %}>
+    {{ provider_summary('email', 'Email', 'Leaving summaries and reminders.', email_installation) }}
     <div class="notification-provider-editor">
     {% if "email" in issues %}<p class="review-note">{{ issues.email }}</p>{% endif %}
     {% from 'connection_field.html' import field with context %}
@@ -68,24 +66,12 @@
     </form>
     </div>
   </details>
-  <details class="notification-panel notification-provider" id="notification-pushover" {% if "pushover" in issues %}data-review-target{% endif %} aria-labelledby="notification-pushover-title" {% if expanded_provider == 'pushover' %}open{% endif %}>
-    <summary class="notification-provider-summary">
-      <span class="notification-provider-info">
-        <span class="notification-provider-title">
-          <strong id="notification-pushover-title">Pushover</strong>
-          {% if "pushover" in issues or pushover_installation.configuration_error %}
-            {% include 'review_badge.html' %}
-          {% else %}
-            <span class="notification-state status-badge" data-status="{{ 'ok' if pushover_installation.ready else 'warn' if pushover_installation.enabled else 'neutral' }}">{{ 'Enabled' if pushover_installation.enabled else 'Disabled' }}</span>
-          {% endif %}
-        </span>
-        <span class="help">Push notifications for the Keep owner.</span>
-        {% if pushover_installation.configuration_error %}<span class="review-note" role="alert">{{ pushover_installation.configuration_error }}</span>{% endif %}
-      </span>
-      {% include 'admin_chevron.html' %}
-    </summary>
+  <details class="panel service-panel notification-provider" id="notification-pushover" {% if "pushover" in issues %}data-review-target{% endif %} aria-labelledby="notification-pushover-title" {% if expanded_provider == 'pushover' %}open{% endif %}>
+    {{ provider_summary('pushover', 'Pushover', 'Push alerts for the Keep owner.', pushover_installation,
+                        owner_push.enabled and not owner_push.configured) }}
     <div class="notification-provider-editor">
-    {% if "pushover" in issues and not pushover_installation.configuration_error %}<p class="review-note">{{ issues.pushover }}</p>{% endif %}
+    {% if pushover_installation.configuration_error %}<p class="review-note" role="alert">{{ pushover_installation.configuration_error }}</p>
+    {% elif "pushover" in issues %}<p class="review-note">{{ issues.pushover }}</p>{% endif %}
     <form method="post" action="/settings/notifications/pushover" data-save-key="notification-pushover">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label class="notification-choice"><input type="checkbox" name="enabled" value="1" {% if pushover_installation.enabled %}checked{% endif %} {% if pushover_installation.fields.PUSHOVER_ENABLED.managed %}disabled{% endif %}>Enable Pushover notifications</label>
@@ -152,6 +138,5 @@
     </form>
     </div>
   </details>
-</div>
 </main>
 </body></html>

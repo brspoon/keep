@@ -111,7 +111,7 @@ body.preferences-ui { display:block; padding:0; }
 .row-chevron { display:inline-block; font-size:24px; transition:transform 180ms ease; }
 [aria-expanded=true] .row-chevron { transform:rotate(180deg); }
 .admin-ui .service-panel { padding:0; }
-.admin-ui.connections-ui details.panel.service-panel { padding:0; }
+.admin-ui details.panel.service-panel { padding:0; }
 .admin-ui .service-summary { padding:24px; width:100%; box-sizing:border-box; }
 .admin-ui .service-editor { margin:0 24px 24px; }
 .admin-add-button { min-height:48px; padding:12px 20px; border:0; border-radius:12px; background:var(--accent); color:#17191e; font:inherit; font-weight:600; cursor:pointer; }
@@ -510,7 +510,7 @@ dialog.season-dialog .season-footer {
 }
 .admin-ui .review-note { padding:14px 16px; border-radius:var(--radius-control); margin:0 0 16px; }
 .admin-ui :is(p,span).review-note { font-size:var(--text-label); line-height:1.5; overflow-wrap:anywhere; }
-.admin-ui :is(.notification-provider-info,.review-detail) .review-note { margin:0; }
+.admin-ui .review-detail .review-note { margin:0; }
 .admin-ui :is(.delivery-detail,.job-summary) .review-note { margin:10px 0 0; }
 .admin-ui .review-summary:not([hidden]) { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
 .admin-ui .upgrade-summary { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; }

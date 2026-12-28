@@ -205,6 +205,9 @@ class Store:
             )''')
             db.execute('''CREATE INDEX IF NOT EXISTS notification_dispatch_ready
                           ON notification_dispatches(state,next_attempt)''')
+            db.execute('''CREATE INDEX IF NOT EXISTS notification_dispatch_latest
+                          ON notification_dispatches(provider,COALESCE(accepted_at,last_attempt))
+                          WHERE state != 'cancelled' ''')
 
     def activate_destination(self, provider, destination_id, generation, *, now=None):
         """Call only on activation/rekey; newly activated push has no backlog."""
@@ -850,6 +853,24 @@ class Store:
                 changed = db.execute("UPDATE notification_dispatches SET state='cancelled',error_code=NULL WHERE batch_id=? AND provider='email' AND destination_id='legacy-held' AND state='review'", (batch_id,)).rowcount
         self._settle(batch_id, now)
         return bool(changed)
+
+    def latest_sends(self):
+        """Return only the latest actual attempt per provider, without recipient data."""
+        sends = {}
+        with closing(self._connect(read_only=True)) as db:
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='notification_dispatches'").fetchone():
+                return sends
+            # Migrated receipts may have only an acceptance time. A queued
+            # delivery (including a quota hold) has no attempt time yet.
+            for provider in PROVIDERS:
+                row = db.execute('''SELECT state, COALESCE(accepted_at,last_attempt) AS stamp
+                    FROM notification_dispatches
+                    WHERE provider=? AND state != 'cancelled'
+                      AND COALESCE(accepted_at,last_attempt) IS NOT NULL
+                    ORDER BY stamp DESC, rowid DESC LIMIT 1''', (provider,)).fetchone()
+                if row:
+                    sends[provider] = dict(row)
+        return sends
 
     def history(self, user_id, before=None, *, activity=False, review=False, now=None,
                 categories=(), match_activity=None, match_delivery=None):

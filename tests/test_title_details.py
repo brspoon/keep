@@ -316,7 +316,7 @@ class TitleDetailsTests(unittest.TestCase):
             self.assertFalse(any(key.lower().startswith('on') or 'href' in key for key in node.attrib))
         self.assertIn('Copyright (c) 2020 sct', (root / 'static/service-icons/seerr-LICENSE.txt').read_text())
         self.assertIn('/static/service-icons/{{ key }}.svg?v={{ app_version }}',
-                      (root / 'templates/connections.html').read_text())
+                      (root / 'templates/service_summary.html').read_text())
 
 
 if __name__ == '__main__':

@@ -1,11 +1,16 @@
 Service logos sourced from https://github.com/homarr-labs/dashboard-icons (svg/sonarr.svg, svg/radarr.svg, svg/maintainerr.svg; svg/tautulli.svg retrieved 2026-09-23), others retrieved 2026-09-19.
+
+The Pushover icon is the unmodified [Dashboard Icons SVG](https://github.com/homarr-labs/dashboard-icons/blob/638a84c865f3cdbab3a4b715c016f0543b1e530e/svg/pushover.svg)
+from the same Apache 2.0 revision as the other Dashboard Icons below.
+The Email envelope is original Keep artwork.
+
 The Seerr mark comes from Seerr v3.4.1 `public/os_icon.svg`; its upstream MIT
 notice is retained in `seerr-LICENSE.txt`. See [third-party notices](../../THIRD_PARTY.md).
 
 These marks identify their respective services; all trademarks belong to their
 owners. Assets are served locally, not hotlinked.
 
-On 2026-09-30, the four current Dashboard Icons files were verified unchanged against
+On 2026-09-30, the original four Dashboard Icons files were verified unchanged against
 revision `638a84c865f3cdbab3a4b715c016f0543b1e530e`. Its Apache 2.0 license and
 copyright attribution are retained in `dashboard-icons-LICENSE.txt`; no root
 NOTICE file exists at that revision. This records collection terms and
@@ -18,6 +23,7 @@ after its source-link header.
 | File | SHA-256 |
 | --- | --- |
 | plex.svg | 8bc418fec58f7ad3f14e72a03b45edab78cfe4f0428fac6cbb8b21053c29302d |
+| pushover.svg | 6004230c7c29b6a6238b0ddca0322c3a7fbd8751dc7b819928fa5232ac328def |
 | radarr.svg | c3d07ecdfab432ca97f26cf01fe06dbfc0993b5cb6093827b3de1c7421a6fb95 |
 | sonarr.svg | a5debe565281eb16b746d75b9ce72e22f2fb15c19b4f55428fdf62b84be79306 |
 | maintainerr.svg | c133012c0f7dad14c66a9856c2df980ccc104345e42873c0768486349bde5841 |

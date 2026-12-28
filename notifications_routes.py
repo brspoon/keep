@@ -50,6 +50,11 @@ STATE_LABELS = {
     'retry': ('Waiting to retry', 'neutral'), 'rejected': ('Delivery failed', 'error'),
     'review': ('Delivery needs review', 'warning'), 'cancelled': ('Discarded', 'neutral'),
 }
+SEND_LABELS = {
+    'accepted': 'Last sent', 'rejected': 'Last send failed', 'review': 'Last send unconfirmed',
+    'sending': 'Sending since', 'retry': 'Waiting to retry · Last attempt',
+    'pending': 'Retry queued · Last attempt',
+}
 DELIVERY_EXPLANATIONS = {
     'email_uncertain': 'The mail server did not confirm delivery.',
     'response_uncertain': 'The provider did not confirm delivery.',
@@ -271,6 +276,7 @@ class Routes:
                            collection_errors=COLLECTION_ERRORS, collection_error=collection_error,
                            keep_events=notifications.KEEP_EVENTS, media_events=notifications.MEDIA_EVENTS,
                            push_groups=PUSH_GROUPS, include_own=notifications.INCLUDE_OWN,
+                           latest_sends=self._core().latest_sends(), send_labels=SEND_LABELS,
                            pushover_installation=settings.installation_view(), owner_push=push['push_preferences'],
                            email_installation=self._email_installation(settings, actor))
         except PermissionError:

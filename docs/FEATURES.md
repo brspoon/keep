@@ -76,7 +76,7 @@ Plex and Maintainerr must already be running and reachable from Keep. Optional c
 
 Viewers can turn emails on or off and choose collections in Preferences. Choose Leaving summaries, seven-day reminders or both. Keep sends new-entry summaries and reminders when titles have seven days or less remaining; missed updates can make a reminder arrive later. Kept titles are excluded. Preferences also provide system, light, and dark appearance choices.
 
-In **Admin → Notifications**, the owner sets up SMTP and Pushover and tests delivery. Pushover is available only to the owner. Use **Admin → Users** to manage each account’s email subscription. Check **Admin → Activity → Notification deliveries** for past deliveries and any messages that need review.
+In **Admin → Notifications**, the owner sets up SMTP and Pushover and tests delivery. Each card shows the latest delivery attempt in your local time. **Last sent** means the provider accepted the message. Manual tests leave this timestamp unchanged. Pushover is available only to the owner. Use **Admin → Users** to manage each account’s email subscription. Check **Admin → Activity → Notification deliveries** for past deliveries and any messages that need review.
 
 The owner can opt into connection failures and recovery, failed jobs and recovery, and available Keep updates. These events are unavailable to other accounts. A failed connection alert follows two failed automatic checks. Notifications use recorded results; they do not start extra service checks.
 
