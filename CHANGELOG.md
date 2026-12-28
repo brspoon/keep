@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.39.2 — 2026-12-28
+
+- Open movie and show details at a consistent size on Leaving, Kept and Manage Library. Scroll through longer descriptions, history and seasons while the title and close button stay in place.
+- Show the poster and title right away. Load Keep status and watch history below the description so it stays put while you read.
+- Show gold placeholders and progress indicators during longer waits throughout Keep. They stay still when reduced motion is on.
+
 ## 2.39.1 — 2026-12-28
 
 - Keep posters and buttons from showing behind Safari’s top bar when scrolling through Leaving, Kept and Manage Library.
