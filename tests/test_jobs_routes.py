@@ -67,6 +67,44 @@ class JobsActionTests(TestCase):
         return self.client.post(f'/settings/jobs/{job_id}/{action}',
             data={'csrf_token': 'test-csrf', **data}, headers=self.headers)
 
+    def visible_jobs(self):
+        page = self.client.get('/settings/jobs')
+        self.assertEqual(page.status_code, 200)
+        jobs = self.client.get('/settings/jobs?format=json').json['jobs']
+        self.assertEqual(re.findall(r'data-job-id="([^"]+)"', page.text), [job['id'] for job in jobs])
+        return {job['id']: job for job in jobs}
+
+    @patch.dict('os.environ', MAINTAINERR_URL='http://maintainerr', EMAIL_ENABLED='false')
+    def test_minimal_installation_only_offers_core_jobs(self):
+        jobs = self.visible_jobs()
+        self.assertEqual(set(jobs), {'onboarding-cleanup', 'release-check', 'plex-access-sync',
+            'keep-expiry', 'connection-monitor', 'probe-plex', 'probe-maintainerr'})
+        for job in ('probe-sonarr', 'probe-email', 'reminder-scan', 'seerr-history'):
+            self.assertEqual(self.action(job).status_code, 404)
+            self.assertEqual(self.action(job, 'schedule', interval='900').status_code, 404)
+        self.assertEqual(self.store.pending(), {})
+        self.assertEqual({job['id'] for job in keep.jobs_snapshot(read_only=True)['jobs']},
+                         keep.background_jobs.JOB_IDS)
+
+    @patch.dict('os.environ', MAINTAINERR_URL='http://maintainerr', EMAIL_ENABLED='false',
+                PUSHOVER_ENABLED='true', PUSHOVER_APP_TOKEN='A' * 30)
+    def test_push_delivery_and_reminders_are_available_without_smtp(self):
+        jobs = self.visible_jobs()
+        self.assertNotIn('probe-email', jobs)
+        for job in ('reminder-scan', 'reminder-reconcile', 'queue-cleanup', 'email-digest'):
+            self.assertTrue(jobs[job]['can_run'], job)
+        self.assertEqual(self.action('reminder-scan', 'schedule', interval='900').status_code, 200)
+        self.assertEqual(self.action('email-digest').status_code, 202)
+
+    @patch.dict('os.environ', RADARR_URL='http://radarr', RADARR_API_KEY='test',
+                TAUTULLI_URL='http://tautulli', TAUTULLI_API_KEY='test')
+    def test_configured_jobs_remain_visible_without_a_worker(self):
+        Path(keep.DIGEST_WORKER_HEARTBEAT_PATH).unlink()
+        jobs = self.visible_jobs()
+        for job in ('probe-radarr', 'probe-tautulli', 'probe-email', 'email-digest'):
+            self.assertFalse(jobs[job]['can_run'])
+        self.assertNotIn('probe-sonarr', jobs)
+
     def test_manual_request_is_durable_and_http_does_not_execute_jobs(self):
         with patch.object(self.store, 'run') as execute:
             first = self.action()

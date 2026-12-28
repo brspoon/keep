@@ -42,6 +42,14 @@ def runtime_label(data, kind):
 
 def season_rows(details, snapshot, identities, attribution):
     """Omit explicitly empty, unrequested seasons; never infer request absence offline."""
+    def season(number, history=None):
+        count = details['season_files'].get(number)
+        return {'number': number, 'history': history,
+                'availability': ('In library' if count > 0 else 'Not in library') if count is not None else ''}
+
+    if snapshot is None:
+        return [season(number) for number in details['seasons']]
+
     records = [r for r in snapshot['requests'] if details['external_id'] and
                r['kind'] == 'tv' and r['tvdb'] == details['external_id']]
     requested = {s['number'] for r in records for s in r['seasons']}
@@ -61,8 +69,7 @@ def season_rows(details, snapshot, identities, attribution):
                 history['label'] = 'No request recorded'
             else:
                 history['label'] = 'Season request details unavailable'
-        rows.append({'number': number, 'history': history,
-                     'availability': ('In library' if count > 0 else 'Not in library') if count is not None else ''})
+        rows.append(season(number, history))
     return rows
 
 

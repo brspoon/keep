@@ -67,8 +67,10 @@
         {% if user.is_owner or user.plex_library_auto or (user.auth_type == "plex" and not user.can_delete_media) %}disabled{% endif %}>
         <span>{{ library.name }}{% if not local %}<small>{{ library.service|title }}</small>{% elif library.name|lower != library.service|lower %}<small>{{ library.service }}</small>{% endif %}</span></label>{% endfor %}
     {% if not local %}</div>{% endif %}
-{% else %}
-    <p class="help">{{ 'No verified libraries are available. Sync Plex users before saving.' if local else 'Connect Radarr or Sonarr to discover libraries.' }}</p>
+{% elif local %}
+    <p class="help">No verified libraries are available. Sync Plex users before saving.</p>
+{% elif policy.services %}
+    <p class="help details-status">Test {{ policy.services|sort|map('capitalize')|join(' and ') }} in Connections to discover libraries.</p>
 {% endif %}
 {% if creating and email_delivery_enabled and libraries %}
     <label class="permission draft-email"><input type="checkbox" name="add_recipient" value="1" {% if not user.library_grants %}disabled{% elif user.add_recipient %}checked{% endif %}>

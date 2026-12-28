@@ -4,7 +4,7 @@
     "title": "Keep API",
     "version": "1.1.0",
     "summary": "Read selected collection media, manage Keep protection, and inspect recorded operational status.",
-    "description": "Keep's API covers selected Leaving and Kept collections, Keep protection, and recorded worker and job status. Send an API key in the Authorization header with the scopes required by each endpoint."
+    "description": "Every request requires a key belonging to the current Keep owner. Send the key in the Authorization header with the scopes required by each endpoint."
   },
   "servers": [
     {
@@ -27,7 +27,7 @@
     },
     {
       "name": "Status",
-      "description": "Read-only local worker and job observations for the current owner."
+      "description": "Recorded worker and job status."
     }
   ],
   "security": [
@@ -503,7 +503,7 @@
           "Keeps"
         ],
         "summary": "List visible Keeps",
-        "description": "Lists your Keeps. The owner and Keep managers can also see other users' Keeps.",
+        "description": "Lists Keeps you can manage, including other users' Keeps.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Limit"
@@ -732,7 +732,7 @@
           "Keeps"
         ],
         "summary": "Read a visible Keep",
-        "description": "Reads a Keep you own. The owner and Keep managers can also read other users' Keeps.",
+        "description": "Reads a Keep you can manage, including one created by another user.",
         "responses": {
           "200": {
             "description": "Keep record.",
@@ -1008,7 +1008,7 @@
           "Status"
         ],
         "summary": "Read recorded worker and job status",
-        "description": "Requires the current owner role and an explicitly selected status:read scope. Returns recorded worker and job observations. Worker availability reflects heartbeat freshness; job records may be stale or absent when the worker is unavailable.",
+        "description": "Returns recorded worker and job observations. Worker availability reflects heartbeat freshness. Job records may be stale or absent when the worker is unavailable.",
         "responses": {
           "200": {
             "description": "Local operational observations.",
@@ -1080,7 +1080,7 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "Keep API key",
-        "description": "Send your API key as Authorization: Bearer keep_<secret>. Create keys and choose scopes in Admin > API keys. Scopes do not override account permissions. Use HTTPS."
+        "description": "Send a key belonging to the current Keep owner as Authorization: Bearer keep_<secret>. Create keys and choose scopes in Admin > API keys. Scopes do not override account permissions. Use HTTPS."
       }
     },
     "parameters": {
@@ -2097,6 +2097,6 @@
     "media:read": "Read Leaving and Kept media.",
     "keeps:read": "Read Keeps you can access.",
     "keeps:write": "Create, change, or remove protection.",
-    "status:read": "Read worker and job status. Owner only."
+    "status:read": "Read worker and job status."
   }
 }

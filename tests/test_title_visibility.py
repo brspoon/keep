@@ -86,6 +86,23 @@ class VisibilityTests(unittest.TestCase):
             self.shares = share
             self.assertEqual(self.client.get('/api/media').json, {})
 
+    def test_no_management_prompt_without_arr_even_with_old_folders(self):
+        self.login('7')
+        page = self.client.get('/settings/users').text
+        self.assertNotIn('Radarr', page)
+        self.assertNotIn('Sonarr', page)
+        self.assertNotIn('name="can_delete_media"', page)
+        self.assertIn('Library visibility', page)
+        self.assertIn('name="library_key"', page)
+        with patch.dict('os.environ', SONARR_URL='http://sonarr', SONARR_API_KEY='test'):
+            page = self.client.get('/settings/users').text
+            self.assertIn(
+                '<p class="help details-status">Test Sonarr in Connections to discover libraries.</p>',
+                page,
+            )
+            self.assertNotIn('Radarr', page)
+            self.assertIn('name="can_delete_media"', page)
+
     def test_local_library_choices_explain_browsing_scope(self):
         self.login('7')
         page = self.client.get('/settings/users').get_data(as_text=True)

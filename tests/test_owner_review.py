@@ -243,6 +243,17 @@ class OwnerReviewTests(TestCase):
         self.assertIn('Waiting for the next release check', page)
         self.assertNotIn('>NEEDS REVIEW</span>', page)
 
+    @patch.dict(os.environ, MAINTAINERR_URL='http://maintainerr', EMAIL_ENABLED='false')
+    def test_notification_job_badges_follow_enabled_channels(self):
+        with self.db:
+            self.db.execute("""INSERT INTO background_jobs(job_id,run_token,started,status,result)
+                VALUES ('queue-cleanup','example',?,'failed','Result unavailable')""", (time.time(),))
+            self.db.execute("""INSERT INTO notification_transitions
+                VALUES ('job','queue-cleanup','','failed',1)""")
+        self.assertEqual(self.review().jobs, [])
+        with patch.dict(os.environ, PUSHOVER_ENABLED='true', PUSHOVER_APP_TOKEN='A' * 30):
+            self.assertEqual(self.review().jobs, ['queue-cleanup'])
+
     def test_persistent_job_recovery_suppresses_probes_and_delivery_duplicates(self):
         with self.db:
             self.db.executemany("""INSERT INTO background_jobs(job_id,run_token,started,status,result)

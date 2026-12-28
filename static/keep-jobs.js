@@ -215,6 +215,14 @@
       const snapshot = await request('/settings/jobs?format=json');
       if (!Array.isArray(snapshot.jobs)) throw new Error('Invalid job status');
       if (version !== mutationVersion) return;
+      // Another tab may have changed the configured services. Get the new
+      // server-rendered forms without interrupting a schedule edit.
+      if (snapshot.jobs.length !== rows.size || snapshot.jobs.some(job => !rows.has(job.id))) {
+        if (!dialog?.open && !saving && !document.querySelector('[data-schedule-fallback][open]')) {
+          window.location.reload();
+        }
+        return;
+      }
       snapshot.jobs.forEach(job => {
         const row = rows.get(job.id);
         if (row) updateRow(row, job, snapshot.review_jobs?.includes(job.id));
