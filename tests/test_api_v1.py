@@ -108,6 +108,23 @@ class ApiV1Tests(unittest.TestCase):
         with closing(keep.attribution_db()) as db:
             self.assertEqual(db.execute('SELECT count(*) FROM api_keys WHERE user_id=?', ('8',)).fetchone()[0], 0)
 
+    def test_legacy_member_key_is_rejected_across_the_api_even_with_all_scopes(self):
+        token = self.make_key(user_id='8', scopes=sorted(api_v1.SCOPES))
+        for method, path in [('GET', 'collections'), ('GET', 'media'), ('GET', 'media/1:42'),
+                             ('GET', 'keeps'), ('GET', 'keeps/1:42'), ('POST', 'keeps'),
+                             ('PATCH', 'keeps/1:42'), ('DELETE', 'keeps/1:42'), ('GET', 'status')]:
+            with self.subTest(method=method, path=path):
+                response = self.auth(token, method, '/api/v1/' + path)
+                self.assertEqual(response.status_code, 401)
+                self.assertEqual(response.json['error']['code'], 'invalid_token')
+
+    def test_owner_requirement_applies_to_the_entire_scope_list(self):
+        for path in ('/settings/api-keys', '/settings/api-reference'):
+            page = self.client.get(path).text
+            self.assertIn('Only the current owner’s keys can access the API', page)
+            self.assertIn('Read worker and job status', page)
+            self.assertNotIn('owner only', page.lower())
+
     def test_never_expiring_key_authenticates_and_expiry_input_is_explicit(self):
         token = self.make_key(name='never integration', expiry_days='never')
         self.assertEqual(self.auth(token).status_code, 200)

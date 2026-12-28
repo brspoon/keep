@@ -1,6 +1,6 @@
 # Keep API v1
 
-The Keep API gives an account-bound client access to the selected Leaving and Kept collections and to Keep protection actions. The owner can also read recorded worker and job observations. It does not expose Radarr or Sonarr library inventory, file paths, media deletion, or arbitrary upstream service data. Removing a Keep only removes protection; it never deletes a title from Plex.
+Every request to `/api/v1` requires a key belonging to the current Keep owner. The key’s scopes determine whether an integration can read selected Leaving and Kept collections, manage Keep protection, or check worker and job status. The API does not expose Radarr or Sonarr library inventory, file paths, media deletion, or arbitrary upstream service data. Removing a Keep leaves the title in Plex.
 
 The OpenAPI 3.1 contract is maintained in the version-controlled [`static/openapi.json`](../static/openapi.json) source. The owner can browse the interactive, read-only reference under **Admin → API reference** to inspect scopes, parameters, request and response fields, examples, and errors. The page can copy request examples and download the OpenAPI contract; it does not execute requests or accept API secrets. The API is versioned at `/api/v1`. Additive fields and optional parameters may be introduced within v1; a breaking contract change requires a new version namespace. Clients should tolerate added response fields.
 
@@ -27,7 +27,7 @@ Revoked keys can be removed from the key list. Removal deletes the credential an
 
 The API key is the credential. **Bearer** is the HTTP authentication scheme used to send that same key; it is not a separate token or another sign-in method. Send the complete `keep_...` secret in the `Authorization: Bearer ...` header. Never place credentials in a URL, query string, source control, or logs. Use HTTPS in normal deployments and keep the secret in a protected credential store.
 
-Keys issued to non-owner accounts in older releases retain their existing authorization rules. Non-owner Plex accounts need a positive server-access verification within the last 24 hours. The worker refreshes observed accounts every 15 minutes by default; the owner can change this frequency under **Admin → Jobs**. Accounts omitted from Plex's access feeds must sign in with Plex again before that verification expires. Feed absence revokes previously observed accounts; an upstream outage cannot renew access. Expired verification blocks browser sessions and API keys even if the worker is unavailable. Fresh verification after expiry changes the account's credential version and invalidates its older keys. Local accounts and the installation owner retain their separate authorization rules.
+Keep rejects keys belonging to other accounts with `401 invalid_token`, including keys issued in earlier versions. If an integration still uses one, create a replacement under **Admin → API keys** and update the integration.
 
 ```http
 Authorization: Bearer keep_<secret>
@@ -40,9 +40,9 @@ Scopes are:
 - `media:read` — read the selected Leaving and Kept collection media.
 - `keeps:read` — list or read Keep records the account is allowed to see.
 - `keeps:write` — create a Keep, change its duration, or remove its protection, subject to current Keep permissions.
-- `status:read` — read recorded worker and job observations; also requires the account to be the current owner.
+- `status:read` — read worker and job status.
 
-Existing keys keep their selected scopes. To use `/status`, create a key with `status:read` explicitly selected. An older non-owner key cannot use this endpoint even if it has that scope.
+Existing keys keep their selected scopes. To use `/status`, select `status:read` when you create the key.
 
 No CORS access is enabled by default. Browser clients should use the Keep web application rather than sending API keys from a browser.
 
@@ -63,7 +63,7 @@ Media reads contain only documented fields:
 
 A `null` media `keep` does **not** establish that a title is unprotected or protected indefinitely. The key might lack `keeps:read`, the local record might be absent, or the account might not be allowed to see it. Provider IDs are metadata, not a way to read arbitrary upstream records. Raw Maintainerr records, paths, account IDs, and upstream credentials are never included.
 
-A Keep record contains its composite ID, collection and media IDs, duration, expiry and extension availability, and whether the current account owns it. Accounts see their own Keeps. An account with the current Keep-manager or owner permission may also see and manage other Keeps. `PATCH` and `DELETE` apply the same current authorization check. Indefinite duration additionally requires the account's current indefinite-Keep permission.
+A Keep record contains its composite ID, collection and media IDs, duration, expiry and extension availability, and whether the owner created it. The owner can also manage other users’ Keeps. `PATCH` and `DELETE` check current permissions on every request. Indefinite duration additionally requires permission to keep indefinitely.
 
 ## List requests
 
@@ -139,7 +139,7 @@ An example exact-detail response is:
 
 ## Recorded operational status
 
-`GET /status` requires `status:read` **and** the current owner role. It accepts no query parameters. Use this read for integrations that monitor Keep's recorded worker and job state:
+`GET /status` requires `status:read`. It accepts no query parameters. Use this read for integrations that monitor Keep's recorded worker and job state:
 
 ```sh
 curl --fail-with-body \
