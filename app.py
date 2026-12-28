@@ -3042,8 +3042,7 @@ def home():
         }
 
         .search-status { color: var(--muted); font-size: 12px; font-weight: 700; white-space: nowrap; }
-        .search-empty { margin-bottom: 34px; }
-        .card[hidden], section[hidden], .search-empty[hidden] { display: none; }
+        .card[hidden], section[hidden] { display: none; }
 
         section {
             scroll-margin-top: 84px;
@@ -3454,9 +3453,10 @@ def home():
             <div id="search-status" class="search-status" aria-live="polite"></div>
         </div>
         </div>
-        <div id="search-empty" class="empty search-empty" hidden>
-            No movies or shows match your search.
-        </div>
+        {% with empty_id='search-empty', empty_hidden=true, empty_title='Nothing made the cut',
+                empty_description='Try a different title or year.' %}
+            {% include 'shared_browse_empty.html' %}
+        {% endwith %}
         {% set empty_title = 'Nothing kept just yet' if is_kept_view else 'The coast is clear' %}
         {% set empty_description = 'Found a favorite in Leaving? Give it a Keep and it will have a home here.' if is_kept_view else 'No movies or shows are leaving right now. Enjoy what’s on the shelves.' %}
         {% set empty_hidden = collections|length > 0 %}
@@ -3645,6 +3645,7 @@ def home():
         const searchClear = document.getElementById("search-clear");
         const searchStatus = document.getElementById("search-status");
         const searchEmpty = document.getElementById("search-empty");
+        const searchEmptyDescription = searchEmpty.querySelector("[data-browse-empty-description]");
         const browseEmpty = document.getElementById("browse-empty");
         const browseEmptyTitle = browseEmpty.querySelector("[data-browse-empty-title]");
         const browseEmptyDescription = browseEmpty.querySelector("[data-browse-empty-description]");
@@ -3684,15 +3685,18 @@ def home():
                 totalMatches += sectionMatches;
             });
             if (sectionNav) sectionNav.hidden = sectionLinks.filter((link) => !link.hidden).length < 2;
-            searchEmpty.hidden = !query || totalMatches > 0;
+            const noMatches = query && totalMatches === 0;
+            if (noMatches) {
+                searchEmptyDescription.textContent = myKeeps
+                    ? "Try a different search or switch to All Keeps."
+                    : searchEmpty.dataset.description;
+            }
+            searchEmpty.hidden = !noMatches;
             browseEmpty.hidden = Boolean(query) || totalMatches > 0;
             browseEmptyTitle.textContent = myKeeps ? "Your favorites are waiting" : browseEmpty.dataset.title;
             browseEmptyDescription.textContent = myKeeps
                 ? "You haven’t kept any titles yet. Find a favorite in Leaving and give it a Keep."
                 : browseEmpty.dataset.description;
-            searchEmpty.textContent = myKeeps
-                ? (query ? "No titles in My Keeps match your search." : "You haven’t kept any titles yet.")
-                : "No movies or shows match your search.";
             searchStatus.textContent = filtering
                 ? `${totalMatches} ${totalMatches === 1 ? "title" : "titles"}${myKeeps ? " in My Keeps" : " found"}`
                 : "";
