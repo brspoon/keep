@@ -11,16 +11,15 @@ it does not prove that the request caused a download.
    precedence over values saved in Keep.
 2. Test the connection. Keep checks the authenticated identity and access to all
    requests and users.
-3. Refresh request history from the Seerr connection card. The `keep-digest`
-   worker also imports history after configuration, on its next 30-second check,
-   then every 15 minutes after a successful refresh by default. The owner can
-   change the frequency under **Admin → Jobs**. History becomes stale after
-   24 hours regardless of the chosen frequency. A web-only installation supports
-   manual refresh.
-4. Plex accounts match by stable Plex ID. The owner can separately link local
-   Keep accounts to Seerr accounts. Links are saved as a validated atomic batch;
-   duplicate or conflicting matches stay unlinked. Changing the Seerr connection
-   requires a new refresh and relinking local accounts.
+3. The `keep-digest` worker imports history on its next 30-second check, then
+   every 15 minutes by default. Under **Admin → Jobs**, find **Seerr request
+   history** to change the frequency or select **Run now**. If the worker is
+   unavailable, including on web-only installations, select **Refresh now**
+   there to import history directly. History becomes stale after 24 hours.
+4. Plex accounts match by stable Plex ID. Under **Admin → Users**, the owner
+   can link local Keep accounts to Seerr accounts. Duplicate or conflicting
+   matches stay unlinked. Changing the Seerr connection requires a new refresh
+   and relinking local accounts.
 
 ## Plex user discovery
 

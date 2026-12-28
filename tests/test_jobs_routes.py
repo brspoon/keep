@@ -126,6 +126,30 @@ class JobsActionTests(TestCase):
         row = next(row for row in snapshot['jobs'] if row['id'] == 'plex-access-sync')
         self.assertEqual(row['schedule'], 'Every 30 minutes')
 
+    @patch.dict(keep.os.environ, SEERR_URL='https://seerr.example', SEERR_API_KEY='sample')
+    def test_seerr_manual_refresh_is_available_in_jobs_when_worker_is_offline(self):
+        page = self.client.get('/settings/jobs').get_data(as_text=True)
+        self.assertIn('data-refresh-seerr hidden', page)
+        Path(keep.DIGEST_WORKER_HEARTBEAT_PATH).unlink()
+        page = self.client.get('/settings/jobs').get_data(as_text=True)
+        self.assertIn('data-refresh-seerr', page)
+        self.assertNotIn('data-refresh-seerr hidden', page)
+        self.assertIn('action="/settings/jobs/seerr-history/run" data-run-job hidden', page)
+        with patch.object(keep.seerr.Store, 'refresh', return_value={'requests': [], 'users': []}) as refresh:
+            response = self.client.post('/settings/connections', data={
+                'action': 'refresh-seerr', 'csrf_token': 'test-csrf', 'return_jobs': '1'})
+            self.assertEqual(response.status_code, 303)
+            self.assertEqual(response.headers['Location'], '/settings/jobs')
+            refresh.assert_called_once()
+            self.assertIn(b'Refreshed Seerr request history.', self.client.get('/settings/jobs').data)
+        with patch.object(keep.seerr.Store, 'refresh', side_effect=ValueError('private-key')):
+            response = self.client.post('/settings/connections', data={
+                'action': 'refresh-seerr', 'csrf_token': 'test-csrf', 'return_jobs': '1'}, follow_redirects=True)
+            self.assertEqual(response.request.path, '/settings/jobs')
+            self.assertIn(b'Seerr request history could not be imported', response.data)
+            self.assertNotIn(b'private-key', response.data)
+        self.assertEqual(self.store.pending(), {})
+
     def test_stopped_runner_has_clear_feedback_and_schedule_can_still_be_saved(self):
         Path(keep.DIGEST_WORKER_HEARTBEAT_PATH).unlink()
         response = self.action()

@@ -5770,8 +5770,8 @@ def settings_connections():
                 thresholds = leaving_forecast.tautulli_thresholds(connection_value)
                 notice = f"Tautulli connected. Watched thresholds: movies {thresholds['movie']}%, TV {thresholds['tv']}%."
             elif action == "refresh-seerr":
-                snapshot = seerr_store().refresh(connection_value)
-                notice = f"Attribution refreshed: {len(snapshot['requests'])} requests and {len(snapshot['users'])} accounts. Deletion permissions are unchanged."
+                seerr_store().refresh(connection_value)
+                notice = "Refreshed Seerr request history."
                 log_activity('seerr-refreshed', 'Owner refreshed read-only requester attribution')
             elif action == "smtp":
                 test_smtp_connection()
@@ -5813,7 +5813,7 @@ def settings_connections():
             mapping_error = action in ('map-radarr', 'map-sonarr')
             notice = ("Library mapping wasn’t saved. Review the current folders and Plex libraries, then try again."
                       if mapping_error else
-                      "Seerr request history could not be imported. Its response was incomplete, changed during refresh, or exceeded import limits. Try Refresh attribution again; any previous snapshot has been preserved."
+                      "Seerr request history could not be imported. Any previous history is preserved. Try again in Jobs."
                       if action == 'refresh-seerr' else
                       connection_failure_message(checked_service, exc)
                       if checked_service else
@@ -5826,6 +5826,8 @@ def settings_connections():
             notice = connection_failure_message(checked_service or 'email', exc)
         if checked_service:
             connection_settings.record_check(checked_service, check_fingerprint, not error)
+        if action == 'refresh-seerr' and request.form.get('return_jobs'):
+            return jobs_action_response(notice, 400 if error else 200)
     if error and request.form.get('action') in ('maintainerr', 'discover-collections', 'collections'):
         collection_error = True
         collection_diagnostic = notice
@@ -5848,7 +5850,7 @@ def settings_connections():
     response = app.make_response(render_template("connections.html", mapping_editors=mapping_editors, fields=fields,
         url_parts={name: split_service_url(name, connection_value(name)) for name in SERVICE_URL_PORTS},
         open_services=([action[4:]] if request.method=='POST' and action in ('map-radarr','map-sonarr') else connection_open_services(request.form, request.form.get('action'))),
-        seerr_review=seerr_review(),
+        seerr_warning=seerr_history_warning(),
         automatic_states=connection_settings.automatic_states(connection_value),
         notice=notice, error=error, csrf_token=get_csrf_token(), setup_pending=onboarding.pending(),
         discovered=discovered, collection_error=collection_error,
@@ -5870,15 +5872,13 @@ def seerr_profiles():
             "SELECT plex_id,auth_type,display_name,plex_username FROM user_profiles ORDER BY display_name")]
 
 
-def seerr_review():
-    store = seerr_store()
-    snapshot = store.read(connection_value)
-    profiles = seerr_profiles()
-    identities = store.identities(connection_value, snapshot, profiles)
-    links = {str(profile['plex_id']): key for key, profile in identities.items()}
-    return {**snapshot, 'profiles': profiles, 'links': links,
-            'scope': seerr.namespace(connection_value),
-            'linked_count': len(identities)}
+def seerr_history_warning():
+    if not connection_settings.configured('seerr', connection_value):
+        return None
+    return {
+        'failed': 'Keep couldn’t refresh Seerr request history.',
+        'stale': 'Seerr request history is out of date.',
+    }.get(seerr_store().refresh_problem(connection_value))
 
 
 @app.post("/settings/connections/reveal")
@@ -5951,6 +5951,12 @@ def settings_jobs():
     snapshot = jobs_snapshot()
     if not connection_settings.configured('seerr',connection_value):
         snapshot = dict(snapshot,jobs=[j for j in snapshot['jobs'] if not j['id'].startswith('seerr-')])
+    elif not snapshot['worker']['available']:
+        # Web-only installations can still refresh directly without queueing a job.
+        for job in snapshot['jobs']:
+            if job['id'] == 'seerr-history' and not job['queued'] and job['status'] not in ('running', 'disabled'):
+                job['manual_refresh'] = True
+                job['action_reason'] = 'The worker is offline. You can refresh history here.'
     if request.args.get('format') == 'json':
         response = jsonify(dict(snapshot, review_jobs=owner_review_summary().jobs))
     else:
@@ -6705,7 +6711,7 @@ def save_local_requester(db, store, uid):
         snapshot = store.read(connection_value)
         match = next((u for u in snapshot['users'] if str(u['id']) == selected), None)
         if snapshot['state'] != 'current' or not match:
-            raise RequesterError('Refresh Seerr in Connections before linking this account.')
+            raise RequesterError('Refresh Seerr request history in Jobs before linking this account.')
         if db.execute("SELECT 1 FROM user_profiles WHERE auth_type='plex' AND plex_id=?",
                       (match['plex_id'],)).fetchone() or db.execute(
                 "SELECT 1 FROM seerr_links WHERE scope=? AND seerr_id=?", (scope, match['id'])).fetchone():

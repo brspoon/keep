@@ -280,6 +280,19 @@ class Store:
             pass
         return REFRESH_INTERVAL
 
+    def refresh_problem(self, getter):
+        """Check history health without loading the saved requests and accounts."""
+        scope = namespace(getter)
+        with closing(sqlite3.connect(self.path)) as db:
+            history = db.execute('SELECT updated,failed FROM seerr_cache WHERE scope=?', (scope,)).fetchone()
+            if not history:
+                # A failed first import has a retry record but no saved history.
+                retry = db.execute('SELECT failures FROM seerr_refresh WHERE scope=?', (scope,)).fetchone()
+                return 'failed' if retry and retry[0] else None
+        if history[1]:
+            return 'failed'
+        return 'stale' if time.time() - history[0] > MAX_AGE else None
+
     def read(self, getter):
         with closing(sqlite3.connect(self.path)) as db:
             row = db.execute('SELECT payload,updated,failed FROM seerr_cache WHERE scope=?', (namespace(getter),)).fetchone()

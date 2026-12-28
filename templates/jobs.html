@@ -64,7 +64,15 @@
     <div class="job-actions">
       <div class="job-action-buttons">
         {% if job.interval_options %}<button type="button" class="job-button job-edit secondary" data-edit-job aria-haspopup="dialog" aria-controls="job-schedule-dialog" aria-label="Edit frequency for {{ job.title }}" hidden {% if not job.editable %}disabled{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 4 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z"/></svg><span>Edit</span></button>{% endif %}
-        <form method="post" action="/settings/jobs/{{ job.id }}/run" data-run-job>
+        {% if job.id == 'seerr-history' %}
+        <form method="post" action="/settings/connections" data-refresh-seerr{% if not job.manual_refresh %} hidden{% endif %}>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="return_jobs" value="1">
+          <input type="hidden" name="action" value="refresh-seerr">
+          <button type="submit" class="job-button job-run" aria-label="Refresh Seerr request history now" aria-describedby="job-reason-{{ job.id }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 4 12 8-12 8z"/></svg>Refresh now</button>
+        </form>
+        {% endif %}
+        <form method="post" action="/settings/jobs/{{ job.id }}/run" data-run-job{% if job.manual_refresh %} hidden{% endif %}>
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <button type="submit" class="job-button job-run" {% if not job.can_run %}disabled{% endif %} aria-label="Run {{ job.title }} now" aria-describedby="job-reason-{{ job.id }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 4 12 8-12 8z"/></svg><span data-run-label>{{ 'Queued' if job.queued else 'Running' if job.status == 'running' else 'Run now' }}</span></button>
         </form>

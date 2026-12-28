@@ -1,5 +1,6 @@
 import json
 import tempfile
+import time
 import unittest
 from contextlib import closing
 from unittest.mock import Mock, patch
@@ -224,10 +225,50 @@ class SeerrRouteTests(unittest.TestCase):
     def test_requester_selection_moved_to_users(self):
         response = self.client.get('/settings/connections')
         self.assertNotIn(b'save-seerr-links', response.data)
-        self.assertIn(b'Request history', response.data)
+        self.assertNotIn(b'<h3>Request history</h3>', response.data)
+        self.assertNotIn(b'refresh-seerr', response.data)
+        self.assertIn(b'Save Seerr', response.data)
+        self.assertIn(b'Test Seerr', response.data)
         self.assertNotIn(b'name="seerr_id"', self.client.get('/settings/users').data)
         with patch.dict('os.environ', SEERR_URL='http://seerr', SEERR_API_KEY='test'):
-            self.assertIn(b'name="seerr_id"', self.client.get('/settings/users').data)
+            users = self.client.get('/settings/users').data
+            self.assertIn(b'name="seerr_id"', users)
+            self.assertIn(b'Refresh Seerr request history in Jobs', users)
+
+    def test_connection_only_warns_about_failed_or_stale_history_for_this_service(self):
+        settings = {'SEERR_URL': 'https://history.example', 'SEERR_API_KEY': 'key'}
+        scope = seerr.namespace(settings.get)
+        keep.seerr_store()
+
+        def clear_history():
+            with closing(keep.attribution_db()) as db, db:
+                db.execute('DELETE FROM seerr_cache WHERE scope=?', (scope,))
+                db.execute('DELETE FROM seerr_refresh WHERE scope=?', (scope,))
+
+        self.addCleanup(clear_history)
+        with patch.dict('os.environ', **settings), closing(keep.attribution_db()) as db, \
+                patch.object(seerr.Store, 'read', side_effect=AssertionError('loaded full history')), \
+                patch.object(seerr.Store, 'identities', side_effect=AssertionError('matched users')):
+            def card():
+                html = self.client.get('/settings/connections').get_data(as_text=True)
+                return html.split('id="seerr"', 1)[1].split('</details>', 1)[0]
+
+            self.assertNotIn('Check Jobs', card())
+            with db:
+                db.execute('INSERT INTO seerr_refresh VALUES (?,0,1)', (scope,))
+            self.assertIn('couldn’t refresh Seerr request history', card())
+            with db:
+                db.execute('UPDATE seerr_refresh SET failures=0 WHERE scope=?', (scope,))
+                db.execute("INSERT INTO seerr_cache VALUES (?, '{}', ?, 0)", (scope, time.time()))
+            self.assertNotIn('Check Jobs', card())
+            with db:
+                db.execute('UPDATE seerr_cache SET updated=1 WHERE scope=?', (scope,))
+            self.assertIn('request history is out of date', card())
+            with db:
+                db.execute('UPDATE seerr_cache SET failed=1 WHERE scope=?', (scope,))
+            self.assertIn('href="/settings/jobs#job-seerr-history"', card())
+            with patch.dict('os.environ', SEERR_API_KEY='changed'):
+                self.assertNotIn('Check Jobs', card())
 
     def test_owner_and_csrf_required_for_refresh_and_link(self):
         with patch.object(seerr.Store, 'refresh') as refresh, patch.object(seerr.Store, 'link') as link:
@@ -249,12 +290,12 @@ class SeerrRouteTests(unittest.TestCase):
             self.assertNotIn(b'private-api-key', response.data)
             self.assertIn(b'Seerr request history could not be imported', response.data)
 
-    def test_refresh_http_error_is_actionable_and_first_import_not_unmatched(self):
+    def test_refresh_http_error_is_actionable(self):
         with patch.object(seerr.Store, 'refresh', side_effect=seerr.ResponseError(400)):
             response = self.client.post('/settings/connections', data={'action': 'refresh-seerr', 'csrf_token': 'test-csrf'})
             self.assertIn(b'Seerr rejected the request (HTTP 400)', response.data)
         response = self.client.get('/settings/connections')
-        self.assertIn(b'Account matches will appear after the first successful refresh', response.data)
+        self.assertNotIn(b'Account matches will appear after the first successful refresh', response.data)
         self.assertNotIn(b'No unambiguous Plex ID match', response.data)
 
     def test_settings_secret_masked_and_no_deletion_permissions_changed(self):
