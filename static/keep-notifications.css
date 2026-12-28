@@ -81,6 +81,10 @@
   overflow-wrap:anywhere;
 }
 :is(.preferences-ui,.preferences-dialog) .notification-preferences .topics { min-width:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; padding:0; margin:0; border:0; }
+:is(.preferences-ui,.preferences-dialog) .notification-preferences .topics.notification-events {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%, 204px),1fr));
+}
+.notification-events .choice:last-child:nth-of-type(odd) { grid-column:1/-1; }
 :is(.preferences-ui,.preferences-dialog) .notification-preferences .topics legend { margin-bottom:8px; padding:0; color:var(--muted); font-size:13px; font-weight:650; }
 :is(.preferences-ui,.preferences-dialog) .notification-preferences .choice { margin:0; min-width:0; min-height:44px; font-size:13px; }
 :is(.preferences-ui,.preferences-dialog) .notification-preferences .choice input { margin:0; }

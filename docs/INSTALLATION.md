@@ -613,7 +613,8 @@ excluded. Unknown dates or retention never create guessed reminders. The normal
 10-minute quiet window consolidates events; recipients keep their chosen lists.
 
 The same scan checks temporary Keeps in the final three days of protection.
-Viewers can opt in under **Preferences → Email → Events** for their own Keeps.
+In **Preferences → Email → Events**, viewers can choose a three-day reminder,
+an email after their own Keeps expire automatically, or both.
 Owners can choose separate Pushover alerts before and after automatic expiry
 under **Admin → Notifications → Pushover**. Each channel follows its own
 collection selections. Extending a Keep moves the reminder to the new deadline.

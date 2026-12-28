@@ -233,10 +233,10 @@ class NotificationAppRoutesTests(TestCase):
                 patch.object(keep, 'get_collection_delete_after_days', return_value=30):
             return keep.queue_due_reminders(self.deadline.timestamp() - seconds_left)
 
-    def subscribe(self, user='8'):
+    def subscribe(self, user='8', event=notifications.KEEP_EXPIRING):
         self.login(user)
         response = self.post('/preferences', receive_email='1', email_event_present='1',
-            email_event=notifications.KEEP_EXPIRING, collection_id=str(self.cid))
+            email_event=event, collection_id=str(self.cid))
         self.assertEqual(response.status_code, 302)
 
     def test_reminders_are_opt_in_scoped_and_deduplicated_per_channel(self):
@@ -328,6 +328,45 @@ class NotificationAppRoutesTests(TestCase):
         self.assertEqual(self.scan(0), 0)
         self.push_send.assert_called_once()
         self.email_send.assert_not_called()
+
+    def test_expired_email_is_independent_and_only_for_the_original_keeper(self):
+        self.subscribe('7', notifications.KEEP_EXPIRED)
+        self.subscribe('8', notifications.KEEP_EXPIRED)
+        test_keep.grant_test_titles(self, '42')
+        self.schedule()
+        self.schedule(cid=3)
+        self.assertEqual(self.scan(), 0)
+        with patch.object(keep, 'get_collection_exclusions', return_value={'items': [self.item]}), \
+                patch.object(keep, 'change_maintainerr_exclusion'):
+            self.assertEqual(keep.expire_due_keeps(self.deadline)['released'], 2)
+            self.assertEqual(keep.expire_due_keeps(self.deadline)['released'], 0)
+        self.assertEqual(self.query('SELECT * FROM keep_attribution'), [])
+        self.email_send.assert_not_called()
+        for _ in range(2):
+            keep.notification_runtime().process_operational(now=self.deadline.timestamp())
+        self.email_send.assert_called_once()
+        recipients, subject, html, plain = self.email_send.call_args.args
+        self.assertEqual(recipients, ['viewer@example.com'])
+        self.assertEqual(subject, 'Keep: Protection expired')
+        self.assertIn('Test Movie (2026)', html)
+        self.assertIn('ended automatically', plain)
+        self.push_send.assert_not_called()
+
+    def test_expired_email_checks_access_after_release_without_blocking_push(self):
+        self.install()
+        self.push()
+        self.select_keep_events(notifications.KEEP_EXPIRED)
+        self.subscribe('8', notifications.KEEP_EXPIRED)
+        self.schedule()
+        with patch.object(keep, 'get_collection_exclusions', return_value={'items': [self.item]}), \
+                patch.object(keep, 'change_maintainerr_exclusion'):
+            self.assertEqual(keep.expire_due_keeps(self.deadline)['released'], 1)
+        test_keep.grant_test_titles(self)
+        keep.notification_runtime().process_operational(now=self.deadline.timestamp())
+        self.assertEqual(dict(self.query('SELECT provider, state FROM notification_dispatches')),
+                         {'email': 'cancelled', 'pushover': 'accepted'})
+        self.email_send.assert_not_called()
+        self.push_send.assert_called_once()
 
     def test_expired_push_only_after_successful_automatic_release(self):
         self.install()
@@ -443,6 +482,11 @@ class NotificationAppRoutesTests(TestCase):
                     self.assertEqual('value="JOB_FAILED"' in html, user_id == '7')
                     shown_events = {field.get('value') for field in channels[0]['fields'] if field.get('name') == 'email_event'}
                     self.assertEqual(shown_events, notifications.EVENTS if user_id == '7' else notifications.PERSONAL_EVENTS)
+                    self.assertIn('3-day Keep reminders', html)
+                    self.assertIn('My Keeps expired', html)
+                    for field in channels[0]['fields']:
+                        if field.get('value') in notifications.EXPIRY_EVENTS:
+                            self.assertNotIn('checked', field)
                     if 'fragment' in path:
                         self.assertNotIn('<html', html)
                     else:

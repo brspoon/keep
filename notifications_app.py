@@ -202,8 +202,7 @@ class Runtime:
             if kind not in target.events or event['collection_id'] not in target.collections:
                 return None
             if target.provider == 'email':
-                if (kind != notifications.KEEP_EXPIRING or self.helpers.filter_email_items is None
-                        or not self._email_items(target, [event])):
+                if self.helpers.filter_email_items is None or not self._email_items(target, [event]):
                     return None
             elif target.provider != 'pushover' or not target.owner_verified:
                 return None

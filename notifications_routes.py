@@ -24,7 +24,8 @@ import pushover
 EVENT_LABELS = {
     notifications.ADDED: 'Leaving summaries',
     notifications.REMINDER: 'Seven-day reminders',
-    notifications.KEEP_EXPIRING: 'My Keeps expiring in 3 days',
+    notifications.KEEP_EXPIRING: '3-day Keep reminders',
+    notifications.KEEP_EXPIRED: 'My Keeps expired',
     'CONNECTION_FAILED': 'Connection failures',
     'CONNECTION_RESTORED': 'Connection recovery',
     'JOB_FAILED': 'Job failures',

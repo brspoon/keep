@@ -74,7 +74,7 @@ Plex and Maintainerr must already be running and reachable from Keep. Optional c
 
 ## Notifications and personal preferences
 
-Viewers can turn emails on or off and choose collections in Preferences. Choose Leaving summaries, seven-day reminders, or both. Keep sends new-entry summaries and reminders when titles have seven days or less remaining; missed updates can make a reminder arrive later. Kept titles are excluded from Leaving emails. You can also opt into reminders three days before your own temporary Keeps expire in the collections you follow. Preferences also provide system, light, and dark appearance choices.
+Viewers can turn emails on or off and choose collections in Preferences. Choose Leaving summaries, seven-day reminders, or both. Keep sends new-entry summaries and reminders when titles have seven days or less remaining; missed updates can make a reminder arrive later. Kept titles are excluded from Leaving emails. For your own temporary Keeps in the collections you follow, choose **3-day Keep reminders**, **My Keeps expired**, or both. The second email arrives only when protection ends automatically. Preferences also provide system, light, and dark appearance choices.
 
 In **Admin → Notifications**, the owner sets up SMTP and Pushover and tests delivery. Each card shows the latest delivery attempt in your local time. **Last sent** means the provider accepted the message. Manual tests leave this timestamp unchanged. Pushover is available only to the owner. Use **Admin → Users** to manage each account’s email subscription. Check **Admin → Activity → Notification deliveries** for past deliveries and any messages that need review.
 

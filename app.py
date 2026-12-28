@@ -7703,6 +7703,20 @@ def keep_notification_item(cid, label, row, exclusion):
                 year=year if type(year) is int and 1800 <= year <= 9999 else None)
 
 
+def keep_alert_targets(kind, enabled):
+    return {(t.provider, t.id): t for t in notification_runtime().destinations()
+            if t.provider in enabled and kind in t.events}
+
+
+def keep_alert_recipients(targets, cid, row):
+    owner = str(owner_id())
+    email = (row['email'] or '').strip().casefold()
+    for key, account in [(('email', email), row['user_id']), (('pushover', owner), owner)]:
+        target = targets.get(key)
+        if target and cid in target.collections:
+            yield target, account
+
+
 def upcoming_keep_reminders(now, enabled):
     """Match temporary Keeps to the keeper's email and the owner's push settings."""
     start = datetime.fromtimestamp(now, timezone.utc)
@@ -7714,19 +7728,14 @@ def upcoming_keep_reminders(now, enabled):
             (db_timestamp(start), db_timestamp(start + timedelta(days=3)))).fetchall()
     if not rows:
         return {}
-    targets = {(t.provider, t.id): t for t in notification_runtime().destinations()
-               if t.provider in enabled and notifications.KEEP_EXPIRING in t.events}
+    targets = keep_alert_targets(notifications.KEEP_EXPIRING, enabled)
     pending = {}
-    owner = str(owner_id())
     for row in rows:
         if not row['collection_id'].isdecimal():
             continue
         cid = int(row['collection_id'])
-        for key, account in [(('email', (row['email'] or '').strip().casefold()), row['user_id']),
-                             (('pushover', owner), owner)]:
-            target = targets.get(key)
-            if target and cid in target.collections:
-                pending.setdefault(cid, []).append((row, target, account))
+        for target, account in keep_alert_recipients(targets, cid, row):
+            pending.setdefault(cid, []).append((row, target, account))
     return pending
 
 
@@ -7884,15 +7893,12 @@ def update_digest_worker_heartbeat(now=None):
     os.utime(DIGEST_WORKER_HEARTBEAT_PATH, (timestamp, timestamp))
 
 
-def queue_expired_keep(db, cid, label, row, exclusion, now):
+def queue_expired_keep(db, targets, cid, label, row, exclusion, now):
     try:
-        settings = notification_settings_store()
-        if settings.installation_view()['ready']:
-            for target in settings.destinations(available_collections=get_collections()):
-                if notifications.KEEP_EXPIRED in target.events and cid in target.collections:
-                    item = keep_notification_item(cid, label, row, exclusion)
-                    notifications.Store.queue_expiry(db, notifications.KEEP_EXPIRED, target,
-                                                     str(owner_id()), item, now.timestamp())
+        item = keep_notification_item(cid, label, row, exclusion)
+        for target, account in keep_alert_recipients(targets, cid, row):
+            notifications.Store.queue_expiry(db, notifications.KEEP_EXPIRED, target,
+                                             account, item, now.timestamp())
     except Exception:
         # An alert cannot roll back a successful release in Maintainerr.
         app.logger.error('Could not queue Keep expiration notification')
@@ -7911,6 +7917,14 @@ def expire_due_keeps(now=None):
     missing = 0
     failed = 0
     configured = get_collections()
+    targets = {}
+    if due:
+        try:
+            enabled = notification_enabled_providers()
+            if enabled:
+                targets = keep_alert_targets(notifications.KEEP_EXPIRED, enabled)
+        except Exception:
+            app.logger.error('Could not load Keep expiration preferences')
     for collection_id in sorted({row["collection_id"] for row in due}):
         try:
             numeric_collection_id = int(collection_id)
@@ -7935,9 +7949,11 @@ def expire_due_keeps(now=None):
                     # collection response was being read. Check under the same
                     # lock held by every user protection change.
                     with closing(attribution_db()) as db:
-                        still_due = db.execute("""SELECT media_id, expires_at FROM keep_schedules
-                            WHERE collection_id = ? AND media_id = ?
-                            AND expires_at IS NOT NULL AND expires_at <= ?""",
+                        still_due = db.execute("""SELECT s.media_id, s.expires_at, a.user_id, u.email
+                            FROM keep_schedules s LEFT JOIN keep_attribution a USING(collection_id, media_id)
+                            LEFT JOIN user_profiles u ON u.plex_id=a.user_id
+                            WHERE s.collection_id = ? AND s.media_id = ?
+                            AND s.expires_at IS NOT NULL AND s.expires_at <= ?""",
                             (collection_id, row["media_id"], db_timestamp(now))).fetchone()
                     if not still_due:
                         continue
@@ -7959,8 +7975,9 @@ def expire_due_keeps(now=None):
                         missing += 1
 
                     with closing(attribution_db()) as db, db:
-                        if exclusion is not None:
-                            queue_expired_keep(db, numeric_collection_id, collection_label, still_due, exclusion, now)
+                        if exclusion is not None and targets:
+                            queue_expired_keep(db, targets, numeric_collection_id, collection_label,
+                                               still_due, exclusion, now)
                         db.execute("DELETE FROM keep_schedules WHERE collection_id = ? AND media_id = ?",
                                    (collection_id, row["media_id"]))
                         db.execute("DELETE FROM keep_attribution WHERE collection_id = ? AND media_id = ?",

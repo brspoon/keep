@@ -54,7 +54,7 @@ KEEP_EXPIRING = 'KEEP_EXPIRING'
 KEEP_EXPIRED = 'KEEP_EXPIRED'
 EXPIRY_LABELS = {KEEP_EXPIRING: 'Keep expiring soon', KEEP_EXPIRED: 'Keep expired'}
 EXPIRY_EVENTS = frozenset(EXPIRY_LABELS)
-PERSONAL_EVENTS = MEDIA_EVENTS | {KEEP_EXPIRING}
+PERSONAL_EVENTS = MEDIA_EVENTS | EXPIRY_EVENTS
 EVENTS = PERSONAL_EVENTS | OPERATIONAL_EVENTS
 KEEP_LABELS = {
     'KEEP_ADDED': 'Item kept',
@@ -64,7 +64,7 @@ KEEP_LABELS = {
 }
 KEEP_EVENTS = frozenset(KEEP_LABELS)
 INCLUDE_OWN = 'INCLUDE_OWN_KEEPS'
-PUSH_EVENTS = EVENTS | KEEP_EVENTS | EXPIRY_EVENTS
+PUSH_EVENTS = EVENTS | KEEP_EVENTS
 PUSH_OPTIONS = PUSH_EVENTS | {INCLUDE_OWN}
 KEEP_COLLECTION_EVENTS = KEEP_EVENTS | EXPIRY_EVENTS
 COLLECTION_EVENTS = MEDIA_EVENTS | KEEP_COLLECTION_EVENTS
@@ -476,7 +476,14 @@ class Store:
         if target.provider == 'pushover':
             if not target.owner_verified or target.id != account_id:
                 return False
-        elif target.provider != 'email' or kind != KEEP_EXPIRING or not account_id:
+        elif target.provider == 'email':
+            # Attribution is removed on automatic release. The account captured
+            # under the mutation lock must still own the delivery address.
+            if not account_id or not db.execute("""SELECT 1 FROM user_profiles
+                    WHERE plex_id=? AND email=? COLLATE NOCASE AND status='active'""",
+                    (account_id, target.id)).fetchone():
+                return False
+        else:
             return False
         if kind == KEEP_EXPIRED:
             return True
@@ -486,11 +493,10 @@ class Store:
             WHERE s.collection_id=? AND s.media_id=? AND s.expires_at=?
             AND unixepoch(s.expires_at) > ? AND unixepoch(s.expires_at) <= ?
             AND (?='pushover' OR EXISTS (
-                SELECT 1 FROM keep_attribution a JOIN user_profiles u ON u.plex_id=a.user_id
-                WHERE a.collection_id=s.collection_id AND a.media_id=s.media_id
-                AND a.user_id=? AND u.email=? COLLATE NOCASE AND u.status='active'))""",
+                SELECT 1 FROM keep_attribution a
+                WHERE a.collection_id=s.collection_id AND a.media_id=s.media_id AND a.user_id=?))""",
             (str(item['collection_id']), item['media_id'], item['expires_at'],
-             now, now + 3 * 86400, target.provider, account_id, target.id)).fetchone())
+             now, now + 3 * 86400, target.provider, account_id)).fetchone())
 
     def observe_update(self, version, *, now=None):
         if not isinstance(version, str) or not STABLE_VERSION.fullmatch(version):
@@ -769,7 +775,7 @@ class Store:
                 if row['provider'] not in live_enabled:
                     continue
                 target = _targets(callbacks.destinations(), live_enabled).get((row['provider'], row['destination_id']))
-                if (not target or (not target.owner_verified and row['kind'] != KEEP_EXPIRING)
+                if (not target or (not target.owner_verified and row['kind'] not in EXPIRY_EVENTS)
                         or target.generation != row['generation']
                         or target.provider_generation != row['provider_generation'] or row['kind'] not in target.events):
                     self._cancel(row)
