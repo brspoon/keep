@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 
-function fixture(navigationType = 'navigate', controlsHeight = null, position = 'sticky', rows = null) {
+function fixture(navigationType = 'navigate', controlsHeight = null, position = 'sticky', rows = null, top = '0px') {
   const handlers = {}, classes = new Set(), attributes = new Set();
   const search = {value:'Example', dispatchEvent:()=>{}};
   const storage = new Map();
@@ -31,7 +31,7 @@ function fixture(navigationType = 'navigate', controlsHeight = null, position = 
     observe(row){observed.push(row);}
   };
   vm.runInNewContext(fs.readFileSync('static/keep-navigation.js','utf8'), {document,window,location,URL,ResizeObserver:window.ResizeObserver,
-    getComputedStyle:el=>({position,display:el===controls && split?'contents':'flex'}),
+    getComputedStyle:el=>({position,top,display:el===controls && split?'contents':'flex'}),
     sessionStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)},
     requestAnimationFrame:fn=>fn(), Event:class {}});
   return {handlers,classes,attributes,search,styles,window,observed,restored:()=>restored,click:extra=>handlers.click({target:{closest:()=>link},button:0,...extra}),
@@ -75,6 +75,21 @@ test('short screens keep only the jump links sticky until both rows fit',()=>{
   f.window.innerHeight=844;
   f.handlers.resize();
   assert.equal(f.styles['--browse-offset'],'154px');
+});
+
+test('section jumps include the top inset only when the pinned row is visible',()=>{
+  const rows={links:52,tools:102};
+  const f=fixture('navigate',154,'sticky',rows,'8px');
+  assert.equal(f.styles['--browse-offset'],'162px');
+  f.window.innerHeight=568;
+  f.handlers.resize();
+  assert.equal(f.styles['--browse-offset'],'60px');
+  f.handlers.observe();
+  assert.equal(f.styles['--browse-offset'],'60px');
+  rows.links=0;
+  rows.tools=160;
+  f.handlers.observe();
+  assert.equal(f.styles['--browse-offset'],'0px');
 });
 
 test('mobile library headings reserve space only while the toolbar is sticky',()=>{

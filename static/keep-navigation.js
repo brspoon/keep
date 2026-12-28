@@ -17,7 +17,9 @@
     const scrollAway = height > window.innerHeight / 4;
     controls.toggleAttribute('data-scroll-away', scrollAway);
     const sticky = scrollAway ? links : controls;
-    const offset = sticky && getComputedStyle(sticky).position === 'sticky' ? sticky.getBoundingClientRect().height : 0;
+    const style = sticky && getComputedStyle(sticky);
+    const stickyHeight = style?.position === 'sticky' ? sticky.getBoundingClientRect().height : 0;
+    const offset = stickyHeight ? stickyHeight + (parseFloat(style.top) || 0) : 0;
     document.documentElement.style.setProperty('--browse-offset', `${offset}px`);
   };
   resize();

@@ -144,7 +144,8 @@ body.auth-ui, body.setup-ui, body.preferences-ui {
 .library-ui .search-field { width: min(540px,100%); }
 .library-ui .search-status { min-height: 18px; font-weight: 500; }
 .library-ui section { margin-bottom: 48px; }
-.library-ui section + section { padding-top: 12px; border: 0; }
+/* Leave the gap after the cards so every section anchor starts at its heading. */
+.library-ui .media-view section:has(+ section) { padding-bottom: var(--space-3); }
 .library-ui .section-header { margin-bottom: 20px; }
 .library-ui h2 { font-size: var(--text-section); }
 .library-ui .count { background: #22252c; font-variant-numeric: tabular-nums; }

@@ -2,7 +2,8 @@
 
 ## 2.38.1 — 2026-12-27
 
-- Keep library links visible while scrolling on phones and keep the A–Z bar clear of Filters on desktop.
+- Keep library links visible while scrolling on phones. Line up section headings when jumping between libraries.
+- Keep the A–Z bar clear of Filters on desktop.
 - Match the Clear filters button inside and outside the panel. Show a Keep note when a search or filter finds no titles.
 - Fix an occasional skipped transition in Chrome when returning to Leaving or Kept from Manage Library.
 - Fix Never watched results that included movies and shows with recorded plays. Keep checks Plex and, when connected, Tautulli. A partial play or a single episode counts.

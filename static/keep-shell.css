@@ -236,6 +236,12 @@ button:disabled { cursor:default; }
     position:sticky; padding-bottom:var(--space-2);
     border-image:linear-gradient(var(--background),var(--background)) 0 fill / 0 / 0 100vw;
   }
+  /* Paint the inset above pinned links without shifting the toolbar at rest. */
+  .library-ui .browse-controls:not([data-scroll-away]):has(.section-nav:not([hidden]) a:not([hidden]) ~ a:not([hidden])),
+  .library-ui .browse-controls[data-scroll-away] .section-nav {
+    top:var(--space-2);
+    border-image-outset:var(--space-2) 100vw 0;
+  }
   .library-ui .browse-controls[data-scroll-away] .media-search { margin-bottom:var(--space-4); }
 }
 .library-ui .section-nav a { display:inline-flex; align-items:center; justify-content:center; flex:0 1 auto; min-height:44px; padding:9px 15px; border:1px solid var(--border); border-radius:10px; background:var(--surface-2); color:var(--muted); font-size:13px; font-weight:600; line-height:1.35; text-decoration:none; transition:color 160ms ease, border-color 160ms ease, background 160ms ease; }

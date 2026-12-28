@@ -3050,11 +3050,6 @@ def home():
             margin-bottom: 58px;
         }
 
-        section + section {
-            padding-top: 34px;
-            border-top: 1px solid rgba(255, 255, 255, 0.09);
-        }
-
         .section-header {
             display: flex;
             align-items: center;
