@@ -213,6 +213,21 @@ class TitleDetailsTests(unittest.TestCase):
             self.assertEqual(self.client.get(f'/api/title-details/leaving/42?collection={self.cid}').status_code,404)
             fetch.assert_not_called()
 
+    def test_unconfigured_seerr_skips_request_history_but_keeps_season_availability(self):
+        data = {'title': 'Example', 'type': 'show', 'tvdbId': 200, 'seasons': [
+            {'seasonNumber': 1, 'statistics': {'episodeFileCount': 8}},
+            {'seasonNumber': 2, 'statistics': {'episodeFileCount': 0}}]}
+        with patch.object(keep, 'title_request_history', side_effect=AssertionError('Unexpected history read')):
+            for source in ('leaving', 'kept'):
+                for view in ('core', ''):
+                    with self.subTest(source=source, view=view):
+                        response = self.request_details(source, data, view)
+                        self.assertEqual(response.status_code, 200)
+                        for label in ('Season 1', 'Season 2', 'In library', 'Not in library'):
+                            self.assertIn(label, response.text)
+                        self.assertNotIn('request', response.text.lower())
+
+    @patch.dict('os.environ', SEERR_URL='http://seerr', SEERR_API_KEY='test')
     def test_repeated_browse_open_reuses_only_metadata_not_membership_or_history(self):
         title_details._cache.clear()
         store=Mock()

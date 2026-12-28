@@ -49,12 +49,13 @@ PROBES = (
     ('sonarr', 'Sonarr'), ('tautulli', 'Tautulli'), ('email', 'Email'),
 )
 JOB_IDS = frozenset(row[0] for row in JOBS) | frozenset('probe-' + row[0] for row in PROBES)
+NOTIFICATION_JOBS = frozenset(('reminder-scan', 'reminder-reconcile', 'queue-cleanup', 'email-digest'))
 EDITABLE_JOBS = frozenset(('plex-access-sync', 'reminder-scan', 'seerr-history')) | frozenset(
     'probe-' + row[0] for row in PROBES)
 INTERVAL_SECONDS = (300, 600, 900, 1200, 1800, 3600, 7200, 21600, 43200, 86400)
 
 
-def job_issues(db, settings, getter, connections, providers, *, heartbeat_path, grace):
+def job_issues(db, settings, getter, connections, providers, *, heartbeat_path, grace, notifications_enabled):
     # Don't signal during first startup. Once established, a stalled worker
     # needs one intervention, regardless of how many checks become overdue.
     try:
@@ -74,7 +75,9 @@ def job_issues(db, settings, getter, connections, providers, *, heartbeat_path, 
     for name, scope, status, result in rows:
         if name.startswith('probe-') or (name == 'connection-monitor' and result != 'Failed; will retry'):
             continue
-        if name == 'email-digest' and (status == 'review' or providers or getter('EMAIL_ENABLED') != 'true'):
+        if name in NOTIFICATION_JOBS and not notifications_enabled():
+            continue
+        if name == 'email-digest' and (status == 'review' or providers):
             continue
         if name.startswith('seerr-') and (not settings.configured('seerr', getter)
                 or scope != seerr.namespace(getter) or 'seerr' in connections):
@@ -84,7 +87,7 @@ def job_issues(db, settings, getter, connections, providers, *, heartbeat_path, 
         if name in ('keep-expiry', 'reminder-scan', 'reminder-reconcile', 'queue-cleanup') and (
                 not settings.configured('maintainerr', getter) or 'maintainerr' in connections):
             continue
-        if name == 'reminder-scan' and (not settings.configured('email', getter) or 'email' in providers):
+        if name == 'reminder-scan' and 'email' in providers:
             continue
         active.add(name)
     return [job[0] for job in JOBS if job[0] in active]
@@ -517,7 +520,7 @@ class Store:
             self._retry_controls()
 
     def snapshot(self, getter, connection_settings, *, heartbeat_path, now=None,
-                 plex_interval=900, reminder_interval=900, read_only=False):
+                 plex_interval=900, reminder_interval=900, read_only=False, notifications_enabled=None):
         now = time.time() if now is None else now
         try:
             heartbeat = os.stat(heartbeat_path).st_mtime
@@ -530,6 +533,8 @@ class Store:
         records = self.records(read_only=read_only)
         scope = seerr.namespace(getter)
         email = str(getter('EMAIL_ENABLED')).lower() == 'true'
+        if notifications_enabled is None:
+            notifications_enabled = email
         configured = {service: connection_settings.configured(service, getter)
                       for service in (*dict(PROBES), 'seerr')}
         maintainerr = bool(getter('MAINTAINERR_URL'))
@@ -553,8 +558,8 @@ class Store:
                 self._inactive(row, 'Setup needed', 'Configure Plex first')
             elif job_id in ('keep-expiry', 'reminder-reconcile', 'queue-cleanup') and not maintainerr:
                 self._inactive(row, 'Setup needed', 'Configure Maintainerr first')
-            elif job_id in ('reminder-scan', 'email-digest') and not email:
-                self._inactive(row, 'Disabled', 'Email is disabled')
+            elif job_id in ('reminder-scan', 'email-digest') and not notifications_enabled:
+                self._inactive(row, 'Disabled', 'Notifications are disabled')
             elif job_id == 'reminder-scan' and not maintainerr:
                 self._inactive(row, 'Setup needed', 'Configure Maintainerr first')
             elif job_id.startswith('seerr-') and not configured['seerr']:

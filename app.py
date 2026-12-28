@@ -273,6 +273,17 @@ def notification_enabled_providers():
     return notification_runtime().enabled_providers()
 
 
+def notification_jobs_enabled():
+    # The reminder and delivery workers also serve non-email channels.
+    if email_enabled():
+        return True
+    if not has_request_context():
+        return bool(notification_enabled_providers())
+    if 'keep.notifications_enabled' not in request.environ:
+        request.environ['keep.notifications_enabled'] = bool(notification_enabled_providers())
+    return request.environ['keep.notifications_enabled']
+
+
 @app.before_request
 def load_settings_snapshot():
     onboarding.cleanup()
@@ -1078,7 +1089,7 @@ def owner_review_summary():
         review.activity = notifications.activity_review_count(db, owner)
         review.jobs = background_jobs.job_issues(db, connection_settings, connection_value,
             review.connections, review.notifications, heartbeat_path=DIGEST_WORKER_HEARTBEAT_PATH,
-            grace=notifications.JOB_FAILURE_GRACE_SECONDS)
+            grace=notifications.JOB_FAILURE_GRACE_SECONDS, notifications_enabled=notification_jobs_enabled)
     request.environ['keep.review'] = review
     return review
 
@@ -3950,7 +3961,8 @@ def announcement_seen(user_id):
 
 @app.get('/help')
 def help_faq():
-    response = app.make_response(render_template('help_faq.html'))
+    response = app.make_response(render_template('help_faq.html',
+        seerr_configured=connection_settings.configured('seerr', connection_value)))
     response.headers['Cache-Control'] = 'private, no-store'
     return response
 
@@ -4191,8 +4203,9 @@ def get_title_details(source, item_id):
                                                      keep_status=keep_status, title_status=status))
         response.headers['Cache-Control'] = 'private, no-store'
         return response
-    snapshot, identities = title_request_history()
-    history = seerr.attribution(snapshot, identities, details['kind'], details['external_id'])
+    show_requests = connection_settings.configured('seerr', connection_value)
+    snapshot, identities = title_request_history() if show_requests else (None, {})
+    history = seerr.attribution(snapshot, identities, details['kind'], details['external_id']) if show_requests else None
     if details['kind'] == 'tv':
         details['seasons'] = title_details.season_rows(details, snapshot, identities, seerr.attribution)
     if view == 'core':
@@ -4203,7 +4216,7 @@ def get_title_details(source, item_id):
     else:
         keep_status, status = title_details_status(details, source, item_id, collection_id,
                                                   arr_data, membership_row)
-    response = app.make_response(render_template('title_details.html', show_requests=connection_settings.configured('seerr',connection_value), details=details, history=history,
+    response = app.make_response(render_template('title_details.html', show_requests=show_requests, details=details, history=history,
                                                 keep_status=keep_status, title_status=status,
                                                 status_pending=view == 'core',
                                                 status_url=url_for('get_title_details', source=source,
@@ -5974,10 +5987,8 @@ def settings_jobs():
     denied = require_owner()
     if denied:
         return denied
-    snapshot = jobs_snapshot()
-    if not connection_settings.configured('seerr',connection_value):
-        snapshot = dict(snapshot,jobs=[j for j in snapshot['jobs'] if not j['id'].startswith('seerr-')])
-    elif not snapshot['worker']['available']:
+    snapshot = admin_jobs_snapshot()
+    if not snapshot['worker']['available']:
         # Web-only installations can still refresh directly without queueing a job.
         for job in snapshot['jobs']:
             if job['id'] == 'seerr-history' and not job['queued'] and job['status'] not in ('running', 'disabled'):
@@ -6120,7 +6131,23 @@ def jobs_snapshot(*, read_only=False):
     return store.snapshot(connection_value, connection_settings,
         heartbeat_path=DIGEST_WORKER_HEARTBEAT_PATH,
         plex_interval=max(30, PLEX_ACCESS_SYNC_SECONDS), reminder_interval=REMINDER_SCAN_SECONDS,
-        read_only=read_only)
+        read_only=read_only, notifications_enabled=notification_jobs_enabled())
+
+
+def admin_jobs_snapshot():
+    """Keep the full diagnostic catalog separate from the jobs an owner can use."""
+    snapshot = jobs_snapshot()
+
+    def visible(job_id):
+        if job_id in background_jobs.NOTIFICATION_JOBS:
+            return notification_jobs_enabled()
+        if job_id.startswith('seerr-'):
+            return connection_settings.configured('seerr', connection_value)
+        if job_id.startswith('probe-') and job_id not in ('probe-plex', 'probe-maintainerr'):
+            return connection_settings.configured(job_id.removeprefix('probe-'), connection_value)
+        return True
+
+    return dict(snapshot, jobs=[row for row in snapshot['jobs'] if visible(row['id'])])
 
 
 def jobs_action_response(message, status=200, **details):
@@ -6191,7 +6218,7 @@ def settings_job_run(job_id):
     if require_form_csrf():
         return jobs_action_response('Your session changed. Refresh the page and try again.', 403)
     try:
-        row = next((row for row in jobs_snapshot()['jobs'] if row['id'] == job_id), None)
+        row = next((row for row in admin_jobs_snapshot()['jobs'] if row['id'] == job_id), None)
         if row is None:
             return jobs_action_response('This job does not exist.', 404)
         if row['queued']:
@@ -6216,7 +6243,7 @@ def settings_job_schedule(job_id):
     if require_form_csrf():
         return jobs_action_response('Your session changed. Refresh the page and try again.', 403)
     try:
-        row = next((row for row in jobs_snapshot()['jobs'] if row['id'] == job_id), None)
+        row = next((row for row in admin_jobs_snapshot()['jobs'] if row['id'] == job_id), None)
         if row is None:
             return jobs_action_response('This job does not exist.', 404)
         if not row['editable']:

@@ -83,6 +83,18 @@ class TopicTests(TestCase):
         self.assertEqual(result.status_code, 303)
         return self.case.query('SELECT id FROM ntfy_topics WHERE name=?', (changes.get('name', 'Movies'),))[0][0]
 
+    @patch.dict('os.environ', EMAIL_ENABLED='false', PUSHOVER_ENABLED='false')
+    def test_jobs_follow_the_only_enabled_topic_without_email(self):
+        def jobs():
+            return {job['id'] for job in self.case.client.get('/settings/jobs?format=json').json['jobs']}
+
+        initial = jobs()
+        key = self.save()
+        self.assertEqual(jobs() - initial, {'reminder-scan', 'reminder-reconcile', 'queue-cleanup', 'email-digest'})
+        self.save(channel_id=key, topic='', token='', enabled='0')
+        self.assertEqual(jobs(), initial)
+        self.sender.assert_not_called()
+
     def test_no_secret_in_forms_or_history_and_no_token_forwarding(self):
         key = self.save()
         self.save(channel_id=key, topic='', token='', priority='2')

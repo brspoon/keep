@@ -30,6 +30,16 @@ class HelpFaqTests(unittest.TestCase):
                                 json={'version': version or keep.ANNOUNCEMENT_VERSION},
                                 headers={'X-CSRF-Token': csrf})
 
+    def test_seerr_refresh_help_matches_the_available_jobs(self):
+        for key in ('', 'test'):
+            with self.subTest(configured=bool(key)), patch.dict(
+                    'os.environ', SEERR_URL='http://seerr', SEERR_API_KEY=key):
+                page = self.client.get('/help').text
+                self.assertIn('What does each connection do?', page)
+                self.assertEqual('How does Keep refresh Seerr request history?' in page, bool(key))
+                self.assertEqual('href="/settings/jobs#job-seerr-history"' in page, bool(key))
+                self.assertEqual('id="job-seerr-history"' in self.client.get('/settings/jobs').text, bool(key))
+
     def test_help_is_full_page_and_announcement_is_brief(self):
         with patch.object(keep, 'granted_library_keys', return_value={'radarr:1'}):
             page = self.client.get('/help')

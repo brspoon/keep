@@ -321,6 +321,19 @@ test('unsupported current deployment frequency requires choosing a supported pre
   assert.ok(f.interval.options.slice(1).every(option => option.value !== '123'));
 });
 
+test('changes to the jobs list refresh the forms after the schedule editor closes', async () => {
+  const f = fixture();
+  let reloads = 0;
+  f.window.location = {reload() { reloads++; }};
+  await f.edit.fire('click');
+  f.setGet(() => ({ok: true, json: async () => ({jobs: [{id: 'probe-sonarr'}]})}));
+  await f.poll();
+  assert.equal(reloads, 0);
+  await f.cancel.fire('click');
+  await f.poll();
+  assert.equal(reloads, 1);
+});
+
 test('a newly configured connection reveals Edit without reloading and hides it again when unavailable', async () => {
   const f = fixture({initiallyEditable: false});
   assert.equal(f.edit.hidden, true); assert.equal(f.fallback.hidden, true);
