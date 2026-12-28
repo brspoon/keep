@@ -45,7 +45,7 @@ Leaving, Kept, and Manage Library show a count and storage total for each librar
 - Enter a minimum or maximum in GB, or both. **Date added** uses the date the movie or series was added to Radarr or Sonarr, regardless of when new episodes arrived.
 - Select one or more statuses or resolutions. A title can match any choice in a group and must match each selected group. **Neither** means outside Leaving and Kept. A show matches if any downloaded episode has the chosen resolution. **SD** includes 576p and below. Files without a recognized resolution stay visible when no resolution is selected.
 - **Requested by me** includes shared requests when Keep can verify your Seerr link. This option stays hidden for accounts limited to their own requests. It does not change deletion rights.
-- **Never watched** checks Plex history across all accounts. One play of any episode excludes a show. Keep excludes titles with incomplete history. Resolution and watch history are checked on demand.
+- **Never watched** checks Plex across all accounts and also checks Tautulli when connected to the same server. Even a partial play counts. Playing one episode excludes the entire show. Keep excludes titles it cannot verify. Resolution and watch history are checked on demand.
 
 Choose **Leaving soonest** or **Leaving latest** to sort each library by date. Titles in Leaving come first, followed by estimated qualification dates, temporary Keeps by expiration, indefinite Keeps, and titles without estimates. Changing direction reverses dates within each group.
 
@@ -66,7 +66,7 @@ See [Seerr setup and deletion policy](seerr-attribution.md) for request matching
 | Radarr | Optional | Movie inventory and movie deletion in Manage Library. |
 | Sonarr | Optional | Show inventory, season cleanup, and authorized whole-series deletion. |
 | Seerr | Optional | Request history and verified requester-based deletion access. Linking an account alone does not grant deletion permission. |
-| Tautulli | Optional | Watch history and watched percentages for rules that use Tautulli. Supported Plex rules work without it. |
+| Tautulli | Optional | Additional playback history for Never watched and watched percentages for rules that use Tautulli. Supported Plex rules work without it. |
 | SMTP/email | Optional | Invitations, password resets, and Leaving email summaries. With email disabled, the owner can share private account setup/reset links. |
 | Pushover | Optional | Owner-only Leaving summaries, reminders, and operational alerts, configured in Admin Notifications. |
 

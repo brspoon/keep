@@ -186,3 +186,20 @@ test('unseen requires affirmative history and ignores a response after clearing'
   await new Promise(setImmediate);
   assert(f.match()({mediaKey:'a'}));
 });
+
+test('reselecting Never watched refreshes a completed lookup and drops stale results', async () => {
+  let plays = 0;
+  const f = fixture(async () => ({ok:true, json:async () => ({
+    state:'ready', values:{a:plays++ === 0}
+  })}));
+  f.get('unseen').checked = true;
+  f.match();
+  await new Promise(setImmediate);
+  assert(f.match()({mediaKey:'a'}));
+  f.get('clear-phone').onclick();
+  f.get('unseen').checked = true;
+  assert(!f.match()({mediaKey:'a'}));
+  await new Promise(setImmediate);
+  assert(!f.match()({mediaKey:'a'}));
+  assert.equal(plays, 2);
+});

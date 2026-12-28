@@ -171,7 +171,16 @@
 #filter-feedback {color:var(--muted);font-size:14px;margin:0 0 14px}
 #filters .filter-body {overscroll-behavior:contain}
 #filter-retry {color:var(--accent-ink);border:0;background:none;font:inherit;cursor:pointer;text-decoration:underline}
-@media(max-width:760px){#filters #filter-feedback{padding:6px 16px;margin:0}}
+@media(max-width:760px){
+  #filters .filter-body {min-height:0}
+  #filters .filter-body > * {flex:none}
+  #filters #filter-feedback {display:flex;flex:none;align-items:center;gap:12px;
+    margin:0;padding:6px 20px;max-height:24dvh;overflow-y:auto}
+  #filters #filter-feedback.progress-only {display:none}
+  #filters #filter-retry {flex:none;padding-inline:12px;text-decoration:none}
+  #filters:has(#filter-retry:not([hidden])) .filter-body {gap:11px;padding-block:12px}
+  #filters:has(#filter-retry:not([hidden])) .extras {padding-top:10px}
+}
 
 .library-management-ui .media-view .card.filtered-out {display:none}
 .library-management-ui .alphabet-side-navigation[inert] {opacity:0;pointer-events:none}

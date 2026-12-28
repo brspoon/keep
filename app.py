@@ -4672,12 +4672,14 @@ _filter_jobs = {}
 def library_filter_values(field, rows, settings):
     deadline = time.monotonic() + 120
     if field == 'unseen':
-        targets = {}
-        for kind, external in rows.values():
+        targets, show_ids = {}, {}
+        for kind, external, tmdb in rows.values():
             if external:
                 targets.setdefault(kind, set()).add(external)
-        flags = plex_watch_history.never_watched(settings, targets, deadline)
-        return {key: flags[target] for key, target in rows.items() if target in flags}
+                if kind == 'show' and tmdb:
+                    show_ids.setdefault(tmdb, set()).add(external)
+        flags = plex_watch_history.never_watched(settings, targets, deadline, show_ids=show_ids)
+        return {key: flags[row[:2]] for key, row in rows.items() if row[:2] in flags}
 
     values, missing = {}, []
     for key, (service, item_id, label) in rows.items():
@@ -4718,6 +4720,9 @@ def library_filter(field):
 
     config = {key: connection_value(key) for key in (
         'RADARR_URL', 'RADARR_API_KEY', 'SONARR_URL', 'SONARR_API_KEY', 'PLEX_SERVER_URL', 'PLEX_ADMIN_TOKEN')}
+    if field == 'unseen':
+        config.update({key: connection_value(key) for key in (
+            'PLEX_MACHINE_IDENTIFIER', 'TAUTULLI_URL', 'TAUTULLI_API_KEY')})
     scope = (field, str(session['plex_user']['id']), tuple(sorted(libraries)), capabilities['delete_any'],
              hashlib.sha256(repr(config).encode()).digest())
     with _filter_lock:
@@ -4737,7 +4742,7 @@ def library_filter(field):
         movie = service == 'radarr'
         external = str(item.get('tmdbId' if movie else 'tvdbId') or '')
         if field == 'unseen':
-            rows[key] = ('movie' if movie else 'show', external)
+            rows[key] = ('movie' if movie else 'show', external, str(item.get('tmdbId') or ''))
         else:
             file = item.get('movieFile') if movie else None
             label = media_services.resolution_label(file) if file else None

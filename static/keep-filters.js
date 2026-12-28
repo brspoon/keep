@@ -41,17 +41,24 @@ window.KeepLibraryFilters = (applySearch) => {
       entry.partial = true;
     } finally {
       entry.pending = false;
-      if (data.get(key) === entry && needed(key)) applySearch();
+      if (data.get(key) === entry && needed(key)) {
+        // If a notice changes the sheet height, keep the last checkbox in
+        // view without pulling someone back down after they've scrolled away.
+        const body = panel.querySelector('.filter-body');
+        const atEnd = !shade.hidden && checked('unseen') &&
+          body.scrollHeight - body.scrollTop - body.clientHeight < 44;
+        applySearch();
+        if (atEnd) body.scrollTop = body.scrollHeight;
+      }
     }
   }
 
   function metadata() {
-    const notices = [];
-    let partial = false;
+    const notices = [], missing = [];
     for (const [key, label] of [['unseen','watch history'], ['resolution','resolutions']]) {
       const entry = data.get(key);
       if (!needed(key)) {
-        if (entry?.pending) {
+        if (entry && (entry.pending || key === 'unseen')) {
           data.delete(key);
           entry.controller.abort();
         }
@@ -59,17 +66,19 @@ window.KeepLibraryFilters = (applySearch) => {
       }
       if (!entry) load(key);
       if (data.get(key).pending) notices.push('Checking ' + label + '…');
-      else if (entry.partial) {
-        notices.push('Some titles were excluded because ' + label + ' could not be verified.');
-        partial = true;
-      }
+      else if (entry.partial) missing.push(label);
     }
+    const pendingCount = notices.length;
+    if (missing.length) notices.push('Some titles were excluded because ' + missing.join(' and ') +
+      ' could not be verified.');
     if (states.slice(1).some(pressed) && document.querySelector('[data-status-unavailable]')) {
       notices.push('Status is unavailable. Reload to try again.');
     }
+    // The mobile results button already announces a pending lookup.
+    feedback.classList.toggle('progress-only', notices.length === pendingCount);
     feedback.hidden = !notices.length;
     feedback.querySelector('span').textContent = notices.join(' ');
-    retry.hidden = !partial;
+    retry.hidden = !missing.length;
   }
 
   function dates() {
