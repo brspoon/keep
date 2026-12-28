@@ -163,7 +163,7 @@ class LibraryManagementTests(unittest.TestCase):
               patch.object(keep.plex_watch_history, 'never_watched') as history):
             html = self.client.get('/library').get_data(as_text=True)
             self.assertIn('data-bytes="1073741824" data-added="2026-11-10"', html)
-            self.assertIn('<strong>1.0 GB</strong>', html)
+            self.assertIn('<span class="storage-size">1.0 GB</span>', html)
             self.assertNotIn('data-title="Hidden"', html)
             self.assertNotIn('data-title="Wrong root"', html)
             self.assertNotIn('id="mine"', html)

@@ -14,6 +14,7 @@
 
   const mobile = window.matchMedia('(max-width: 700px)');
   const pageHeader = document.querySelector('.app-header');
+  const toolbar = document.querySelector('.media-search');
   const backToTop = document.getElementById('back-to-top');
   const side = document.createElement('aside');
   side.className = 'alphabet-side-navigation'; side.hidden = true;
@@ -137,9 +138,9 @@
   const layout = () => {
     const view = viewport(), browseOffset = offset();
     const safeBottom = parseFloat(getComputedStyle(side).paddingBottom) || 0;
-    // The app header scrolls away, while browse controls remain sticky. A long
-    // index must clear whichever is still visible instead of covering its divider.
-    const start = Math.max(view.top + browseOffset, pageHeader?.getBoundingClientRect().bottom || 0) + 8;
+    // Before the toolbar sticks, its bottom can be well below the sticky offset.
+    const start = Math.max(view.top + browseOffset, pageHeader?.getBoundingClientRect().bottom || 0,
+      toolbar?.getBoundingClientRect().bottom || 0) + 8;
     const left = Math.min(window.innerWidth - 44, active.section.getBoundingClientRect().right + 8);
     let bottom = view.top + view.height - safeBottom - 8;
     if (backToTop?.classList.contains('visible')) {
@@ -232,6 +233,7 @@
     const observer = new ResizeObserver(schedule);
     controls.forEach(control => observer.observe(control.section));
     if (pageHeader) observer.observe(pageHeader);
+    if (toolbar) observer.observe(toolbar);
   }
   refresh();
 })();

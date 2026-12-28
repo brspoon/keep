@@ -51,8 +51,8 @@ function sheet(reduced = false) {
   const f = fixture(null, true, {mobile:true, reduced});
   f.get('filters').hidden = true;
   for (const id of ['filters', 'shade']) {
-    f.get(id).animate = function(){
-      return this.animation = {reversals:0, reverse(){this.reversals++;}, cancel(){this.cancelled=true;}};
+    f.get(id).animate = function(frames,timing){
+      return this.animation = {frames,timing,reversals:0, reverse(){this.reversals++;}, cancel(){this.cancelled=true;}};
     };
   }
   f.get('filter').onclick();
@@ -70,6 +70,8 @@ test('tap away, close, show results and Escape reverse the sheet before restorin
     get('shade').onclick();
     assert.equal(panel.animation.reversals, 1);
     assert.equal(shade.animation.reversals, 1);
+    assert.equal(panel.animation.timing.fill, 'both');
+    assert.equal(shade.animation.timing.fill, 'both');
     assert.equal(background.inert, true);
     assert.equal(panel.hidden || shade.hidden, false);
     panel.animation.onfinish();
@@ -78,6 +80,25 @@ test('tap away, close, show results and Escape reverse the sheet before restorin
     assert.equal(document.activeElement, get('filter'));
     assert.equal(states[2]['aria-pressed'], 'true');
   }
+});
+
+test('a fully opened sheet stays offscreen until the close callback hides it', () => {
+  const {get, background} = sheet();
+  const panel = get('filters'), shade = get('shade');
+  const entrance = panel.animation;
+  entrance.playState = 'finished';
+  get('shade').onclick();
+  assert.equal(entrance.cancelled, true);
+  for (const el of [panel, shade]) {
+    assert.equal(el.animation.timing.direction, 'reverse');
+    assert.equal(el.animation.timing.fill, 'both');
+  }
+  assert.equal(panel.animation.frames[0].transform, 'translateY(100%)');
+  assert.equal(shade.animation.frames[0].opacity, 0);
+  assert.equal(background.inert, true);
+  panel.animation.onfinish();
+  assert.equal(panel.hidden && shade.hidden, true);
+  assert.equal(background.inert, false);
 });
 
 test('reduced motion dismisses immediately and resizing cancels an in-flight sheet', () => {

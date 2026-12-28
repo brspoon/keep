@@ -4,7 +4,7 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 
 function fixture(groups, {management=false,mobile=false,reduced=true,observerAvailable=true,moveLosesFocus=false,
-  viewportHeight=800,viewportOffset=0,scrollY=250,headerTop=40,headerHeight=128,safeBottom=0}={}) {
+  viewportHeight=800,viewportOffset=0,scrollY=250,headerTop=40,headerHeight=128,toolbarBottom=0,safeBottom=0}={}) {
   let document,window,nextFrame=0,offset='120px';
   const frames=new Map(),observers=[],resizeObservers=[],scrolls=[];
   class Element {
@@ -79,6 +79,10 @@ function fixture(groups, {management=false,mobile=false,reduced=true,observerAva
   document.querySelector=selector=>document.querySelectorAll(selector)[0]||null;document.getElementById=id=>document.querySelector('#'+id);
   const pageHeader=new Element('header','app-header');pageHeader.docTop=headerTop;pageHeader.rect.height=headerHeight;
   if(management) body.classList.add("library-management-ui");
+  if (toolbarBottom) {
+    const toolbar=new Element('div','media-search');
+    toolbar.docTop=0;toolbar.rect.height=toolbarBottom;body.append(toolbar);
+  }
   body.append(pageHeader,view);
   const sections=groups.map((group,index)=>{
     const section=new Element('section'),header=new Element('div','section-header'),title=new Element('h2','',group.name),grid=new Element('div','grid');
@@ -109,6 +113,20 @@ function fixture(groups, {management=false,mobile=false,reduced=true,observerAva
     pointer:(type,extra={})=>document.fire(type,{pointerId:1,pointerType:'touch',isPrimary:true,...extra})};
 }
 const movies=()=>[{name:'Movies',titles:['Alpha','Another','Beta','Zulu']}];
+test('a full desktop index clears Filters before the toolbar sticks and as it resizes',()=>{
+  const f=fixture([{name:'Movies',titles:[...'#ABCDEFGHIJKLMNOPQRSTUVWXYZ']}],
+    {management:true,scrollY:0,viewportHeight:832,toolbarBottom:333});
+  f.flush();
+  const toolbar=f.document.querySelector('.media-search');
+  const observer=f.resizeObservers.find(o=>o.targets.includes(toolbar));
+  assert.equal(f.side().hidden,false);
+  assert.equal(f.side().style.top,'341px');
+  toolbar.rect.height+=44;
+  observer.callback();f.flush();
+  assert.equal(f.side().style.top,'385px');
+  f.scroll(400);
+  assert.ok(parseFloat(f.side().style.top)>=128 && parseFloat(f.side().style.top)<341);
+});
 test('one page index follows the visible section and preserves card order',()=>{
   const f=fixture([...movies(),{name:'Shows',titles:['Charlie','Zulu']}]);f.flush();
   assert.equal(f.document.querySelectorAll('.alphabet-side-navigation').length,1);assert.equal(f.side().parentElement,f.document.body);assert.deepEqual(f.visible(),['A','B','Z']);

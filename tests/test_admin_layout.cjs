@@ -271,6 +271,14 @@ test('Admin collapses overflowing links and restores focus after Escape or inter
   assert.equal(attrs['aria-expanded'], 'false');
   assert.equal(document.activeElement, toggle);
   events.click();
+  events['document-click']({target:link});
+  assert.equal(attrs['aria-expanded'], 'true', 'keep the outgoing section covered while navigating');
+  events.pagehide();
+  assert.equal(attrs['aria-expanded'], 'false');
+  events.click();
+  events['document-click']({target:{}});
+  assert.equal(attrs['aria-expanded'], 'false');
+  events.click();
   link.focus();
   events['document-focusin']({target:{closest: () => ({addEventListener(name, handler) { events[name] = handler; }})}});
   assert.equal(attrs['aria-expanded'], 'false');

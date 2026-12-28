@@ -17,6 +17,8 @@ body.library-ui, body.admin-ui, body.preferences-ui { margin:0; background:var(-
 .app-header .user-avatar img { width:100%; height:100%; object-fit:cover; }
 .app-header .user-links { position:absolute; top:calc(100% + 8px); right:0; width:min(260px,calc(100vw - 32px)); display:grid; gap:2px; padding:var(--space-2); border:1px solid var(--border); border-radius:var(--radius-panel); background:var(--surface); box-shadow:0 16px 40px #0006; }
 .app-header .user-links[hidden] { display:none; }
+/* Keep Safari's composited sticky rows from painting across the open menu. */
+.library-ui .app-header .user-links:not([hidden]) { transform:translateZ(0); }
 .app-header .user-links a, .app-header .user-links button { box-sizing:border-box; display:flex; justify-content:flex-start; align-items:center; min-height:var(--target-size); width:100%; padding:var(--space-2) var(--space-3); margin:0; border:1px solid transparent; border-radius:var(--radius-control); color:var(--text); background:transparent; font-size:var(--text-label); font-weight:600; text-decoration:none; text-align:left; }
 .app-header .user-links [aria-current="page"] { border-color:var(--accent); color:var(--accent-ink); }
 .page-heading { margin:0 0 22px; }
@@ -174,7 +176,11 @@ body.preferences-ui { display:block; padding:0; }
 button:disabled { cursor:default; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior:auto!important; } }
 .navigation-pending { cursor:progress; }
-@media(prefers-reduced-motion:no-preference) { @view-transition { navigation:auto; } ::view-transition-old(root),::view-transition-new(root) { animation-duration:150ms; } }
+/* On phones, blending whole pages superimposes different controls and posters. */
+@media (min-width:761px) and (hover:hover) and (prefers-reduced-motion:no-preference) {
+  @view-transition { navigation:auto; }
+  ::view-transition-old(root),::view-transition-new(root) { animation-duration:150ms; }
+}
 @media(max-width:700px) { .library-ui .page,.admin-ui .page { padding:0 var(--space-4) 40px; } .page-heading h2 { font-size:24px; } .library-ui .section-nav { margin-left:0; margin-right:0; } }
 
 /* Navigation: the view belongs to the header; categories belong to the content. */
@@ -216,6 +222,7 @@ button:disabled { cursor:default; }
 .library-ui .browse-controls .media-search { flex:1 1 320px; min-width:0; margin:0; }
 .library-ui .browse-controls .search-status:empty { display:none; }
 .library-ui .browse-controls .keep-scope-option { min-height:var(--target-size); font-size:var(--text-caption); }
+.library-ui .browse-controls .section-nav[hidden] { display:none; }
 .library-ui .browse-controls .search-field { flex:1 1 260px; }
 .library-management-ui .browse-controls .media-search { flex-basis:520px; }
 .library-management-ui .page-heading { margin-bottom:var(--space-2); }
@@ -223,11 +230,18 @@ button:disabled { cursor:default; }
 .library-ui .media-view .section-header { margin-bottom:var(--space-3); }
 .library-ui .section-header h2 { min-width:0; overflow-wrap:anywhere; }
 .library-ui .section-header .count { flex:none; }
-@media (max-width:700px) {
+@media (max-width:760px), (max-width:1024px) and (max-height:500px) {
   .library-ui .browse-controls { gap:var(--space-2); padding:0; margin-bottom:var(--space-4); }
   .library-ui .browse-controls .section-nav { width:100%; }
   .library-ui .browse-controls .keep-scope-filter { width:100%; margin-bottom:var(--space-2); }
   .library-ui .browse-controls .keep-scope-option { flex:1; }
+  /* Let search scroll past the links when the whole toolbar is too tall. */
+  .library-ui .browse-controls[data-scroll-away]:not([hidden]) { display:contents; }
+  .library-ui .browse-controls[data-scroll-away] .section-nav {
+    position:sticky; padding-bottom:var(--space-2);
+    border-image:linear-gradient(var(--background),var(--background)) 0 fill / 0 / 0 100vw;
+  }
+  .library-ui .browse-controls[data-scroll-away] .media-search { margin-bottom:var(--space-4); }
 }
 .library-ui .section-nav a { display:inline-flex; align-items:center; justify-content:center; flex:0 1 auto; min-height:44px; padding:9px 15px; border:1px solid var(--border); border-radius:10px; background:var(--surface-2); color:var(--muted); font-size:13px; font-weight:600; line-height:1.35; text-decoration:none; transition:color 160ms ease, border-color 160ms ease, background 160ms ease; }
 .library-ui .section-nav a:hover { color:var(--text); border-color:var(--border-hover); background:var(--surface-hover); transform:none; }
@@ -547,8 +561,10 @@ dialog.season-dialog .season-footer {
 /* Library totals follow the visible titles in each section. */
 .library-ui .media-view .section-header {display:flex;align-items:center;flex-wrap:wrap;column-gap:14px;row-gap:4px;margin:0 0 14px}
 .library-ui .media-view .storage {display:inline-flex;align-items:center;gap:9px;color:var(--muted);font-size:14px;font-weight:500;line-height:1.45;white-space:nowrap;font-variant-numeric:tabular-nums}
-.storage strong {font-weight:620;color:var(--text)}
 .storage i {height:3px;width:3px;border-radius:50%;background:var(--muted);opacity:.72}
+/* Reserve the same space for a total or a missing size while the request runs. */
+.browse-storage .storage-size {min-inline-size:5.6em}
+.browse-storage:has(.storage-size:empty) i {visibility:hidden}
 @media(max-width:760px){
   .library-ui .media-view .section-header {column-gap:12px;margin:0 0 12px}
   .library-ui .media-view .storage{font-size:13px;gap:8px}

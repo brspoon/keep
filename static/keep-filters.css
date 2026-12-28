@@ -1,8 +1,7 @@
 [hidden],body.library-ui [hidden]{display:none!important}
 .library-management-ui .browse-controls {margin-bottom:12px;align-items:center}
 .library-management-ui .section-nav a{height:48px}
-/* The page already reserves the sticky toolbar height in scroll-padding. */
-.library-management-ui .media-view section {scroll-margin-top:12px;margin-top:0;margin-bottom:36px}
+.library-management-ui .media-view section {margin-top:0;margin-bottom:36px}
 #filters,#filters *,#applied *,#filter,.pick {box-sizing:border-box}
 #filters,#applied {color:var(--text);font-size:14px;line-height:1.4}
 #filters input,#filters select,#filters button,#filter,#applied button {color:var(--text);font:inherit;font-size:14px;margin:0}
@@ -89,10 +88,10 @@
   #filters .choices{gap:6px}
   #filters .choices button{padding-inline:9px}
   .library-management-ui .sortbox {flex-basis:163px}
-  .library-management-ui .browse-controls {gap:10px}
+  .library-management-ui .browse-controls {gap:var(--space-2) 10px}
 }
 @media(max-width:760px){
-  .library-management-ui .browse-controls {gap:8px;position:static;padding:0;margin-bottom:18px}
+  .library-management-ui .browse-controls {gap:8px;padding:0;margin-bottom:18px}
   .library-management-ui .browse-controls .section-nav {width:100%}
   .library-management-ui .section-nav a{height:44px}
   .library-management-ui .library-toolbar {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}

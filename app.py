@@ -3429,11 +3429,6 @@ def home():
 <script defer src="/static/keep-storage.js?v={{ app_version }}"></script>
 <script defer src="/static/keep-interactions.js?v={{ app_version }}"></script>
 <script defer src="/static/keep-duration.js?v={{ app_version }}"></script>
-<style>
-@media (prefers-reduced-motion: no-preference) {
-    @view-transition { navigation: auto; }
-}
-</style>
 {% include 'shared_assets.html' %}
 </head>
 
@@ -3484,9 +3479,9 @@ def home():
                             {{ collection.name }}
                         {% endif %}
                     </h2>
-                    <span class="storage"><span><span class="count">{{ collection["items"]|length }}</span>
+                    <span class="storage browse-storage"><span><span class="count">{{ collection["items"]|length }}</span>
                         <span class="unit">{{ 'title' if collection["items"]|length == 1 else 'titles' }}</span></span>
-                        <i aria-hidden="true"></i><strong>Checking size…</strong></span>
+                        <i aria-hidden="true"></i><span class="storage-size"></span></span>
                 </div>
 
                 {% if collection["items"] %}
@@ -3690,7 +3685,7 @@ def home():
                 });
                 const count = section.querySelector(".count");
                 if (count) count.textContent = filtering ? sectionMatches : cards.length;
-                if (browseSizes) window.KeepStorage?.heading(section, sectionMatches, bytes);
+                window.KeepStorage?.heading(section, sectionMatches, browseSizes ? bytes : undefined);
                 totalMatches += sectionMatches;
             });
             if (sectionNav) sectionNav.hidden = sectionLinks.filter((link) => !link.hidden).length < 2;

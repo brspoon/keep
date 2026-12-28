@@ -73,6 +73,9 @@ class BrowseCollectionsTests(unittest.TestCase):
                 self.assertEqual(re.findall(r'href="#collection-([^\"]+)"', page),
                                  [str(self.cid)])
                 self.assertRegex(page, r'id="browse-empty"[^>]* hidden')
+                self.assertNotIn('Checking size', page)
+                self.assertIn('class="storage browse-storage"', page)
+                self.assertIn('<i aria-hidden="true"></i><span class="storage-size"></span>', page)
 
     def test_small_collections_keep_distinct_headings_and_flag_only_near_departures(self):
         for size in (2, 3):

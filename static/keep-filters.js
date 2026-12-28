@@ -178,15 +178,30 @@ window.KeepLibraryFilters = (applySearch) => {
   }
 
   let motion;
+  function slide(direction) {
+    // Hold the last frame until we hide the sheet, even if onfinish runs late.
+    const timing = {duration:220, easing:'ease-out', direction, fill:'both'};
+    return {
+      panel: panel.animate([{transform:'translateY(100%)'}, {transform:'translateY(0)'}], timing),
+      shade: shade.animate([{opacity:0}, {opacity:1}], timing)
+    };
+  }
+
   function dismiss() {
     if (!motion || reduced.matches) return setOpen(false);
     if (motion.closing) return;
-    // Keep the backdrop, focus trap and scroll lock until the sheet is offscreen.
-    // Reversing also handles a tap during the entrance without a jump.
+    // Reverse an interrupted entrance in place. Reversing an already finished
+    // animation can briefly seek to the wrong end in WebKit.
+    if (motion.panel.playState === 'finished') {
+      motion.panel.cancel();
+      motion.shade.cancel();
+      motion = slide('reverse');
+    } else {
+      motion.panel.reverse();
+      motion.shade.reverse();
+    }
     motion.closing = true;
     motion.panel.onfinish = () => setOpen(false);
-    motion.panel.reverse();
-    motion.shade.reverse();
   }
 
   function setOpen(open) {
@@ -215,13 +230,7 @@ window.KeepLibraryFilters = (applySearch) => {
     toggle.setAttribute('aria-expanded', String(open));
     summary();
     if (open) panel.querySelector('.filter-body').scrollTop = 0;
-    if (sheet && !reduced.matches && panel.animate) {
-      const timing = {duration:220, easing:'ease-out'};
-      motion = {
-        panel: panel.animate([{transform:'translateY(100%)'}, {transform:'translateY(0)'}], timing),
-        shade: shade.animate([{opacity:0}, {opacity:1}], timing)
-      };
-    }
+    if (sheet && !reduced.matches && panel.animate) motion = slide('normal');
     if (sheet) get('dismiss').focus({preventScroll:true});
     else if (!open || wasSheet) toggle.focus({preventScroll:true});
     if (open && !sheet && panel.getBoundingClientRect().top < 55) {
