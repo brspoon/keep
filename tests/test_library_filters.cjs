@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 
-function fixture(fetch, linked = true, {mobile = false, reduced = false} = {}) {
+function fixture(fetch, linked = true, {mobile = false, reduced = false, clock = Date} = {}) {
   function element(value = '') {
     return {value, validity:{valid:true}, selectedOptions:[{textContent:'Date added'}], hidden:false,
       classList:{toggle(){}}, setAttribute(name, val){ this[name] = val; },
@@ -28,7 +28,7 @@ function fixture(fetch, linked = true, {mobile = false, reduced = false} = {}) {
   const small = {matches:mobile, addEventListener(type, listener){this[type]=listener;}};
   const window = {addEventListener(){}};
   vm.runInNewContext(fs.readFileSync('static/keep-filters.js','utf8'),
-    {window, document, fetch, AbortController, matchMedia:q=>q.includes('max-width') ? small : {matches:reduced}});
+    {window, document, Date:clock, fetch, AbortController, matchMedia:q=>q.includes('max-width') ? small : {matches:reduced}});
   const filters = window.KeepLibraryFilters(() => filters.predicate());
   return {get, states, res, match:filters.predicate, document, small, rail, background};
 }
@@ -167,6 +167,30 @@ test('status and resolution choices combine within groups and intersect with ran
   assert.deepEqual(calls,['/api/library/filters/resolution']);
   f.get('clear-desk').onclick();
   assert.equal(f.match(),null);
+});
+
+test('added filters compare local days for both today and each instant, preserving calendar dates', () => {
+  // The viewer is six hours behind UTC, still on December 31.
+  class LocalDate extends Date {
+    constructor(value = '2026-01-01T02:10:00Z') { super(value); }
+    local() { return new Date(this.getTime() - 6 * 3600000); }
+    getFullYear() { return this.local().getUTCFullYear(); }
+    getMonth() { return this.local().getUTCMonth(); }
+    getDate() { return this.local().getUTCDate(); }
+  }
+  const f = fixture(null, false, {clock:LocalDate});
+  f.get('added').value = '30';
+  const recent = f.match();
+  assert(recent({added:'2025-12-02'}));
+  assert(!recent({added:'2025-12-02T05:59:00Z'}));
+  assert(!recent({added:'2026-01-01'}));
+  f.get('added').value = 'range';
+  f.get('from').value = f.get('to').value = '2025-12-31';
+  const match = f.match();
+  assert(match({added:'2026-01-01T02:10:00Z'}));
+  assert(match({added:'2025-12-31'}));
+  assert(!match({added:'2026-01-01T06:00:00Z'}));
+  assert(!match({added:'invalid'}));
 });
 
 test('a custom date range is inclusive, rejects inverted dates and excludes missing dates', () => {

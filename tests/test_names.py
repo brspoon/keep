@@ -747,6 +747,23 @@ class SettingsTests(unittest.TestCase):
         self.assertNotIn('Email recipients', activity_page)
         self.assertNotIn('Add local user', activity_page)
 
+    def test_activity_times_survive_fragment_refresh_without_rewriting_the_log(self):
+        description = 'Created API key “<Kitchen>”; scopes: read; expires 01 Jan 2026, 02:10 UTC'
+        with closing(keep.attribution_db()) as db, db:
+            db.executemany("""INSERT INTO activity_log(actor_id, actor_name, action, description, occurred_at)
+                VALUES ('7', 'Alex', 'api-key-create', ?, '2025-12-01 02:10:22')""",
+                [(description,), ('Older key; scopes: read; expires unknown',),
+                 ('Kitchen; scopes: read; never expires',)])
+        for headers in ({}, {'X-Keep-History': 'activity'}):
+            html = self.client.get('/settings/activity', headers=headers).get_data(as_text=True)
+            self.assertIn('datetime="2025-12-01T02:10:22+00:00" data-local-time="exact"', html)
+            self.assertIn('<summary title="2025-12-01 02:10:22 UTC">', html)
+            self.assertIn('“&lt;Kitchen&gt;”; scopes: read; expires <time datetime="2026-01-01T02:10:00+00:00"', html)
+            self.assertIn('Older key; scopes: read; expires unknown', html)
+            self.assertIn('Kitchen; scopes: read; never expires', html)
+        with closing(keep.attribution_db()) as db:
+            self.assertIsNotNone(db.execute('SELECT 1 FROM activity_log WHERE description=?', (description,)).fetchone())
+
     def test_activity_filters_and_pagination(self):
         with closing(keep.attribution_db()) as db, db:
             db.executemany("""INSERT INTO activity_log(actor_id, actor_name, action, description)

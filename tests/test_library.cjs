@@ -29,7 +29,7 @@ function fixture(fetcher=async()=>({ok:true,json:async()=>({status:'deleted',tit
   };
   let calls=0,payload=null,toast='';
   const window={listeners:{},addEventListener(name,fn){this.listeners[name]=fn;},showToast:message=>toast=message};
-  vm.runInNewContext(fs.readFileSync('static/keep-library.js','utf8'),{document,window,
+  vm.runInNewContext(fs.readFileSync('static/keep-time.js','utf8')+fs.readFileSync('static/keep-library.js','utf8'),{document,window,
     fetch:async(url,options)=>{calls++;payload=JSON.parse(options.body);return fetcher(url,options);},
     setTimeout:()=>1,clearTimeout(){}});
   return {search,clear,status,empty,browseEmpty,view,window,nav,link,section,confirm,cancel,close,error,opener,card,count,grid,dialog,heading,library,
@@ -114,7 +114,7 @@ function sortFixture(results, now = Date.now) {
   const document={getElementById:id=>({'library-sort':sort,'library-sort-status':message,'library-sort-retry':retry}[id]),
     querySelector:s=>s==='.media-view'?view:null,querySelectorAll:()=>[]};
   let calls=0;
-  vm.runInNewContext(fs.readFileSync('static/keep-library.js','utf8'),{document,AbortController,Date:{now},
+  vm.runInNewContext(fs.readFileSync('static/keep-time.js','utf8')+fs.readFileSync('static/keep-library.js','utf8'),{document,AbortController,Date:class extends Date {static now(){return now();}},
     window:{addEventListener(name,fn){events[name]=fn;}},
     requestAnimationFrame:fn=>frames.push(fn),setTimeout:(fn,ms)=>timers.push({fn,ms}),
     fetch:async()=>({ok:true,json:()=>results[calls++]})});

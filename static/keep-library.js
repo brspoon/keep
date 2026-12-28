@@ -65,7 +65,6 @@
     const message = document.getElementById('library-sort-status');
     const retry = document.getElementById('library-sort-retry');
     const loading = 'Loading Leaving estimates… The order may change as dates arrive.';
-    const dateFormat = new Intl.DateTimeFormat(undefined, {month:'short', day:'numeric', year:'numeric'});
     const original = new Map([...view.querySelectorAll('.card')].map((card, i) => [card, i]));
     let dates = {}, loadedUntil = 0, activeRequest = null, notice = '';
     const byLeaving = () => sort.value === 'soonest' || sort.value === 'latest';
@@ -88,7 +87,7 @@
           const estimate = dates[card.dataset.mediaKey];
           // Toggling hidden on thousands of labels stalls WebKit. Empty labels take no space.
           const text = showEstimates && Number.isFinite(estimate)
-            ? `May qualify ${dateFormat.format(estimate * 1000)}` : '';
+            ? `May qualify ${window.KeepTime.format(estimate * 1000, 'day')}` : '';
           if (label.textContent !== text) label.textContent = text;
         }
         cards.sort((a, b) => {

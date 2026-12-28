@@ -813,12 +813,27 @@ def queue_keep_action(activity_id, kind, collection_id, item, title, days=None):
         app.logger.error('Could not queue Keep activity notification')
 
 
+@app.template_test('calendar_date')
+def is_calendar_date(value):
+    return isinstance(value, str) and re.fullmatch(r'\d{4}-\d{2}-\d{2}', value) is not None
+
+
+@app.template_filter('ui_instant')
+def ui_instant(value):
+    """Normalize instants for HTML. SQLite timestamps without an offset are UTC."""
+    if is_calendar_date(value):
+        return None
+    try:
+        return leaving_forecast.parse_date(value)
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+
+
 def relative_timestamp(value):
     if not value:
         return "Never"
-    try:
-        moment = datetime.strptime(value, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
-    except (TypeError, ValueError):
+    moment = ui_instant(value)
+    if moment is None:
         return "Unknown"
     seconds = max(0, int((datetime.now(timezone.utc) - moment).total_seconds()))
     if seconds < 60:
@@ -2697,25 +2712,20 @@ def build_kept_collections(kept=None):
                 expiry = datetime.strptime(expires_at, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
                 seconds = max(0, int((expiry - now).total_seconds()))
                 item["keep_days_left"] = (seconds + 86399) // 86400
-                item["keep_expiry_label"] = f"{expiry.strftime('%B')} {expiry.day}, {expiry.year}"
+                item["keep_expiry"] = expiry
                 next_expiry = max(now, expiry) + timedelta(days=keep_days)
                 available_at = schedule.get("extension_available_at") if schedule else None
                 available = (datetime.strptime(available_at, "%Y-%m-%d %H:%M:%S").replace(
                     tzinfo=timezone.utc) if available_at else None)
                 item["keep_can_extend"] = not available or now >= available
-                item["keep_extension_available_label"] = (
-                    f"{available.strftime('%B')} {available.day}, {available.year}"
-                    if available and now < available else ""
-                )
+                item["keep_extension_available"] = available if available and now < available else None
             else:
                 item["keep_days_left"] = None
-                item["keep_expiry_label"] = None
+                item["keep_expiry"] = None
                 next_expiry = now + timedelta(days=keep_days)
                 item["keep_can_extend"] = False
-                item["keep_extension_available_label"] = ""
-            item["keep_next_temporary_label"] = (
-                f"{next_expiry.strftime('%B')} {next_expiry.day}, {next_expiry.year}"
-            )
+                item["keep_extension_available"] = None
+            item["keep_next_temporary"] = next_expiry
 
         collections.append({
             "id": collection_id,
@@ -3498,9 +3508,10 @@ def home():
 
                             {% if is_kept_view %}
                             {% if item.keep_is_temporary %}
-                            <div class="days-left-badge keep-policy-badge"
-                                 aria-label="{{ item.keep_days_left }} {{ 'day' if item.keep_days_left == 1 else 'days' }} remaining. Expires {{ item.keep_expiry_label }}."
-                                 title="Expires {{ item.keep_expiry_label }}">
+                            <div class="days-left-badge keep-policy-badge" role="img"
+                                 data-keep-expiry="{{ item.keep_expiry.isoformat() }}"
+                                 aria-label="{{ item.keep_days_left }} {{ 'day' if item.keep_days_left == 1 else 'days' }} remaining. Expires {{ item.keep_expiry.strftime('%Y-%m-%d %H:%M UTC') }}."
+                                 title="Expires {{ item.keep_expiry.strftime('%Y-%m-%d %H:%M UTC') }}">
                                 {{ item.keep_days_left }} {{ 'day' if item.keep_days_left == 1 else 'days' }}
                             </div>
                             {% else %}
@@ -3533,10 +3544,10 @@ def home():
                                         data-collection-id="{{ collection.id }}"
                                         data-is-temporary="{{ 'true' if item.keep_is_temporary else 'false' }}"
                                         data-days-left="{{ item.keep_days_left if item.keep_is_temporary else '' }}"
-                                        data-expiry-label="{{ item.keep_expiry_label or '' }}"
-                                        data-next-temporary-label="{{ item.keep_next_temporary_label }}"
+                                        data-expiry="{{ item.keep_expiry.isoformat() if item.keep_expiry else '' }}"
+                                        data-next-temporary="{{ item.keep_next_temporary.isoformat() }}"
                                         data-can-extend="{{ 'true' if item.keep_can_extend else 'false' }}"
-                                        data-extension-available-label="{{ item.keep_extension_available_label }}"
+                                        data-extension-available="{{ item.keep_extension_available.isoformat() if item.keep_extension_available else '' }}"
                                         aria-haspopup="dialog" aria-controls="manage-keep-dialog">
                                     Manage Keep
                                 </button>
@@ -4043,6 +4054,7 @@ def title_forecast(details, source, item_id, collection_id=None, arr_data=None, 
                 if schedule and schedule['expires_at']:
                     expiry = forecast.parse_date(schedule['expires_at'])
                     if expiry:
+                        result['expires_at'] = expiry
                         result['days'] = max(0, math.ceil((expiry - datetime.now(timezone.utc)).total_seconds() / 86400))
                 else:
                     result['days'] = '∞'
@@ -4504,14 +4516,17 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None):
             # and provider identity with the viewer credential on every read.
             hint = access.item_key(service, library['library_key'], item) if access is not None else None
             size = library_bytes(service, item)
-            added = leaving_forecast.parse_date(item.get('added'))
+            added = item.get('added')
+            if not is_calendar_date(added):
+                instant = ui_instant(added)
+                added = instant.isoformat() if instant else ''
             grouped[library["library_key"]].append({
                 "plex_id": hint,
                 "id": item["id"], "title": item.get("title") or "Untitled",
                 "year": item.get("year") or "", "service": service,
                 "library_key": library["library_key"],
                 "size": human_size(size) if size is not None else 'Size unavailable',
-                "bytes": size, "added": added.date().isoformat() if added else '',
+                "bytes": size, "added": added,
                 "requested": bool(requested and external_id and (kind, external_id) in requested),
                 "status_unavailable": status_unavailable or ambiguous,
                 "episode_count": stats.get("episodeFileCount") if service == "sonarr" else None,
@@ -5863,8 +5878,7 @@ def seerr_review():
     links = {str(profile['plex_id']): key for key, profile in identities.items()}
     return {**snapshot, 'profiles': profiles, 'links': links,
             'scope': seerr.namespace(connection_value),
-            'linked_count': len(identities),
-            'stamp': datetime.fromtimestamp(snapshot['updated'], timezone.utc).strftime('%Y-%m-%d %H:%M UTC') if snapshot['updated'] else 'Not refreshed'}
+            'linked_count': len(identities)}
 
 
 @app.post("/settings/connections/reveal")
@@ -6232,6 +6246,15 @@ def activity_history(db, users):
             continue
         event['actor_name'], event['description'] = display(
             event['action'], event['actor_id'], event['actor_name'], event['description'])
+        # Existing API key events store the expiry as the final field of the audit text.
+        if event['action'] in ('api-key-create', 'api-key-rotate'):
+            prefix, _, expiry = event['description'].rpartition('; expires ')
+            if '; scopes: ' in prefix:
+                try:
+                    event['key_expiry'] = datetime.strptime(expiry, '%d %b %Y, %H:%M UTC').replace(tzinfo=timezone.utc)
+                    event['description'] = prefix + '; expires '
+                except ValueError:
+                    pass  # Keep unrecognized historical descriptions intact.
         if event['action'] in ('media-delete-unconfirmed', 'season-delete-unconfirmed'):
             event['deletion_pending'] = not db.execute(
                 'SELECT 1 FROM reviewed_deletions WHERE activity_id=?', (event['id'],)).fetchone()
@@ -6311,12 +6334,8 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
             activity["when"] = relative_timestamp(activity["occurred_at"])
         else:
             # Match the creation time used to sort and paginate this timeline.
-            try:
-                created = datetime.fromtimestamp(activity['stamp'], timezone.utc)
-                activity['created_utc'] = created.strftime('%Y-%m-%d %H:%M UTC')
-                activity['relative'] = relative_timestamp(created.strftime('%Y-%m-%d %H:%M:%S'))
-            except (TypeError, ValueError, OverflowError, OSError):
-                activity['relative'] = activity['when']
+            created = ui_instant(activity['stamp'])
+            activity['relative'] = relative_timestamp(created) if created else activity['when']
     if section == 'activity' and request.headers.get('X-Keep-History') == 'activity':
         return render_template('activity_history.html', csrf_token=get_csrf_token(),
                                **activity_context), 200, {'Cache-Control': 'no-store'}
@@ -6522,6 +6541,7 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
         </form>
     </section>
     <section class="panel admin-card-list">
+        {% from 'shared_time.html' import local_time %}
         {% for user in users %}
         {% set user_name = user.display_name or user.plex_username or "Local user" %}
         <article class="user-card" data-filters="{{ user.auth_type }} {{ user.status }}{% if user.account_review %} review{% endif %}{% if user.expired %} expired{% endif %}">
@@ -6538,9 +6558,9 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
             {% if can_convert %}<div data-plex-editor{% if converting %} hidden{% endif %}>{% endif %}
             <div class="account-meta">
                 {% if user.auth_type == "plex" and user.plex_username %}<span>Plex username: {{ user.plex_username }}</span>{% endif %}
-                <span>Last sign-in: {{ user.last_seen_label }}</span>
-                {% if user.auth_type == "plex" %}<span>Plex access checked: {{ user.plex_checked_label }}</span>{% endif %}
-                {% if user.auth_type == "local" and user.status == "pending" %}<span>{{ user.invite_label }}</span>{% endif %}
+                <span>Last sign-in: {{ local_time(user.last_seen_at, label=user.last_seen_label) }}</span>
+                {% if user.auth_type == "plex" %}<span>Plex access checked: {{ local_time(user.plex_checked_at, label=user.plex_checked_label) }}</span>{% endif %}
+                {% if user.auth_type == "local" and user.status == "pending" %}<span>{{ local_time(user.invite_expires_at, label=user.invite_label) }}</span>{% endif %}
             </div>
             {% if user.conflict and not user.conflict.ignored %}
                 {% include 'account_conversion.html' %}

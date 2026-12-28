@@ -48,7 +48,6 @@
   let snapshot;
   try { snapshot = normalize(JSON.parse(byId('about-snapshot')?.textContent || 'null')); } catch (_) { return; }
   if (!form || !check || typeof fetch !== 'function') return;
-  const dateFormat = new Intl.DateTimeFormat(undefined, {dateStyle:'medium', timeStyle:'short'});
   let pending = false, refreshing = false, uncertain = false, unauthorized = false, stopped = false;
   let recovery = false, timer, deadline = 0, mutationVersion = 0, pollController;
   let releasesSignature = '';
@@ -67,7 +66,8 @@
     const date = new Date(value || '');
     if (Number.isNaN(date.getTime())) { text(node, fallback); return; }
     const time = document.createElement('time'); time.dateTime = value;
-    time.textContent = dateFormat.format(date); time.title = date.toLocaleString(undefined, {timeZoneName:'short'});
+    time.textContent = window.KeepTime.format(date, 'compact');
+    time.title = window.KeepTime.format(date, 'exact');
     node?.replaceChildren(time);
   };
   const controls = () => {

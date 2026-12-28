@@ -1,7 +1,8 @@
+        {% from 'shared_time.html' import activity_time, local_time %}
         <div class="activity-list" data-history="activity">
         {% for activity in activities %}
             {% if activity.provider %}{% with delivery=activity %}{% include 'delivery_row.html' %}{% endwith %}
-            {% else %}<div class="activity-row"><span class="activity-when" title="{{ activity.occurred_at }} UTC">{{ activity.when }}</span>
+            {% else %}<div class="activity-row">{{ activity_time(activity.occurred_at, activity.when) }}
                 <span class="activity-actor">{{ activity.actor_name or "System" }}</span>
                 {% if activity.deletion_pending is defined %}
                 <div class="review-detail">
@@ -17,7 +18,7 @@
                   </form>
                   {% else %}<span class="help">Reviewed</span>{% endif %}
                 </div>
-                {% else %}<span>{{ activity.description }}</span>{% endif %}</div>{% endif %}
+                {% else %}<span>{{ activity.description }}{% if activity.key_expiry %}{{ local_time(activity.key_expiry) }}{% endif %}</span>{% endif %}</div>{% endif %}
         {% else %}
             <div class="empty">
               {% if activity_filter == 'review' and not activity_query %}No activity needs review.

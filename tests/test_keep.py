@@ -653,7 +653,9 @@ class KeepTests(unittest.TestCase):
         exclusions.side_effect = lambda cid: {'items': [copy.deepcopy(self.item)] if cid == self.cid else []}
         keep.record_keeper(self.cid, '42', {'id': 7, 'username': 'Alice'})
         page = self.client.get('/kept').get_data(as_text=True)
-        self.assertRegex(page, r'aria-label="30 days remaining\. Expires [A-Z][a-z]+ \d{1,2}, \d{4}\."')
+        self.assertRegex(page, r'aria-label="30 days remaining\. Expires \d{4}-\d\d-\d\d \d\d:\d\d UTC\."')
+        self.assertRegex(page, r'data-keep-expiry="[^"]+\+00:00"')
+        self.assertRegex(page, r'data-next-temporary="[^"]+\+00:00"')
         self.assertRegex(page, r'class="days-left-badge keep-policy-badge"[^>]*>\s*30 days\s*</div>')
         self.assertIn('class="keep-manage-button"', page)
         self.assertNotIn('class="keep-duration-status"', page)

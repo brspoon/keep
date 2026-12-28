@@ -234,11 +234,12 @@ class Routes:
                 rows.append(test)
                 continue
             label, tone = STATE_LABELS.get(row['state'], STATE_LABELS['review'])
+            when = row['accepted_at'] or row['last_attempt'] or row['stamp']
             rows.append({'batch_id': row['batch_id'], 'provider': row['provider'],
                          'destination_id': row['destination_id'],
                          'destination': destination(row['provider'], row['destination_id']),
                          'label': label, 'tone': tone, 'stamp': row['stamp'],
-                         'when': self._when(row['accepted_at'] or row['last_attempt'] or row['stamp']),
+                         'when': self._when(when), 'when_at': when,
                          'explanation': explanation(row['state'], row['error_code']),
                          'event_label': PUSH_LABELS.get(row['event_kind'], 'Leaving summary'),
                          'review_needed': row['state'] in ('review', 'rejected'),
@@ -251,9 +252,10 @@ class Routes:
         if state == 'reserved' and self.now() - row['reserved_at'] > pushover.REQUEST_BUDGET + 30:
             state = 'review'
         label, tone = STATE_LABELS.get(state, STATE_LABELS['review'])
+        when = row['finished_at'] or row['reserved_at']
         return {'batch_id': 'test:' + row['id'], 'provider': 'email' if row['kind'] == 'email' else 'pushover',
                 'destination_id': user_id, 'destination': 'Your account', 'label': label, 'tone': tone,
-                'when': self._when(row['finished_at'] or row['reserved_at']), 'event_label': 'Test notification',
+                'when': self._when(when), 'when_at': when, 'event_label': 'Test notification',
                 'review_needed': state == 'review', 'can_retry': False, 'request_id': row['request_id']}
 
     def render_page(self, *, error=None, status=200, expanded_provider='', expanded_recipient='', new_recipient_email='',

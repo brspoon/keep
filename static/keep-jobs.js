@@ -1,6 +1,5 @@
 (() => {
   'use strict';
-  const format = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeStyle: 'short'});
   const rows = new Map(Array.from(document.querySelectorAll('[data-job-id]'), row => [row.dataset.jobId, row]));
   const feedback = document.getElementById('jobs-feedback');
   const dialog = document.getElementById('job-schedule-dialog');
@@ -37,8 +36,9 @@
     const date = new Date(element.dateTime);
     if (Number.isNaN(date.getTime())) return;
     if (element.hasAttribute('data-relative')) formatCountdown(element, date);
-    else text(element, format.format(date));
-    element.title = date.toLocaleString(undefined, {timeZoneName: 'short'});
+    else text(element, window.KeepTime.format(date, 'compact'));
+    element.title = window.KeepTime.format(date, 'exact');
+    if (element.hasAttribute('data-relative')) element.setAttribute('aria-description', element.title);
   }
   function updateTime(container, value, fallback, isRelative = false) {
     if (!container) return;

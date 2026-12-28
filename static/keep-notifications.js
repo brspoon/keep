@@ -103,6 +103,7 @@
     const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
     const next = doc.querySelector('[data-history]');
     if (!next || next.dataset.history !== history) throw new Error();
+    window.KeepTime?.localize(next);
     return next;
   };
   const bindActivity = (form, list) => {

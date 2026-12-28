@@ -17,7 +17,7 @@ function fixture(fetcher, times=[], addresses=[], panels=[]) {
   }[s] || [])});
   const window=element({});
   const localIntl={DateTimeFormat:function(locale,options){return new Intl.DateTimeFormat('en-US',{...options,timeZone:'America/Chicago'});}};
-  vm.runInNewContext(fs.readFileSync('static/keep-connections.js','utf8'),{document,window,fetch:fetcher|| (async()=>({ok:true,json:async()=>({value:'synthetic'})})),URL,URLSearchParams,Intl:localIntl,setTimeout:()=>1,clearTimeout:()=>{}});
+  vm.runInNewContext(fs.readFileSync('static/keep-time.js','utf8')+fs.readFileSync('static/keep-connections.js','utf8'),{document,window,fetch:fetcher|| (async()=>({ok:true,json:async()=>({value:'synthetic'})})),URL,URLSearchParams,Intl:localIntl,setTimeout:()=>1,clearTimeout:()=>{}});
   return {input,button,clear,error,form,document};
 }
 test('automatic check time uses the viewer time zone and keeps a UTC fallback for invalid dates',()=>{
@@ -107,7 +107,7 @@ test('Review mappings opens affected panels and focuses the first unresolved fol
     getElementById:()=>null, addEventListener(){}
   };
   const window={location:{hash:'#review-mappings'},addEventListener(k,fn){this[k]=fn;}};
-  vm.runInNewContext(fs.readFileSync('static/keep-connections.js','utf8'),
+  vm.runInNewContext(fs.readFileSync('static/keep-time.js','utf8')+fs.readFileSync('static/keep-connections.js','utf8'),
     {document,window,requestAnimationFrame:fn=>fn()});
   window.load();
   assert.ok(panels.every(p=>p.open));

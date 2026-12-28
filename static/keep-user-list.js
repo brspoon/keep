@@ -22,6 +22,7 @@
 
   function merge(list, incoming) {
     const current = cards(list), next = cards(incoming);
+    window.KeepTime?.localize(incoming);
     const active = document.activeElement;
     const anchor = [...current.values()].find(card => card.contains(active));
     const preserve = card => !card.querySelector('.user-editor').hidden || card === anchor;

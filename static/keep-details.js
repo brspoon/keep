@@ -74,6 +74,7 @@
       if (token !== generation || !dialog.open) return;
       const restoreFocus = retryControl && document.activeElement === retryControl;
       host.innerHTML = html;
+      window.KeepTime?.localize(host);
       host.setAttribute('aria-busy', 'false');
       if (restoreFocus) { host.tabIndex = -1; host.focus({preventScroll:true}); }
     } catch (error) {
@@ -121,6 +122,7 @@
       if (token !== generation || !dialog.open) return;
       const restoreHeadingFocus = document.activeElement === heading;
       content.innerHTML = html;
+      window.KeepTime?.localize(content);
       if (image) content.prepend(image);
       addKeepAction(card);
       if (restoreHeadingFocus) content.querySelector('h2')?.focus({preventScroll:true});

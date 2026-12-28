@@ -56,15 +56,11 @@
     });
   });
   document.querySelectorAll('time.service-test-time[datetime]').forEach(element => {
-    const tested = new Date(element.dateTime || element.getAttribute('datetime'));
-    if (Number.isNaN(tested.getTime())) return;
-    try {
-      const local = new Intl.DateTimeFormat(undefined, {
-        year: 'numeric', month: 'short', day: 'numeric',
-        hour: 'numeric', minute: '2-digit', timeZoneName: 'short'
-      }).format(tested);
+    const local = window.KeepTime.format(element.dateTime);
+    if (local) {
       element.textContent = `Checked ${local}`;
-    } catch (_) { /* Keep the server-rendered UTC time if local formatting fails. */ }
+      element.title = window.KeepTime.format(element.dateTime, 'exact');
+    }
   });
   const concealAll = [];
   document.querySelectorAll('[data-credential]').forEach(field => {

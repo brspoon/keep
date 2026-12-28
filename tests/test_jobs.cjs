@@ -2,7 +2,7 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
-const source = fs.readFileSync('static/keep-jobs.js', 'utf8');
+const source = fs.readFileSync('static/keep-time.js', 'utf8') + fs.readFileSync('static/keep-jobs.js', 'utf8');
 
 function deferred() {
   let resolve;
