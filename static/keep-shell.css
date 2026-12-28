@@ -451,26 +451,12 @@ dialog.season-dialog .season-footer {
   outline:3px solid var(--focus); outline-offset:3px;
 }
 
-/* Slow navigation and requests get feedback without delaying a fast response. */
-.navigation-pending::before {
-  content:""; position:fixed; inset:0 0 auto; height:2px; z-index:9999;
-  pointer-events:none; background:var(--accent); animation:pending-reveal 1ms 250ms backwards;
-}
-@keyframes pending-reveal { from { opacity:0; } }
-.keep-duration-option[aria-busy="true"] > span:last-child {
-  box-sizing:border-box; width:16px; height:16px; flex:none; font-size:0;
-  border:2px solid currentColor; border-right-color:transparent; border-radius:50%;
-}
 @media (prefers-reduced-motion: no-preference) {
-  .keep-duration-option[aria-busy="true"] > span:last-child { animation:keep-spin .8s linear infinite; }
-  .title-details-dialog .details-muted[role="status"] { animation:keep-pulse 1.4s ease-in-out .25s 3; }
   @starting-style {
     .media-view section:not([hidden]) .section-header > * { opacity:.7; }
   }
   .media-view .section-header > * { transition:opacity .14s ease-out; }
 }
-@keyframes keep-spin { to { transform:rotate(1turn); } }
-@keyframes keep-pulse { 50% { opacity:.7; } }
 
 /* Keep names and access states easy to scan across the user list. */
 .admin-ui [data-user-toggle] .identity {

@@ -280,6 +280,7 @@
   const load = async () => {
     if (retry) retry.hidden = true;
     loadStatus.textContent = 'Loading endpoint definitions…';
+    window.KeepLoading?.panel(loadStatus, 'endpoints');
     loadStatus.hidden = false;
     loadStatus.classList.remove('api-load-error');
     try {

@@ -3497,7 +3497,9 @@ def home():
                 {% if collection["items"] %}
                 <div class="grid">
                     {% for item in collection["items"] %}
-                    <article class="card" data-plex-id="{{ item.mediaServerId }}" data-title="{{ item.mediaData.title or 'Untitled' }}"{% if is_kept_view %} data-kept-by-viewer="{{ 'true' if item.kept_by_viewer else 'false' }}"{% endif %}>
+                    <article class="card" data-plex-id="{{ item.mediaServerId }}" data-title="{{ item.mediaData.title or 'Untitled' }}"
+                             data-kind="{{ 'Series' if item.mediaData.type in ('show', 'series', 'tv') else 'Movie' if item.mediaData.type == 'movie' else '' }}"
+                             data-year="{{ item.mediaData.year or '' }}"{% if is_kept_view %} data-kept-by-viewer="{{ 'true' if item.kept_by_viewer else 'false' }}"{% endif %}>
                         <div class="poster-wrap{% if not item.image_path %} poster-unavailable{% endif %}">
                             <button class="title-details-trigger" type="button" data-details-url="{{ url_for('get_title_details', source='kept' if is_kept_view else 'leaving', item_id=item.mediaServerId, collection=collection.id) }}" aria-label="Details for {{ item.mediaData.title }}" aria-haspopup="dialog"></button>
                             <span class="poster-placeholder" aria-hidden="true"><span>Artwork unavailable</span></span>
@@ -3823,6 +3825,7 @@ def home():
                 const restoreFocus = document.activeElement === button;
                 button.disabled = true;
                 button.textContent = "Removing…";
+                window.KeepLoading?.busy(button, true);
 
                 try {
                     const response = await fetch("/api/remove-kept", {
@@ -3842,6 +3845,7 @@ def home():
                     }
 
                     refreshCounts(true);
+                    window.KeepLoading?.busy(button, false);
                     showToast(`${title} removed from Kept`);
 
                     await (window.KeepUI?.finishMediaAction || ((card, button, updateLayout) => {
@@ -3860,6 +3864,7 @@ def home():
                     button.dataset.confirming = "false";
                     button.disabled = false;
                     button.textContent = "Remove from Kept";
+                    window.KeepLoading?.busy(button, false);
                     showToast("Could not remove this item from Kept. Please try again.", true);
                 }
             });
@@ -4113,6 +4118,16 @@ def title_forecast(details, source, item_id, collection_id=None, arr_data=None, 
     return result
 
 
+def title_request_history():
+    """Reuse the requester's visibility snapshot for attribution within this GET only."""
+    if 'title_history' not in g:
+        store = seerr_store()
+        snapshot = store.read(connection_value)
+        identities = store.identities(connection_value, snapshot, seerr_profiles()) if snapshot['requests'] else {}
+        g.title_history = snapshot, identities
+    return g.title_history
+
+
 @app.get('/api/title-details/<source>/<int:item_id>')
 def get_title_details(source, item_id):
     import title_details
@@ -4176,9 +4191,7 @@ def get_title_details(source, item_id):
                                                      keep_status=keep_status, title_status=status))
         response.headers['Cache-Control'] = 'private, no-store'
         return response
-    store = seerr_store()
-    snapshot = store.read(connection_value)
-    identities = store.identities(connection_value, snapshot, seerr_profiles())
+    snapshot, identities = title_request_history()
     history = seerr.attribution(snapshot, identities, details['kind'], details['external_id'])
     if details['kind'] == 'tv':
         details['seasons'] = title_details.season_rows(details, snapshot, identities, seerr.attribution)
@@ -4203,19 +4216,29 @@ def get_title_details(source, item_id):
 def title_details_status(details, source, item_id, collection_id=None, arr_data=None, membership_row=None):
     """Optional live context, separate from the dialog's opening response."""
     keep_status = 'Kept' if source == 'kept' else 'Keep status unavailable'
-    if source in media_services.SERVICES:
-        # Leaving/Kept membership was already checked, and those dialogs show
-        # that state instead of keep_status. Avoid the unused deletion-grade
-        # sweep of every selected and legacy collection on those requests.
+    if source not in media_services.SERVICES:
+        # Leaving and Kept already have an authorized membership row.
+        return keep_status, title_forecast(details, source, item_id, collection_id, arr_data, membership_row)
+
+    # The Library's protection scan is independent of the watch history and
+    # forecast. Only pass the settings snapshot to its worker, never Flask g.
+    settings = _settings_snapshot.get()
+
+    def protection():
+        token = _settings_snapshot.set(settings)
         try:
-            service = 'sonarr' if details['kind'] == 'tv' else 'radarr'
             target = {'title': details['title'], 'year': details['year'],
-                      ('tvdbId' if service == 'sonarr' else 'tmdbId'): details['external_id']}
-            keep_status = 'Kept' if media_matches_active_keep(service, target, budget=3) else 'Not kept'
+                      ('tvdbId' if source == 'sonarr' else 'tmdbId'): details['external_id']}
+            return 'Kept' if media_matches_active_keep(source, target, budget=3) else 'Not kept'
         except (ValueError, requests.RequestException):
-            pass  # Unknown is not an unprotected title; deletion checks remain independent.
-    status = title_forecast(details, source, item_id, collection_id, arr_data, membership_row)
-    return keep_status, status
+            return 'Keep status unavailable'
+        finally:
+            _settings_snapshot.reset(token)
+
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix='title-protection') as pool:
+        check = pool.submit(protection)
+        status = title_forecast(details, source, item_id, collection_id, arr_data, membership_row)
+        return check.result(), status
 
 
 def media_item_library(item, libraries):
@@ -4388,9 +4411,7 @@ def library_item_visible(service, item, *, only_id=None):
         return False
     if user_capabilities()['delete_any']:
         return True
-    store = seerr_store()
-    snapshot = store.read(connection_value)
-    identities = store.identities(connection_value, snapshot, seerr_profiles())
+    snapshot, identities = title_request_history()
     return library_deletion_access(service, item, snapshot, identities)[0]
 
 

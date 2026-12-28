@@ -1,14 +1,15 @@
 <div class="details-copy">
   <p class="details-eyebrow">{{ 'Series' if details.kind == 'tv' else 'Movie' if details.kind == 'movie' else 'Title' }}{% if details.year %} · {{ details.year }}{% endif %}</p>
   <h2 id="title-details-heading" tabindex="-1">{{ details.title }}</h2>
+  <div class="details-scroll" role="region" aria-label="Title information" tabindex="0">
+  {% if details.genres %}<p class="details-genres">{{ details.genres|join(' · ') }}</p>{% endif %}
+  <p class="details-overview">{{ details.overview }}</p>
   {% if status_pending %}
   <div class="details-live-status" data-status-url="{{ status_url }}" aria-busy="true" aria-live="polite">
     <div class="details-facts">{% if details.runtime %}<span>{{ details.runtime }}</span>{% endif %}{% if title_status.state %}<span class="details-state-badge {{ title_status.state }}">{{ title_status.state|capitalize }}</span>{% endif %}</div>
     <p class="details-muted" role="status">Checking Keep status…</p>
   </div>
   {% else %}{% include 'title_details_status.html' %}{% endif %}
-  {% if details.genres %}<p class="details-genres">{{ details.genres|join(' · ') }}</p>{% endif %}
-  <p class="details-overview">{{ details.overview }}</p>
   {% if show_requests %}<section class="details-history" aria-label="Request history">
     <h3>Request history</h3>
     {% if history.freshness != 'current' %}<p class="details-status">{{ 'Saved history is out of date.' if history.freshness == 'stale' else 'Request history is currently unavailable.' }}{% if history.names %} Last saved information is shown below.{% endif %}</p>{% endif %}
@@ -20,4 +21,5 @@
     <ul class="details-seasons">{% for season in details.seasons %}<li><div class="details-season-heading"><strong>{{ 'Specials' if season.number == 0 else 'Season ' ~ season.number }}</strong>{% if season.availability %}<small>{{ season.availability }}</small>{% endif %}</div><span>{{ season.history.label }}</span></li>{% endfor %}</ul>
     </details>
     {% endif %}
+  </div>
 </div>

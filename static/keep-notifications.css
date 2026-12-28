@@ -125,12 +125,13 @@
 .preference-section .topics legend { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 .preferences-actions { flex:none; padding-top:16px; border-top:1px solid var(--border); }
 .preferences-actions .save-button { width:100%; }
-.preferences-dialog[open] { display:flex; flex-direction:column; overflow:hidden; }
+.preferences-dialog[open] { display:flex; flex-direction:column; overflow:hidden; height:560px; }
 .preferences-dialog > h2, .preferences-dialog > .preferences-cancel { flex:none; }
-.preferences-dialog #preferences-content { display:flex; flex-direction:column; min-height:0; }
+.preferences-dialog #preferences-content { display:flex; flex-direction:column; flex:1; min-height:0; }
+.preferences-dialog .loading-preferences { min-height:0; overflow:auto; }
 .preferences-dialog #preferences-content > :is(.notice,.error) { flex:none; }
-.preferences-dialog #preferences-content .notification-preferences { display:flex; flex-direction:column; min-height:0; }
-.preferences-dialog .preferences-fields { min-height:0; overflow-y:auto; overscroll-behavior-y:contain; padding:4px; margin:-4px; }
+.preferences-dialog #preferences-content .notification-preferences { display:flex; flex-direction:column; flex:auto; min-height:0; }
+.preferences-dialog .preferences-fields { flex:auto; min-height:0; overflow-y:auto; overscroll-behavior-y:contain; padding:4px; margin:-4px; }
 .preferences-dialog #preferences-content { margin-top:20px; }
 .preferences-dialog .notification-preferences:first-child { margin-top:0; }
 :is(.preferences-ui,.preferences-dialog) .notification-personal-test { display:grid; gap:8px; margin-top:12px; }

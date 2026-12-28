@@ -30,6 +30,7 @@
     title.textContent = button.dataset.title; options.replaceChildren();
     error.hidden = reload.hidden = selection.hidden = confirmation.hidden = true;
     loading.hidden = false; loading.textContent = 'Loading seasons…'; review.disabled = true;
+    window.KeepLoading?.panel(loading, 'seasons');
     remove.disabled = back.disabled = close.disabled = false;
     dialog.showModal(); title.focus();
     try {
@@ -75,6 +76,7 @@
     if (!plan || pending || remove.disabled || !chosen().length) return;
     pending = true; remove.disabled = back.disabled = close.disabled = true;
     remove.textContent = 'Deleting…'; error.hidden = true;
+    window.KeepLoading?.busy(remove, true);
     try {
       const response = await fetch('/api/library/delete', {method:'POST', credentials:'same-origin',
         headers:{'Content-Type':'application/json','X-CSRF-Token':dialog.dataset.csrf},
@@ -87,11 +89,17 @@
       }
       window.location.reload();
     } catch (_) { failure('Could not confirm deletion. Reload the library to check its current state.', true); }
-    finally { pending = false; close.disabled = false; remove.textContent = 'Delete selected seasons'; }
+    finally {
+      window.KeepLoading?.busy(remove, false);
+      pending = false; close.disabled = false; remove.textContent = 'Delete selected seasons';
+    }
   });
   close.addEventListener('click', () => { if (!pending) dialog.close(); });
   dialog.addEventListener('cancel', event => { if (pending) event.preventDefault(); });
-  dialog.addEventListener('close', () => { generation++; plan = null; opener?.focus({preventScroll:true}); });
+  dialog.addEventListener('close', () => {
+    if (dialog.open) return;
+    generation++; plan = null; opener?.focus({preventScroll:true});
+  });
   dialog.addEventListener('keydown', event => {
     if (event.key !== 'Tab') return;
     const controls = [...dialog.querySelectorAll('button:not(:disabled), input, a[href]')].filter(el => el.getClientRects().length);

@@ -4,4 +4,6 @@
 <link rel="manifest" href="/static/site.webmanifest">
 {% if session.get('plex_user') %}<script defer src="/static/keep-time.js?v={{ app_version }}"></script>{% endif %}
 <link rel="stylesheet" href="/static/keep-pull-refresh.css?v={{ app_version }}">
+<link rel="stylesheet" href="/static/keep-loading.css?v={{ app_version }}">
+<script defer src="/static/keep-loading.js?v={{ app_version }}"></script>
 <script defer src="/static/keep-pull-refresh.js?v={{ app_version }}"{% if request.method != 'GET' %} data-refresh-url="{{ request.full_path if request.url_rule and 'GET' in request.url_rule.methods else admin_active_path|default(retry_url|default('/', true), true) }}"{% endif %}></script>

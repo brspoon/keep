@@ -34,7 +34,7 @@ function fixture(navigationType = 'navigate', controlsHeight = null, position = 
     getComputedStyle:el=>({position,top,display:el===controls && split?'contents':'flex',
       getPropertyValue:name=>name==='--browse-safe-top'?safeTop:''}),
     sessionStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)},
-    requestAnimationFrame:fn=>fn(), Event:class {}});
+    requestAnimationFrame:fn=>handlers.frame ? handlers.frame(fn) : fn(), Event:class {}});
   return {handlers,classes,attributes,search,styles,window,observed,restored:()=>restored,click:extra=>handlers.click({target:{closest:()=>link},button:0,...extra}),
     resize(nextPosition){position=nextPosition;handlers.resize();}};
 }
@@ -42,6 +42,17 @@ test('normal navigation gives immediate feedback; modified clicks do not',()=>{
   const f=fixture(); f.click({ctrlKey:true}); assert.equal(f.classes.size,0);
   f.click({}); assert.ok(f.classes.has('navigation-pending')); assert.ok(f.attributes.has('data-pending'));
   f.handlers.pageshow({persisted:true}); assert.equal(f.classes.size,0); assert.equal(f.attributes.size,0);
+});
+test('a navigation intercepted by a later guard clears the pending indicator',()=>{
+  let frame;
+  const f=fixture();
+  f.handlers.frame=callback=>{frame=callback;};
+  const event={target:{closest:()=>({href:'https://keep.example/kept',hasAttribute:()=>false,
+    getAttribute:()=>null,setAttribute(){}})},button:0};
+  f.handlers.click(event);
+  event.defaultPrevented=true;
+  frame();
+  assert.equal(f.classes.size,0);
 });
 test('search and scroll restore after history navigation',()=>{
   const f=fixture('back_forward'); f.handlers.pagehide(); f.search.value=''; f.handlers.pageshow({persisted:false});

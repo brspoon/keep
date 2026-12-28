@@ -3,7 +3,7 @@
   let dialog, content, opener, controller, generation = 0;
   let nextAction = null;
 
-  function addKeepAction(card) {
+  function addKeepAction(card, pending = false) {
     // Only delegate to the control rendered for this viewer and collection.
     const action = card?.querySelector('.new-keep-button, .keep-manage-button');
     if (!action?.isConnected || action.disabled || action.hidden) return;
@@ -11,6 +11,7 @@
     footer.className = 'details-actions';
     const button = document.createElement('button');
     button.type = 'button';
+    button.disabled = pending;
     button.textContent = action.textContent.trim();
     if (action.getAttribute('aria-haspopup') === 'dialog') button.setAttribute('aria-haspopup', 'dialog');
     button.addEventListener('click', () => {
@@ -33,7 +34,7 @@
     dialog.append(close, content); document.body.append(dialog);
     dialog.addEventListener('keydown', event => {
       if (event.key !== 'Tab') return;
-      const controls = [...dialog.querySelectorAll('button:not(:disabled), a[href], summary')];
+      const controls = [...dialog.querySelectorAll('button:not(:disabled), a[href], summary, .details-scroll[tabindex]')];
       const first = controls[0], last = controls[controls.length - 1];
       if (!controls.includes(document.activeElement) ||
           (event.shiftKey && document.activeElement === first) ||
@@ -69,6 +70,8 @@
   }
   async function loadStatus(host, token, signal, retryControl) {
     host.setAttribute('aria-busy', 'true');
+    const pending = host.querySelector('[role="status"]');
+    if (pending) window.KeepLoading?.panel(pending, 'status');
     try {
       const html = await markup(host.dataset.statusUrl, signal);
       if (token !== generation || !dialog.open) return;
@@ -110,12 +113,21 @@
     }
     // The card's already-visible title and artwork open synchronously. Private
     // metadata is still fetched afresh after the server's current access checks.
-    const copy = document.createElement('div'); copy.className = 'details-copy details-pending';
+    const copy = document.createElement('div'); copy.className = 'details-copy';
+    const eyebrow = document.createElement('p'); eyebrow.className = 'details-eyebrow';
+    const kind = card?.dataset?.kind;
+    const year = card?.dataset?.year;
+    eyebrow.textContent = [kind, year].filter(Boolean).join(' · ');
     const heading = document.createElement('h2'); heading.tabIndex = -1;
     heading.textContent = card?.querySelector('.title')?.textContent.trim() || 'Title details';
     const status = document.createElement('p'); status.className = 'details-muted';
     status.setAttribute('role', 'status'); status.textContent = 'Loading title details…';
-    copy.append(heading, status); content.append(copy); heading.focus({preventScroll:true});
+    const body = document.createElement('div'); body.className = 'details-scroll';
+    window.KeepLoading?.panel(status, 'details');
+    body.append(status); copy.append(eyebrow, heading, body);
+    content.append(copy);
+    addKeepAction(card, true);
+    heading.focus({preventScroll:true});
     try {
       const url = button.dataset.detailsUrl;
       const html = await markup(url + (url.includes('?') ? '&' : '?') + 'view=core', signal);
@@ -127,16 +139,13 @@
       addKeepAction(card);
       if (restoreHeadingFocus) content.querySelector('h2')?.focus({preventScroll:true});
       const live = content.querySelector('[data-status-url]');
-      // Late watch history must not move the synopsis while someone reads it.
-      const overview = content.querySelector('.details-overview');
-      if (live && overview && window.matchMedia('(max-width:700px)').matches) overview.after(live);
       if (live) loadStatus(live, token, signal);
     } catch (error) {
       if (token !== generation || error.name === 'AbortError' || !dialog.open) return;
       status.textContent = 'Could not load this title. It may have moved, or the service may be unavailable.';
       status.setAttribute('role', 'alert');
       const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'dialog-retry details-status-retry';
-      retry.textContent = 'Try again'; retry.addEventListener('click', () => load(button)); copy.append(retry);
+      retry.textContent = 'Try again'; retry.addEventListener('click', () => load(button)); body.append(retry);
     }
   }
   document.addEventListener('click', event => {

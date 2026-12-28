@@ -29,7 +29,7 @@
     start = null;
     distance = 0;
     refreshing = false;
-    indicator.classList.remove('visible', 'ready');
+    indicator.classList.remove('visible', 'ready', 'refreshing');
     label.textContent = 'Pull to refresh';
   };
   const atTop = () => window.scrollY <= 1 && (document.scrollingElement?.scrollTop || 0) <= 1;
@@ -111,6 +111,7 @@
       return;
     }
     refreshing = true;
+    indicator.classList.add('refreshing');
     indicator.classList.remove('ready');
     label.textContent = 'Refreshing…';
     // A POST-rendered view must navigate with GET rather than repeat its action.
