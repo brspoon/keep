@@ -2,6 +2,7 @@
 window.KeepLibraryFilters = (applySearch) => {
   const get = id => document.getElementById(id);
   const panel = get('filters'), toggle = get('filter'), applied = get('applied');
+  const clearApplied = get('clear-applied');
   const shade = get('shade');
   const feedback = get('filter-feedback'), retry = get('filter-retry');
   const small = matchMedia('(max-width:760px)');
@@ -162,9 +163,11 @@ window.KeepLibraryFilters = (applySearch) => {
     toggle.classList.toggle('on', Boolean(chips.length));
     applied.hidden = !panel.hidden || !chips.length;
     get('clear-desk').disabled = get('clear-phone').disabled = !chips.length && !invalid;
-    applied.replaceChildren();
-    if (applied.hidden) return;
-    chips.forEach(([label, remove], i) => {
+    if (applied.hidden) {
+      applied.replaceChildren(clearApplied);
+      return;
+    }
+    const tags = chips.map(([label, remove], i) => {
       const button = document.createElement('button'), x = document.createElement('span');
       button.textContent = label;
       button.setAttribute('aria-label', 'Remove ' + label);
@@ -172,18 +175,14 @@ window.KeepLibraryFilters = (applySearch) => {
       x.textContent = '×';
       x.setAttribute('aria-hidden', 'true');
       button.append(x);
-      applied.append(button);
       button.onclick = () => {
         remove();
         update();
-        (applied.children[i] || toggle).focus({preventScroll:true});
+        (applied.hidden ? toggle : applied.children[i]).focus({preventScroll:true});
       };
+      return button;
     });
-    const clear = document.createElement('button');
-    clear.className = 'clear';
-    clear.textContent = 'Clear filters';
-    clear.onclick = () => { resetFilters(); toggle.focus({preventScroll:true}); };
-    applied.append(clear);
+    applied.replaceChildren(...tags, clearApplied);
   }
 
   let motion;
@@ -272,6 +271,7 @@ window.KeepLibraryFilters = (applySearch) => {
   toggle.onclick = () => panel.hidden ? setOpen(true) : dismiss();
   for (const id of ['shade','show-results','dismiss']) get(id).onclick = dismiss;
   for (const id of ['clear-desk','clear-phone']) get(id).onclick = resetFilters;
+  clearApplied.onclick = () => { resetFilters(); toggle.focus({preventScroll:true}); };
   retry.onclick = () => {
     for (const [key, entry] of data) if (entry.partial) data.delete(key);
     update();

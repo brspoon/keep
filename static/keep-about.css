@@ -3,6 +3,9 @@
 .about-ui .about-section-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:16px; }
 .about-ui .about-section-heading h2 { margin:0; font-size:20px; }
 .about-ui .about-section-heading form { margin:0; }
+@media (scripting:none) {
+  .about-ui #whats-new-open { display:none; }
+}
 .about-ui .about-button,.about-ui .about-link { box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:44px; margin:0; padding:10px 16px; border:1px solid transparent; border-radius:10px; color:var(--on-accent); background:var(--accent); font:inherit; font-size:14px; font-weight:650; line-height:1.4; text-decoration:none; cursor:pointer; }
 .about-ui :is(.about-button,.about-link).secondary { border-color:var(--border); background:var(--surface-hover); color:var(--text); }
 .about-ui .about-link:visited { color:var(--text); }

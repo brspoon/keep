@@ -3,10 +3,12 @@
 ## 2.38.1 — 2026-12-27
 
 - Keep library links visible while scrolling on phones and keep the A–Z bar clear of Filters on desktop.
+- Match the Clear filters button inside and outside the panel. Show a Keep note when a search or filter finds no titles.
+- Fix an occasional skipped transition in Chrome when returning to Leaving or Kept from Manage Library.
 - Fix Never watched results that included movies and shows with recorded plays. Keep checks Plex and, when connected, Tautulli. A partial play or a single episode counts.
 - Show storage totals alongside title counts without shifting the cards as sizes load.
 - Keep the account menu visible above Leaving and Kept in Safari. Fix flickering when closing Filters and switching pages on mobile.
-- Keep the API reference in place while it loads.
+- Keep Admin tabs and the API reference in place while switching pages. Fix flashing counts and buttons in Chrome.
 
 ## 2.38.0 — 2026-12-27
 

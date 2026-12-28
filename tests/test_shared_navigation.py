@@ -172,6 +172,21 @@ class SharedNavigationTests(unittest.TestCase):
         self.assertIn('class="admin-card-header"', users)
         self.assertNotIn('class="user-summary"', users)
 
+    def test_admin_header_restores_cached_counts_before_deferred_scripts(self):
+        page = self.client.get('/settings/general').get_data(as_text=True)
+        before_main = page.split('</header>', 1)[1].split('<main', 1)[0]
+        self.assertRegex(before_main, r'(?s)<script>[^<]*keep\.headerCounts.*?</script>')
+
+    def test_admin_pages_render_aligned_headings_and_about_action(self):
+        for name in ('general', 'notifications', 'about'):
+            with self.subTest(name=name):
+                page = self.client.get('/settings/' + name).get_data(as_text=True)
+                heading = page.split('class="page-heading"', 1)[1].split('<nav', 1)[0]
+                self.assertIn('class="subtitle"', heading)
+                if name == 'about':
+                    button = page.split('id="whats-new-open"', 1)[1].split('>', 1)[0]
+                    self.assertNotIn('hidden', button)
+
     def test_connections_and_activity_render_final_controls_without_javascript(self):
         page = self.client.get('/settings/connections').get_data(as_text=True)
         for service in ('plex', 'radarr', 'sonarr', 'maintainerr'):
@@ -180,7 +195,8 @@ class SharedNavigationTests(unittest.TestCase):
         self.assertIn('class="activity-tools"', page)
         self.assertIn('type="search" name="q"', page)
         self.assertIn('type="checkbox" name="filter" value="users"', page)
-        self.assertIn('<button type="submit">Search</button>', page)
+        self.assertIn('<button type="submit" hidden>Search</button>', page)
+        self.assertIn('<noscript><button type="submit">Search</button></noscript>', page)
 
     def test_connections_setup_return_is_only_available_to_pending_owner(self):
         with tempfile.TemporaryDirectory() as directory:

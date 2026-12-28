@@ -176,11 +176,6 @@ body.preferences-ui { display:block; padding:0; }
 button:disabled { cursor:default; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior:auto!important; } }
 .navigation-pending { cursor:progress; }
-/* On phones, blending whole pages superimposes different controls and posters. */
-@media (min-width:761px) and (hover:hover) and (prefers-reduced-motion:no-preference) {
-  @view-transition { navigation:auto; }
-  ::view-transition-old(root),::view-transition-new(root) { animation-duration:150ms; }
-}
 @media(max-width:700px) { .library-ui .page,.admin-ui .page { padding:0 var(--space-4) 40px; } .page-heading h2 { font-size:24px; } .library-ui .section-nav { margin-left:0; margin-right:0; } }
 
 /* Navigation: the view belongs to the header; categories belong to the content. */

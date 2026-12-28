@@ -9,7 +9,7 @@ function fixture(fetch, linked = true, {mobile = false, reduced = false} = {}) {
       classList:{toggle(){}}, setAttribute(name, val){ this[name] = val; },
       getAttribute(name){ return this[name]; }, querySelector:()=>element(),
       querySelectorAll:()=>[], addEventListener(){}, append(node){node.parentElement=this;},
-      replaceChildren(){}, removeAttribute(name){delete this[name];}, before(){},
+      replaceChildren(...nodes){this.children=nodes;}, removeAttribute(name){delete this[name];}, before(){},
       getBoundingClientRect:()=>({top:100}), focus(){document.activeElement=this;}};
   }
   const elements = {};
@@ -45,6 +45,28 @@ test('desktop filters disable the letter rail and keep the result count with the
   assert.equal(rail.inert, false);
   assert.equal(get('search-status').parentElement, get('filter-summary'));
   assert.equal(get('applied').hidden, false);
+});
+
+test('collapsed reset clears all chips, keeps search and returns focus to Filters', () => {
+  const {get, states, document} = fixture();
+  get('filters').hidden = true;
+  get('media-search').value = 'Dune';
+  states[1].onclick();
+  get('added').value = '30';
+  get('added').onchange();
+  const applied = get('applied'), reset = get('clear-applied');
+  assert.equal(applied.children.length, 3);
+  assert.equal(applied.children.at(-1), reset);
+  reset.onclick();
+  assert.equal(applied.hidden, true);
+  assert.equal(states[1]['aria-pressed'], 'false');
+  assert.equal(get('added').value, '');
+  assert.equal(get('media-search').value, 'Dune');
+  assert.equal(document.activeElement, get('filter'));
+  states[1].onclick();
+  assert.equal(applied.children.at(-1), reset);
+  applied.children[0].onclick();
+  assert.equal(document.activeElement, get('filter'));
 });
 
 function sheet(reduced = false) {

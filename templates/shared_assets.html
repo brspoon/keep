@@ -1,4 +1,12 @@
 {% if session.get('plex_user') %}
+{# Chrome can check the incoming page's opt-in before external stylesheets apply.
+   Skip the crossfade on phones, where it overlaps controls and posters. #}
+<style>
+@media (min-width:761px) and (hover:hover) and (prefers-reduced-motion:no-preference) {
+  @view-transition { navigation:auto; }
+  ::view-transition-old(root),::view-transition-new(root) { animation-duration:150ms; }
+}
+</style>
 <script defer src="/static/keep-validation.js?v={{ app_version }}"></script>
 <link rel="stylesheet" href="/static/keep-select.css?v={{ app_version }}">
 <script defer src="/static/keep-select.js?v={{ app_version }}"></script>

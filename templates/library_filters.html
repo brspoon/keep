@@ -1,5 +1,11 @@
+{% macro clear_filters(id) -%}
+<button type="button" class="clear" id="{{ id }}">
+  <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4v6h6M4 10a8.5 8.5 0 1 1 1.9 8"/></svg>
+  Clear filters
+</button>
+{%- endmacro %}
 <div id="filter-summary">
-  <div id="applied" hidden></div>
+  <div id="applied" hidden>{{ clear_filters('clear-applied') }}</div>
   <div id="search-status" class="search-status" aria-live="polite"></div>
 </div>
 <div id="shade" data-no-pull-refresh hidden></div>
@@ -34,9 +40,9 @@
       {% if can_filter_requests %}<label><input type="checkbox" id="mine"><span>Requested by me<small>Only my Seerr requests</small></span></label>{% endif %}
       <label><input type="checkbox" id="unseen"><span>Never watched<small>No one on this server has watched it</small></span></label>
       <div id="filter-actions">
-        <button class="clear" id="clear-desk"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4v6h6M4 10a8.5 8.5 0 1 1 1.9 8"/></svg>Clear filters</button>
+        {{ clear_filters('clear-desk') }}
       </div>
     </div>
   </div>
-  <div class="sheet-foot"><button class="clear" id="clear-phone"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4v6h6M4 10a8.5 8.5 0 1 1 1.9 8"/></svg>Clear filters</button><button id="show-results" aria-live="polite">Show titles</button></div>
+  <div class="sheet-foot">{{ clear_filters('clear-phone') }}<button id="show-results" aria-live="polite">Show titles</button></div>
 </div>

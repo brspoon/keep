@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const script = fs.readFileSync('static/keep-header-counts.js', 'utf8');
+const script = fs.readFileSync('templates/shared_header_counts.js', 'utf8');
 
 async function header({initial = '', scope = 'session', cache, response, blocked = false} = {}) {
     const leaving = {textContent: initial}, kept = {textContent: initial};

@@ -1,3 +1,4 @@
+// Restore this session's badges as the header is parsed, before deferred scripts.
 (() => {
     const scope = document.querySelector('.header-views')?.dataset.countScope;
     const leaving = document.getElementById('leaving-total');
@@ -49,7 +50,7 @@
             if (controller.signal.aborted || !valid(counts)) return;
             show(counts);
             remember(counts);
-        } catch { /* Leave unknown counts blank if Maintainerr is unavailable. */ }
+        } catch { /* Leave unknown counts blank if the request fails. */ }
         finally { clearTimeout(timeout); }
     }
 
