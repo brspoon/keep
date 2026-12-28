@@ -1,11 +1,11 @@
 /* Keep section headings in view; desktop title navigation sits beside the grid. */
 :root { --browse-safe-top:env(safe-area-inset-top, 0px); }
-/* Cover the status area and the top edge even as the sticky rows change.
-   Paint upwards for browsers that show page content behind their chrome. */
-body.library-ui::before {
-  content:""; position:fixed; inset:0 0 auto; z-index:41; pointer-events:none;
-  height:var(--browse-safe-top);
-  border-image:linear-gradient(var(--background),var(--background)) 0 fill / 0 / 100vh 0 0;
+/* Safari samples the background of a fixed box at the viewport edge.
+   Keep it behind the pinned rows even when the safe area is zero. */
+.library-ui .browse-top-edge {
+  position:fixed; inset:0 0 auto; z-index:24; pointer-events:none;
+  height:calc(var(--browse-safe-top) + var(--space-3));
+  background-color:var(--background);
 }
 html.alphabet-scroller-ready { scroll-padding-top:var(--browse-offset,80px); }
 .library-ui section[data-alphabet-section] { scroll-margin-top:0; }
