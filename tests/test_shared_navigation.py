@@ -45,6 +45,8 @@ class SharedNavigationTests(unittest.TestCase):
 
     def assert_navigation(self, page, path, *, library=False, owner=False):
         self.assertEqual(page.count('class="header-views"'), 1)
+        edge = '<div class="browse-top-edge" aria-hidden="true"></div>'
+        self.assertEqual(page.count(edge), 1 if path in ('/', '/kept', '/library') else 0)
         views = re.search(r'<nav class="header-views".*?</nav>', page, re.S).group()
         paths = ['/', '/kept'] + (['/library'] if library else [])
         self.assertEqual(re.findall(r'href="([^"]+)"', views), paths)

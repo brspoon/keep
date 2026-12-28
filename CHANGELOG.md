@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.39.1 — 2026-12-28
+
+- Keep posters and buttons from showing behind Safari’s top bar when scrolling through Leaving, Kept and Manage Library.
+
 ## 2.39.0 — 2026-12-28
 
 - Choose email reminders three days before your temporary Keeps expire, when protection ends automatically, or both.
