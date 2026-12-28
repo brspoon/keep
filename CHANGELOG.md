@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.38.1 — 2026-12-27
+
+- Keep library links visible while scrolling on phones and keep the A–Z bar clear of Filters on desktop.
+- Fix Never watched results that included movies and shows with recorded plays. Keep checks Plex and, when connected, Tautulli. A partial play or a single episode counts.
+- Show storage totals alongside title counts without shifting the cards as sizes load.
+- Keep the account menu visible above Leaving and Kept in Safari. Fix flickering when closing Filters and switching pages on mobile.
+- Keep the API reference in place while it loads.
+
 ## 2.38.0 — 2026-12-27
 
 - See how much space the visible titles use in Leaving, Kept, and Manage Library. Check the combined size of selected seasons before deleting them.
