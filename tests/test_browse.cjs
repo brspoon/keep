@@ -21,8 +21,7 @@ function fixture() {
   browseEmpty.querySelector = selector => selector === '[data-browse-empty-title]' ? emptyTitle : emptyDescription;
   const scopeAll = element(), scopeMine = element();
   scopeAll.dataset.keepScope = 'all'; scopeMine.dataset.keepScope = 'mine';
-  const card = (title, own) => ({hidden:false, dataset:{keptByViewer:String(own)},
-    querySelector:selector => ({textContent:selector === '.title' ? title : '2026'})});
+  const card = (title, own) => ({hidden:false, dataset:{keptByViewer:String(own), title, year:'2026'}});
   const movies = {id:'collection-1', hidden:false, cards:[card('Alpha', true), card('Beta', false)], count:element()};
   const shows = {id:'collection-3', hidden:false, cards:[card('Zulu', false)], count:element()};
   const sections = [movies, shows];

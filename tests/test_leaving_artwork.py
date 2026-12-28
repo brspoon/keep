@@ -3,12 +3,16 @@ from unittest.mock import Mock, patch
 
 import requests
 import test_keep
+import title_details
 
 keep = test_keep.keep
 
 
 class LeavingArtworkTests(unittest.TestCase):
-    setUp = test_keep.KeepTests.setUp
+    def setUp(self):
+        test_keep.KeepTests.setUp(self)
+        title_details._cache.clear()
+        self.addCleanup(title_details._cache.clear)
 
     def test_missing_posters_load_lazily_and_existing_posters_are_preserved(self):
         items = [

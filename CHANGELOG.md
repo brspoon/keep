@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.39.4 — 2026-12-28
+
+- Load Leaving and Kept collections together and show title details sooner.
+- Show posters sooner and reuse recent artwork lookups.
+- Start preparing Manage Library for the owner after Leaving or Kept loads. Reload Library to see changes made in Radarr or Sonarr within the last 30 seconds.
+- Keep your place when you go back to Leaving or Kept.
+
 ## 2.39.3 — 2026-12-28
 
 - Hide request history on TV seasons and the Seerr refresh instructions in FAQ until Seerr is connected.

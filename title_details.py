@@ -11,13 +11,18 @@ _lock = threading.Lock()
 
 def cached_metadata(key, loader):
     """Cache public display fields only; callers recheck membership every time."""
+    return cached_display(key, lambda: normalize(loader()))
+
+
+def cached_display(key, loader):
+    """Bound positive display results. Never cache access, status or failures."""
     with _lock:
         entry = _cache.get(key)
         if entry and entry[0] > time.monotonic():
             _cache.move_to_end(key)
             return copy.deepcopy(entry[1])
-    value = normalize(loader())
-    if len(json.dumps(value).encode()) > 65536:
+    value = loader()
+    if value is None or len(json.dumps(value).encode()) > 65536:
         return value
     with _lock:
         _cache[key] = (time.monotonic() + 60, copy.deepcopy(value))

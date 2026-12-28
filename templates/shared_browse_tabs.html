@@ -3,6 +3,6 @@
   <a class="view-tab{% if request.path == href %} active{% endif %}" href="{{ href }}"{% if request.path == href %} aria-current="page"{% endif %}>{{ label }} <span id="{{ counter }}" aria-live="polite">{{ total }}</span></a>
   {% endfor %}
   {% if capabilities.delete_media and granted_libraries %}
-  <a class="view-tab{% if request.path == '/library' %} active{% endif %}" href="/library" aria-label="Manage Library"{% if request.path == '/library' %} aria-current="page"{% endif %}>Library</a>
+  <a class="view-tab{% if request.path == '/library' %} active{% endif %}" href="/library" aria-label="Manage Library"{% if request.path == '/library' %} aria-current="page"{% elif owner and request.path in ('/', '/kept') %} data-prepare-library{% endif %}>Library</a>
   {% endif %}
 </nav>

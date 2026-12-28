@@ -3,9 +3,32 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 
+test('Library preparation waits for paint, shares intent events and honors data saver',()=>{
+  for (const saveData of [true,false]) {
+    const events={}, frames=[], calls=[];
+    const on=(name,fn)=>{events[name]=fn};
+    const library={addEventListener:on};
+    const document={querySelector:s=>s==='[data-prepare-library]'?library:null,
+      getElementById:()=>null,addEventListener:on,documentElement:{style:{setProperty(){}}}};
+    const window={navigator:{connection:{saveData}},addEventListener:on};
+    vm.runInNewContext(fs.readFileSync('static/keep-navigation.js','utf8'),{
+      window,document,location:{pathname:'/'},requestAnimationFrame:fn=>frames.push(fn),
+      fetch:async(url,opts)=>calls.push([url,opts.headers['X-Keep-Prepare']])});
+    if (saveData) {
+      assert.equal(events.load,undefined);
+      assert.equal(events.pointerenter,undefined);
+      continue;
+    }
+    events.load(); frames.shift()();
+    assert.equal(calls.length,0);
+    frames.shift()(); events.pointerenter(); events.focus();
+    assert.deepEqual(calls,[['/api/library/prepare','library']]);
+  }
+});
+
 function fixture(navigationType = 'navigate', controlsHeight = null, position = 'sticky', rows = null, top = '0px', safeTop = '0px') {
   const handlers = {}, classes = new Set(), attributes = new Set();
-  const search = {value:'Example', dispatchEvent:()=>{}};
+  const search = {value:'Example', events:0, dispatchEvent(){this.events++;}};
   const storage = new Map();
   let restored;
   const link = {href:'https://keep.example/kept', target:'', hasAttribute:()=>false,
@@ -57,6 +80,11 @@ test('a navigation intercepted by a later guard clears the pending indicator',()
 test('search and scroll restore after history navigation',()=>{
   const f=fixture('back_forward'); f.handlers.pagehide(); f.search.value=''; f.handlers.pageshow({persisted:false});
   assert.equal(f.search.value,'Example'); assert.equal(f.restored(),123);
+  assert.equal(f.search.events,1);
+});
+test('history restores scroll without refiltering an unchanged search',()=>{
+  const f=fixture('back_forward'); f.handlers.pagehide(); f.handlers.pageshow({persisted:false});
+  assert.equal(f.search.events,0); assert.equal(f.restored(),123);
 });
 test('ordinary page navigation starts at the top despite a saved position',()=>{
   const f=fixture(); f.handlers.pagehide(); f.search.value=''; f.handlers.pageshow({persisted:false});

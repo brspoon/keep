@@ -1,5 +1,6 @@
 """Disposable, bounded disk cache. Authorization always belongs to the caller."""
 from contextlib import closing
+from concurrent.futures import Future
 import hashlib
 import json
 import sqlite3
@@ -7,6 +8,61 @@ import threading
 import time
 
 _locks = [threading.Lock() for _ in range(64)]
+
+
+class OwnerInventory:
+    """One short-lived display list per Arr service. Never used for authorization."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.entries = {}
+
+    def clear(self):
+        with self.lock:
+            self.entries.clear()
+
+    def read(self, service, scope, loader, *, refresh=False):
+        # A click can arrive while the landing page is preparing this same list.
+        # Retain the future, so clearing the cache also detaches unfinished work.
+        with self.lock:
+            entry = self.entries.get(service)
+            hit = entry and not refresh and entry[0] == scope and entry[1] > time.monotonic()
+            if hit:
+                pending = entry[2]
+            else:
+                pending = Future()
+                self.entries[service] = (scope, time.monotonic() + 30, pending)
+        if hit:
+            return json.loads(pending.result())
+        retain = False
+        try:
+            rows = loader()
+            # Leave image paths, episode inventories and other service payloads
+            # out of the in-memory copy. The artwork cache has its own lifetime.
+            cards = []
+            for item in rows:
+                if not isinstance(item, dict):
+                    continue
+                card = {k: item.get(k) for k in ('id', 'title', 'year', 'tmdbId', 'tvdbId',
+                                                 'path', 'rootFolderPath', 'added', 'hasFile', 'sizeOnDisk')}
+                card['statistics'] = {k: (item.get('statistics') or {}).get(k)
+                                      for k in ('episodeFileCount', 'movieFileCount', 'sizeOnDisk')}
+                if isinstance(item.get('movieFile'), dict):
+                    card['movieFile'] = {'size': item['movieFile'].get('size')}
+                cards.append(card)
+            payload = json.dumps(cards, separators=(',', ':')).encode()
+            retain = len(payload) <= 4 * 1024 * 1024
+            pending.set_result(payload)
+            return rows
+        except BaseException as error:
+            pending.set_exception(error)
+            raise
+        finally:
+            if not retain:
+                with self.lock:
+                    entry = self.entries.get(service)
+                    if entry and entry[2] is pending:
+                        del self.entries[service]
 
 
 def namespace(service, settings):
@@ -26,11 +82,15 @@ class ArtworkCache:
         return sqlite3.connect(self.path, timeout=5)
 
     def get(self, key):
+        now = time.time()
         with closing(self.connect()) as db, db:
-            row = db.execute('SELECT body,kind FROM entries WHERE key=? AND expires>?',
-                             (key, time.time())).fetchone()
+            row = db.execute('SELECT body,kind,used FROM entries WHERE key=? AND expires>?',
+                             (key, now)).fetchone()
             if row:
-                db.execute('UPDATE entries SET used=? WHERE key=?', (time.time(), key))
+                # Approximate LRU without a disk sync for every visible poster.
+                # This never extends the lifetime of a cached entry.
+                if row[2] <= now - 60:
+                    db.execute('UPDATE entries SET used=? WHERE key=? AND used=?', (now, key, row[2]))
                 return bytes(row[0]), row[1]
 
     def put(self, key, body, kind, ttl):
@@ -81,7 +141,10 @@ class ArtworkCache:
             rows.append((namespace + ':' + str(item['id']) + ':metadata', body, 'application/json', now + 60, now))
         with closing(self.connect()) as db, db:
             db.execute('DELETE FROM entries WHERE expires<=?', (now,))
-            db.executemany('INSERT OR REPLACE INTO entries VALUES (?,?,?,?,?)', rows)
+            db.executemany('''INSERT INTO entries VALUES (?,?,?,?,?)
+                ON CONFLICT(key) DO UPDATE SET body=excluded.body, kind=excluded.kind,
+                  expires=excluded.expires, used=excluded.used
+                WHERE entries.body != excluded.body OR entries.expires <= excluded.used + 30''', rows)
             size = db.execute('SELECT COALESCE(SUM(length(body)),0) FROM entries').fetchone()[0]
             for key, length in db.execute('SELECT key,length(body) FROM entries ORDER BY used').fetchall():
                 if size <= self.limit:
