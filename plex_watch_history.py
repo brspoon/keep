@@ -259,6 +259,22 @@ def _marked_played(row):
         'viewCount', 'viewedLeafCount', 'lastViewedAt', 'viewOffset'))
 
 
+def _provider_ids(row, kind, show_ids):
+    """Both watch filters use the same identity rules, independent of playback."""
+    guids = {g['id'] for g in row.get('Guid') or []
+             if isinstance(g, dict) and isinstance(g.get('id'), str)}
+    tmdb = {g[7:] for g in guids if g.startswith('tmdb://')}
+    if kind == 'movie':
+        return tmdb
+    tvdb = {g[7:] for g in guids if g.startswith('tvdb://')}
+    # Only fall back when Plex omits TVDB entirely. Preserve multiple matches
+    # so callers can mark ambiguous titles as unknown.
+    if tvdb or not show_ids or len(tmdb) != 1:
+        return tvdb
+    key = next(iter(tmdb))
+    return show_ids.get(key, set()) if _positive_identifier(key) == key else set()
+
+
 def never_watched(settings, targets, deadline, *, show_ids=None):
     """Return only server-wide booleans. Every matching copy must have complete history."""
     base, token = settings('PLEX_SERVER_URL'), settings('PLEX_ADMIN_TOKEN')
@@ -288,7 +304,6 @@ def never_watched(settings, targets, deadline, *, show_ids=None):
     def scan(key):
         kind = libraries[key]
         show = kind == 'show'
-        prefix = 'tvdb://' if show else 'tmdb://'
         matches, seen, ambiguous = {}, set(), set()
         for row in _pages(settings, f'/library/sections/{key}/all',
                           {'type': 2 if show else 1, 'includeGuids': 1}, deadline):
@@ -298,17 +313,9 @@ def never_watched(settings, targets, deadline, *, show_ids=None):
             if plex_id in seen:
                 raise ForecastUnavailable('Repeated Plex library item')
             seen.add(plex_id)
-            ids = {guid['id'][len(prefix):] for guid in row.get('Guid') or []
-                   if isinstance(guid, dict) and str(guid.get('id')).startswith(prefix)}
-            # Some Plex shows have only a TMDB ID. Never override a TVDB match
-            # or infer identity from a title that could also belong to a remake.
-            if show and not ids and show_ids:
-                for guid in row.get('Guid') or []:
-                    value = guid.get('id') if isinstance(guid, dict) else None
-                    if isinstance(value, str) and value.startswith('tmdb://'):
-                        ids.update(show_ids.get(value[7:], ()))
+            ids = _provider_ids(row, kind, show_ids)
             if len(ids) == 1:
-                provider = ids.pop()
+                provider = next(iter(ids))
                 if provider in targets[kind]:
                     matches[plex_id] = ((kind, provider), row.get('guid'), _marked_played(row),
                                         row.get('leafCount', 0))
@@ -463,10 +470,12 @@ def personal_unwatched(settings, rows, deadline):
 
     # Map only the already authorized inventory. A shared account may see
     # different copies of the same title in different libraries.
-    wanted = {}
-    for key, (kind, external, allowed) in rows.items():
+    wanted, show_ids = {}, {}
+    for key, (kind, external, tmdb, allowed) in rows.items():
         if kind in ('movie', 'show') and _positive_identifier(external) == external:
             wanted.setdefault((kind, external), []).append((key, allowed))
+            if kind == 'show' and tmdb:
+                show_ids.setdefault(tmdb, set()).add(external)
     libraries, sources = set(), []
     for section in sections:
         kind = section.get('type')
@@ -490,10 +499,7 @@ def personal_unwatched(settings, rows, deadline):
             if rid in seen or row.get('type') != kind or str(row.get('librarySectionID', sid)) != sid:
                 raise ForecastUnavailable('Unexpected Plex item')
             seen.add(rid)
-            provider = 'tmdb://' if kind == 'movie' else 'tvdb://'
-            ids = {
-                g['id'][len(provider):] for g in row.get('Guid', [])
-                if isinstance(g, dict) and str(g.get('id')).startswith(provider)}
+            ids = _provider_ids(row, kind, show_ids)
             matches = [k for external in ids for k, scope in wanted.get((kind, external), ())
                        if scope is None or sid in scope]
             if not matches:

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.40.1 — 2026-12-28
+
+- Fix **Not watched by me** skipping TV shows and showing a warning when Plex provides only a TMDB ID.
+
 ## 2.40.0 — 2026-12-28
 
 - Filter Manage Library by **Not watched by me** using your Plex account.

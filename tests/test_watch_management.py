@@ -37,7 +37,7 @@ class WatchTests(unittest.TestCase):
 
 class PersonalWatchTests(WatchTests):
     def test_private_credential_per_user_with_no_cross_viewer_fallback(self):
-        rows = {'radarr:2': ('movie', '200', ['1']), 'radarr:3': ('movie', '301', ['2'])}
+        rows = {'radarr:2': ('movie', '200', '', ['1']), 'radarr:3': ('movie', '301', '', ['2'])}
         config = dict(keep._plex_sync_connection(), viewer='7')
         self.mock('service_discovery.read_service', return_value=b'<MediaContainer machineIdentifier="test"/>')
         owner = self.mock('app.get_plex_user', return_value={'id': '7'})
@@ -66,7 +66,7 @@ class PersonalWatchTests(WatchTests):
             'size': 2, 'Directory': [{'key': 1, 'type': 'movie'}, {'key': 2, 'type': 'show'}]}})
         movie = dict(type='movie', ratingKey=2, Guid=[{'id': 'tmdb://2'}])
         show = dict(type='show', ratingKey=3, Guid=[{'id': 'tvdb://3'}], leafCount=7)
-        rows = {str(k): ('movie' if k < 3 else 'show', str(k), None) for k in range(1, 6)}
+        rows = {str(k): ('movie' if k < 3 else 'show', str(k), '', None) for k in range(1, 6)}
         started = Barrier(2, timeout=3)
         def section(settings, path, params, deadline):
             if not params.get('unwatched'):
@@ -86,7 +86,7 @@ class PersonalWatchTests(WatchTests):
     def test_personal_cross_section_duplicates_and_permissions(self):
         self.mock('plex_watch_history._get_json', return_value={'MediaContainer': {
             'size': 2, 'Directory': [{'key': 1, 'type': 'movie'}, {'key': 2, 'type': 'movie'}]}})
-        rows = {'all': ('movie', '7', None), 'first': ('movie', '7', ['1'])}
+        rows = {'all': ('movie', '7', '', None), 'first': ('movie', '7', '', ['1'])}
         def section(settings, path, params, deadline):
             first = path == '/library/sections/1/all'
             return [dict(type='movie', ratingKey=1 if first or duplicate else 2,
@@ -99,6 +99,74 @@ class PersonalWatchTests(WatchTests):
         duplicate = True
         with self.assertRaises(ValueError):
             plex.personal_unwatched(keep.connection_value, rows, time.monotonic()+2)
+
+    def test_watch_filters_agree_on_show_identity_and_report_partial_only_when_needed(self):
+        # Plex can return a TMDB ID alone even for a fully matched Sonarr show.
+        items = {'sonarr:1': dict(id=1, tvdbId=45, tmdbId=55)}
+        show = dict(type='show', ratingKey=12, Guid=[{'id': 'tmdb://55'}],
+                    leafCount=115, viewedLeafCount=0)
+        jobs = {}
+
+        def build(*, filter_items):
+            filter_items.update(items)
+            return []
+
+        self.mock('app._filter_jobs', new=jobs)
+        self.mock('app.build_library_sections', side_effect=build)
+        self.mock('app.granted_library_keys', return_value={'shows'})
+        self.mock('service_discovery.read_service', return_value=b'<MediaContainer machineIdentifier="test"/>')
+        self.mock('app.get_plex_user', return_value={'id': '7'})
+        self.mock('plex_watch_history._get_json', return_value={'MediaContainer': {
+            'size': 1, 'Directory': [{'key': 2, 'type': 'show'}]}})
+        pages = self.mock('plex_watch_history._pages', return_value=[show])
+        self.mock('plex_watch_history.history', return_value={})
+
+        def check(field, expected):
+            jobs.clear()
+            pages.reset_mock()
+            url = '/api/library/filters/' + field
+            self.assertEqual(self.client.get(url).json['state'], 'pending')
+            next(iter(jobs.values()))[1].result(timeout=3)
+            self.assertEqual(self.client.get(url).json, {
+                'state': 'ready' if len(expected) == len(items) else 'partial', 'values': expected})
+            pages.assert_called_once()  # No additional per-title requests.
+
+        for field in ('unseen', 'personal'):
+            with self.subTest(field=field):
+                show.update(Guid=[{'id': 'tmdb://55'}], viewedLeafCount=0)
+                check(field, {'sonarr:1': True})
+                # A watched copy must win even when both copies lack TVDB.
+                pages.return_value.append(dict(show, ratingKey=13, viewedLeafCount=1))
+                check(field, {'sonarr:1': False})
+                pages.return_value.pop()
+                show['viewedLeafCount'] = 1
+                check(field, {'sonarr:1': False})
+                show['Guid'].append({'id': 'tvdb://88'})
+                check(field, {})  # Never override a conflicting TVDB identity.
+                show['Guid'].pop()
+                items['sonarr:2'] = dict(id=2, tvdbId=46, tmdbId=55)
+                check(field, {})  # Two distinct shows claim the same TMDB ID.
+                del items['sonarr:2']
+
+    def test_personal_tmdb_match_requires_access_and_explicit_episode_state(self):
+        self.mock('plex_watch_history._get_json', return_value={'MediaContainer': {
+            'size': 2, 'Directory': [{'key': 1, 'type': 'show'}, {'key': 2, 'type': 'show'}]}})
+        rows = {'allowed': ('show', '45', '55', ['2']), 'other': ('show', '45', '55', ['1'])}
+        show = dict(type='show', ratingKey=12, Guid=[{'id': 'tmdb://55'}], leafCount=5)
+
+        def titles(settings, path, params, deadline):
+            return [show] if path == '/library/sections/2/all' else []
+
+        self.mock('plex_watch_history._pages', side_effect=titles)
+
+        def flags():
+            return plex.personal_unwatched(keep.connection_value, rows, time.monotonic()+2)
+
+        self.assertEqual(flags(), {})
+        show.update(viewedLeafCount=0)
+        self.assertEqual(flags(), {'allowed': True})
+        show['Guid'].append({'id': 'tmdb://56'})
+        self.assertEqual(flags(), {})
 
     def test_library_only_on_demand_and_offline(self):
         items = {'radarr:7': {'id': 7, 'tmdbId': 8, 'sizeOnDisk': 99}}
