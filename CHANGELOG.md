@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.40.0 — 2026-12-28
+
+- Filter Manage Library by **Not watched by me** using your Plex account.
+- **Never watched** checks everyone’s activity faster, especially in libraries with a long playback history.
+- Owners can turn on early release for temporary Keeps in **Admin → General**. Protection can end early when the person who kept a title watches it and the title no longer qualifies for Leaving. This setting is off by default.
+
 ## 2.39.4 — 2026-12-28
 
 - Load Leaving and Kept collections together and show title details sooner.
