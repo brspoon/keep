@@ -142,6 +142,8 @@ def release_context():
                        keep_duration_days=temporary_keep_days(),
                        announcement_version=ANNOUNCEMENT_VERSION,
                        announcement_unread=bool(profile and not announcement_seen(profile['plex_id'])))
+        if capabilities['delete_media'] and context['granted_libraries']:
+            context['personal_watch'] = personal_viewer() is not None
         if context['owner']:
             review = owner_review_summary()
             context.update(owner_review=review, review_sections=review.sections,
@@ -4002,7 +4004,7 @@ def current_account_session():
 
 
 # Change this only for a meaningful user-facing announcement, not every app version.
-ANNOUNCEMENT_VERSION = "keep-reminders-and-notifications"
+ANNOUNCEMENT_VERSION = "watch-filters-and-temporary-keeps"
 
 
 def announcement_seen(user_id):
@@ -5045,7 +5047,6 @@ def library_management():
     access_unavailable = any(section.get("access_unavailable") for section in all_sections)
     response = app.make_response(render_template(
         "library.html", sections=sections, library_errors=library_errors,
-        personal_watch=personal_viewer() is not None,
         can_filter_requests=any(section.get('can_filter_requests') for section in sections),
         access_unavailable=access_unavailable, plex_user=session["plex_user"],
         owner=is_owner(), csrf_token=get_csrf_token(), capabilities=capabilities,
