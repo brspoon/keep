@@ -4975,7 +4975,8 @@ def library_filter(field):
                     continue
                 allowed = sorted(access.sections.intersection(
                     access.library_sections.get(library['library_key'], ())))
-            rows[key] = ('movie' if movie else 'show', external, allowed)
+            tmdb = str(item.get('tmdbId') or '') if not movie else ''
+            rows[key] = ('movie' if movie else 'show', external, tmdb, allowed)
         elif field == 'unseen':
             rows[key] = ('movie' if movie else 'show', external, str(item.get('tmdbId') or ''))
         else:
