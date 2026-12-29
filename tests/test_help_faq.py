@@ -41,7 +41,8 @@ class HelpFaqTests(unittest.TestCase):
                 self.assertEqual('id="job-seerr-history"' in self.client.get('/settings/jobs').text, bool(key))
 
     def test_help_is_full_page_and_announcement_is_brief(self):
-        with patch.object(keep, 'granted_library_keys', return_value={'radarr:1'}):
+        with patch.object(keep, 'granted_library_keys', return_value={'radarr:1'}), \
+                patch.dict('os.environ', PLEX_ADMIN_TOKEN='fixture'):
             page = self.client.get('/help')
             html = page.get_data(as_text=True)
             self.assertEqual(page.status_code, 200)
@@ -98,10 +99,10 @@ class HelpFaqTests(unittest.TestCase):
             self.assertIn('data-auto-open="true"', announcement)
             self.assertIn('Explore FAQ', announcement)
             self.assertNotIn('Why titles appear in Leaving', announcement)
-            self.assertIn('three days before a Keep expires', announcement)
-            self.assertIn('your local time zone', announcement)
-            self.assertIn('Discord, ntfy, Telegram, Gotify and outgoing webhooks', announcement)
-            self.assertIn('Review deliveries in Activity', announcement)
+            self.assertIn('In Admin → General, you can let a temporary Keep end early', announcement)
+            self.assertIn('This is off by default', announcement)
+            self.assertIn('filter for titles you haven’t watched', announcement)
+            self.assertIn('The Never watched filter', announcement)
 
     def test_faq_and_announcement_follow_current_permissions(self):
         with closing(keep.attribution_db()) as db, db:
@@ -112,9 +113,10 @@ class HelpFaqTests(unittest.TestCase):
         self.assertIn('id="whats-new-open"', basic)
         self.assertIn('What does a Leaving estimate mean?', basic)
         self.assertIn('A rule based only on dates needs no watch history.', basic)
-        self.assertIn('three days before a Keep expires', basic)
-        self.assertIn('your local time zone', basic)
-        self.assertNotIn('Review deliveries in Activity', basic)
+        self.assertIn('If the owner enables early release', basic)
+        self.assertNotIn('In Admin → General, you can let', basic)
+        self.assertNotIn('filter for titles you haven’t watched', basic)
+        self.assertNotIn('The Never watched filter', basic)
         self.assertNotIn('Discord', basic)
         self.assertNotIn('API access', basic)
         self.assertNotIn('id="api"', basic)
@@ -149,7 +151,7 @@ class HelpFaqTests(unittest.TestCase):
         self.assertIn('<h2 id="keeps-heading">Keeps</h2>', basic)
         self.assertIn('<h2 id="library-account-heading">Library &amp; account</h2>', basic)
         self.assertNotIn('id="admin-connections"', basic)
-        self.assertNotIn('Discord, ntfy, Telegram', self.client.get('/').get_data(as_text=True))
+        self.assertNotIn('In Admin → General, you can let', self.client.get('/').text)
         with closing(keep.attribution_db()) as db, db:
             db.execute("UPDATE user_profiles SET can_keep_indefinitely=1, can_remove_any=1 WHERE plex_id='8'")
         expanded = self.client.get('/help').get_data(as_text=True)
@@ -157,11 +159,14 @@ class HelpFaqTests(unittest.TestCase):
         self.assertIn('Can I manage someone else’s Keep?', expanded)
         with closing(keep.attribution_db()) as db, db:
             db.execute("UPDATE user_profiles SET can_delete_media=1 WHERE plex_id='8'")
-        with patch.object(keep, 'granted_library_keys', return_value={'radarr:1'}):
+        with patch.object(keep, 'granted_library_keys', return_value={'radarr:1'}), \
+                patch.dict('os.environ', PLEX_ADMIN_TOKEN='fixture'):
             restricted = self.client.get('/help').get_data(as_text=True)
             self.assertIn('requested only by you', restricted)
             self.assertIn('What can I remove from Manage Library?', restricted)
-            self.assertNotIn('Discord, ntfy, Telegram', self.client.get('/').get_data(as_text=True))
+            self.assertIn('filter for titles you haven’t watched', restricted)
+            self.assertIn('The Never watched filter', restricted)
+            self.assertNotIn('In Admin → General, you can let', self.client.get('/').text)
 
     def test_local_nonowner_cannot_see_owner_faq_topics_even_with_library_permissions(self):
         with closing(keep.attribution_db()) as db, db:
@@ -180,6 +185,9 @@ class HelpFaqTests(unittest.TestCase):
                               'How do I create or replace an API key?'):
             self.assertNotIn(owner_content, html)
         self.assertIn('What can I remove from Manage Library?', html)
+        self.assertIn('Temporary Keeps on your local account', html)
+        self.assertNotIn('filter for titles you haven’t watched', html)
+        self.assertIn('The Never watched filter', html)
         self.assertIn('Can I keep a title indefinitely?', html)
         self.assertIn('Can I manage someone else’s Keep?', html)
 

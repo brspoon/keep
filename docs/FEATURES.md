@@ -18,6 +18,10 @@ Keep periodically rechecks Plex server access. Non-owner Plex accounts need curr
 
 Choose **Keep** to protect a title from scheduled removal. You can also start a Keep or manage an existing one from title details when the same action is available on the card. A temporary Keep lasts 30 days by default. The owner can choose **1–365 days** under **Admin → General**. New temporary Keeps, extensions, and changes from indefinite to temporary protection use the current duration. Saving a different duration does not change existing expiry dates or extension availability.
 
+**Automatically release temporary Keeps after watching** is off by default. The owner can turn it on under **Admin → General → Keep duration**. It applies to existing and new temporary Keeps. Only qualifying plays by the person who kept the title count, after both the start of that Keep and the latest time the setting was enabled. Turning it off stops early release. Extending a Keep still works as usual.
+
+The Temporary Keeps job checks playback and asks Maintainerr to test the current rules while protection is still in place. One episode can be enough for a show with an inactivity rule. If another rule still selects the show, it stays protected. Plex playback rules work with Plex and Maintainerr alone. Tautulli rules use the collection’s watched percentage override or Tautulli’s watched status. Keep leaves protection on its existing schedule if it cannot verify the viewer, playback, exclusion or rule results. This includes local accounts, unsupported rules and versions of Maintainerr that lack detailed rule tests. Indefinite Keeps are unaffected.
+
 On **Kept**, see who protected each title, when protection expires, and use **Manage Keep** to extend it when available. The owner can grant indefinite protection and permission to manage other people's Keeps.
 
 When a temporary Keep expires, or someone removes its protection, the title may qualify for Leaving again under the library's rules. **Removing a Keep does not delete the title or its files.** Leaving and Kept are shared browsing views; deletion access is controlled separately.
@@ -45,6 +49,7 @@ Leaving, Kept, and Manage Library show a count and storage total for each librar
 - Enter a minimum or maximum in GB, or both. **Date added** uses the date the movie or series was added to Radarr or Sonarr, regardless of when new episodes arrived.
 - Select one or more statuses or resolutions. A title can match any choice in a group and must match each selected group. **Neither** means outside Leaving and Kept. A show matches if any downloaded episode has the chosen resolution. **SD** includes 576p and below. Files without a recognized resolution stay visible when no resolution is selected.
 - **Requested by me** includes shared requests when Keep can verify your Seerr link. This option stays hidden for accounts limited to their own requests. It does not change deletion rights.
+- **Not watched by me** checks your Plex account when you select the filter. Someone else’s play does not hide a title. Keep omits titles whose watch status it cannot verify. The filter is available in Manage Library when signed in with Plex.
 - **Never watched** checks Plex across all accounts and also checks Tautulli when connected to the same server. Even a partial play counts. Playing one episode excludes the entire show. Keep excludes titles it cannot verify. Resolution and watch history are checked on demand.
 
 Choose **Leaving soonest** or **Leaving latest** to sort each library by date. Titles in Leaving come first, followed by estimated qualification dates, temporary Keeps by expiration, indefinite Keeps, and titles without estimates. Changing direction reverses dates within each group.

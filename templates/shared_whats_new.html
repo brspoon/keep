@@ -3,13 +3,20 @@
         data-version="{{ announcement_version }}" data-csrf="{{ csrf_token }}">
   <button type="button" class="welcome-close" aria-label="Close what's new">×</button>
   <div class="whats-new-eyebrow">NEW IN KEEP</div>
-  <h2 id="whats-new-title" tabindex="-1" autofocus>Get a reminder before a Keep expires</h2>
+  <h2 id="whats-new-title" tabindex="-1" autofocus>What happens after you watch</h2>
   <ul class="whats-new-list">
-    <li>If email is available, open Preferences to get a reminder three days before a Keep expires. You can also get an email when protection ends automatically.</li>
-    <li>Keep now shows dates and times in your local time zone.</li>
     {% if owner %}
-    <li>Set up Discord, ntfy, Telegram, Gotify and outgoing webhooks in Admin → Notifications. Choose events and collections for each destination.</li>
-    <li>Review deliveries in Activity and retry failed notifications.</li>
+    <li>In Admin → General, you can let a temporary Keep end early when the person who kept the title watches it and it no longer qualifies for Leaving. This is off by default.</li>
+    {% elif g.keep_account_type == 'plex' %}
+    <li>If the owner enables early release, your temporary Keep can end after you watch the title and it no longer qualifies for Leaving. Someone else’s play won’t end your Keep.</li>
+    {% else %}
+    <li>Temporary Keeps on your local account still last until their scheduled expiry. Watching a title won’t end them early.</li>
+    {% endif %}
+    {% if personal_watch %}
+    <li>In Manage Library, you can now filter for titles you haven’t watched, even if someone else has.</li>
+    {% endif %}
+    {% if capabilities.delete_media and granted_libraries %}
+    <li>The Never watched filter checks everyone’s watch history faster.</li>
     {% endif %}
   </ul>
   <p class="whats-new-error" role="alert" hidden>Couldn’t save. Select Got it to retry, or close for now.</p>

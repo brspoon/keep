@@ -33,6 +33,15 @@
     </div>
     <p class="general-help" id="keep-duration-range">1–365 days. Default: 30 days.</p>
     <p class="general-help" id="keep-duration-effect">New Keeps and extensions use this duration. Saving leaves existing expiration dates and extension availability unchanged.</p>
+    <div class="plex-default-options watch-release">
+      <div>
+        <label class="plex-default-choice" for="watch-release">
+          <input type="checkbox" id="watch-release" name="watch_release" value="1" aria-describedby="watch-release-help"{% if release_checked %} checked{% endif %}>
+          <span>Automatically release temporary Keeps after watching</span>
+        </label>
+        <p class="general-help plex-choice-help" id="watch-release-help">Applies to existing and new temporary Keeps. Only new plays by the person who kept the title count. Protection ends early only if the title no longer meets the collection’s rules.</p>
+      </div>
+    </div>
     <button class="general-save save-button" type="submit">Save changes</button>
   </form>
 </section>

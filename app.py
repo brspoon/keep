@@ -142,6 +142,8 @@ def release_context():
                        keep_duration_days=temporary_keep_days(),
                        announcement_version=ANNOUNCEMENT_VERSION,
                        announcement_unread=bool(profile and not announcement_seen(profile['plex_id'])))
+        if capabilities['delete_media'] and context['granted_libraries']:
+            context['personal_watch'] = personal_viewer() is not None
         if context['owner']:
             review = owner_review_summary()
             context.update(owner_review=review, review_sections=review.sections,
@@ -1319,12 +1321,13 @@ def temporary_keep_days():
     if has_request_context() and 'keep_duration_days' in g:
         return g.keep_duration_days
     with closing(attribution_db()) as db:
-        row = db.execute('SELECT keep_duration_days FROM general_settings WHERE id=1').fetchone()
+        row = db.execute('SELECT keep_duration_days, watch_release_since FROM general_settings WHERE id=1').fetchone()
     days = row['keep_duration_days'] if row else TEMPORARY_KEEP_DAYS
     if type(days) is not int or not 1 <= days <= 365:
         raise ValueError('Keep duration must be a whole number between 1 and 365 days')
     if has_request_context():
         g.keep_duration_days = days
+        g.watch_release_since = row['watch_release_since'] if row else None
     return days
 
 
@@ -1338,21 +1341,24 @@ def record_keeper(collection_id, media_id, user, duration="temporary", now=None,
     if duration not in {"temporary", "indefinite"}:
         raise ValueError("unsupported keep duration")
     remember_plex_user(user, from_keep=True)
+    now = now or datetime.now(timezone.utc)
     with closing(attribution_db()) as db, db:
         db.execute("BEGIN IMMEDIATE")
         attribution = db.execute("""
-            INSERT INTO keep_attribution (collection_id, media_id, user_id, username)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO keep_attribution (collection_id, media_id, user_id, username, kept_at)
+            VALUES (?, ?, ?, ?, ?)
             ON CONFLICT(collection_id, media_id) DO NOTHING
         """, (str(collection_id), str(media_id), str(user["id"]),
-              user.get("username") or "Plex user"))
+              user.get("username") or "Plex user", db_timestamp(now)))
         db.execute("""
             INSERT INTO keep_schedules
-                (collection_id, media_id, expires_at, extension_available_at)
-            VALUES (?, ?, ?, NULL)
+                (collection_id, media_id, created_at, expires_at, extension_available_at)
+            VALUES (?, ?, ?, ?, NULL)
             ON CONFLICT(collection_id, media_id) DO UPDATE SET
+                created_at=CASE WHEN keep_schedules.expires_at IS NULL
+                    THEN excluded.created_at ELSE keep_schedules.created_at END,
                 expires_at=excluded.expires_at, extension_available_at=NULL
-        """, (str(collection_id), str(media_id),
+        """, (str(collection_id), str(media_id), db_timestamp(now),
               temporary_keep_expiry(now, days=days) if duration == "temporary" else None))
         return bool(attribution.rowcount)
 
@@ -1671,6 +1677,7 @@ def require_keep_auth():
         session.clear()
         return redirect(url_for("login"))
     g.keep_account_type = profile["auth_type"]
+    g.keep_identity_review = bool(profile["plex_conflict"] or profile["account_review"])
     g.keep_theme_mode = profile["theme_mode"]
     if stored_version is None:
         session["plex_user"]["session_version"] = profile["session_version"]
@@ -3997,7 +4004,7 @@ def current_account_session():
 
 
 # Change this only for a meaningful user-facing announcement, not every app version.
-ANNOUNCEMENT_VERSION = "keep-reminders-and-notifications"
+ANNOUNCEMENT_VERSION = "watch-filters-and-temporary-keeps"
 
 
 def announcement_seen(user_id):
@@ -4123,12 +4130,18 @@ def title_forecast(details, source, item_id, collection_id=None, arr_data=None, 
                     result['days'] = calculate_days_left(row['addDate'], get_collection_delete_after_days(collection_id))
             else:
                 with closing(attribution_db()) as db:
-                    schedule = db.execute('SELECT expires_at FROM keep_schedules WHERE collection_id=? AND media_id=?',
-                                          (str(collection_id), str(row.get('mediaServerId')))).fetchone()
+                    schedule = db.execute('''SELECT s.expires_at,
+                        (SELECT watch_release_since FROM general_settings WHERE id=1) AS release_since,
+                        u.auth_type FROM keep_schedules s
+                        LEFT JOIN keep_attribution a USING(collection_id, media_id)
+                        LEFT JOIN user_profiles u ON u.plex_id=a.user_id
+                        WHERE s.collection_id=? AND s.media_id=?''',
+                        (str(collection_id), str(row.get('mediaServerId')))).fetchone()
                 if schedule and schedule['expires_at']:
                     expiry = forecast.parse_date(schedule['expires_at'])
                     if expiry:
                         result['expires_at'] = expiry
+                        result['watch_release'] = bool(schedule['release_since']) and schedule['auth_type'] == 'plex'
                         result['days'] = max(0, math.ceil((expiry - datetime.now(timezone.utc)).total_seconds() / 86400))
                 else:
                     result['days'] = '∞'
@@ -4823,6 +4836,51 @@ _filter_lock = threading.Lock()
 _filter_jobs = {}
 
 
+def personal_viewer():
+    """Normal browsing checks only the authenticated profile and local configuration."""
+    user = session.get('plex_user') or {}
+    uid = str(user.get('id', ''))
+    if (getattr(g, 'keep_account_type', None) == 'plex' and not g.get('keep_identity_review', True)
+            and user.get('auth_type') != 'local'
+            and re.fullmatch('[1-9][0-9]*', uid) and all(connection_value(k) for k in PLEX_FIELDS)):
+        return uid
+
+
+def _verified_plex_reader(config, deadline):
+    from service_discovery import read_service
+    base = config['PLEX_SERVER_URL'].rstrip('/')
+    machine = config['PLEX_MACHINE_IDENTIFIER']
+    admin = config['PLEX_ADMIN_TOKEN']
+    if not base or not machine or not admin:
+        raise ValueError('Missing Plex identity')
+
+    def read(url):
+        headers = {**plex_headers(), 'Accept': 'application/xml', 'X-Plex-Token': admin}
+        return ET.fromstring(read_service(url, headers, deadline=deadline))
+
+    identity = read(base + '/identity')
+    if identity.tag != 'MediaContainer' or identity.get('machineIdentifier') != machine:
+        raise ValueError('Plex identity changed')
+    return read
+
+
+def personal_filter(rows, config):
+    """Never apply an administrator's view state to a shared viewer."""
+    deadline = time.monotonic() + 25
+    read = _verified_plex_reader(config, deadline)
+    uid, admin = config['viewer'], config['PLEX_ADMIN_TOKEN']
+    if uid == config['owner']:
+        if (get_plex_user(admin) or {}).get('id') != uid:
+            raise ValueError('Unverified Plex owner')
+        token = admin
+    else:
+        token = plex_library_access.viewer_credential(config['PLEX_MACHINE_IDENTIFIER'], uid, read)
+        if token == admin:
+            raise ValueError('Unverified Plex viewer')
+    viewer = {**config, 'PLEX_ADMIN_TOKEN': token}
+    return plex_watch_history.personal_unwatched(viewer.get, rows, deadline)
+
+
 def library_filter_values(field, rows, settings):
     deadline = time.monotonic() + 120
     if field == 'unseen':
@@ -4860,7 +4918,7 @@ def library_filter_values(field, rows, settings):
 
 @app.get('/api/library/filters/<field>')
 def library_filter(field):
-    if field not in ('unseen', 'resolution'):
+    if field not in ('unseen', 'resolution', 'personal'):
         return '', 404
     capabilities = user_capabilities()
     libraries = granted_library_keys(capabilities=capabilities)
@@ -4877,6 +4935,11 @@ def library_filter(field):
     if field == 'unseen':
         config.update({key: connection_value(key) for key in (
             'PLEX_MACHINE_IDENTIFIER', 'TAUTULLI_URL', 'TAUTULLI_API_KEY')})
+    if field == 'personal':
+        uid = personal_viewer()
+        if not uid:
+            return '', 403
+        config.update(_plex_sync_connection(), viewer=uid)
     scope = (field, str(session['plex_user']['id']), tuple(sorted(libraries)), capabilities['delete_any'],
              hashlib.sha256(repr(config).encode()).digest())
     with _filter_lock:
@@ -4886,16 +4949,34 @@ def library_filter(field):
         current = _filter_jobs.get(scope)
         if current and not current[1].done():
             return reply('pending')
+        # A failed watch lookup returns no titles. Avoid a second inventory
+        # read just to report that the history service is unavailable.
+        if field != 'resolution' and current and current[1].exception():
+            del _filter_jobs[scope]
+            return reply('unavailable')
 
     inventory = {}
     sections = build_library_sections(filter_items=inventory)
     incomplete = any(s.get('error') or s.get('access_unavailable') for s in sections)
     rows, identity = {}, []
+    if field == 'personal' and not capabilities.get('owner'):
+        access = title_access()
+        roots = media_libraries()
     for key, item in inventory.items():
         service = key.split(':')[0]
         movie = service == 'radarr'
         external = str(item.get('tmdbId' if movie else 'tvdbId') or '')
-        if field == 'unseen':
+        if field == 'personal':
+            allowed = None
+            if not capabilities.get('owner'):
+                library = media_item_library(item, [r for r in roots if r['service'] == service])
+                if not library:
+                    incomplete = True
+                    continue
+                allowed = sorted(access.sections.intersection(
+                    access.library_sections.get(library['library_key'], ())))
+            rows[key] = ('movie' if movie else 'show', external, allowed)
+        elif field == 'unseen':
             rows[key] = ('movie' if movie else 'show', external, str(item.get('tmdbId') or ''))
         else:
             file = item.get('movieFile') if movie else None
@@ -4917,7 +4998,10 @@ def library_filter(field):
                     del _filter_jobs[oldest]
             if sum(not job.done() for _, job, _ in _filter_jobs.values()) >= 4:
                 return reply('pending')
-            job = _filter_pool.submit(library_filter_values, field, rows, config.get)
+            if field == 'personal':
+                job = _filter_pool.submit(personal_filter, rows, config)
+            else:
+                job = _filter_pool.submit(library_filter_values, field, rows, config.get)
             _filter_jobs[scope] = time.monotonic(), job, fingerprint
             return reply('pending')
         job = current[1]
@@ -4925,9 +5009,12 @@ def library_filter(field):
             del _filter_jobs[scope]
             return reply('unavailable')
         cached = job.result()
+        if field == 'personal':
+            # Rechecking the filter should pick up new plays immediately.
+            _filter_jobs.pop(scope, None)
         values = {key: cached[key] for key in rows if key in cached}
         if incomplete or len(values) != len(rows):
-            del _filter_jobs[scope]
+            _filter_jobs.pop(scope, None)
             return reply('partial', values)
     return reply('ready', values)
 
@@ -5554,6 +5641,9 @@ def settings_general():
                 plex_error = str(failure)
         elif action == 'duration':
             value = request.form.get('keep_duration_days', '').strip()
+            release_choice = request.form.getlist('watch_release')
+            if release_choice not in ([], ['1']):
+                error = 'Choose whether to release temporary Keeps after watching.'
             if not re.fullmatch(r'[0-9]{1,3}', value) or not 1 <= int(value) <= 365:
                 error = 'Enter a whole number between 1 and 365 days.'
         else:
@@ -5562,15 +5652,20 @@ def settings_general():
             days = int(value)
             with closing(attribution_db()) as db, db:
                 db.execute('BEGIN IMMEDIATE')
-                db.execute('UPDATE general_settings SET keep_duration_days=? WHERE id=1', (days,))
+                # A continuous opt-in keeps its original playback boundary.
+                db.execute('''UPDATE general_settings SET keep_duration_days=?,
+                    watch_release_since=CASE WHEN ? THEN COALESCE(watch_release_since, ?) END
+                    WHERE id=1''', (days, bool(release_choice), datetime.now(timezone.utc).isoformat()))
             g.keep_duration_days = days
             log_activity('configuration-updated',
-                         f"Set temporary Keep duration to {days} {'day' if days == 1 else 'days'}")
+                         f"Set temporary Keep duration to {days} {'day' if days == 1 else 'days'}"
+                         f" (release after watching {'on' if release_choice else 'off'})")
             session['general_notice'] = 'Keep duration saved.'
             return redirect(url_for('settings_general'))
     with closing(attribution_db()) as db:
         defaults = plex_user_defaults.settings(db)
     response = app.make_response((render_template('general.html', duration_value=value,
+        release_checked=bool(release_choice) if error else bool(g.get('watch_release_since')),
         error=error, plex_defaults_error=plex_error, notice=session.pop('general_notice', None),
         library_available=management_configured(), plex_defaults=defaults), 400 if error or plex_error else 200))
     response.headers['Cache-Control'] = 'no-store'
@@ -7416,6 +7511,8 @@ def update_keep():
                     (collection_id, media_id, expires_at, extension_available_at)
                     VALUES (?, ?, ?, ?)
                     ON CONFLICT(collection_id, media_id) DO UPDATE SET
+                        created_at=CASE WHEN keep_schedules.expires_at IS NULL
+                            THEN CURRENT_TIMESTAMP ELSE keep_schedules.created_at END,
                         expires_at=excluded.expires_at,
                         extension_available_at=excluded.extension_available_at""",
                     (str(collection_id), media_id, expires_at, extension_available_at))
@@ -8070,6 +8167,149 @@ def queue_expired_keep(db, targets, cid, label, row, exclusion, now):
         app.logger.error('Could not queue Keep expiration notification')
 
 
+_watch_cursor = ('', '')
+
+
+def _watch_candidates(db, now, *, target=None):
+    query = """
+        SELECT s.*, a.user_id, a.kept_at, u.email, u.plex_id, u.auth_type, u.plex_access,
+               u.plex_checked_at, u.session_version, g.watch_release_since
+        FROM general_settings g JOIN keep_schedules s
+        JOIN keep_attribution a USING(collection_id, media_id)
+        JOIN user_profiles u ON u.plex_id=a.user_id
+        WHERE g.id=1 AND g.watch_release_since IS NOT NULL AND s.expires_at > ?
+          AND u.auth_type='plex' AND u.status='active' AND u.plex_access='active'
+          AND u.account_review='' AND COALESCE(u.plex_conflict, '')=''
+        """
+    params = (db_timestamp(now),)
+    if target:
+        query += " AND s.collection_id=? AND s.media_id=?"
+        params += target
+    return [dict(row) for row in db.execute(query + " ORDER BY s.collection_id, s.media_id", params)
+            if plex_account_access_active(row)]
+
+
+def _release_after_watch(row, now, config, admin_id, groups, label, deadline):
+    key, uid = row['media_id'], row['user_id']
+    cid = int(row['collection_id'])
+    if not all(re.fullmatch('[1-9][0-9]*', v) for v in (key, uid, row['collection_id'])):
+        return False
+    dates = [leaving_forecast.parse_date(row[name]) for name in
+             ('created_at', 'kept_at', 'watch_release_since', 'expires_at')]
+    if not all(dates) or not max(dates[:3]) < now < dates[3]:
+        return False
+    rules = leaving_forecast.release_group(groups, cid)
+    if not rules:
+        return False
+    raw, group = rules
+    media, plays = plex_watch_history.holder_playback(
+        config.get, group, key, uid, admin_id, max(dates[:3]), now, deadline)
+    if not plays or time.monotonic() >= deadline:
+        return False
+    exclusion_id = leaving_forecast.scoped_exclusion(config.get, raw, key)
+    if not exclusion_id or not title_access(uid, fresh=True, only_id=key).allows(key):
+        return False
+    if not leaving_forecast.confirm_release(config.get, raw, group, key, plays, now):
+        return False
+    targets = {}
+    try:
+        enabled = notification_enabled_providers()
+        if enabled:
+            targets = keep_alert_targets(notifications.KEEP_EXPIRED, enabled)
+    except Exception:
+        app.logger.error('Could not load Keep expiration preferences')
+
+    # No lock during history lookups or rule evaluation. Recheck both the
+    # remote decision inputs and the local holder, deadline and opt-in.
+    if time.monotonic() >= deadline:
+        return False
+    current = leaving_forecast.release_rules(config.get)
+    if (leaving_forecast.release_group(current, cid) != rules or
+            leaving_forecast.scoped_exclusion(config.get, raw, key) != exclusion_id):
+        return False
+    target = (str(cid), key)
+    with keep_mutation_lock(), closing(attribution_db()) as db:
+        # Serialize with renewals and other protection changes through confirmation.
+        # Only reserve the SQLite writer for local work, never for the HTTP call.
+        with db:
+            db.execute('BEGIN IMMEDIATE')
+            if (_watch_candidates(db, now, target=target) != [row] or
+                    _watch_configuration() != config or get_collections().get(cid) != label or
+                    time.monotonic() >= deadline):
+                return False
+        # Delete just this verified scoped row. A media-wide removal would
+        # also remove independent protection in other collections.
+        url = config['MAINTAINERR_URL'].rstrip('/') + '/api/rules/exclusion/' + str(exclusion_id)
+        response = requests.delete(url, timeout=(2, 4), allow_redirects=False)
+        response.raise_for_status()
+        code = response.json().get('code')
+        if response.status_code != 200 or type(code) is not int or code != 1:
+            raise ValueError('Removal not confirmed')
+        with db:
+            db.execute('BEGIN IMMEDIATE')
+            # Never clear or notify for a replacement Keep. Changes to the
+            # opt-in after dispatch cannot undo a confirmed remote removal.
+            current = db.execute("""SELECT s.*, a.user_id, a.kept_at FROM keep_schedules s
+                JOIN keep_attribution a USING(collection_id, media_id)
+                WHERE s.collection_id=? AND s.media_id=?""", target).fetchone()
+            if not current or any(current[k] != row[k] for k in current.keys()):
+                raise ValueError('Keep changed during release')
+            if targets:
+                queue_expired_keep(db, targets, cid, label, dict(row, expires_at=db_timestamp(now)),
+                                   {'mediaServerId': key, 'mediaData': media}, now)
+            db.execute('DELETE FROM keep_schedules WHERE collection_id=? AND media_id=?', target)
+            db.execute('DELETE FROM keep_attribution WHERE collection_id=? AND media_id=?', target)
+    log_activity('keep-expired', f"Temporary keep ended early for {media.get('title') or key} in {label}",
+                 actor={"username": "Keep maintenance worker"})
+    return True
+
+
+def _watch_configuration():
+    return {**_plex_sync_connection(fresh=True), **{
+        name: connection_settings.get(name, globals().get(name, ''))
+        for name in ('MAINTAINERR_URL', 'KEEP_COLLECTIONS', 'TAUTULLI_URL', 'TAUTULLI_API_KEY')}}
+
+
+def release_watched_keeps(now):
+    """Bound optional work per maintenance pass. Expiration always runs first."""
+    global _watch_cursor
+    with closing(attribution_db()) as db:
+        rows = _watch_candidates(db, now)
+    selected = {str(cid): name for cid, name in get_collections().items()}
+    rows = [row for row in rows if row['collection_id'] in selected]
+    if not rows:
+        return 0, 0
+    deadline = time.monotonic() + 20
+    errors = (ValueError, TypeError, KeyError, AttributeError, OverflowError, OSError,
+              ET.ParseError, requests.RequestException, KeepMutationBusy)
+    try:
+        config = _watch_configuration()
+        _verified_plex_reader(config, deadline)
+        admin_id = (get_plex_user(config['PLEX_ADMIN_TOKEN']) or {}).get('id')
+        if not admin_id:
+            return 0, 1
+        groups = leaving_forecast.release_rules(config.get)
+    except errors:
+        return 0, 1
+    released = failed = 0
+
+    def position(row):
+        return row['collection_id'], row['media_id']
+
+    rows.sort(key=lambda row: position(row) <= _watch_cursor)
+    for row in rows[:8]:
+        if time.monotonic() >= deadline:
+            break
+        _watch_cursor = position(row)
+        try:
+            label = selected[row['collection_id']]
+            if _release_after_watch(row, now, config, admin_id, groups, label, deadline):
+                released += 1
+        except errors:
+            failed += 1
+    return released, failed
+
+
 def expire_due_keeps(now=None):
     """Release due exclusions, retaining local state whenever Maintainerr fails."""
     migrate_existing_keep_schedules()
@@ -8078,6 +8318,8 @@ def expire_due_keeps(now=None):
         due = [dict(row) for row in db.execute("""SELECT collection_id, media_id, expires_at
             FROM keep_schedules WHERE expires_at IS NOT NULL AND expires_at <= ?
             ORDER BY expires_at, collection_id, media_id""", (db_timestamp(now),))]
+        watch_enabled = db.execute("""SELECT 1 FROM general_settings
+            WHERE id=1 AND watch_release_since IS NOT NULL""").fetchone()
 
     released = 0
     missing = 0
@@ -8152,6 +8394,10 @@ def expire_due_keeps(now=None):
                 # Keep the due row intact; the next maintenance pass retries it.
                 failed += 1
 
+    if watch_enabled:
+        early, retry = release_watched_keeps(now)
+        released += early
+        failed += retry
     return {"released": released, "missing": missing, "failed": failed}
 
 
@@ -8300,6 +8546,8 @@ def _initialize_application_schema():
             keep_duration_days INTEGER NOT NULL DEFAULT 30
                 CHECK(typeof(keep_duration_days)='integer' AND keep_duration_days BETWEEN 1 AND 365)
         )''')
+        if 'watch_release_since' not in {r[1] for r in db.execute('PRAGMA table_info(general_settings)')}:
+            db.execute('ALTER TABLE general_settings ADD COLUMN watch_release_since TEXT')
         db.execute('INSERT OR IGNORE INTO general_settings(id, keep_duration_days) VALUES (1, 30)')
         db.execute("""
             CREATE TABLE IF NOT EXISTS keep_attribution (
