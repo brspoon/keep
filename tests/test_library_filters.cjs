@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 
-function fixture(fetch, linked = true, {mobile = false, reduced = false, clock = Date} = {}) {
+function fixture(fetch, linked = true, {mobile = false, reduced = false, clock = Date, timer = setTimeout} = {}) {
   function element(value = '') {
     return {value, validity:{valid:true}, selectedOptions:[{textContent:'Date added'}], hidden:false,
       classList:{toggle(){}}, setAttribute(name, val){ this[name] = val; },
@@ -18,7 +18,7 @@ function fixture(fetch, linked = true, {mobile = false, reduced = false, clock =
   get('states').querySelectorAll = () => states;
   const res = ['4K','1080p','720p','SD'].map(element);
   get('res').querySelectorAll = () => res;
-  get('filters').querySelectorAll = s => s.includes('checkbox') ? [get('mine'),get('unseen')].filter(Boolean) : [];
+  get('filters').querySelectorAll = s => s.includes('checkbox') ? [get('mine'),get('personal'),get('unseen')].filter(Boolean) : [];
   get('shade').hidden = true;
   const rail = element(), background = element();
   const document = {body:element(), getElementById:get,
@@ -28,7 +28,7 @@ function fixture(fetch, linked = true, {mobile = false, reduced = false, clock =
   const small = {matches:mobile, addEventListener(type, listener){this[type]=listener;}};
   const window = {addEventListener(){}};
   vm.runInNewContext(fs.readFileSync('static/keep-filters.js','utf8'),
-    {window, document, Date:clock, fetch, AbortController, matchMedia:q=>q.includes('max-width') ? small : {matches:reduced}});
+    {window, document, Date:clock, fetch, setTimeout:timer, AbortController, matchMedia:q=>q.includes('max-width') ? small : {matches:reduced}});
   const filters = window.KeepLibraryFilters(() => filters.predicate());
   return {get, states, res, match:filters.predicate, document, small, rail, background};
 }
@@ -248,4 +248,57 @@ test('reselecting Never watched refreshes a completed lookup and drops stale res
   await new Promise(setImmediate);
   assert(!f.match()({mediaKey:'a'}));
   assert.equal(plays, 2);
+});
+
+test('watch filters poll promptly, back off and stop polling when cleared', async () => {
+  for (const key of ['unseen', 'personal', 'resolution']) {
+    const waits = [];
+    let calls = 0, elapsed = 0;
+    const f = fixture(async () => {
+      calls++;
+      return {ok:true, json:async () => ({state:'pending'})};
+    }, true, {clock:class extends Date { static now() { return elapsed; } },
+      timer:(resume,ms) => waits.push({resume, ms})});
+    if (key === 'resolution') f.res[0].onclick();
+    else f.get(key).checked = true;
+    f.match();
+    for (let i = 0; i < 12; i++) {
+      await new Promise(setImmediate);
+      assert.equal(waits[i].ms, key === 'resolution' || elapsed >= 5000 ? 1250 : Math.min(100 + 150 * i, 600));
+      elapsed += waits[i].ms;
+      if (i === 11) {
+        f.get('clear-phone').onclick();
+        assert.equal(f.match(), null);
+      }
+      waits[i].resume();
+    }
+    await new Promise(setImmediate);
+    assert.equal(calls, 12);
+  }
+});
+
+test('personal and server-wide watch status are independent, opt-in and cleared together', async () => {
+  const calls = [];
+  const f = fixture(async url => {
+    calls.push(url);
+    const personal = url.endsWith('/personal');
+    return {ok:true, json:async () => ({state:'partial',values:{a:true, b:personal, c:false}})};
+  }, false);
+  assert.equal(f.match(), null);
+  assert.deepEqual(calls, []);
+  f.get('personal').checked = true;
+  assert(!f.match()({mediaKey:'a'}));
+  await new Promise(setImmediate);
+  assert.deepEqual(calls, ['/api/library/filters/personal']);
+  assert(f.match()({mediaKey:'b'}));
+  assert(!f.match()({mediaKey:'c'}));
+  assert(!f.match()({mediaKey:'unknown'}));
+  f.get('unseen').checked = true;
+  f.match();
+  await new Promise(setImmediate);
+  assert(f.match()({mediaKey:'a'}));
+  assert(!f.match()({mediaKey:'b'}));
+  f.get('clear-phone').onclick();
+  assert.equal(f.match(), null);
+  assert.deepEqual(calls, ['/api/library/filters/personal', '/api/library/filters/unseen']);
 });

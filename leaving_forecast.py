@@ -430,3 +430,120 @@ def plain_duration(seconds):
         months = max(1, round(days / 30.44))
         return f'about {months} months'
     return f'{math.ceil(days)} days'
+
+
+def release_rules(settings):
+    groups = _get_json(settings('MAINTAINERR_URL').rstrip('/') + '/api/rules')
+    if not isinstance(groups, list) or len(groups) > 200 or not all(isinstance(g, dict) for g in groups):
+        raise ForecastUnavailable('Invalid Maintainerr rules')
+    return groups
+
+
+def release_group(groups, collection_id):
+    """Only an unambiguous whole-title rule set can authorize removing protection."""
+    matches = [g for g in groups if str(g.get('collectionId')) == str(collection_id)]
+    if len(matches) != 1:
+        return None
+    raw, = matches
+    if (raw.get('isActive') is not True or raw.get('useRules') is not True or
+            type(raw.get('id')) is not int or raw['id'] <= 0 or
+            raw.get('collectionId') != collection_id or not _positive_identifier(raw.get('libraryId'))):
+        return None
+    try:
+        group = parse_group(raw)
+    except ForecastUnavailable:
+        return None
+    if len({r['id'] for r in raw['rules']}) != len(raw['rules']):
+        return None
+    # Manual marks and arbitrary count comparisons do not establish a play.
+    conditions = [condition for section in group['sections'] for condition in section]
+    if any(field == 'plex_marked' or (field in PLEX_COUNTS and value != 0)
+           for field, value in conditions):
+        return None
+    if not fields(group) & (PLEX_COUNTS | {'plex_last', 'views', 'last_viewed'}):
+        return None
+    if needs_tautulli(group) and 'tautulliWatchedPercentOverride' not in (raw.get('collection') or {}):
+        return None
+    return raw, group
+
+
+def scoped_exclusion(settings, raw, key):
+    """A global exclusion, a child exclusion or a second row is never ours to remove."""
+    url = settings('MAINTAINERR_URL').rstrip('/') + '/api/rules/exclusion?'
+    entries = _get_json(url + urlencode({'mediaServerId': key}))
+    if not isinstance(entries, list):
+        raise ForecastUnavailable('Invalid exclusions')
+    if any(type(row.get('ruleGroupId')) is not int for row in entries):
+        return None
+    rows = [row for row in entries if row['ruleGroupId'] == raw['id']]
+    if len(rows) == 1:
+        row, = rows
+        if (type(row.get('id')) is int and row['id'] > 0 and
+                str(row.get('mediaServerId')) == key and row.get('parent') in (None, key)
+                and row.get('type') == raw['dataType']):
+            return row['id']
+
+
+def release_verdict(group, key, stats, plays, now):
+    """Check Maintainerr's full OR of ANDs, including short-circuited sections.
+
+    Require a real negative comparison on every path and a playback comparison
+    that the holder's own qualifying play defeats. Never use a forecast as proof.
+    """
+    if not isinstance(stats, list) or len(stats) != 1:
+        return False
+    result, = stats
+    sections = result.get('sectionResults')
+    if (str(result.get('mediaServerId')) != key or result.get('result') is not False or
+            not isinstance(sections, list) or len(sections) != len(group['sections'])):
+        return False
+    watched = False
+    for index, (section, rules) in enumerate(zip(sections, group['sections'])):
+        checks = section.get('ruleResults')
+        if (section.get('id') != index or section.get('result') is not False or
+                (index and section.get('operator') != 'OR') or
+                not isinstance(checks, list) or not 0 < len(checks) <= len(rules)):
+            return False
+        # A short-circuit must not mask an unavailable external date source.
+        if any(field == 'arr_added' for field, _ in rules[len(checks):]):
+            return False
+        for i, (check, (field, value)) in enumerate(zip(checks, rules)):
+            actual, target = check.get('firstValue'), check.get('secondValue')
+            passed = i < len(checks) - 1
+            if (actual is None or target is None or check.get('firstValueReason') or
+                    check.get('secondValueReason') or check.get('result') is not passed or
+                    (i and check.get('operator') != 'AND')):
+                return False
+            source = 'tautulli' if field in ('views', 'last_viewed') else 'plex'
+            if field in PLEX_COUNTS or field == 'views':
+                valid = type(actual) is bool if field == 'plex_watched' else type(actual) is int and actual >= 0
+                if (check.get('action') != 'equals' or target != 0 or
+                        not valid or (actual == 0) != passed):
+                    return False
+                if not passed and plays.get(source):
+                    watched = True
+            else:
+                date, boundary = parse_date(actual), parse_date(target)
+                if (check.get('action') != 'before' or not date or not boundary or date > now or
+                        abs((now - boundary).total_seconds() - value) > 60 or (date < boundary) != passed):
+                    return False
+                if field in ('plex_last', 'last_viewed') and not passed:
+                    play = plays.get(source)
+                    if not play or not boundary < play <= date:
+                        return False
+                    watched = True
+    return watched
+
+
+def confirm_release(settings, raw, group, key, plays, now):
+    # Maintainerr runs its comparator on the given title without changing
+    # membership or taking the protection off, even for an excluded title.
+    response = requests.post(settings('MAINTAINERR_URL').rstrip('/') + '/api/rules/test',
+                             json={'mediaId': key, 'rulegroupId': raw['id']},
+                             timeout=(2, 6), allow_redirects=False)
+    response.raise_for_status()
+    data = response.json()
+    if (response.status_code not in (200, 201) or type(data.get('code')) is not int or
+            data['code'] != 1):
+        raise ForecastUnavailable('Rule test unavailable')
+    return release_verdict(group, key, data.get('result'), plays, now)

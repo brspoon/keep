@@ -83,7 +83,7 @@
 }
 @media(max-width:960px){
   .filter-body {grid-template-columns:1fr 1.2fr;grid-template-areas:"size status" "date resolution" "extras extras"}
-  #filters .extras{flex-direction:row;justify-content:space-between;padding:16px 0 0;border:0;border-top:1px solid var(--border)}
+  #filters .extras{flex-direction:row;flex-wrap:wrap;justify-content:space-between;padding:16px 0 0;border:0;border-top:1px solid var(--border)}
   #filter-actions{flex:none;align-self:center;margin:0;flex-direction:column}
   #filters .choices{gap:6px}
   #filters .choices button{padding-inline:9px}
@@ -117,7 +117,7 @@
   #filters .filter-body{display:flex;flex-direction:column;align-items:stretch;padding:18px 20px 22px;gap:19px;overflow-y:auto;overscroll-behavior:contain}
   #filters .size {order:-1}
   #filters .added {order:1}
-  #filters .extras {order:2;flex-direction:column;gap:13px;padding-top:18px}
+  #filters .extras {order:2;flex-direction:column;flex-wrap:nowrap;gap:13px;padding-top:18px}
   #filter-actions{display:none}
   #filters .choices button {flex:1 0 auto;padding-inline:9px}
   #filters .range input,#filters .dates input,#filters select{font-size:16px;height:46px}

@@ -1,5 +1,6 @@
 import time
 import unittest
+from threading import Barrier
 from unittest.mock import patch
 
 import test_keep
@@ -12,6 +13,17 @@ import seerr
 PLEX = {'PLEX_SERVER_URL': 'http://plex', 'PLEX_ADMIN_TOKEN': 'token',
         'PLEX_MACHINE_IDENTIFIER': 'server'}
 CONNECTED = dict(PLEX, TAUTULLI_URL='http://history', TAUTULLI_API_KEY='key')
+
+
+def library_pages(sections, history=None, episodes=None):
+    """Resolve fixture data by request, independent of library read order."""
+    def read(settings, path, params, deadline, **kwargs):
+        if path == '/status/sessions/history/all':
+            return (history or {}).get(params['librarySectionID'], [])
+        if params['type'] == 4:
+            return episodes
+        return sections[int(path.split('/')[3])]
+    return read
 
 
 class MetadataTests(unittest.TestCase):
@@ -72,14 +84,15 @@ class MetadataTests(unittest.TestCase):
                     for key in [start, start + 1]]
         movies = rows('movie', 'tmdb', 11)
         shows = rows('show', 'tvdb', 21)
+        history = {1: [{'ratingKey': 11, 'accountID': 8, 'viewedAt': 1}],
+                   2: [{'ratingKey': 54, 'accountID': 9, 'viewedAt': 4, 'grandparentRatingKey': '22'}]}
         with patch.object(plex, '_get_json', return_value=catalog), patch.object(
-            plex, '_pages', side_effect=[movies, [{'ratingKey': 11, 'accountID': 8, 'viewedAt': 1}],
-                                        shows, [{'ratingKey': 54, 'accountID': 9, 'viewedAt': 4,
-                                                 'grandparentRatingKey': '22'}]]) as pages:
+            plex, '_pages', side_effect=library_pages({1: movies, 2: shows}, history)) as pages:
             flags = plex.never_watched(PLEX.get, targets, time.monotonic()+2)
         self.assertEqual(flags, {('movie', '11'): False, ('movie', '12'): True,
                                  ('show', '21'): True, ('show', '22'): False})
-        self.assertNotIn('accountID', pages.call_args.args[2])
+        for call in pages.call_args_list:
+            self.assertNotIn('accountID', call.args[2])
 
     def test_incomplete_history_and_missing_provider_are_never_unwatched(self):
         catalog = {'MediaContainer': {'size': 1, 'Directory': [{'type': 'show', 'key': 2}]}}
@@ -111,7 +124,7 @@ class MetadataTests(unittest.TestCase):
         copies = [dict(movies[i], ratingKey=i+10, **{field: 1}) for i, field in
                   enumerate(('viewCount', 'lastViewedAt', 'viewOffset'))]
         with patch.object(plex, '_get_json', return_value=catalog), patch.object(
-                plex, '_pages', side_effect=[movies, [], copies, []]):
+                plex, '_pages', side_effect=library_pages({1: movies, 2: copies})):
             flags = plex.never_watched(PLEX.get, {'movie': {'1','2','3','4'}}, time.monotonic()+2)
         self.assertEqual(flags, {('movie', str(i)): i == 4 for i in range(1, 5)})
 
@@ -131,7 +144,7 @@ class MetadataTests(unittest.TestCase):
                    'guid': 'plex://episode/21'}]
         pages = [{'recordsFiltered': 4, 'data': rows} for rows in (events[:2], events[2:])]
         with patch.object(plex, '_get_json', return_value=catalog), patch.object(
-                plex, '_pages', side_effect=[movies, [], shows, [], leaves]) as lookup, patch.object(
+                plex, '_pages', side_effect=library_pages({1: movies, 2: shows}, episodes=leaves)) as lookup, patch.object(
                 plex, 'tautulli_api', side_effect=[{'machine_identifier':'server'}, *pages]) as api:
             flags = plex.never_watched(CONNECTED.get, {'movie': {'10','11','12'},
                                        'show': {'20','21','22','23'}}, time.monotonic()+2)
@@ -140,6 +153,54 @@ class MetadataTests(unittest.TestCase):
         self.assertEqual(lookup.call_args.args[2]['show.id'], '21,22,23')
         self.assertEqual(api.call_args.kwargs['start'], 2)
         self.assertNotIn('user_id', api.call_args.kwargs)
+
+    def test_deleted_history_rollups_overlap_and_failed_titles_stay_unknown(self):
+        catalog = {'MediaContainer': {'size': 1, 'Directory': [{'type': 'movie', 'key': 1}]}}
+        movies = [dict(type='movie', ratingKey=i, Guid=[dict(id=f'tmdb://{i}')]) for i in (1, 2, 3)]
+        started = Barrier(3, timeout=3)
+
+        def history(settings, **kwargs):
+            if 'library' in kwargs:
+                return {None: (1, 1)}
+            started.wait()
+            if kwargs['item'] == '3':
+                raise ValueError('incomplete')
+            return {} if kwargs['item'] == '1' else {'2': (1, 1)}
+
+        with (patch.object(plex, '_get_json', return_value=catalog),
+              patch.object(plex, '_pages', return_value=movies),
+              patch.object(plex, 'history', side_effect=history)):
+            flags = plex.never_watched(PLEX.get, {'movie': {'1', '2', '3'}}, time.monotonic()+5)
+        self.assertEqual(flags, {('movie', '1'): True, ('movie', '2'): False})
+
+    def test_parallel_history_requires_consistent_pages_and_unique_events(self):
+        def api(settings, cmd, **params):
+            if cmd == 'get_server_identity':
+                return {'machine_identifier': 'server'}
+            start = params['start']
+            if start:
+                started.wait()
+            rows = [dict(media_type='movie', rating_key=str(i), row_id=i)
+                    for i in range(start + 1, min(start + 300, 630) + 1)]
+            count = 630
+            if start == 600:
+                if change == 'short':
+                    rows.pop()
+                elif change == 'repeat':
+                    rows[-1]['row_id'] = 1
+                elif change == 'total':
+                    count += 1
+            return dict(recordsFiltered=count, data=rows)
+
+        for change in ('valid', 'short', 'repeat', 'total'):
+            started = Barrier(2, timeout=3)
+            with self.subTest(change=change), patch.object(plex, 'tautulli_api', side_effect=api):
+                if change == 'valid':
+                    keys, _ = plex._tautulli_plays(CONNECTED.get, time.monotonic()+5)
+                    self.assertEqual(keys, set(map(str, range(1, 631))))
+                else:
+                    with self.assertRaises(ValueError):
+                        plex._tautulli_plays(CONNECTED.get, time.monotonic()+5)
 
     def test_mismatched_or_incomplete_secondary_history_cannot_establish_never(self):
         identity = {'machine_identifier': 'server'}

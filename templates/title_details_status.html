@@ -8,7 +8,7 @@
     {{ local_time(title_status.expires_at, label='Keep expires in ' ~ title_status.days ~ (' day' if title_status.days == 1 else ' days')) }}
   {%- else -%}Kept
   {%- endif -%}
-</strong></p>
+</strong>{% if title_status.watch_release %}. This Keep may end early if the person who kept it watches and the title no longer qualifies for Leaving.{% endif %}</p>
 {% endif %}
 {% if title_status.plex_played %}<p class="details-played">Last viewed in Plex: <strong>{{ local_time(title_status.plex_played, 'date') }}</strong></p>{% endif %}
 {% if title_status.played %}<p class="details-played">Last watch that counted: <strong>{{ local_time(title_status.played, 'date') }}</strong> · {{ title_status.viewer }}{% if title_status.threshold %} · At least {{ title_status.threshold }}% watched{% endif %}</p>{% endif %}

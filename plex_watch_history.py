@@ -1,10 +1,12 @@
 """Read Plex metadata and aggregate history without retaining playback records."""
 import time
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlencode
 
 import requests
 
-from leaving_forecast import ForecastUnavailable, _get_json, _positive_identifier, tautulli_api
+from leaving_forecast import (ForecastUnavailable, PLEX_COUNTS, _get_json, _positive_identifier,
+                              fields, needs_tautulli, parse_date, tautulli_api)
 
 
 def _number(value, *, positive=False):
@@ -41,6 +43,9 @@ def _pages(settings, path, params, deadline, *, page_size=100):
                 (total is not None and count != total) or offset + size > count or
                 ('totalSize' not in container and size >= page_size)):
             raise ForecastUnavailable('Incomplete Plex response')
+        if path.startswith('/library/metadata/') and 'librarySectionID' in container:
+            for row in rows:
+                row.setdefault('librarySectionID', container['librarySectionID'])
         yield from rows
         total = count
         offset += size
@@ -147,6 +152,47 @@ def inputs(settings, plex_id, kind, fields, snapshot=None):
     return values
 
 
+# Shared bounds across simultaneous filter jobs. Never submit work back to the
+# parent filter pool, which can already be busy serving both watch filters.
+_plex_reads = ThreadPoolExecutor(max_workers=4, thread_name_prefix='watch-plex')
+_tautulli_reads = ThreadPoolExecutor(max_workers=2, thread_name_prefix='watch-tautulli')
+
+
+def _tautulli_pages(settings, deadline):
+    """Check the total first, then consume a bounded window in offset order."""
+    def fetch(start):
+        if time.monotonic() >= deadline:
+            raise ForecastUnavailable('Tautulli history timeout')
+        data = tautulli_api(settings, 'get_history', start=start, length=300, grouping=0,
+                            include_activity=0)
+        if not isinstance(data, dict) or not isinstance(data.get('data'), list):
+            raise ForecastUnavailable('Missing Tautulli history')
+        return _number(data.get('recordsFiltered')), data['data']
+
+    total, first = fetch(0)
+    if total > 300000 or len(first) > min(total, 300) or (total and not first):
+        raise ForecastUnavailable('Incomplete Tautulli history')
+    yield first
+    if len(first) == total:
+        return
+    # A server returning fewer rows than requested may cap page lengths.
+    # Keep advancing by the actual number returned on those servers.
+    if len(first) < 300:
+        start = len(first)
+        while start < total:
+            count, rows = fetch(start)
+            if count != total or not 0 < len(rows) <= min(300, total - start):
+                raise ForecastUnavailable('Incomplete Tautulli history')
+            yield rows
+            start += len(rows)
+        return
+    offsets = range(300, total, 300)
+    for offset, (count, rows) in zip(offsets, _tautulli_reads.map(fetch, offsets, buffersize=2)):
+        if count != total or len(rows) != min(300, total - offset):
+            raise ForecastUnavailable('Incomplete Tautulli history')
+        yield rows
+
+
 def _tautulli_plays(settings, deadline):
     """Collect playback identifiers only. Even an unfinished play rules out 'never'."""
     keys, guids = set(), set()
@@ -159,18 +205,8 @@ def _tautulli_plays(settings, deadline):
 
     # Read across users and libraries, including plays predating a re-import.
     # Ungrouped history has one unique row ID per event.
-    seen, total = set(), None
-    while len(seen) < 300000 and time.monotonic() < deadline:
-        data = tautulli_api(settings, 'get_history', start=len(seen), length=300, grouping=0,
-                            include_activity=0)
-        if not isinstance(data, dict) or not isinstance(data.get('data'), list):
-            raise ForecastUnavailable('Missing Tautulli history')
-        count = _number(data.get('recordsFiltered'))
-        rows = data['data']
-        if ((total is not None and count != total) or len(rows) > 300 or
-                len(seen) + len(rows) > count or (not rows and len(seen) != count)):
-            raise ForecastUnavailable('Incomplete Tautulli history')
-        total = count
+    seen = set()
+    for rows in _tautulli_pages(settings, deadline):
         for row in rows:
             if not isinstance(row, dict) or not row.get('media_type'):
                 raise ForecastUnavailable('Invalid Tautulli history')
@@ -189,9 +225,7 @@ def _tautulli_plays(settings, deadline):
                 guids.add(guid)
             elif not key:
                 raise ForecastUnavailable('Unidentified Tautulli play')
-        if len(seen) == total:
-            return keys, guids
-    raise ForecastUnavailable('Incomplete Tautulli pagination')
+    return keys, guids
 
 
 def _episode_matches(settings, section, shows, guids, deadline):
@@ -239,22 +273,23 @@ def never_watched(settings, targets, deadline, *, show_ids=None):
             or _number(catalog.get('offset', 0))):
         raise ForecastUnavailable('Incomplete Plex library list')
 
-    played, guids = _tautulli_plays(settings, deadline)
-    check_episodes = any(guid.startswith('plex://episode/') for guid in guids)
-    result, seen_sections = {}, set()
+    libraries = {}
     for section in sections:
         if not isinstance(section, dict):
-            raise ForecastUnavailable('Invalid Plex library list')
+            raise ForecastUnavailable('Invalid Plex library')
         kind = section.get('type')
         if kind not in targets:
             continue
         key = _number(section.get('key'), positive=True)
-        if key in seen_sections:
+        if key in libraries:
             raise ForecastUnavailable('Repeated Plex library')
-        seen_sections.add(key)
+        libraries[key] = kind
+
+    def scan(key):
+        kind = libraries[key]
         show = kind == 'show'
         prefix = 'tvdb://' if show else 'tmdb://'
-        matches, seen, marked, counts = {}, set(), set(), {}
+        matches, seen, ambiguous = {}, set(), set()
         for row in _pages(settings, f'/library/sections/{key}/all',
                           {'type': 2 if show else 1, 'includeGuids': 1}, deadline):
             if row.get('type') != kind or str(row.get('librarySectionID', key)) != str(key):
@@ -275,41 +310,82 @@ def never_watched(settings, targets, deadline, *, show_ids=None):
             if len(ids) == 1:
                 provider = ids.pop()
                 if provider in targets[kind]:
-                    matches[plex_id] = (kind, provider)
-                    if plex_id in played or row.get('guid') in guids or _marked_played(row):
-                        marked.add(plex_id)
-                    elif show and check_episodes:
-                        counts[plex_id] = _number(row.get('leafCount', 0))
+                    matches[plex_id] = ((kind, provider), row.get('guid'), _marked_played(row),
+                                        row.get('leafCount', 0))
             elif len(ids) > 1:
-                for provider in ids.intersection(targets[kind]):
-                    result[kind, provider] = None
-        if not matches:
-            continue
-        try:
-            watched = history(settings, library=key, by_show=show, deadline=deadline, page_size=400)
-        except requests.RequestException:
-            for target in matches.values():
-                result[target] = None
-            continue
-        except ValueError:
-            # A library history that hit the pagination limit cannot prove no plays.
-            watched = {None: True}
-        candidates = {k: count for k, count in counts.items() if k not in watched}
-        episodes = _episode_matches(settings, key, candidates, guids, deadline)
-        for plex_id, target in matches.items():
-            unseen = plex_id not in marked and plex_id not in watched
-            if unseen and plex_id in candidates:
-                unseen = not episodes[plex_id] if plex_id in episodes else None
+                ambiguous.update((kind, provider) for provider in ids.intersection(targets[kind]))
+        watched = {}
+        if matches:
             try:
-                if unseen and None in watched:
-                    # A deleted item or missing parent requires a direct rollup.
-                    unseen = not history(settings, item=plex_id, deadline=deadline)
-            except (ValueError, requests.RequestException):
-                unseen = None
-            # A play on any copy wins. Otherwise one incomplete copy rules out
-            # a positive "never watched" match even if another has zero plays.
-            if target not in result or unseen is False or result[target] is True:
-                result[target] = unseen
+                watched = history(settings, library=key, by_show=show, deadline=deadline, page_size=400)
+            except requests.RequestException:
+                watched = None
+            except ValueError:
+                # A failed rollup cannot establish absence. Verify each candidate directly.
+                watched = {None: True}
+        return key, matches, ambiguous, watched
+
+    # Start Plex while Tautulli is paging through its own history. Do not
+    # cache playback or share a result between accounts or filter selections.
+    scans = _plex_reads.map(scan, libraries, buffersize=4)
+    played, guids = _tautulli_plays(settings, deadline)
+    check_episodes = any(guid.startswith('plex://episode/') for guid in guids)
+    result, direct, episode_checks = {}, [], []
+
+    def record(target, flag):
+        # A play on any copy wins. An incomplete copy blocks a positive match.
+        if target not in result or flag is False or result[target] is True:
+            result[target] = flag
+
+    for key, matches, ambiguous, watched in scans:
+        for target in ambiguous:
+            record(target, None)
+        candidates = {}
+        for plex_id, (target, guid, marked, count) in matches.items():
+            if watched is None:
+                record(target, None)
+            elif marked or plex_id in played or guid in guids or plex_id in watched:
+                record(target, False)
+            else:
+                candidates[plex_id] = count
+        if not candidates:
+            continue
+        unresolved = None in watched
+        if libraries[key] == 'show' and check_episodes:
+            counts = {k: _number(v) for k, v in candidates.items()}
+            episode_checks.append((key, counts, matches, unresolved))
+        else:
+            for plex_id in candidates:
+                if unresolved:
+                    direct.append((plex_id, matches[plex_id][0]))
+                else:
+                    record(matches[plex_id][0], True)
+
+    def verify_episodes(task):
+        key, counts, matches, unresolved = task
+        episodes = _episode_matches(settings, key, counts, guids, deadline)
+        return [(k, matches[k][0], episodes.get(k), unresolved) for k in counts]
+
+    for batch in _plex_reads.map(verify_episodes, episode_checks, buffersize=4):
+        for plex_id, target, played_episode, unresolved in batch:
+            if played_episode is None:
+                record(target, None)
+            elif not played_episode and unresolved:
+                direct.append((plex_id, target))
+            else:
+                record(target, not played_episode)
+
+    def verify(item):
+        plex_id, target = item
+        try:
+            return target, not history(settings, item=plex_id, deadline=deadline)
+        except (ValueError, requests.RequestException):
+            return target, None
+
+    # Deleted items and missing parents are common in older libraries. Check
+    # only unresolved copies and keep the number of in-flight rollups bounded.
+    for target, flag in _plex_reads.map(verify, direct, buffersize=4):
+        record(target, flag)
     return {target: flag for target, flag in result.items() if flag is not None}
 
 
@@ -364,3 +440,180 @@ def browse_sizes(settings, keys, deadline):
         except (TypeError, AttributeError, ValueError, requests.RequestException):
             continue
     return result
+
+
+def personal_unwatched(settings, rows, deadline):
+    """Read Plex's own viewer state in batches, using only the viewer's credential.
+
+    A movie's zero viewCount is often omitted. Request only unplayed movies
+    explicitly. A partially watched show can still have unplayed episodes, so
+    require a positive episode inventory and an explicit zero viewedLeafCount.
+    """
+    base = settings('PLEX_SERVER_URL').rstrip('/')
+    token = settings('PLEX_ADMIN_TOKEN')
+    headers = {'Accept': 'application/json', 'X-Plex-Token': token}
+    if not base or not token:
+        raise ForecastUnavailable('Missing Plex viewer')
+    catalog = _get_json(base + '/library/sections', headers).get('MediaContainer') or {}
+    sections = catalog.get('Directory')
+    if (not isinstance(sections, list) or _number(catalog.get('size')) != len(sections)
+            or _number(catalog.get('totalSize', len(sections))) != len(sections)
+            or _number(catalog.get('offset', 0))):
+        raise ForecastUnavailable('Incomplete Plex libraries')
+
+    # Map only the already authorized inventory. A shared account may see
+    # different copies of the same title in different libraries.
+    wanted = {}
+    for key, (kind, external, allowed) in rows.items():
+        if kind in ('movie', 'show') and _positive_identifier(external) == external:
+            wanted.setdefault((kind, external), []).append((key, allowed))
+    libraries, sources = set(), []
+    for section in sections:
+        kind = section.get('type')
+        sid = str(_number(section.get('key'), positive=True))
+        if sid in libraries:
+            raise ForecastUnavailable('Repeated Plex section')
+        libraries.add(sid)
+        if not any(k == kind and any(scope is None or sid in scope for _, scope in entries)
+                   for (k, _), entries in wanted.items()):
+            continue
+        sources.append((sid, kind))
+
+    def scan(source):
+        sid, kind = source
+        seen, flags = set(), {}
+        params = {'type': 1 if kind == 'movie' else 2, 'includeGuids': 1, 'includeUserState': 1}
+        path = '/library/sections/' + sid + '/all'
+        movies = {}
+        for row in _pages(settings, path, params, deadline):
+            rid = str(_number(row.get('ratingKey'), positive=True))
+            if rid in seen or row.get('type') != kind or str(row.get('librarySectionID', sid)) != sid:
+                raise ForecastUnavailable('Unexpected Plex item')
+            seen.add(rid)
+            provider = 'tmdb://' if kind == 'movie' else 'tvdb://'
+            ids = {
+                g['id'][len(provider):] for g in row.get('Guid', [])
+                if isinstance(g, dict) and str(g.get('id')).startswith(provider)}
+            matches = [k for external in ids for k, scope in wanted.get((kind, external), ())
+                       if scope is None or sid in scope]
+            if not matches:
+                continue
+            if len(ids) != 1:
+                flag = None
+            elif _marked_played(row):
+                flag = False
+            elif kind == 'show':
+                flag = True if (_number(row.get('leafCount', 0)) and
+                                row.get('viewedLeafCount') is not None) else None
+            elif 'viewCount' in row:
+                flag = True
+            else:
+                movies[rid] = matches
+                continue
+            for key in matches:
+                if key not in flags or flag is False or flags[key] is True:
+                    flags[key] = flag
+        if movies:
+            # Keep missing evidence distinct from a known played title.
+            unwatched = set()
+            for row in _pages(settings, path, {**params, 'unwatched': 1}, deadline):
+                rid = str(_number(row.get('ratingKey'), positive=True))
+                if (row.get('type') != 'movie' or str(row.get('librarySectionID', sid)) != sid
+                        or rid not in seen or rid in unwatched or _number(row.get('viewCount', 0))):
+                    raise ForecastUnavailable('Unexpected Plex watch filter response')
+                unwatched.add(rid)
+            for rid, matches in movies.items():
+                for key in matches:
+                    if key not in flags or flags[key] is True:
+                        flags[key] = rid in unwatched
+        return seen, flags
+
+    seen, flags = set(), {}
+    for ids, values in _plex_reads.map(scan, sources, buffersize=4):
+        if not seen.isdisjoint(ids):
+            raise ForecastUnavailable('Repeated Plex item across libraries')
+        seen.update(ids)
+        for key, flag in values.items():
+            if key not in flags or flag is False or flags[key] is True:
+                flags[key] = flag
+    return {key: flag for key, flag in flags.items() if flag is not None}
+
+
+def _holder_plex_play(settings, key, show, account, cutoff, now, deadline):
+    params = {'metadataItemID': key, 'sort': 'viewedAt:desc'}
+    latest = None
+    for row in _pages(settings, '/status/sessions/history/all', params, deadline):
+        if str(row.get('accountID')) != account:
+            continue
+        if show:
+            parent = _positive_identifier(row.get('grandparentRatingKey'))
+            path = row.get('grandparentKey')
+            if path is not None and path != '/library/metadata/' + key:
+                continue
+            if (row.get('type') != 'episode' or not _positive_identifier(row.get('ratingKey')) or
+                    (parent is not None and parent != key) or (not parent and not path)):
+                continue
+        elif row.get('type') != 'movie' or str(row.get('ratingKey')) != key:
+            continue
+        stamp = parse_date(_number(row.get('viewedAt'), positive=True))
+        if cutoff < stamp <= now and (latest is None or stamp > latest):
+            latest = stamp
+    return latest
+
+
+def _holder_tautulli_play(settings, key, show, uid, override, cutoff, now, deadline):
+    identity = tautulli_api(settings, 'get_server_identity')
+    if not settings('PLEX_MACHINE_IDENTIFIER') or identity.get('machine_identifier') != settings('PLEX_MACHINE_IDENTIFIER'):
+        raise ForecastUnavailable('Tautulli server mismatch')
+    if override is not None and not 1 <= _number(override) <= 100:
+        raise ForecastUnavailable('Invalid Tautulli threshold')
+    scope = 'grandparent_rating_key' if show else 'rating_key'
+    seen, total, latest = set(), None, None
+    while len(seen) < 5000 and time.monotonic() < deadline:
+        data = tautulli_api(settings, 'get_history', start=len(seen), length=100, grouping=0,
+                            include_activity=0, **{scope: key})
+        rows, count = data.get('data'), _number(data.get('recordsFiltered'))
+        if (not isinstance(rows, list) or len(rows) > 100 or len(seen) + len(rows) > count or
+                (total is not None and count != total) or (not rows and count)):
+            break
+        total = count
+        for row in rows:
+            event = _number(row.get('row_id'), positive=True)
+            if event in seen or str(row.get(scope)) != key or row.get('media_type') != ('episode' if show else 'movie'):
+                raise ForecastUnavailable('Unexpected Tautulli history')
+            seen.add(event)
+            if str(row.get('user_id')) != uid:
+                continue
+            if override is None:
+                watched = str(row.get('watched_status')) == '1'
+            else:
+                watched = int(override) <= _number(row.get('percent_complete')) <= 100
+            if watched:
+                start = parse_date(_number(row.get('started'), positive=True))
+                end = parse_date(_number(row.get('stopped'), positive=True))
+                if cutoff < start < end <= now and (latest is None or end > latest):
+                    latest = end
+        if len(seen) == total:
+            return latest
+    raise ForecastUnavailable('Incomplete Tautulli history')
+
+
+def holder_playback(settings, group, key, uid, admin_id, cutoff, now, deadline):
+    """Return qualifying times for this decision only. Never persist playback."""
+    show = group['kind'] == 'tv'
+    items = list(_pages(settings, '/library/metadata/' + key, {}, deadline))
+    if (len(items) != 1 or str(items[0].get('ratingKey')) != key or
+            items[0].get('type') != ('show' if show else 'movie') or
+            str(items[0].get('librarySectionID')) != group['library_id']):
+        raise ForecastUnavailable('Plex title changed')
+    plays = {}
+    if fields(group) & (PLEX_COUNTS | {'plex_last'}):
+        # Plex Media Server reserves account 1 for its own administrator.
+        if uid == '1' and uid != admin_id:
+            raise ForecastUnavailable('Ambiguous Plex account')
+        plays['plex'] = _holder_plex_play(settings, key, show, '1' if uid == admin_id else uid,
+                                          cutoff, now, deadline)
+    if needs_tautulli(group):
+        plays['tautulli'] = _holder_tautulli_play(settings, key, show, uid, group['watch_override'],
+                                                 cutoff, now, deadline)
+    return items[0], plays if plays and all(plays.values()) else {}

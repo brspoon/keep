@@ -740,6 +740,8 @@ class ApiV1:
                                 db.execute('DELETE FROM notification_queue WHERE collection_id=? AND media_id=?', (cid, media_id))
                             db.execute('''INSERT INTO keep_schedules(collection_id,media_id,expires_at,extension_available_at)
                                 VALUES (?,?,?,?) ON CONFLICT(collection_id,media_id) DO UPDATE SET
+                                created_at=CASE WHEN keep_schedules.expires_at IS NULL
+                                    THEN CURRENT_TIMESTAMP ELSE keep_schedules.created_at END,
                                 expires_at=excluded.expires_at,extension_available_at=excluded.extension_available_at''',
                                        (str(cid), media_id, expires, available))
                             saved = db.execute('''SELECT s.*, a.user_id FROM keep_schedules s LEFT JOIN keep_attribution a

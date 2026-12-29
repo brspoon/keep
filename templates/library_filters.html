@@ -38,6 +38,7 @@
     </div>
     <div class="extras">
       {% if can_filter_requests %}<label><input type="checkbox" id="mine"><span>Requested by me<small>Only my Seerr requests</small></span></label>{% endif %}
+      {% if personal_watch %}<label><input type="checkbox" id="personal" autocomplete="off"><span>Not watched by me<small>Based on my Plex account</small></span></label>{% endif %}
       <label><input type="checkbox" id="unseen"><span>Never watched<small>No one on this server has watched it</small></span></label>
       <div id="filter-actions">
         {{ clear_filters('clear-desk') }}

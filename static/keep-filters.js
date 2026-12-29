@@ -15,21 +15,25 @@ window.KeepLibraryFilters = (applySearch) => {
   const checked = id => Boolean(get(id)?.checked);
   const value = id => get(id).value;
   const data = new Map();
-  const needed = key => key === 'unseen' ? checked('unseen') : resolutions.some(pressed);
+  const needed = key => key === 'resolution' ? resolutions.some(pressed) : checked(key);
   let invalid = false;
 
   async function load(key) {
     const entry = {pending: true, values: {}, controller: new AbortController()};
     data.set(key, entry);
     try {
-      const until = Date.now() + 180000;
-      while (Date.now() < until && data.get(key) === entry) {
+      const started = Date.now();
+      // Check fast watch lookups promptly, then back off for longer histories.
+      let interval = 100;
+      while (Date.now() - started < 180000 && data.get(key) === entry) {
         const response = await fetch('/api/library/filters/' + key,
           {cache:'no-store', signal:entry.controller.signal});
         if (!response.ok || response.redirected) throw new Error();
         const result = await response.json();
         if (result.state === 'pending') {
-          await new Promise(resolve => setTimeout(resolve, 1250));
+          const delay = key !== 'resolution' && Date.now() - started < 5000 ? interval : 1250;
+          await new Promise(resolve => setTimeout(resolve, delay));
+          interval = Math.min(interval + 150, 600);
           continue;
         }
         if (!['ready', 'partial'].includes(result.state) || !result.values) throw new Error();
@@ -46,7 +50,7 @@ window.KeepLibraryFilters = (applySearch) => {
         // If a notice changes the sheet height, keep the last checkbox in
         // view without pulling someone back down after they've scrolled away.
         const body = panel.querySelector('.filter-body');
-        const atEnd = !shade.hidden && checked('unseen') &&
+        const atEnd = !shade.hidden && (checked('unseen') || checked('personal')) &&
           body.scrollHeight - body.scrollTop - body.clientHeight < 44;
         applySearch();
         if (atEnd) body.scrollTop = body.scrollHeight;
@@ -56,10 +60,10 @@ window.KeepLibraryFilters = (applySearch) => {
 
   function metadata() {
     const notices = [], missing = [];
-    for (const [key, label] of [['unseen','watch history'], ['resolution','resolutions']]) {
+    for (const [key, label] of [['unseen','watch history'], ['personal','your Plex watch status'], ['resolution','resolutions']]) {
       const entry = data.get(key);
       if (!needed(key)) {
-        if (entry && (entry.pending || key === 'unseen')) {
+        if (entry && (entry.pending || key !== 'resolution')) {
           data.delete(key);
           entry.controller.abort();
         }
@@ -122,10 +126,10 @@ window.KeepLibraryFilters = (applySearch) => {
     invalid = sizeError || dateError;
     const status = states.slice(1).filter(pressed).map(b => b.value);
     const bins = resolutions.filter(pressed).map(b => b.value);
-    const mine = checked('mine'), unseen = checked('unseen');
+    const mine = checked('mine'), unseen = checked('unseen'), personal = checked('personal');
     metadata();
     if (invalid) return () => false;
-    if (!low && !high && !from && !to && !mine && !unseen && !status.length && !bins.length) return null;
+    if (!low && !high && !from && !to && !mine && !unseen && !personal && !status.length && !bins.length) return null;
     const min = Number(low) * 1024 ** 3, max = high ? Number(high) * 1024 ** 3 : Infinity;
     return row => {
       if ((low || high) && (!row.bytes || !(row.bytes >= min && row.bytes <= max))) return false;
@@ -135,6 +139,7 @@ window.KeepLibraryFilters = (applySearch) => {
       }
       if (status.length && (row.statusUnavailable || !status.includes(row.state || 'neither'))) return false;
       if (mine && row.requested !== 'true') return false;
+      if (personal && data.get('personal').values[row.mediaKey] !== true) return false;
       if (unseen && data.get('unseen').values[row.mediaKey] !== true) return false;
       return !bins.length || bins.some(bin => data.get('resolution').values[row.mediaKey]?.includes(bin));
     };
@@ -171,7 +176,7 @@ window.KeepLibraryFilters = (applySearch) => {
         get('added').selectedOptions[0].textContent;
       chips.push([text, () => { get('added').value = ''; }]);
     }
-    for (const [id,label] of [['mine','Requested by me'], ['unseen','Never watched']]) {
+    for (const [id,label] of [['mine','Requested by me'], ['personal','Not watched by me'], ['unseen','Never watched']]) {
       if (checked(id)) chips.push([label, () => { get(id).checked = false; }]);
     }
     toggle.querySelector('span').textContent = 'Filters' + (chips.length ? ' (' + chips.length + ')' : '');
