@@ -6059,6 +6059,11 @@ def jellyfin_title(source, item_id):
         return jellyfin_unavailable()
 
 
+def jellyfin_management_services():
+    return {name: connection_settings.connection_fingerprint(name, connection_value)
+            for name in ('radarr', 'sonarr') if connection_settings.configured(name, connection_value)}
+
+
 def jellyfin_admin(connection, verified, owner, general):
     section = 'general' if general else 'users'
     duration_form = general and request.method == 'POST' and 'action' not in request.form
@@ -6071,6 +6076,16 @@ def jellyfin_admin(connection, verified, owner, general):
                 directory = jellyfin_users.sync(db, connection, APP_VERSION, verified=verified)
             except JellyfinVerificationError as exc:
                 return str(exc), 409
+        services = {} if general else jellyfin_management_services()
+        folders = {}
+        if services and directory['fresh'] and any(
+                row[0] in services for row in db.execute('SELECT DISTINCT service FROM media_libraries')):
+            try:
+                client = JellyfinClient(connection['url'], APP_VERSION, connection['device'])
+                folders = client.management_sections(verified)
+            except JellyfinVerificationError:
+                # Optional management cannot prevent other user edits or directory sync.
+                folders = {}
         if not directory['fresh']:
             message = 'Keep couldn’t verify Jellyfin users. Library access is paused until the next successful sync.'
             status = 503
@@ -6086,7 +6101,8 @@ def jellyfin_admin(connection, verified, owner, general):
                         description = save_keep_duration(db, request.form)
                         link, message = None, 'Keep duration saved.'
                     else:
-                        link, message = edit_jellyfin_users(db, owner, directory, general)
+                        policy = jellyfin_users.management_policy(db, services, folders) if not general else None
+                        link, message = edit_jellyfin_users(db, owner, directory, general, policy)
             except sqlite3.IntegrityError:
                 message, status = 'That email address is already in use.', 400
             except ValueError as exc:
@@ -6116,15 +6132,18 @@ def jellyfin_admin(connection, verified, owner, general):
                                    notice=message if status == 200 else '', error=message if status != 200 else ''), status
         profiles = db.execute("""SELECT plex_id, auth_type, status, plex_username, full_name, display_name,
             email, last_seen_at, invite_expires_at, password_hash != '' AS password_hash,
-            session_version, can_remove_any, can_keep_indefinitely, local_sections
+            session_version, can_remove_any, can_keep_indefinitely, can_delete_media, can_delete_any, local_sections
             FROM user_profiles WHERE auth_type IN ('jellyfin','local')
             ORDER BY plex_id=? DESC, lower(coalesce(nullif(full_name,''),nullif(display_name,''),plex_username))""",
                               (owner,))
-        accounts = [jellyfin_editor(profile, directory, owner) for profile in profiles]
+        policy = jellyfin_users.management_policy(db, services, folders)
+        accounts = [jellyfin_editor(db, profile, directory, owner, policy) for profile in profiles]
     sections = {k: dict(library_key=k, name=v['name'], service='Jellyfin')
                 for k, v in directory['libraries'].items()} if directory['fresh'] else {}
     return render_admin_list(section='users', section_title='Users', owner_plex_id=owner,
-        admin_active_path='/settings/users', users=accounts, policy=dict(sections=sections),
+        admin_active_path='/settings/users', users=accounts, policy=dict(sections=sections, services=services),
+        checked_label=relative_timestamp(datetime.fromtimestamp(directory['verified'], timezone.utc).isoformat())
+                      if directory['fresh'] else '',
         directory=directory, revision=jellyfin_users.revision(directory),
         notice=message if status == 200 else '', settings_error=message if status != 200 else '',
         email_delivery_enabled=email_enabled(), csrf_token=get_csrf_token()), status
@@ -6136,19 +6155,28 @@ def library_count_label(count):
     return '1 library' if count == 1 else f'{count} libraries'
 
 
-def jellyfin_editor(profile, directory, owner):
+def jellyfin_editor(db, profile, directory, owner, policy):
     account = jellyfin_users.view(profile, directory, owner)
+    management = jellyfin_users.management_state(db, profile, account, policy)
     user = dict(profile)
     invite = invite_expiry_label(profile['invite_expires_at'])
     count = len(account['effective']) if directory['fresh'] else None
-    user.update(is_owner=account['owner'], version=jellyfin_users.revision(directory, account),
+    user.update(is_owner=account['owner'], version=jellyfin_users.revision(directory, account, management),
                 library_label=library_count_label(count),
                 filter_status='disabled' if account['state'] == 'disabled' else profile['status'],
-                follow=account['follow'], allowed=account['allowed'], library_grants=account['selected'],
+                library_grants=account['selected'], management_libraries=[],
                 last_seen_label=relative_timestamp(profile['last_seen_at']) if profile['last_seen_at'] else 'Never signed in',
                 invite_label=invite, expired=profile['status']=='pending' and invite=='Setup link expired',
                 access_label=profile['status'].title(), access_tone='on' if profile['status']=='active' else 'off',
                 editable=account['state']=='active' and directory['fresh'])
+    if management:
+        user['management_libraries'] = management['libraries']
+        automatic = management['mode'] == 'auto' and bool(management['mapped'])
+        user['library_auto'] = automatic
+        user['library_grants'] = set(management['grants']).intersection(management['mapped'])
+        if automatic and not (management['grants'] or management['manage'] or management['any_title']):
+            user['library_grants'] = set(management['mapped'])
+            user['can_delete_media'] = True
     if account['state'] != 'active' and not account['owner'] and profile['status'] != 'disabled':
         user['access_tone'] = 'warn'
         user['access_label'] = {'missing':'No Jellyfin access', 'disabled':'Disabled in Jellyfin',
@@ -6158,7 +6186,7 @@ def jellyfin_editor(profile, directory, owner):
     return user
 
 
-def edit_jellyfin_users(db, owner, directory, general):
+def edit_jellyfin_users(db, owner, directory, general, policy):
     form = request.form
     action = form.get('action')
     if request.endpoint == 'sync_jellyfin_users':
@@ -6196,7 +6224,8 @@ def edit_jellyfin_users(db, owner, directory, general):
     if not profile or (uid == owner and action != 'save'):
         raise ValueError('Choose a member account.')
     account = jellyfin_users.view(profile, directory, owner)
-    if action != 'invite' and form.get('editor_version') != jellyfin_users.revision(directory, account):
+    management = jellyfin_users.management_state(db, profile, account, policy)
+    if action != 'invite' and form.get('editor_version') != jellyfin_users.revision(directory, account, management):
         raise ValueError('Access changed. Review the latest selections and try again.')
     if action in ('save', 'invite'):
         full = ' '.join(form.get('full_name', profile['full_name']).split())
@@ -6204,7 +6233,7 @@ def edit_jellyfin_users(db, owner, directory, general):
         if len(full) > 120 or len(display) > 60 or (action == 'invite' and not display):
             raise ValueError('Enter a valid name and display name.')
         if not account['owner']:
-            jellyfin_users.save(db, directory, account, form)
+            jellyfin_users.save(db, directory, account, form, management)
         db.execute('UPDATE user_profiles SET full_name=?, display_name=? WHERE plex_id=?', (full, display, uid))
         return uid if action == 'invite' else None, 'Permissions saved.'
     if action in ('enable', 'disable'):
@@ -7663,10 +7692,9 @@ def render_admin_list(**context):
             {% set converting = can_convert and converting_user == user.plex_id %}
             {% if can_convert %}<div data-plex-editor{% if converting %} hidden{% endif %}>{% endif %}
             <div class="account-meta">
-                {% if user.auth_type == "jellyfin" %}<span>Jellyfin username: {{ user.plex_username }}</span>
-                <span>Jellyfin access checked: {{ local_time(directory.verified) if directory.fresh else 'Unavailable' }}</span>{% endif %}
-                {% if user.auth_type == "plex" and user.plex_username %}<span>Plex username: {{ user.plex_username }}</span>{% endif %}
+                {% if user.auth_type in ("plex", "jellyfin") and user.plex_username %}<span>{{ user.auth_type|capitalize }} username: {{ user.plex_username }}</span>{% endif %}
                 <span>Last sign-in: {{ local_time(user.last_seen_at, label=user.last_seen_label) }}</span>
+                {% if user.auth_type == "jellyfin" %}<span>Jellyfin access checked: {{ local_time(directory.verified, label=checked_label) if directory.fresh else 'Unavailable' }}</span>{% endif %}
                 {% if user.auth_type == "plex" %}<span>Plex access checked: {{ local_time(user.plex_checked_at, label=user.plex_checked_label) }}</span>{% endif %}
                 {% if user.auth_type == "local" and user.status == "pending" %}<span>{{ local_time(user.invite_expires_at, label=user.invite_label) }}</span>{% endif %}
             </div>

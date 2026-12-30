@@ -244,12 +244,18 @@ def collect(connection, read, user_ids):
 
 
 def automatic_mappings(sections, libraries, *, ambiguous=None):
-    """Map only a unique section covering a whole Arr root, never a partial root."""
+    _require(isinstance(sections, dict) and len(sections) <= MAX_SECTIONS)
+    for key in sections:
+        _number(key)
+    return match_library_paths(sections, libraries, ambiguous=ambiguous)
+
+
+def match_library_paths(sections, libraries, *, ambiguous=None):
+    """Map a whole manager root to one verified library of the same media type."""
     _require(isinstance(sections, dict) and len(sections) <= MAX_SECTIONS
              and isinstance(libraries, (list, tuple)) and len(libraries) <= MAX_SECTIONS)
     locations = []
     for key, section in sections.items():
-        _number(key)
         _require(isinstance(section, dict) and section.get('key') == key
                  and section.get('kind') in ('movie', 'show')
                  and isinstance(section.get('locations'), list) and 0 < len(section['locations']) <= MAX_LOCATIONS)
@@ -270,7 +276,7 @@ def automatic_mappings(sections, libraries, *, ambiguous=None):
         covering = {section_key for section_key, section_kind, path in locations
                     if section_kind == kind and _contains(path, root)}
         if len(covering) == 1 and overlapping == covering:
-            result[key] = sorted(covering, key=int)
+            result[key] = list(covering)
         elif ambiguous is not None and len(overlapping) > 1:
             ambiguous.add(key)
     return result

@@ -27,14 +27,16 @@
 <p class="review-note">Keep couldn’t verify library access. Review account restrictions in Jellyfin and sync again.</p>
 {% else %}
 <fieldset class="permissions"><legend>Permissions</legend>
-{% if jellyfin and not user.is_owner and user.auth_type == 'jellyfin' %}
-<label class="permission"><input type="checkbox" name="follow" value="1" data-follow-jellyfin {% if user.follow %}checked{% endif %}>
-    <span>Follow Jellyfin library access<small>Uses verified shared Jellyfin libraries. Turn off to choose access manually.</small></span></label>
-{% endif %}
-{% if user.plex_library_auto %}
-<input type="hidden" name="plex_library_state" value="{{ user.plex_library_state }}">
-<label class="permission"><input type="checkbox" name="follow_plex_libraries" value="1" checked data-plex-auto-libraries>
-    <span>Follow Plex library access<small>Uses verified shared Plex libraries. Turn off to choose access manually.</small></span></label>
+{% set local = user.auth_type == 'local' %}
+{% set automatic = user.library_auto if jellyfin else user.plex_library_auto %}
+{% set management = policy.services if not (jellyfin and local) else [] %}
+{% if jellyfin and not local %}{% set libraries = user.management_libraries %}{% endif %}
+{% set unavailable = jellyfin and not local and not libraries %}
+{% if automatic %}
+{% if not jellyfin %}<input type="hidden" name="plex_library_state" value="{{ user.plex_library_state }}">{% endif %}
+{% set provider = 'Jellyfin' if jellyfin else 'Plex' %}
+<label class="permission"><input type="checkbox" name="follow_{{ provider|lower }}_libraries" value="1" checked data-plex-auto-libraries>
+    <span>Follow {{ provider }} library access<small>Uses verified shared {{ provider }} libraries. Turn off to choose access manually.</small></span></label>
 {% endif %}
 <label class="permission"><input type="checkbox" name="can_keep_indefinitely" value="1"
     {% if user.is_owner or user.can_keep_indefinitely %}checked{% endif %}
@@ -44,51 +46,40 @@
     {% if user.plex_id == owner_plex_id or user.can_remove_any %}checked{% endif %}
     {% if user.plex_id == owner_plex_id %}disabled{% endif %}>
     <span>Can manage anyone’s keeps<small>{% if user.plex_id == owner_plex_id %}Owner permission is permanent{% else %}Includes changing duration and removing the keep{% endif %}</small></span></label>
-{% if policy.services %}
+{% if management %}
 <label class="permission"><input type="checkbox" name="can_delete_media" value="1" data-library-permission-toggle data-plex-manual-permission
     {% if user.is_owner or user.can_delete_media %}checked{% endif %}
-    {% if user.is_owner or user.plex_library_auto %}disabled{% endif %}>
+    {% if user.is_owner or automatic or unavailable %}disabled{% endif %}>
     <span>Manage Library access<small>{% if user.is_owner %}Owner permission is permanent{% else %}View and delete movies and TV seasons requested only by this user in the selected libraries. Kept titles stay protected.{% endif %}</small></span></label>
 <label class="permission"><input type="checkbox" name="can_delete_any" value="1" data-plex-manual-permission
     {% if user.is_owner or user.can_delete_any %}checked{% endif %}
-    {% if user.is_owner or user.plex_library_auto or not user.can_delete_media %}disabled{% endif %}>
+    {% if user.is_owner or automatic or unavailable or not user.can_delete_media %}disabled{% endif %}>
     <span>Delete any title<small>{% if user.is_owner %}Owner permission is permanent{% else %}Also allow other users’ requests, shared and unknown requests, and whole series in the selected libraries.{% endif %}</small></span></label>
 {% if user.auth_type == 'local' %}
 <span data-requester-warning hidden>{{ 'Link a Seerr account or enable Delete any title to grant Manage Library access.' if policy.seerr else 'Enable Delete any title to grant Manage Library access without Seerr.' }}</span>
 {% endif %}
 {% endif %}
-{% set local = user.auth_type == 'local' %}
-{% if jellyfin and not local and not user.is_owner %}
-</fieldset>
-<fieldset class="permissions library-visibility" data-jellyfin-libraries>
-    <legend>Library visibility</legend>
-    {% for key in user.allowed %}
-    <label class="permission library-permission">
-        <input type="checkbox" name="library_key" value="{{ key }}"{% if user.follow or key in user.library_grants %} checked{% endif %}{% if user.follow %} disabled{% endif %}>
-        <span>{{ policy.sections[key].name }}</span>
-    </label>
-    {% else %}<p class="help">No movie or TV libraries are shared with this account.</p>{% endfor %}
-{% elif local %}
+{% if local %}
 {% set libraries = policy.sections.values()|list %}
 </fieldset>
 <fieldset class="permissions library-visibility" data-local-libraries data-library-permissions {% if problem == 'libraries' %}data-server-invalid{% endif %}>
     <legend>Library visibility</legend>
     {% if libraries %}
-    <p class="help">Select at least one library for this user to see in Leaving and Kept. {% if policy.services %}Manage Library is limited to selected libraries with a verified mapping.{% endif %}</p>
+    <p class="help">Select at least one library for this user to see in Leaving and Kept. {% if management %}Manage Library is limited to selected libraries with a verified mapping.{% endif %}</p>
     {% endif %}
-{% elif libraries and policy.services %}
+{% elif libraries and management %}
 <div class="library-permissions" data-library-permissions aria-label="Selected libraries">
 {% endif %}
-{% if libraries and (local or policy.services) %}
+{% if libraries and (local or management) %}
     {% for library in libraries %}<label class="permission library-permission"><input type="checkbox" name="library_key" value="{{ library.library_key }}" {% if local and library.managed %}data-managed{% endif %}
         {% if user.is_owner or library.library_key in user.library_grants %}checked{% endif %}
-        {% if user.is_owner or user.plex_library_auto or (user.auth_type == "plex" and not user.can_delete_media) %}disabled{% endif %}>
+        {% if user.is_owner or automatic or unavailable or (not local and not user.can_delete_media) %}disabled{% endif %}>
         <span>{{ library.name }}{% if not local %}<small>{{ library.service|title }}</small>{% elif library.name|lower != library.service|lower %}<small>{{ library.service }}</small>{% endif %}</span></label>{% endfor %}
     {% if not local %}</div>{% endif %}
 {% elif local %}
     <p class="help">No verified libraries are available. Sync {{ 'Jellyfin' if jellyfin else 'Plex' }} users before saving.</p>
-{% elif policy.services %}
-    <p class="help details-status">Test {{ policy.services|sort|map('capitalize')|join(' and ') }} in Connections to discover libraries.</p>
+{% elif management %}
+    <p class="help details-status">Test {{ management|sort|map('capitalize')|join(' and ') }} in Connections to discover libraries.</p>
 {% endif %}
 {% if creating and email_delivery_enabled and libraries and not jellyfin %}
     <label class="permission draft-email"><input type="checkbox" name="add_recipient" value="1" {% if not user.library_grants %}disabled{% elif user.add_recipient %}checked{% endif %}>

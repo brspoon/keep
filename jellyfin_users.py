@@ -4,6 +4,7 @@ import json
 import time
 from datetime import datetime, timedelta, timezone
 
+import plex_library_access
 import plex_user_defaults
 from service_discovery import JellyfinClient, JellyfinVerificationError, jellyfin_folders
 
@@ -137,7 +138,38 @@ def view(profile, directory, owner):
                 remove=bool(profile['can_remove_any']), version=profile['session_version'])
 
 
-def revision(directory, account=None):
+def management_policy(db, services, sections):
+    """Use verified paths for management, never a display name or a browsing grant alone."""
+    if not services:
+        return dict(services={}, roots=[], matches={})
+    roots = [dict(row) for row in db.execute(
+        'SELECT library_key, service, name, path FROM media_libraries ORDER BY name COLLATE NOCASE, library_key')
+        if row['service'] in services]
+    try:
+        matches = plex_library_access.match_library_paths(sections, roots) if roots and sections else {}
+    except (ValueError, TypeError):
+        matches = {}
+    return dict(services=services, roots=roots, matches={k: ids[0] for k, ids in matches.items()})
+
+
+def management_state(db, profile, account, policy):
+    if account['local'] or not policy['services']:
+        return None
+    available = set(account['allowed']) if account['follow'] else account['selected']
+    mapped = {key: folder for key, folder in policy['matches'].items() if folder in available}
+    roots = [root for root in policy['roots'] if root['library_key'] in mapped]
+    if account['owner']:
+        return dict(libraries=roots, mapped=mapped, mode='owner', grants=sorted(mapped),
+                    manage=True, any_title=True)
+    uid = account['uid']
+    mode = plex_user_defaults.user_modes(db, uid)['library']
+    grants = [row[0] for row in db.execute(
+        'SELECT library_key FROM user_library_permissions WHERE user_id=? ORDER BY library_key', (uid,))]
+    return dict(mode=mode, libraries=roots, mapped=mapped, services=policy['services'],
+                grants=grants, manage=bool(profile['can_delete_media']), any_title=bool(profile['can_delete_any']))
+
+
+def revision(directory, account=None, management=None):
     # Ignore unchanged periodic refreshes, detect changed policy or a concurrent editor.
     fields = [directory['server'], directory['libraries']]
     if account:
@@ -146,22 +178,46 @@ def revision(directory, account=None):
                        account['indefinite'], account['remove'], account['display'], account['full_name']])
     else:
         fields.append(directory['defaults'])
+    if management is not None:
+        fields.append(management)
     return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()
 
 
-def save(db, directory, account, form):
+def save(db, directory, account, form, management=None):
     """Called only in the owner's transaction after a fresh directory read."""
     selected = set(form.getlist('library_key'))
-    follow = not account['local'] and form.get('follow') == '1'
-    if (account['owner'] or account['state'] != 'active' or not directory['fresh']
-            or form.getlist('follow') not in ([], ['1'])
-            or not selected.issubset(account['allowed'])
-            or (account['local'] and not selected)):
+    if account['owner'] or account['state'] != 'active' or not directory['fresh'] or 'follow' in form:
         raise ValueError('Select only libraries available to this account.')
-    db.execute("""UPDATE user_profiles SET local_sections=?, can_keep_indefinitely=?,
-                  can_remove_any=? WHERE plex_id=?""",
-               (None if follow else json.dumps(sorted(selected)), form.get('can_keep_indefinitely') == '1',
-                form.get('can_remove_any') == '1', account['uid']))
+    flags = ('follow_jellyfin_libraries', 'can_delete_media', 'can_delete_any')
+    if any(form.getlist(k) not in ([], ['1']) for k in flags):
+        raise ValueError('Choose valid library permissions.')
+    uid = account['uid']
+    if account['local']:
+        if not selected or not selected.issubset(account['allowed']) or any(k in form for k in flags):
+            raise ValueError('Select only libraries available to this account.')
+        db.execute('UPDATE user_profiles SET local_sections=? WHERE plex_id=?',
+                   (json.dumps(sorted(selected)), uid))
+    elif not management or not management['mapped']:
+        if selected or any(k in form for k in flags):
+            raise ValueError('No verified management libraries are available.')
+    elif 'follow_jellyfin_libraries' in form:
+        if management['mode'] != 'auto' or selected or any(k in form for k in flags[1:]):
+            raise ValueError('Review automatic library permissions and try again.')
+    else:
+        # Browsing always follows the verified server shares, subject to any
+        # existing narrower beta restriction. Only manager roots are editable.
+        manage = 'can_delete_media' in form
+        any_title = 'can_delete_any' in form
+        if not selected.issubset(management['mapped']) or (not manage and (selected or any_title)):
+            raise ValueError('Select only verified management libraries for this user.')
+        plex_user_defaults.manual_library_override(db, uid)
+        db.execute('UPDATE user_profiles SET can_delete_media=?, can_delete_any=? WHERE plex_id=?',
+                   (manage, any_title, uid))
+        db.execute('DELETE FROM user_library_permissions WHERE user_id=?', (uid,))
+        db.executemany('INSERT INTO user_library_permissions(user_id, library_key) VALUES (?, ?)',
+                       ((uid, key) for key in sorted(selected)))
+    db.execute("""UPDATE user_profiles SET can_keep_indefinitely=?, can_remove_any=? WHERE plex_id=?""",
+               (form.get('can_keep_indefinitely') == '1', form.get('can_remove_any') == '1', uid))
 
 
 def holder_access(db, connection, uid, library):

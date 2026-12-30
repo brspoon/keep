@@ -130,6 +130,104 @@ class DirectoryTests(unittest.TestCase):
                           row['theme_mode'], row['status']), ('user@example.test', '[]', 'My choice', 1, 'dark', 'disabled'))
         self.assertEqual(self.auth()[1].status_code, 403)
 
+    def card(self, page):
+        cards = re.findall(r'<article class="user-card".*?</article>', page.text, re.S)
+        return next(card for card in cards if f'data-save-key="user-{UID}"' in card)
+
+    def managers(self, *, automatic=True):
+        self.enterContext(patch.dict(keep.os.environ,
+            RADARR_URL='http://radarr.test', RADARR_API_KEY='sample',
+            SONARR_URL='http://sonarr.test', SONARR_API_KEY='sample'))
+        self.t.responses['/Library/VirtualFolders'] = [
+            dict(ItemId=MOVIES, CollectionType='movies', Locations=['/media/movies']),
+            dict(ItemId=SHOWS, CollectionType='tvshows', Locations=['/media/shows'])]
+        self.sql("""INSERT INTO media_libraries(library_key,service,external_id,name,path)
+                    VALUES ('radarr:1','radarr','1','Movies','/media/movies'),
+                           ('sonarr:2','sonarr','2','Shows','/media/shows')""")
+        if not automatic:
+            with closing(keep.attribution_db()) as db, db:
+                keep.plex_user_defaults.save_settings(db, True, False)
+        self.worker()
+
+    def member_form(self, **changes):
+        page = self.owner.get('/settings/users')
+        card = self.card(page)
+        return dict(action='save', uid=UID, csrf_token=self.t.field(page, 'csrf_token'),
+                    editor_version=re.search(r'name="editor_version" value="([^"]+)"', card)[1], **changes)
+
+    def test_manager_settings_are_independent_of_jellyfin_browsing(self):
+        self.member['Policy']['EnableAllFolders'] = True
+        self.managers(automatic=False)
+        card = self.card(self.owner.get('/settings/users'))
+        for text in ('Manage Library access', 'Delete any title', '<small>Radarr</small>', '<small>Sonarr</small>'):
+            self.assertIn(text, card)
+        self.assertNotIn('Follow Jellyfin library access', card)
+        self.assertNotIn('Library visibility', card)
+        form = self.member_form(can_delete_media='1', library_key='radarr:1', display_name='Avery M')
+        self.assertEqual(self.submit(form).status_code, 302)
+        self.assertEqual(self.submit(form).status_code, 400)
+        self.assertEqual(self.profile()['can_delete_media'], 1)
+        self.assertEqual(self.profile()['can_delete_any'], 0)
+        self.assertIsNone(self.profile()['local_sections'])
+        self.assertEqual(set(users.view(self.profile(), self.read(), OWNER)['effective']), {MOVIES, SHOWS})
+        card = self.card(self.owner.get('/settings/users'))
+        self.assertRegex(card, r'value="radarr:1"[^>]*checked')
+        self.assertNotRegex(card, r'value="sonarr:2"[^>]*checked')
+        self.assertEqual(self.submit(self.member_form(can_delete_media='1', can_delete_any='1',
+                                                     library_key='sonarr:2')).status_code, 302)
+        self.assertEqual(self.profile()['can_delete_any'], 1)
+        self.assertEqual(self.submit(self.member_form()).status_code, 302)
+        self.assertEqual(self.profile()['can_delete_any'], 0)
+        self.assertEqual(self.profile()['can_delete_media'], 0)
+        self.assertTrue(users.view(self.profile(), self.read(), OWNER)['follow'])
+
+    def test_automatic_manager_access_respects_verified_shares_and_manual_opt_out(self):
+        self.managers()
+        card = self.card(self.owner.get('/settings/users'))
+        self.assertIn('Follow Jellyfin library access', card)
+        self.assertRegex(card, r'name="can_delete_media"[^>]*checked[^>]*disabled')
+        self.assertRegex(card, r'value="radarr:1"[^>]*checked[^>]*disabled')
+        self.assertNotIn('sonarr:2', card)
+        change = self.member_form(follow_jellyfin_libraries='1', display_name='Avery M')
+        self.assertEqual(self.submit(dict(change, can_delete_any='1')).status_code, 400)
+        self.assertEqual(self.submit(change).status_code, 302)
+        self.assertEqual(self.modes(UID)['library'], 'auto')
+        self.assertEqual(self.profile()['can_delete_media'], 0)
+        self.assertIsNone(self.profile()['local_sections'])
+        self.assertEqual(self.submit(self.member_form(can_delete_media='1', library_key='sonarr:2')).status_code, 400)
+        previous = self.member_form(can_delete_media='1', library_key='radarr:1')
+        self.member['Policy']['EnabledFolders'] = [SHOWS]
+        self.assertEqual(self.submit(previous).status_code, 400)
+        card = self.card(self.owner.get('/settings/users'))
+        self.assertNotIn('radarr:1', card)
+        self.assertRegex(card, r'value="sonarr:2"[^>]*checked')
+        self.assertEqual(self.submit(self.member_form()).status_code, 302)
+        self.worker()
+        self.assertEqual(self.modes(UID)['library'], 'manual')
+        self.assertNotIn('Follow Jellyfin library access', self.card(self.owner.get('/settings/users')))
+        self.assertEqual(users.view(self.profile(), self.read(), OWNER)['effective'], [SHOWS])
+
+    def test_unknown_manager_mapping_never_widens_or_erases_permissions(self):
+        self.managers(automatic=False)
+        self.assertEqual(self.submit(self.member_form(can_delete_media='1', library_key='radarr:1')).status_code, 302)
+        before = self.member_form(display_name='Outdated')
+        folders = self.t.responses['/Library/VirtualFolders']
+        for unavailable in (requests.Timeout(), [], folders + [dict(ItemId='4'*32, CollectionType='movies',
+                                                                     Locations=['/media/movies/shared'])]):
+            self.t.responses['/Library/VirtualFolders'] = unavailable
+            self.assertEqual(self.submit(before).status_code, 400)
+            page = self.owner.get('/settings/users')
+            self.assertEqual(page.status_code, 200)
+            self.assertNotIn('radarr:1', self.card(page))
+            self.assertEqual(self.submit(self.member_form(library_key='radarr:1', can_delete_media='1')).status_code, 400)
+            self.assertEqual(self.submit(self.member_form(display_name='New')).status_code, 302)
+            self.assertEqual(self.profile()['can_delete_media'], 1)
+            self.assertTrue(self.read()['fresh'])
+        self.t.responses['/Library/VirtualFolders'] = folders
+        self.assertRegex(self.card(self.owner.get('/settings/users')), r'value="radarr:1"[^>]*checked')
+        self.assertEqual(self.profile()['display_name'], 'New')
+        self.assertIsNone(self.profile()['local_sections'])
+
     def test_shared_admin_controls_and_keep_duration(self):
         page = self.owner.get('/settings/users')
         self.assertNotIn('Access checked every 10 minutes.', page.text)
@@ -137,8 +235,17 @@ class DirectoryTests(unittest.TestCase):
         for control in ('class="app-header"', 'class="admin-toolbar" data-users', 'class="user-card"',
                         'data-phone-picker',
                         'data-user-toggle', 'data-save-key="user-' + UID + '"', 'id="local-draft"',
-                        'data-follow-jellyfin', 'id="unsaved-dialog"'):
+                        'id="unsaved-dialog"'):
             self.assertIn(control, page.text)
+        self.assertNotIn('data-follow-jellyfin', page.text)
+        self.assertNotIn('data-jellyfin-libraries', page.text)
+        self.assertNotIn('Manage Library access', page.text)
+        member = self.card(page)
+        self.assertNotIn('Library visibility', member)
+        self.assertNotIn('Follow Jellyfin', member)
+        self.assertLess(member.index('Jellyfin username:'), member.index('Last sign-in:'))
+        self.assertLess(member.index('Last sign-in:'), member.index('Jellyfin access checked:'))
+        self.assertRegex(member, r'Jellyfin access checked: <time [^>]*data-local-time="relative"')
         general = self.owner.get('/settings/general')
         self.assertIn('data-save-key="general-settings"', general.text)
         self.assertIn('data-save-key="jellyfin-user-defaults"', general.text)
@@ -269,10 +376,11 @@ class DirectoryTests(unittest.TestCase):
         self.member['Policy'].update(EnableAllFolders=True)
         guest, _ = self.auth()
         self.assertIn(SHOWS, self.access(guest)['effective'])
-        form = self.form('save', library_key=MOVIES, can_keep_indefinitely='1')
+        form = self.form('save', can_keep_indefinitely='1')
         self.assertEqual(self.submit(form).status_code, 302)
         account = self.access(guest)
-        self.assertEqual(account['effective'], [MOVIES])
+        self.assertEqual(set(account['effective']), {MOVIES, SHOWS})
+        self.assertIsNone(self.profile()['local_sections'])
         self.assertTrue(account['indefinite'])
         self.t.me['Policy']['IsAdministrator'] = False
         self.assertEqual(self.owner.get('/').status_code, 403)
@@ -413,12 +521,12 @@ class DirectoryTests(unittest.TestCase):
         with closing(keep.attribution_db()) as db, db:
             keep.plex_user_defaults.email_override(db, '', user_id=UID)
             keep.plex_user_defaults.manual_library_override(db, UID)
-        self.assertEqual(self.submit(self.form('save', library_key=MOVIES, can_keep_indefinitely='1')).status_code, 302)
+        self.assertEqual(self.submit(self.form('save', can_keep_indefinitely='1')).status_code, 302)
         self.people += [person('Disabled', '5'*32, IsDisabled=True), person('Restricted', '6'*32, MaxParentalRating=1)]
         self.worker()
         self.assertEqual(self.modes(UID), dict(email='manual', library='manual'))
         self.assertEqual(self.profile()['can_keep_indefinitely'], 1)
-        self.assertEqual(json.loads(self.profile()['local_sections']), [MOVIES])
+        self.assertIsNone(self.profile()['local_sections'])
         for uid in ('5'*32, '6'*32):
             self.assertEqual(self.modes('jellyfin:' + uid), dict(email='unset', library='unset'))
         self.assertFalse(keep.granted_library_keys({'id': UID}))
@@ -431,7 +539,9 @@ class DirectoryTests(unittest.TestCase):
         form = self.form('save', library_key=SHOWS, can_keep_indefinitely='1')
         self.assertEqual(self.submit(form).status_code, 400)
         self.assertEqual(self.profile()['can_keep_indefinitely'], 0)
-        form['library_key'] = MOVIES
+        # An earlier private build could narrow browsing. Preserve that restriction.
+        self.sql("UPDATE user_profiles SET local_sections=? WHERE plex_id=?", json.dumps([MOVIES]), UID)
+        form = self.form('save', can_keep_indefinitely='1')
         self.assertEqual(self.submit(form).status_code, 302)
         self.assertEqual(self.submit(form).status_code, 400)
         self.assertEqual(json.loads(self.profile()['local_sections']), [MOVIES])
@@ -439,7 +549,7 @@ class DirectoryTests(unittest.TestCase):
         self.t.me['Policy']['EnableAllFolders'] = True
         guest, _ = self.auth()
         self.assertNotIn(SHOWS, self.access(guest)['effective'])
-        form = self.form('save', follow='1')
+        form = self.form('save')
         self.member['Policy'].update(EnableAllFolders=False, EnabledFolders=[SHOWS])
         self.assertEqual(self.submit(form).status_code, 400)
         self.assertIn('No libraries', guest.get('/').text)

@@ -64,9 +64,11 @@ class JellyfinFixture(unittest.TestCase):
         self.assertFalse(kwargs['allow_redirects'])
         self.assertTrue(kwargs['stream'])
         self.assertIn('DeviceId=', kwargs['headers']['Authorization'])
-        self.assertEqual(TOKEN in str(kwargs), path in ('/Users/Me', '/Users', '/Library/MediaFolders', '/Sessions/Logout'))
+        self.assertEqual(TOKEN in str(kwargs), path in ('/Users/Me', '/Users', '/Library/MediaFolders',
+                                                       '/Library/VirtualFolders', '/Sessions/Logout'))
         self.assertEqual(method, 'GET' if path in ('/System/Info/Public', '/QuickConnect/Connect',
-                                                     '/Users/Me', '/Users', '/Library/MediaFolders') else 'POST')
+                                                     '/Users/Me', '/Users', '/Library/MediaFolders',
+                                                     '/Library/VirtualFolders') else 'POST')
         if path == '/Users/AuthenticateByName':
             self.assertEqual(kwargs['json'], {'Username': 'Morgan', 'Pw': PASSWORD})
         if path == '/Users/AuthenticateWithQuickConnect':

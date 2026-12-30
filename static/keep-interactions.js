@@ -162,19 +162,6 @@
     button.classList.remove('action-succeeded');
   };
   const initializeAdminUsers = () => {
-    document.querySelectorAll('[data-follow-jellyfin]').forEach(toggle => {
-      if (boundPermissions.has(toggle)) return;
-      boundPermissions.add(toggle);
-      const form = toggle.closest('form');
-      const update = () => {
-        for (const field of form.querySelectorAll('[data-jellyfin-libraries] input')) {
-          field.disabled = toggle.checked;
-          if (toggle.checked) field.checked = true;
-        }
-      };
-      form.addEventListener('change', update);
-      update();
-    });
     document.querySelectorAll('[data-user-toggle]').forEach(toggle => {
       if (boundToggles.has(toggle)) return;
       boundToggles.add(toggle);

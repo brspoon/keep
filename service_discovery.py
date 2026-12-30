@@ -263,7 +263,7 @@ class JellyfinClient:
                             raise JellyfinUnavailable()
                         return data
                     result = json.loads(_read_response(response, deadline))
-                    sequence = path == '/Users' or path.endswith('/Ancestors')
+                    sequence = path in ('/Users', '/Library/VirtualFolders') or path.endswith('/Ancestors')
                     if not isinstance(result, list if sequence else dict):
                         raise JellyfinUnavailable()
                     return result
@@ -352,6 +352,24 @@ class JellyfinClient:
             return dict(account, state='active', folders=folders, blocked=excluded)
         except JellyfinUnavailable:
             return account
+
+    def management_sections(self, admin):
+        """Read paths only for manager mapping. Include overlaps outside the owner's shares."""
+        sections = {}
+        for row in self._request('GET', '/Library/VirtualFolders', token=admin['token']):
+            if not isinstance(row, dict):
+                raise JellyfinUnavailable()
+            if row.get('CollectionType') not in ('movies', 'tvshows'):
+                continue
+            kind = 'movie' if row['CollectionType'] == 'movies' else 'show'
+            key = _jellyfin_id(row.get('ItemId'))
+            library = admin['libraries'].get(key)
+            if key in sections or (library and library['type'] != row['CollectionType']):
+                raise JellyfinUnavailable()
+            sections[key] = dict(key=key, kind=kind, locations=row.get('Locations'))
+        if not admin['libraries'].keys() <= sections.keys():
+            raise JellyfinUnavailable()
+        return sections
 
     def user_folders(self, server, admin, user):
         profile = self._request('GET', '/Users/' + _jellyfin_id(user), token=admin['token'])
