@@ -11,6 +11,7 @@ import urllib.error
 import urllib.request
 
 from publish_image import hub, validate_release
+import release_channel as channel
 from publish_release import repository_visibility, require_current_source, require_manual_dispatch, require_new_tags
 from candidate_publication import selected_identity, publication_identity
 
@@ -19,7 +20,7 @@ def transfer_tag(arch):
     run, attempt = selected_identity()
     if arch not in ('amd64', 'arm64') or not re.fullmatch(r'[0-9]+', run) or not re.fullmatch(r'[0-9]+', attempt):
         raise ValueError('Invalid transfer identity')
-    return f'transfer-{run}-{attempt}-{arch}'
+    return f'{channel.prefix()}transfer-{run}-{attempt}-{arch}'
 
 
 def checked_digest(value):
@@ -76,7 +77,7 @@ def execute(mode, arch=None):
     require_manual_dispatch(True)
     image = os.environ['DOCKERHUB_IMAGE']
     revision = os.environ['GITHUB_SHA']
-    validate_release(image, Path('VERSION').read_text().strip(), revision)
+    validate_release(image, channel.source_version(), revision)
     require_current_source(revision, True)
     if mode == 'stage':
         if os.environ.get('KEEP_CANDIDATE_RUN_ID') or os.environ.get('KEEP_CANDIDATE_ONLY') == 'false':
@@ -138,7 +139,7 @@ def aggregate():
     """Expose both digests from one job after checking this run's transfer tags."""
     require_manual_dispatch(True)
     image, revision = os.environ['DOCKERHUB_IMAGE'], os.environ['GITHUB_SHA']
-    validate_release(image, Path('VERSION').read_text().strip(), revision)
+    validate_release(image, channel.source_version(), revision)
     require_current_source(revision, True)
     token = hub('auth/token', payload={'identifier': os.environ['DOCKERHUB_USERNAME'],
                                       'secret': os.environ['DOCKERHUB_TOKEN']})['access_token']

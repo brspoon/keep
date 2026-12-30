@@ -7,13 +7,16 @@ original native security evidence or completed Docker Hub analysis.
 import argparse
 import json
 from publish_image import validate_release
+import release_channel as channel
 
 
 def release_plan(image, version, revision):
     validate_release(image, version, revision)
+    commit = f'{image}:{channel.prefix()}sha-{revision}'
+    moving = 'preview' if channel.preview() else 'stable'
     return {
-        'images': {arch: f'{image}:sha-{revision}-{arch}' for arch in ('amd64', 'arm64')},
-        'manifests': [f'{image}:{version}', f'{image}:sha-{revision}', f'{image}:stable'],
+        'images': {arch: f'{commit}-{arch}' for arch in ('amd64', 'arm64')},
+        'manifests': [f'{image}:{version}', commit, f'{image}:{moving}'],
     }
 
 

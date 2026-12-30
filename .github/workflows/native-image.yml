@@ -1,7 +1,18 @@
 name: Native Keep architecture gates
 on:
   workflow_call:
+    secrets:
+      DOCKERHUB_TOKEN:
+        required: true
+      KEEP_PRIVATE_IMAGE_MARKERS:
+        required: true
     inputs:
+      preview_revision:
+        type: string
+        default: ''
+      preview_confirmation:
+        type: string
+        default: ''
       qualification:
         type: boolean
         default: false
@@ -15,6 +26,10 @@ jobs:
   image:
     if: >-
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (!inputs.qualification && github.event_name == 'workflow_dispatch' &&
+       github.repository == 'brspoon/keep' && github.ref == 'refs/heads/brspoon/develop' &&
+       github.workflow_ref == 'brspoon/keep/.github/workflows/preview.yml@refs/heads/brspoon/develop' &&
+       inputs.preview_revision == github.sha && inputs.preview_confirmation == 'validate-preview') ||
       (inputs.qualification && github.event_name == 'workflow_dispatch' &&
        github.repository == 'brspoon/keep' &&
        (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/brspoon/')))
@@ -40,10 +55,9 @@ jobs:
           persist-credentials: false
       - name: Read release metadata
         id: release
-        run: |
-          VERSION=$(cat VERSION)
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+        env:
+          KEEP_RELEASE_CHANNEL: ${{ inputs.preview_revision && 'preview' || 'stable' }}
+        run: python3 scripts/release_channel.py >> "$GITHUB_OUTPUT"
       - name: Build the image to test with temporary registry credentials
         id: build
         env:
@@ -206,6 +220,9 @@ jobs:
         if: ${{ !inputs.qualification }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          KEEP_RELEASE_CHANNEL: ${{ inputs.preview_revision && 'preview' || 'stable' }}
+          KEEP_PREVIEW_SHA: ${{ inputs.preview_revision }}
+          KEEP_RELEASE_CONFIRMATION: ${{ inputs.preview_confirmation }}
         run: python3 scripts/validated_build.py retain ${{ matrix.arch }}
       - name: Retain immutable validation index
         if: ${{ !inputs.qualification }}

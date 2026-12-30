@@ -51,6 +51,16 @@ def version(value):
     return match[1] if match else None
 
 
+def installed_release(value):
+    # The installed build may be a preview. Keep GitHub observations and
+    # cached update notices restricted to published stable versions.
+    if isinstance(value, str):
+        base, _, suffix = value.partition('-')
+        if version(base) == base and re.fullmatch(r'(?:beta|rc)\.[1-9][0-9]{0,8}', suffix):
+            return value
+    return version(value)
+
+
 def _number(value):
     return value if type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 32503680000 else None
 
@@ -197,9 +207,9 @@ def _fetch(session, url, etag, cached, deadline, now):
 class Store:
     def __init__(self, path, *, initialize=True, installed_version=None):
         self.path = Path(path)
-        if installed_version is not None and not version(installed_version):
+        if installed_version is not None and not installed_release(installed_version):
             raise ValueError('Invalid installed version')
-        self.installed_version = version(installed_version)
+        self.installed_version = installed_release(installed_version)
         self._initialized = False
         if initialize:
             self._initialize()
@@ -275,11 +285,12 @@ class Store:
         fresh = bool(latest and status == 'success' and not error and not interrupted and succeeded is not None
                      and 0 <= now - succeeded <= CHECK_INTERVAL
                      and (not self.installed_version or row.get('checked_version') == self.installed_version))
-        installed = version(installed_version)
+        installed = installed_release(installed_version)
         comparison, update_available = 'unknown', None
         if fresh and installed:
-            current = tuple(map(int, installed.split('.')))
-            released = tuple(map(int, latest['version'].split('.')))
+            base, _, preview = installed.partition('-')
+            current = (*map(int, base.split('.')), not preview)
+            released = (*map(int, latest['version'].split('.')), True)
             comparison = 'update_available' if released > current else 'up_to_date' if released == current else 'ahead'
             update_available = comparison == 'update_available'
         retry_at = max((attempted + MANUAL_INTERVAL if attempted is not None else 0),

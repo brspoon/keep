@@ -12,6 +12,7 @@ from pathlib import Path
 from publish_image import hub
 from publish_portable import release_plan
 import hub_analysis_review
+import release_channel as channel
 from candidate_publication import selected_identity
 
 BRANCH = 'refs/heads/main'
@@ -61,14 +62,14 @@ def require_current_source(revision, release=False):
     try:
         repository = github('')
         repository_visibility(repository, 'private', 'GitHub')
-        reference = github('/git/ref/heads/main')
+        reference = github('/git/ref/heads/' + channel.branch())
         current = reference['object']['sha']
     except (KeyError, TypeError) as error:
         raise ValueError('GitHub did not return the expected main source metadata') from error
     if not isinstance(current, str) or not re.fullmatch(r'[0-9a-f]{40}', current):
         raise ValueError('GitHub did not return a valid current main revision')
     if current != revision:
-        raise ValueError('Release source is stale: tested revision is not current main')
+        raise ValueError('Release source is stale: tested revision is not current ' + channel.branch())
 
 
 def require_manual_dispatch(release=False):
@@ -76,6 +77,11 @@ def require_manual_dispatch(release=False):
         raise ValueError('Only confirmed stable releases are supported')
     if os.environ.get('GITHUB_EVENT_NAME') != 'workflow_dispatch':
         raise ValueError('Release publication requires a manual workflow_dispatch run')
+    if channel.preview():
+        if os.environ.get('KEEP_RELEASE_PUBLISH') != 'true':
+            raise ValueError('Preview publication requires manual authorization')
+        channel.require_preview('stage' if os.environ.get('KEEP_CANDIDATE_ONLY') == 'true' else 'release')
+        return
     if os.environ.get('GITHUB_REF') != 'refs/heads/main':
         raise ValueError('Release publication requires refs/heads/main')
     if os.environ.get('KEEP_RELEASE_PUBLISH') != 'true':
@@ -121,7 +127,7 @@ def tested_identity():
 
 
 def execute(image, revision, artifacts, release=False):
-    version = Path('VERSION').read_text().strip()
+    version = channel.source_version()
     plan = release_plan(image, version, revision) if release else development_plan(image, revision)
     require_manual_dispatch(release)
     if os.environ.get('KEEP_CANDIDATE_ONLY') != 'false':
@@ -131,12 +137,17 @@ def execute(image, revision, artifacts, release=False):
         raise ValueError('Revision differs from this workflow run')
     expected_digests, expected_configs = tested_identity()
     require_current_source(revision, release)
-    version = Path('VERSION').read_text().strip()
-    if not re.fullmatch(r'\d+\.\d+\.\d+', version):
+    version = channel.source_version()
+    if not channel.valid_version(version):
         raise ValueError('Invalid source version')
     username, secret = os.environ['DOCKERHUB_USERNAME'], os.environ['DOCKERHUB_TOKEN']
     token = hub('auth/token', payload={'identifier': username, 'secret': secret})['access_token']
     repository_visibility(hub('repositories/' + image + '/', token), 'is_private', 'Docker Hub')
+    if channel.preview():
+        if image != channel.REPOSITORY:
+            raise ValueError('Invalid preview repository')
+        from preview_release import check_progression
+        check_progression(version)
     require_new_tags(plan, image, token)
     # Isolate credentials from any existing docker login and remove them on exit.
     with tempfile.TemporaryDirectory(prefix='keep-dev-docker-') as config:
@@ -197,6 +208,8 @@ def execute(image, revision, artifacts, release=False):
             # Do not promote an older test run after the branch has advanced.
             require_current_source(revision, release)
             docker('manifest', 'create', reference, *refs)
+            if channel.preview() and reference == image + ':preview':
+                check_progression(version)
             require_current_source(revision, release)
             release_materials.revalidate_security(security_reviews)
             hub_analysis_review.validate_review(hub_review, image, revision, expected_digests,
@@ -212,10 +225,10 @@ if __name__ == '__main__':
     parser.add_argument('--revision', required=True)
     parser.add_argument('--artifacts', type=Path, default=Path('artifacts'))
     parser.add_argument('--execute', action='store_true')
-    parser.add_argument('--release', action='store_true', help='Publish stable from tested main artifacts')
+    parser.add_argument('--release', action='store_true', help='Publish the selected channel from tested artifacts')
     args = parser.parse_args()
     if args.execute:
         execute(args.image, args.revision, args.artifacts, args.release)
     else:
-        plan = release_plan(args.image, Path('VERSION').read_text().strip(), args.revision) if args.release else development_plan(args.image, args.revision)
+        plan = release_plan(args.image, channel.source_version(), args.revision) if args.release else development_plan(args.image, args.revision)
         print(json.dumps(plan, indent=2))

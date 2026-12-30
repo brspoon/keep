@@ -2,6 +2,8 @@
 import os
 import re
 
+import release_channel as channel
+
 REPOSITORY = 'brspoon/keep'
 WORKFLOW = '.github/workflows/image.yml'
 REQUIRED = {
@@ -12,6 +14,17 @@ REQUIRED = {
         'Restore the exact image and original evidence from successful main validation',
         'Transfer retained image through the registry without rebuilding',
         'Archive original corresponding sources and evidence in the approved version draft',
+    ) for arch in ('amd64', 'arm64')},
+}
+
+
+PREVIEW_REQUIRED = {
+    'validated-preview': ('Verify retained preview validation',),
+    'prepare-release': REQUIRED['prepare-release'],
+    'tested-images': REQUIRED['tested-images'],
+    **{f'Promote retained image ({arch})': (
+        'Restore the exact image and original evidence from preview validation',
+        *REQUIRED[f'Promote retained image ({arch})'][1:],
     ) for arch in ('amd64', 'arm64')},
 }
 
@@ -48,7 +61,7 @@ def publication_identity(api):
     if os.environ.get('GITHUB_REPOSITORY') != REPOSITORY:
         raise ValueError('Candidate publication is restricted to the primary Keep repository')
     repository = api('')
-    workflow = api('/actions/workflows/image.yml')
+    workflow = api('/actions/workflows/' + channel.workflow().rsplit('/', 1)[1])
     record = api(f'/actions/runs/{run}/attempts/{attempt}')
     if any(not isinstance(value, dict) for value in (repository, workflow, record)):
         raise ValueError('Original candidate repository or workflow metadata is unavailable')
@@ -56,11 +69,11 @@ def publication_identity(api):
     workflow_id = workflow.get('id')
     if (type(repository_id) is not int or repository_id <= 0 or
             repository.get('full_name') != REPOSITORY or type(repository.get('private')) is not bool or
-            type(workflow_id) is not int or workflow_id <= 0 or workflow.get('path') != WORKFLOW or
+            type(workflow_id) is not int or workflow_id <= 0 or workflow.get('path') != channel.workflow() or
             any(type(record.get(field)) is not int for field in ('id', 'run_attempt', 'workflow_id')) or
             record.get('id') != int(run) or record.get('run_attempt') != int(attempt) or
-            record.get('workflow_id') != workflow_id or record.get('path') != WORKFLOW or
-            record.get('event') != 'workflow_dispatch' or record.get('head_branch') != 'main' or
+            record.get('workflow_id') != workflow_id or record.get('path') != channel.workflow() or
+            record.get('event') != 'workflow_dispatch' or record.get('head_branch') != channel.branch() or
             record.get('head_sha') != os.environ.get('GITHUB_SHA') or
             record.get('status') != 'completed' or record.get('conclusion') != 'success' or
             any(not isinstance(record.get(field), dict) or
@@ -88,7 +101,8 @@ def publication_identity(api):
     if (len(jobs) != total or any(type(job.get('id')) is not int or job['id'] <= 0 for job in jobs) or
             len({job['id'] for job in jobs}) != len(jobs)):
         raise ValueError('Original candidate job inventory is incomplete or duplicated')
-    for name, required_steps in REQUIRED.items():
+    required = PREVIEW_REQUIRED if channel.preview() else REQUIRED
+    for name, required_steps in required.items():
         matches = [job for job in jobs if job.get('name') == name]
         if len(matches) != 1:
             raise ValueError('Missing or ambiguous original candidate job: ' + name)

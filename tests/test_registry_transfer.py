@@ -16,6 +16,9 @@ import registry_transfer as transfer
 
 
 class RegistryTransferTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(transfer.channel, 'source_version', return_value='2.21.4'))
+
     def test_artifact_uploads_share_the_reviewed_node24_action(self):
         references = {}
         for workflow in Path('.github/workflows').glob('*.yml'):
@@ -76,7 +79,7 @@ class RegistryTransferTests(unittest.TestCase):
                 docker.assert_not_called()
 
     def test_public_and_private_transfer_keep_exact_run_tag_cleanup(self):
-        version = Path('VERSION').read_text()
+        version = transfer.channel.source_version()
         digests = {'amd64': 'sha256:' + 'a' * 64, 'arm64': 'sha256:' + 'b' * 64}
         for private in (False, True):
             with self.subTest(private=private), tempfile.TemporaryDirectory() as directory, chdir(directory):
