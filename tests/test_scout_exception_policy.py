@@ -92,7 +92,7 @@ def regression_report(policy, arch):
 
 
 class ScoutExceptionPolicyTests(unittest.TestCase):
-    def test_musl_upgrade_retires_only_the_old_scout_exception(self):
+    def test_renewal_preserves_exact_python_sqlite_and_musl_reviews(self):
         policy = json.loads((ROOT / 'docs/image-exceptions.json').read_text())
         python_findings = ('CVE-2025-15367', 'CVE-2026-103995', 'CVE-2026-116566', 'CVE-2026-147483')
         self.assertEqual(set(policy['exceptions']), set(python_findings) | {'CVE-2026-107784'})
@@ -101,26 +101,25 @@ class ScoutExceptionPolicyTests(unittest.TestCase):
         self.assertEqual(set(policy['scout_exceptions']), {FINDING_ID, 'OVE-20261229-0001'})
         for rule in policy['scout_exceptions'].values():
             self.assertEqual(rule['version'], '1.2.6-r5')
-            self.assertEqual(rule['review']['reviewed_on'], '2026-12-30')
         self.assertEqual(policy['scout_component_reviews'], {})
         rules = [*policy['exceptions'].values(), *policy['grype_component_reviews'].values(),
                  *policy['grype_backport_reviews'].values(), *policy['scout_exceptions'].values(),
                  *policy['scout_component_reviews'].values()]
         sqlite = [rule for rule in rules if rule.get('component') == 'sqlite']
-        original = [rule for rule in rules if rule not in sqlite and rule.get('package') != 'musl']
-        self.assertEqual(len(original), 9)
+        self.assertEqual(len(rules), 16)
+        self.assertEqual(len(policy['exceptions']) + sum(
+            rule.get('component') == 'python' for rule in rules), 9)
         self.assertEqual(len(sqlite), 5)
-        self.assertEqual({rule['review']['reviewed_on'] for rule in original}, {'2026-12-21'})
-        self.assertEqual({rule['review']['reviewed_on'] for rule in sqlite}, {'2026-12-27'})
-        self.assertTrue(all(rule['review']['deadline'] == '2027-01-06' for rule in rules))
+        self.assertEqual({rule['review']['reviewed_on'] for rule in rules}, {'2026-12-30'})
+        self.assertTrue(all(rule['review']['deadline'] == '2027-01-13' for rule in rules))
         matches = [{'vulnerability': {'id': finding, 'severity': {'CVE-2025-15367': 'Medium', 'CVE-2026-103995': 'Low', 'CVE-2026-116566': 'Medium', 'CVE-2026-147483': 'Medium'}[finding]},
                     'artifact': {'name': 'python-3.14', 'type': 'apk', 'version': '3.14.11-r0'}}
                    for finding in python_findings]
         for arch in DIRECT:
             original = scout_report(arch)
-            for day, expired in ((datetime.date(2026, 12, 21), False),
-                                 (datetime.date(2027, 1, 6), False),
-                                 (datetime.date(2027, 1, 7), True)):
+            for day, expired in ((datetime.date(2026, 12, 30), False),
+                                 (datetime.date(2027, 1, 13), False),
+                                 (datetime.date(2027, 1, 14), True)):
                 result = self.assess(copy.deepcopy(original), arch=arch, day=day,
                                      policy=policy, matches=matches)
                 with self.subTest(arch=arch, day=day):
@@ -135,7 +134,7 @@ class ScoutExceptionPolicyTests(unittest.TestCase):
 
     def test_r5_requires_exact_native_identity_and_review_window(self):
         policy = review_image.reviewed_policy(ROOT)
-        start, end = datetime.date(2026, 12, 30), datetime.date(2027, 1, 6)
+        start, end = datetime.date(2026, 12, 30), datetime.date(2027, 1, 13)
         for arch, native, other in [('amd64', 'x86_64', 'arm64'), ('arm64', 'aarch64', 'amd64')]:
             for identifier, severity, fixed in [(FINDING_ID, 'HIGH', '1.2.6-r6'),
                                                  ('OVE-20261229-0001', 'UNSPECIFIED', '1.2.6-r9')]:

@@ -1,5 +1,13 @@
 # Image security
 
+## December 30, 2026 review
+
+The [2.40.2 evidence](https://github.com/brspoon/keep/releases/tag/2.40.2)
+supports the same nine Python, five SQLite and two musl findings on amd64
+and arm64 through January 13, 2027 UTC inclusive. The [current policy](image-exceptions.json)
+defines the exact package, evidence and removal conditions for each finding.
+Earlier release dates below are historical. Reviews do not renew automatically.
+
 ## Alpine 3.24 musl update
 
 The runtime and build headers use the signed `1.2.6-r5` packages for amd64
@@ -16,7 +24,7 @@ the netlink advisory with r9. Both thresholds match edge. The original regex
 patch, its follow-up and the netlink patch have identical checksums in the
 two recipes. See [Scout issue 248](https://github.com/docker/scout-cli/issues/248).
 
-The r3 exception is retired. Through January 6, 2027 UTC, only these two exact
+The r3 exception is retired. Through January 13, 2027 UTC, only these two exact
 Scout matches on signed Alpine 3.24 musl r5 can pass. Each requires the original
 architecture-qualified package URL, severity, range and fixed version. Keep
 the full reports and the unfiltered Docker Hub counts. Changed findings need
@@ -34,7 +42,7 @@ The original Alpine package signature covers the input package only.
 Grype still sees the installed `sqlite-libs` 3.55.0-r0 package record.
 The [review](image-exceptions.json) covers CVE-2026-152923 and
 CVE-2026-154739 through CVE-2026-154742. It expires at the end of
-January 6, 2027 UTC. It requires the exact per-platform matches from
+January 13, 2027 UTC. It requires the exact per-platform matches from
 [validation 377](https://github.com/brspoon/keep/actions/runs/52146857847),
 the corresponding commits, image identity and qualified replacement
 library. Native checks verify the loaded library and exercise FTS5 search
