@@ -69,7 +69,7 @@ both to become healthy. It then prints a setup address such as
 
 1. Open the printed `/setup` address on a computer or phone on the same network. Choose one media server and enter the setup code printed by the installer.
 2. Verify the account that will own Keep.
-   - **Plex** — Sign in as the server owner. Choose the server that Maintainerr uses and select **Verify and continue**.
+   - **Plex** — Sign in as the server owner. Choose the server that Maintainerr uses and select **Verify and continue**. Remote Access can stay off. If Plex only lists HTTP addresses or Keep cannot verify HTTPS, choose **Enter Plex settings manually**. Save the server address, machine identifier and token under Plex, then return to setup. Use HTTP only on a trusted private network.
    - **Jellyfin** — Enter the server address, including any base path. Approve the Quick Connect code from a signed-in Jellyfin administrator account or choose **Password**. Keep saves a Jellyfin device access token in its database. It never saves your Jellyfin password.
 3. Review the movie and TV libraries under your server name. Use **Change server** if you chose the wrong one. Under **Connect Maintainerr**, enter the address Keep can reach and select **Find collections**. Keep checks that Maintainerr reports the same server type and server ID.
 4. Choose at least one collection. Jellyfin setup lists movie and show collections in libraries the administrator can access. If none appear, check the libraries and collections in Maintainerr. Setup only reads from Maintainerr.

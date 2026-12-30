@@ -1529,7 +1529,7 @@ def plex_callback():
         try:
             resources = owned_plex_servers(auth_token)
             if not resources:
-                return "This Plex account has no eligible owned servers. Claim a Plex server first, then try again.", 400
+                return "Plex didn’t return a usable server for this owner. Check the account, server ownership and advertised addresses, then retry.", 400
             if purpose == 'bootstrap':
                 onboarding.claim(payload['bootstrap'], str(plex_user['id']))
                 remember_plex_user(plex_user, access_verified=True)
@@ -5732,6 +5732,7 @@ def owned_plex_servers(token):
         if not isinstance(identifier, str) or not identifier or not isinstance(credential, str) or not credential:
             continue
         urls = []
+        manual = False
         connections = row.get('connections', [])
         if not isinstance(connections, list):
             continue
@@ -5742,11 +5743,17 @@ def owned_plex_servers(token):
                 # Private HTTP remains an explicit advanced/manual choice.
                 if url.startswith('https://') and url not in urls:
                     urls.append(url)
+                elif url.startswith('http://'):
+                    manual = True
             except (ValueError, AttributeError):
                 continue
         if urls:
             result.append({'id': identifier, 'name': str(row.get('name') or 'Plex server')[:200],
                            'token': credential, 'urls': urls[:3]})
+        elif manual:
+            # The owner can enter settings separately. Discard the discovered
+            # credential and address entirely for HTTP-only resources.
+            result.append({'name': str(row.get('name') or 'Plex server')[:200], 'urls': []})
     return result
 
 
@@ -6184,7 +6191,7 @@ def select_plex():
     servers = flow[1]['servers']
     if request.method == 'POST':
         server = next((server for index, server in enumerate(servers) if str(index) == request.form.get('server')), None)
-        if not server:
+        if not server or not server['urls']:
             return 'Choose an eligible owned server. Connect Plex again to retry.', 400
         deadline = time.monotonic() + 20
         for url in server['urls']:
@@ -6204,11 +6211,14 @@ def select_plex():
             session.pop('plex_selection_binding', None)
             log_activity('configuration-updated', 'Owner connected a verified Plex server')
             return redirect('/setup' if onboarding.pending() else '/settings/connections')
-        return 'Keep could not verify this server over TLS. Check server secure connections and runtime network access, then reconnect or use advanced manual settings.', 400
+        return render_template('setup.html', mode='selection', servers=[], manual=[server['name']],
+                               pending=onboarding.pending(), failed=True, csrf_token=get_csrf_token()), 400
     # Pass only display-safe fields to the template.
     return render_template('setup.html', mode='selection', csrf_token=get_csrf_token(),
                            pending=onboarding.pending(),
-                           servers=[{'id': str(index), 'name': server['name']} for index, server in enumerate(servers)])
+                           manual=[server['name'] for server in servers if not server['urls']],
+                           servers=[{'id': str(index), 'name': server['name']}
+                                    for index, server in enumerate(servers) if server['urls']])
 
 
 def connection_failure_message(service, error):
@@ -6455,7 +6465,9 @@ def settings_connections():
             notice += ' 1 mapping needs review.' if count == 1 else f' {count} mappings need review.'
     response = app.make_response(render_template("connections.html", mapping_editors=mapping_editors, fields=fields,
         url_parts={name: split_service_url(name, connection_value(name)) for name in SERVICE_URL_PORTS},
-        open_services=([action[4:]] if request.method=='POST' and action in ('map-radarr','map-sonarr') else connection_open_services(request.form, request.form.get('action'))),
+        open_services=(['plex'] if request.method == 'GET' and request.args.get('open') == 'plex' else
+                       [action[4:]] if request.method == 'POST' and action in ('map-radarr','map-sonarr') else
+                       connection_open_services(request.form, request.form.get('action'))),
         seerr_warning=seerr_history_warning(),
         automatic_states=connection_settings.automatic_states(connection_value),
         notice=notice, error=error, csrf_token=get_csrf_token(), setup_pending=onboarding.pending(),

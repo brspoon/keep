@@ -39,10 +39,11 @@
   <div class="connection-title">
     {% if plex %}<img class="plex-mark" src="/static/service-icons/plex.svg?v={{ app_version }}" width="68" height="36" alt="">
     {% else %}<img src="/static/service-icons/jellyfin.svg?v={{ app_version }}" width="38" height="38" alt="">{% endif %}
-    <div><h2>{{ 'Choose your Plex server' if mode == 'selection' else 'Continue with Plex' if plex else server.name }}</h2>
+    <div><h2>{{ 'Connect your Plex server' if mode == 'selection' and not servers else 'Choose your Plex server' if mode == 'selection' else 'Continue with Plex' if plex else server.name }}</h2>
     {% if mode == 'selection' and plex_user %}<small>Signed in as {{ plex_user.username }}</small>{% endif %}</div>
   </div>
   {% if mode == 'selection' %}
+    {% if servers %}
     <p>{{ 'Choose the server Maintainerr uses. Keep will verify a secure connection before saving.' if pending else 'Keep will verify a secure connection before replacing your current Plex connection.' }}</p>
     <form method="post" class="picker">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -56,6 +57,18 @@
       </fieldset>
       <button type="submit">{{ 'Verify and continue' if pending else 'Verify and save selected server' }}</button>
     </form>
+    {% endif %}
+    {% if manual %}
+      <p class="setup-notice" role="status">{% if failed %}Keep couldn’t verify the HTTPS connection to <strong>{{ manual[0] }}</strong>. Check that Keep can reach the server and verify its certificate.{% else %}Plex only provided HTTP addresses for <strong>{{ manual|join(', ') }}</strong>. Automatic setup needs HTTPS.{% endif %}</p>
+      <p>Remote Access can stay off. Check secure connections in Plex and try again, or enter the server address, machine ID and token manually. Use HTTP only on a trusted private network.</p>
+      <a class="setup-link{% if not servers %} primary{% endif %}" href="/settings/connections?open=plex#plex">Enter Plex settings manually</a>
+      {% if not servers %}
+      <form method="post" action="/settings/connections/plex/connect" class="picker">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="setup-link secondary">Try Plex again</button>
+      </form>
+      {% endif %}
+    {% endif %}
   {% else %}
     <p>{{ 'Sign in securely through Plex to access Keep.' if plex else 'Use Quick Connect or your Jellyfin password to sign in to Keep.' }}</p>
     <form method="post"{% if not plex %} action="/login/jellyfin"{% endif %}><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">Sign in with {{ 'Plex' if plex else 'Jellyfin' }}</button></form>
