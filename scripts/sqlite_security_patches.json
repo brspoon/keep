@@ -8,7 +8,7 @@
   ],
   "local_patches": [],
   "patched_files": {
-    "sqlite3.c": "9c9af45342a86456219177104728aa0baa233af8d1ccbbe6c484116c197854a8"
+    "sqlite3.c": "d5db4eed4c8dba6371e7271b0153ca4d8fc145036547d5fb495cf46b1e89c258"
   },
   "patches": [
     {
@@ -131,6 +131,248 @@
         }
       ],
       "fossil_commit": "238ccea25a1e7c3aa83ffdb6897d0303d523cd16fdc147729dd087bbde6e4bf7"
+    },
+    {
+      "advisories": [],
+      "commit": "ef6e3bae4ef5aa837eb6a0eee60c2a570c1bfe78",
+      "edits": [
+        {
+          "after": "    return SQLITE_ERROR;\n  }\n\n  /* If this is an external content table, prepare the content statement now,\n  ** if it is not already prepared. This ensures that recursively defined\n  ** content tables are detected here, before any statement is cached.  */\n  if( pConfig->eContent==FTS5_CONTENT_EXTERNAL ){\n    Fts5Storage *pStorage = ((Fts5FullTable*)pTab)->pStorage;\n    char **pzSaved = pConfig->pzErrmsg;\n    sqlite3_stmt *pStmt = 0;\n    int rc;\n    pConfig->pzErrmsg = &pTab->base.zErrMsg;\n    rc = sqlite3Fts5StorageStmt(pStorage, FTS5_STMT_LOOKUP, &pStmt, 0);\n    pConfig->pzErrmsg = pzSaved;\n    if( rc!=SQLITE_OK ) return rc;\n    sqlite3Fts5StorageStmtRelease(pStorage, FTS5_STMT_LOOKUP, pStmt);\n  }\n\n  idxStr = (char*)sqlite3_malloc64((i64)pInfo->nConstraint * 8 + 1);\n  if( idxStr==0 ) return SQLITE_NOMEM;\n  pInfo->idxStr = idxStr;\n",
+          "before": "    return SQLITE_ERROR;\n  }\n\n  idxStr = (char*)sqlite3_malloc64((i64)pInfo->nConstraint * 8 + 1);\n  if( idxStr==0 ) return SQLITE_NOMEM;\n  pInfo->idxStr = idxStr;\n",
+          "path": "ext/fts5/fts5_main.c"
+        },
+        {
+          "after": "  int iIdxStr = 0;\n  Fts5Expr *pExpr = 0;\n\n  if( pConfig->bLock ){\n    pTab->p.base.zErrMsg = sqlite3_mprintf(\n        \"recursively defined fts5 content table\"\n    );\n    return SQLITE_ERROR;\n  }\n  rc = fts5CheckTokenizeError(pTab);\n  if( rc!=SQLITE_OK ) return rc;\n  if( pCsr->ePlan ){\n",
+          "before": "  int iIdxStr = 0;\n  Fts5Expr *pExpr = 0;\n\n  assert( pConfig->bLock==0 );\n  rc = fts5CheckTokenizeError(pTab);\n  if( rc!=SQLITE_OK ) return rc;\n  if( pCsr->ePlan ){\n",
+          "path": "ext/fts5/fts5_main.c"
+        }
+      ],
+      "fossil_commit": "a2c7ca1c72efae50c7898f05ea8dfbaf5edf4b61166e389e771455c75f5afb13"
+    },
+    {
+      "advisories": [],
+      "commit": "16f67c7617d001c700c2d21720dd835aeca9239c",
+      "edits": [
+        {
+          "after": "        pT->aPoslistToIter = (int*)&pT->aPoslistReader[pT->nIter];\n      }\n\n      /* Populate an iterator for each poslist that will be merged. An\n      ** iterator at EOF may still hold rowid iRowid, but its poslist is\n      ** no longer valid, so skip it. */\n      for(ii=0; ii<pT->nIter; ii++){\n        Fts5Iter *p = pT->apIter[ii];\n        if( p->base.bEof==0 && iRowid==p->base.iRowid ){\n          pT->aPoslistToIter[nReader] = ii;\n          sqlite3Fts5PoslistReaderInit(\n              p->base.pData, p->base.nData, &pT->aPoslistReader[nReader++]\n",
+          "before": "        pT->aPoslistToIter = (int*)&pT->aPoslistReader[pT->nIter];\n      }\n\n      /* Populate an iterator for each poslist that will be merged */\n      for(ii=0; ii<pT->nIter; ii++){\n        Fts5Iter *p = pT->apIter[ii];\n        if( iRowid==p->base.iRowid ){\n          pT->aPoslistToIter[nReader] = ii;\n          sqlite3Fts5PoslistReaderInit(\n              p->base.pData, p->base.nData, &pT->aPoslistReader[nReader++]\n",
+          "path": "ext/fts5/fts5_index.c"
+        },
+        {
+          "after": "      }\n\n      /* Ensure the output buffer is large enough */\n      assert( nReader==nHit );\n      if( fts5BufferGrow(&pIter->pIndex->rc, &pIter->poslist, nByte+nHit*10) ){\n        return;\n      }\n",
+          "before": "      }\n\n      /* Ensure the output buffer is large enough */\n      if( fts5BufferGrow(&pIter->pIndex->rc, &pIter->poslist, nByte+nHit*10) ){\n        return;\n      }\n",
+          "path": "ext/fts5/fts5_index.c"
+        }
+      ],
+      "fossil_commit": "e1ac535629250e9a7796345be05a03fe337f64ef610de795fcb2a15beac11710"
+    },
+    {
+      "advisories": [],
+      "commit": "a15b130777d681d6c5c4667282cc16cc1190ae36",
+      "edits": [
+        {
+          "after": "        p--;\n        p += fts5GetVarint32(p, iCurrent);\n      }\n      if( p>pEnd ){\n        /* The position list ends part way through a column number */\n        FTS5_CORRUPT_IDX(pIter->pIndex);\n        return;\n      }\n    }\n  }\n\n",
+          "before": "        p--;\n        p += fts5GetVarint32(p, iCurrent);\n      }\n    }\n  }\n\n",
+          "path": "ext/fts5/fts5_index.c"
+        }
+      ],
+      "fossil_commit": "869fbbc7880e3be7e90df7e455c75a5d8a2be8faf3dcf4001f782a864e78019d"
+    },
+    {
+      "advisories": [],
+      "commit": "ba0c2b9d4a8f3a74f72b5b6ba05bfc3b711740ed",
+      "edits": [
+        {
+          "after": "\n  assert( argc>=1 );\n  pAux = (Fts5Auxiliary*)sqlite3_user_data(context);\n  pCsr = (Fts5Cursor*)sqlite3_value_pointer(argv[0], FTS5_CURSOR_PTR);\n\n  /* The CsrFlagTest(pCsr, FTS5CSR_EOF) is required because if \"glob\"\n  ** (or any other infix function name) is overloaded, then when processing\n  ** an expression like (a GLOB b), if \"a\" is an FTS5 column, then the\n  ** overloaded FTS5 version will be used and eventually this function called.\n  ** However, in this function, argv[0] is actually \"b\" and argv[1] is \"a\". If\n  ** you work hard enough, you can craft an SQL statement that passes\n  ** a cursor pointer from another FTS5 scan as argument \"b\". If this cursor\n  ** is already at EOF, problems occur.\n  **\n  ** This is not ideal - ideal would be being able to tell if this call\n  ** were as a result of an infix function call - but it is enough for\n  ** memory safety, as virtual table cursors are always kept open until\n  ** the statement (or trigger program) is reset or finalized.  */\n  if( pCsr==0\n   || pCsr->ePlan==0\n   || pCsr->ePlan==FTS5_PLAN_SPECIAL\n   || CsrFlagTest(pCsr, FTS5CSR_EOF)\n  ){\n    fts5ResultError(context, \"no such cursor\");\n  }else{\n    sqlite3_vtab *pTab = pCsr->base.pVtab;\n",
+          "before": "\n  assert( argc>=1 );\n  pAux = (Fts5Auxiliary*)sqlite3_user_data(context);\n\n  pCsr = (Fts5Cursor*)sqlite3_value_pointer(argv[0], FTS5_CURSOR_PTR);\n  if( pCsr==0 || pCsr->ePlan==0 || pCsr->ePlan==FTS5_PLAN_SPECIAL ){\n    fts5ResultError(context, \"no such cursor\");\n  }else{\n    sqlite3_vtab *pTab = pCsr->base.pVtab;\n",
+          "path": "ext/fts5/fts5_main.c"
+        }
+      ],
+      "fossil_commit": "72c47a9d7546b119e1a7f0f1968f065808f70844a062c0b997f851e03f82b2d4"
+    },
+    {
+      "advisories": [],
+      "commit": "9191c5ff8636ffec6551f95038c2975f102153c0",
+      "edits": [
+        {
+          "after": "      int n = nTerm;\n      if( pPage->term.n ){\n        n = 1 + fts5PrefixCompress(nMin, pPage->term.p, pTerm);\n        if( n>nTerm ){\n          /* This occurs only if terms are out of order. */\n          FTS5_CORRUPT_IDX(p);\n          return;\n        }\n      }\n      fts5WriteBtreeTerm(p, pWriter, n, pTerm);\n      if( p->rc!=SQLITE_OK ) return;\n",
+          "before": "      int n = nTerm;\n      if( pPage->term.n ){\n        n = 1 + fts5PrefixCompress(nMin, pPage->term.p, pTerm);\n      }\n      fts5WriteBtreeTerm(p, pWriter, n, pTerm);\n      if( p->rc!=SQLITE_OK ) return;\n",
+          "path": "ext/fts5/fts5_index.c"
+        }
+      ],
+      "fossil_commit": "555f161fbd529d3759356a0c7bb96132397f4adc6b64f499a0c8787a7f9035bd"
+    },
+    {
+      "advisories": [],
+      "commit": "e11b6757431909b93c13ba7b7787669251cf0a35",
+      "edits": [
+        {
+          "after": "        );\n        rc = SQLITE_ERROR;\n      }\n    }\n  }\n\n",
+          "before": "        );\n        rc = SQLITE_ERROR;\n      }\n    }else{\n      rc = sqlite3Fts5FlushToDisk(pFts5);\n    }\n  }\n\n",
+          "path": "ext/fts5/fts5_vocab.c"
+        },
+        {
+          "after": "  UNUSED_PARAM2(zUnused, nUnused);\n\n  fts5VocabResetCursor(pCsr);\n\n  /* Flush any pending terms to disk. */\n  rc = sqlite3Fts5FlushToDisk(pCsr->pFts5);\n  if( rc!=SQLITE_OK ) return rc;\n\n  if( idxNum & FTS5_VOCAB_TERM_EQ ){\n    pEq = apVal[iVal++];\n    if( sqlite3_value_type(pEq)!=SQLITE_TEXT ) pEq = 0;\n",
+          "before": "  UNUSED_PARAM2(zUnused, nUnused);\n\n  fts5VocabResetCursor(pCsr);\n  if( idxNum & FTS5_VOCAB_TERM_EQ ){\n    pEq = apVal[iVal++];\n    if( sqlite3_value_type(pEq)!=SQLITE_TEXT ) pEq = 0;\n",
+          "path": "ext/fts5/fts5_vocab.c"
+        }
+      ],
+      "fossil_commit": "371f544987e56bc0fcae91206cd391a8f1ecca1b97c38b03f97101e08a9548ad"
+    },
+    {
+      "advisories": [],
+      "commit": "7e4e637d658a814dd8d5f3d0aa7a52d422428d45",
+      "edits": [
+        {
+          "after": "    rc = fts5CursorParseRank(pConfig, pCsr, pRank);\n    if( rc==SQLITE_OK ){\n      if( bOrderByRank ){\n        /* The sorter statement invokes the rank function directly, so\n        ** make sure it is an auxiliary function first.  */\n        pCsr->ePlan = FTS5_PLAN_SORTED_MATCH;\n        rc = fts5FindRankFunction(pCsr);\n        if( rc==SQLITE_OK ){\n          rc = fts5CursorFirstSorted(pTab, pCsr, bDesc);\n        }\n      }else{\n        pCsr->ePlan = FTS5_PLAN_MATCH;\n        rc = fts5CursorFirst(pTab, pCsr, bDesc);\n",
+          "before": "    rc = fts5CursorParseRank(pConfig, pCsr, pRank);\n    if( rc==SQLITE_OK ){\n      if( bOrderByRank ){\n        pCsr->ePlan = FTS5_PLAN_SORTED_MATCH;\n        rc = fts5CursorFirstSorted(pTab, pCsr, bDesc);\n      }else{\n        pCsr->ePlan = FTS5_PLAN_MATCH;\n        rc = fts5CursorFirst(pTab, pCsr, bDesc);\n",
+          "path": "ext/fts5/fts5_main.c"
+        },
+        {
+          "after": "    );\n    return SQLITE_ERROR;\n  }\n  /* The table name comes from the schema, so first check that the schema\n  ** is allowed to use the table.  The MATCH query below cannot be prepared\n  ** with SQLITE_PREPARE_FROM_DDL, as MATCH is unsafe in the schema when\n  ** trusted_schema is off.  */\n  zSql = sqlite3Fts5Mprintf(&rc, \"SELECT 1 FROM %Q.%Q\",\n      pTab->zFts5Db, pTab->zFts5Tbl\n  );\n  if( zSql ){\n    rc = sqlite3_prepare_v3(pTab->db, zSql, -1, SQLITE_PREPARE_FROM_DDL,\n                            &pStmt, 0);\n    sqlite3_finalize(pStmt);\n    pStmt = 0;\n    sqlite3_free(zSql);\n  }\n  zSql = sqlite3Fts5Mprintf(&rc,\n      \"SELECT t.%Q FROM %Q.%Q AS t WHERE t.%Q MATCH '*id'\",\n      pTab->zFts5Tbl, pTab->zFts5Db, pTab->zFts5Tbl, pTab->zFts5Tbl\n",
+          "before": "    );\n    return SQLITE_ERROR;\n  }\n  zSql = sqlite3Fts5Mprintf(&rc,\n      \"SELECT t.%Q FROM %Q.%Q AS t WHERE t.%Q MATCH '*id'\",\n      pTab->zFts5Tbl, pTab->zFts5Db, pTab->zFts5Tbl, pTab->zFts5Tbl\n",
+          "path": "ext/fts5/fts5_vocab.c"
+        }
+      ],
+      "fossil_commit": "5ee1c78d5b98ae1f08625217fc3bf380fdedb367b73324b508a569f2f6594cb2"
+    },
+    {
+      "advisories": [],
+      "commit": "624cd843d5bdff9aa4af2bda557d2b7366f96722",
+      "edits": [
+        {
+          "after": "        }\n      }\n    }\n    if( rc==SQLITE_OK ) CsrFlagClear(pCsr, FTS5CSR_REQUIRE_DOCSIZE);\n  }\n  if( iCol<0 ){\n    int i;\n",
+          "before": "        }\n      }\n    }\n    CsrFlagClear(pCsr, FTS5CSR_REQUIRE_DOCSIZE);\n  }\n  if( iCol<0 ){\n    int i;\n",
+          "path": "ext/fts5/fts5_main.c"
+        },
+        {
+          "after": "  return rc;\n}\n\n/*\n** Decode the nCol varints in %_docsize record aBlob[] into array aCol[].\n** Return 0 if successful, or non-zero if the record is corrupt.\n*/\nstatic int fts5StorageDecodeSizeArray(\n  int *aCol, int nCol,            /* Array to populate */\n  const u8 *aBlob, int nBlob      /* Record to read varints from */\n){\n  int i;\n  int iOff = 0;\n\n  /* If the final varint is truncated, decoding it would read past the end\n  ** of the record. */\n  if( nBlob>0 && (aBlob[nBlob-1] & 0x80) ) return 1;\n  for(i=0; i<nCol; i++){\n    if( iOff>=nBlob ) return 1;\n    iOff += fts5GetVarint32(&aBlob[iOff], aCol[i]);\n",
+          "before": "  return rc;\n}\n\nstatic int fts5StorageDecodeSizeArray(\n  int *aCol, int nCol,            /* Array to populate */\n  const u8 *aBlob, int nBlob      /* Record to read varints from */\n){\n  int i;\n  int iOff = 0;\n  for(i=0; i<nCol; i++){\n    if( iOff>=nBlob ) return 1;\n    iOff += fts5GetVarint32(&aBlob[iOff], aCol[i]);\n",
+          "path": "ext/fts5/fts5_storage.c"
+        }
+      ],
+      "fossil_commit": "7386ba0af6949f066a8f5c279fcb351f57a051aac01bb7a31a100a7ff2e92995"
+    },
+    {
+      "advisories": [],
+      "commit": "775866a8b0cc2640e487c8cea2eefb084a642273",
+      "edits": [
+        {
+          "after": "  int bLock;                      /* True when table is preparing statement */\n  int bInsttokenQuery;            /* Current query uses fts5_insttoken() */\n\n  int bInFlush;                   /* True while writing pending data to disk */\n\n  /* Values loaded from the %_config table */\n  int iVersion;                   /* fts5 file format 'version' */\n  int iCookie;                    /* Incremented when %_config is modified */\n",
+          "before": "  int bLock;                      /* True when table is preparing statement */\n  int bInsttokenQuery;            /* Current query uses fts5_insttoken() */\n\n  /* Values loaded from the %_config table */\n  int iVersion;                   /* fts5 file format 'version' */\n  int iCookie;                    /* Incremented when %_config is modified */\n",
+          "path": "ext/fts5/fts5Int.h"
+        },
+        {
+          "after": "  /* Error state. */\n  int rc;                         /* Current error code */\n  int flushRc;\n\n  /* State used by the fts5DataXXX() functions. */\n  sqlite3_blob *pReader;          /* RO incr-blob open on %_data table */\n",
+          "before": "  /* Error state. */\n  int rc;                         /* Current error code */\n  int flushRc;\n  int bInSync;                    /* True while inside sqlite3Fts5IndexSync() */\n\n  /* State used by the fts5DataXXX() functions. */\n  sqlite3_blob *pReader;          /* RO incr-blob open on %_data table */\n",
+          "path": "ext/fts5/fts5_index.c"
+        },
+        {
+          "after": "** Flush any data stored in the in-memory hash tables to the database.\n*/\nstatic void fts5IndexFlush(Fts5Index *p){\n  if( p->pConfig->bInFlush ) return;\n\n  /* Unless it is empty, flush the hash table to disk */\n  if( p->flushRc ){\n    p->rc = p->flushRc;\n    return;\n  }\n  if( p->nPendingData || p->nContentlessDelete ){\n    assert( p->pHash );\n    p->pConfig->bInFlush = 1;\n    fts5FlushOneHash(p);\n    p->pConfig->bInFlush = 0;\n    if( p->rc==SQLITE_OK ){\n      sqlite3Fts5HashClear(p->pHash);\n      p->nPendingData = 0;\n",
+          "before": "** Flush any data stored in the in-memory hash tables to the database.\n*/\nstatic void fts5IndexFlush(Fts5Index *p){\n  /* Unless it is empty, flush the hash table to disk */\n  if( p->flushRc ){\n    p->rc = p->flushRc;\n    return;\n  }\n  if( p->nPendingData || p->nContentlessDelete ){\n    assert( p->pHash );\n    fts5FlushOneHash(p);\n    if( p->rc==SQLITE_OK ){\n      sqlite3Fts5HashClear(p->pHash);\n      p->nPendingData = 0;\n",
+          "path": "ext/fts5/fts5_index.c"
+        },
+        {
+          "after": "*/\nstatic int sqlite3Fts5IndexSync(Fts5Index *p){\n  assert( p->rc==SQLITE_OK );\n  assert( p->pConfig->bInFlush==0 );\n  fts5IndexFlush(p);\n  fts5IndexCloseReader(p);\n  return fts5IndexReturn(p);\n}\n\n",
+          "before": "*/\nstatic int sqlite3Fts5IndexSync(Fts5Index *p){\n  assert( p->rc==SQLITE_OK );\n  /* Flushing may run internal SQL statements (e.g. secure-delete updates of\n  ** the %_idx table). If such a statement opens a statement journal it\n  ** invokes the xSavepoint() method of this same table, which lands back\n  ** here before the outer flush has cleared the hash table. Without this\n  ** guard that recurses until the stack overflows. The outer flush is still\n  ** running and will write everything out, so the nested call is a no-op. */\n  if( p->bInSync ) return SQLITE_OK;\n  p->bInSync = 1;\n  fts5IndexFlush(p);\n  fts5IndexCloseReader(p);\n  p->bInSync = 0;\n  return fts5IndexReturn(p);\n}\n\n",
+          "path": "ext/fts5/fts5_index.c"
+        },
+        {
+          "after": "** Flush any data currently held in-memory to disk.\n*/\nstatic int sqlite3Fts5StorageSync(Fts5Storage *p){\n  Fts5Config *pConfig = p->pConfig;\n  int rc = SQLITE_OK;\n  i64 iLastRowid = sqlite3_last_insert_rowid(pConfig->db);\n\n  if( pConfig->bInFlush ) return SQLITE_OK;\n  if( p->bTotalsValid ){\n    pConfig->bInFlush = 1;\n    rc = fts5StorageSaveTotals(p);\n    pConfig->bInFlush = 0;\n    if( rc==SQLITE_OK ){\n      p->bTotalsValid = 0;\n    }\n  }\n  if( rc==SQLITE_OK ){\n    rc = sqlite3Fts5IndexSync(p->pIndex);\n  }\n  sqlite3_set_last_insert_rowid(pConfig->db, iLastRowid);\n  return rc;\n}\n\n",
+          "before": "** Flush any data currently held in-memory to disk.\n*/\nstatic int sqlite3Fts5StorageSync(Fts5Storage *p){\n  int rc = SQLITE_OK;\n  i64 iLastRowid = sqlite3_last_insert_rowid(p->pConfig->db);\n  if( p->bTotalsValid ){\n    rc = fts5StorageSaveTotals(p);\n    if( rc==SQLITE_OK ){\n      p->bTotalsValid = 0;\n    }\n  }\n  if( rc==SQLITE_OK ){\n    rc = sqlite3Fts5IndexSync(p->pIndex);\n  }\n  sqlite3_set_last_insert_rowid(p->pConfig->db, iLastRowid);\n  return rc;\n}\n\n",
+          "path": "ext/fts5/fts5_storage.c"
+        }
+      ],
+      "fossil_commit": "fbc3da7601d1c34aa4ebb4f0f1e41c20a1f0976c75cedbe03075a189b8c7c1db"
+    },
+    {
+      "advisories": [],
+      "commit": "106755d1166e88aeb9bb2e97647514871af46204",
+      "edits": [
+        {
+          "after": "\n\n/*\n** Set the FTS5CSR_REQUIRE_RESEEK flag on all FTS5_PLAN_MATCH and\n** FTS5_PLAN_SOURCE cursors open on table pTab.\n*/\nstatic void fts5TripCursors(Fts5FullTable *pTab){\n  Fts5Cursor *pCsr;\n  for(pCsr=pTab->pGlobal->pCsr; pCsr; pCsr=pCsr->pNext){\n    if( (pCsr->ePlan==FTS5_PLAN_MATCH || pCsr->ePlan==FTS5_PLAN_SOURCE)\n     && pCsr->base.pVtab==(sqlite3_vtab*)pTab\n    ){\n      CsrFlagSet(pCsr, FTS5CSR_REQUIRE_RESEEK);\n",
+          "before": "\n\n/*\n** Set the FTS5CSR_REQUIRE_RESEEK flag on all FTS5_PLAN_MATCH cursors\n** open on table pTab.\n*/\nstatic void fts5TripCursors(Fts5FullTable *pTab){\n  Fts5Cursor *pCsr;\n  for(pCsr=pTab->pGlobal->pCsr; pCsr; pCsr=pCsr->pNext){\n    if( pCsr->ePlan==FTS5_PLAN_MATCH\n     && pCsr->base.pVtab==(sqlite3_vtab*)pTab\n    ){\n      CsrFlagSet(pCsr, FTS5CSR_REQUIRE_RESEEK);\n",
+          "path": "ext/fts5/fts5_main.c"
+        }
+      ],
+      "fossil_commit": "a8ebd42853d66e972984ac47bc65ddcf3a70210a867234be2ae11374cdab8d6b"
+    },
+    {
+      "advisories": [],
+      "commit": "932afe8238c0ff7c665c6ec16d75119a6b361a18",
+      "edits": [
+        {
+          "after": "\nstatic int sqlite3Fts5LoadTokenizer(Fts5Config *pConfig);\n\n/*\n** Pointer type used with sqlite3_result_pointer() and sqlite3_value_pointer()\n** to pass an (Fts5Table*) to the fts5vocab module.\n*/\n#define FTS5_TABLE_PTR \"fts5table\"\n\nstatic int sqlite3Fts5FlushToDisk(Fts5Table*);\n\n",
+          "before": "\nstatic int sqlite3Fts5LoadTokenizer(Fts5Config *pConfig);\n\nstatic Fts5Table *sqlite3Fts5TableFromCsrid(Fts5Global*, i64);\n\nstatic int sqlite3Fts5FlushToDisk(Fts5Table*);\n\n",
+          "path": "ext/fts5/fts5Int.h"
+        },
+        {
+          "after": "struct Fts5Global {\n  fts5_api api;                   /* User visible part of object (see fts5.h) */\n  sqlite3 *db;                    /* Associated database connection */\n  Fts5Auxiliary *pAux;            /* First in list of all aux. functions */\n  Fts5TokenizerModule *pTok;      /* First in list of all tokenizer modules */\n  Fts5TokenizerModule *pDfltTok;  /* Default tokenizer module */\n",
+          "before": "struct Fts5Global {\n  fts5_api api;                   /* User visible part of object (see fts5.h) */\n  sqlite3 *db;                    /* Associated database connection */\n  i64 iNextId;                    /* Used to allocate unique cursor ids */\n  Fts5Auxiliary *pAux;            /* First in list of all aux. functions */\n  Fts5TokenizerModule *pTok;      /* First in list of all tokenizer modules */\n  Fts5TokenizerModule *pDfltTok;  /* Default tokenizer module */\n",
+          "path": "ext/fts5/fts5_main.c"
+        },
+        {
+          "after": "**\n** iSpecial:\n**   If this is a 'special' query (refer to function fts5SpecialMatch()),\n**   then this variable contains the result of the query. Except, if the\n**   query is '*id', then this is set to -1 and the result is a pointer to\n**   the Fts5Table object, passed using sqlite3_result_pointer().\n**\n** iFirstRowid, iLastRowid:\n**   These variables are only used for FTS5_PLAN_MATCH cursors. Assuming the\n",
+          "before": "**\n** iSpecial:\n**   If this is a 'special' query (refer to function fts5SpecialMatch()),\n**   then this variable contains the result of the query.\n**\n** iFirstRowid, iLastRowid:\n**   These variables are only used for FTS5_PLAN_MATCH cursors. Assuming the\n",
+          "path": "ext/fts5/fts5_main.c"
+        },
+        {
+          "after": "  sqlite3_vtab_cursor base;       /* Base class used by SQLite core */\n  Fts5Cursor *pNext;              /* Next cursor in Fts5Cursor.pCsr list */\n  int *aColumnSize;               /* Values for xColumnSize() */\n\n  /* Zero from this point onwards on cursor reset */\n  int ePlan;                      /* FTS5_PLAN_XXX value */\n",
+          "before": "  sqlite3_vtab_cursor base;       /* Base class used by SQLite core */\n  Fts5Cursor *pNext;              /* Next cursor in Fts5Cursor.pCsr list */\n  int *aColumnSize;               /* Values for xColumnSize() */\n  i64 iCsrId;                     /* Cursor id */\n\n  /* Zero from this point onwards on cursor reset */\n  int ePlan;                      /* FTS5_PLAN_XXX value */\n",
+          "path": "ext/fts5/fts5_main.c"
+        },
+        {
+          "after": "      pCsr->aColumnSize = (int*)&pCsr[1];\n      pCsr->pNext = pGlobal->pCsr;\n      pGlobal->pCsr = pCsr;\n    }else{\n      rc = SQLITE_NOMEM;\n    }\n",
+          "before": "      pCsr->aColumnSize = (int*)&pCsr[1];\n      pCsr->pNext = pGlobal->pCsr;\n      pGlobal->pCsr = pCsr;\n      pCsr->iCsrId = ++pGlobal->iNextId;\n    }else{\n      rc = SQLITE_NOMEM;\n    }\n",
+          "path": "ext/fts5/fts5_main.c"
+        },
+        {
+          "after": "    pCsr->iSpecial = sqlite3Fts5IndexReads(pTab->p.pIndex);\n  }\n  else if( n==2 && 0==sqlite3_strnicmp(\"id\", z, n) ){\n    pCsr->iSpecial = -1;\n  }\n  else{\n    /* An unrecognized directive. Return an error message. */\n",
+          "before": "    pCsr->iSpecial = sqlite3Fts5IndexReads(pTab->p.pIndex);\n  }\n  else if( n==2 && 0==sqlite3_strnicmp(\"id\", z, n) ){\n    pCsr->iSpecial = pCsr->iCsrId;\n  }\n  else{\n    /* An unrecognized directive. Return an error message. */\n",
+          "path": "ext/fts5/fts5_main.c"
+        },
+        {
+          "after": "  pCsr->pAux = 0;\n}\n\n/*\n** Parameter zFmt is a printf() style formatting string. This function\n** formats it using the trailing arguments and returns the result as\n",
+          "before": "  pCsr->pAux = 0;\n}\n\nstatic Fts5Cursor *fts5CursorFromCsrid(Fts5Global *pGlobal, i64 iCsrId){\n  Fts5Cursor *pCsr;\n  for(pCsr=pGlobal->pCsr; pCsr; pCsr=pCsr->pNext){\n    if( pCsr->iCsrId==iCsrId ) break;\n  }\n  return pCsr;\n}\n\n/*\n** Parameter zFmt is a printf() style formatting string. This function\n** formats it using the trailing arguments and returns the result as\n",
+          "path": "ext/fts5/fts5_main.c"
+        },
+        {
+          "after": "}\n\n\n/*\n** Return a \"position-list blob\" corresponding to the current position of\n** cursor pCsr via sqlite3_result_blob(). A position-list blob contains\n",
+          "before": "}\n\n\n/*\n** Given cursor id iId, return a pointer to the corresponding Fts5Table\n** object. Or NULL If the cursor id does not exist.\n*/\nstatic Fts5Table *sqlite3Fts5TableFromCsrid(\n  Fts5Global *pGlobal,            /* FTS5 global context for db handle */\n  i64 iCsrId                      /* Id of cursor to find */\n){\n  Fts5Cursor *pCsr;\n  pCsr = fts5CursorFromCsrid(pGlobal, iCsrId);\n  if( pCsr ){\n    return (Fts5Table*)pCsr->base.pVtab;\n  }\n  return 0;\n}\n\n/*\n** Return a \"position-list blob\" corresponding to the current position of\n** cursor pCsr via sqlite3_result_blob(). A position-list blob contains\n",
+          "path": "ext/fts5/fts5_main.c"
+        },
+        {
+          "after": "\n  if( pCsr->ePlan==FTS5_PLAN_SPECIAL ){\n    if( iCol==pConfig->nCol ){\n      if( pCsr->iSpecial==-1 ){\n        /* Used by fts5vocab to find the Fts5Table object. A pointer is used\n        ** so that the value cannot be forged by some other type of table.  */\n        sqlite3_result_pointer(pCtx, (void*)&pTab->p, FTS5_TABLE_PTR, 0);\n      }else{\n        sqlite3_result_int64(pCtx, pCsr->iSpecial);\n      }\n    }\n  }else\n\n",
+          "before": "\n  if( pCsr->ePlan==FTS5_PLAN_SPECIAL ){\n    if( iCol==pConfig->nCol ){\n      sqlite3_result_int64(pCtx, pCsr->iSpecial);\n    }\n  }else\n\n",
+          "path": "ext/fts5/fts5_main.c"
+        },
+        {
+          "after": "  char *zFts5Tbl;                 /* Name of fts5 table */\n  char *zFts5Db;                  /* Db containing fts5 table */\n  sqlite3 *db;                    /* Database handle */\n  int eType;                      /* FTS5_VOCAB_COL, ROW or INSTANCE */\n  unsigned bBusy;                 /* True if busy */\n  int bUtf8;                      /* True if the database encoding is UTF-8 */\n",
+          "before": "  char *zFts5Tbl;                 /* Name of fts5 table */\n  char *zFts5Db;                  /* Db containing fts5 table */\n  sqlite3 *db;                    /* Database handle */\n  Fts5Global *pGlobal;            /* FTS5 global object for this database */\n  int eType;                      /* FTS5_VOCAB_COL, ROW or INSTANCE */\n  unsigned bBusy;                 /* True if busy */\n  int bUtf8;                      /* True if the database encoding is UTF-8 */\n",
+          "path": "ext/fts5/fts5_vocab.c"
+        },
+        {
+          "after": "*/\nstatic int fts5VocabInitVtab(\n  sqlite3 *db,                    /* The SQLite database connection */\n  void *pAux,                     /* Pointer to Fts5Global object (unused) */\n  int argc,                       /* Number of elements in argv array */\n  const char * const *argv,       /* xCreate/xConnect argument array */\n  sqlite3_vtab **ppVTab,          /* Write the resulting vtab structure here */\n",
+          "before": "*/\nstatic int fts5VocabInitVtab(\n  sqlite3 *db,                    /* The SQLite database connection */\n  void *pAux,                     /* Pointer to Fts5Global object */\n  int argc,                       /* Number of elements in argv array */\n  const char * const *argv,       /* xCreate/xConnect argument array */\n  sqlite3_vtab **ppVTab,          /* Write the resulting vtab structure here */\n",
+          "path": "ext/fts5/fts5_vocab.c"
+        },
+        {
+          "after": "  int rc = SQLITE_OK;             /* Return code */\n  int bDb;\n\n  UNUSED_PARAM(pAux);\n  bDb = (argc==6 && strlen(argv[1])==4 && memcmp(\"temp\", argv[1], 4)==0);\n\n  if( argc!=5 && bDb==0 ){\n",
+          "before": "  int rc = SQLITE_OK;             /* Return code */\n  int bDb;\n\n  bDb = (argc==6 && strlen(argv[1])==4 && memcmp(\"temp\", argv[1], 4)==0);\n\n  if( argc!=5 && bDb==0 ){\n",
+          "path": "ext/fts5/fts5_vocab.c"
+        },
+        {
+          "after": "    nByte = sizeof(Fts5VocabTable) + nDb + nTab;\n    pRet = sqlite3Fts5MallocZero(&rc, nByte);\n    if( pRet ){\n      pRet->eType = eType;\n      pRet->db = db;\n      pRet->bUtf8 = fts5VocabIsUtf8(db);\n",
+          "before": "    nByte = sizeof(Fts5VocabTable) + nDb + nTab;\n    pRet = sqlite3Fts5MallocZero(&rc, nByte);\n    if( pRet ){\n      pRet->pGlobal = (Fts5Global*)pAux;\n      pRet->eType = eType;\n      pRet->db = db;\n      pRet->bUtf8 = fts5VocabIsUtf8(db);\n",
+          "path": "ext/fts5/fts5_vocab.c"
+        },
+        {
+          "after": "\n  pTab->bBusy = 1;\n  if( pStmt && sqlite3_step(pStmt)==SQLITE_ROW ){\n    /* If zFts5Tbl is not really an fts5 table, then the value returned by the\n    ** query is not an FTS5_TABLE_PTR pointer and pFts5 is set to NULL. If it\n    ** is, then pStmt holds a reference to the fts5 table.  */\n    pFts5 = (Fts5Table*)sqlite3_value_pointer(\n        sqlite3_column_value(pStmt, 0), FTS5_TABLE_PTR\n    );\n  }\n  pTab->bBusy = 0;\n\n",
+          "before": "\n  pTab->bBusy = 1;\n  if( pStmt && sqlite3_step(pStmt)==SQLITE_ROW ){\n    i64 iId = sqlite3_column_int64(pStmt, 0);\n    pFts5 = sqlite3Fts5TableFromCsrid(pTab->pGlobal, iId);\n  }\n  pTab->bBusy = 0;\n\n",
+          "path": "ext/fts5/fts5_vocab.c"
+        }
+      ],
+      "fossil_commit": "3a2b8b0a09d0b44f17e5a62210d94cf1ef2f88eb1903193c98ade8cc84f1386e"
     }
   ],
   "schema": "keep-sqlite-patches-v1",
