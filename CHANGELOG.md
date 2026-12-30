@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.40.2 — 2026-12-29
+
+- Update the Docker image to Alpine’s patched musl library for security fixes in network interface discovery and regular expression handling. No configuration changes are needed.
+
 ## 2.40.1 — 2026-12-28
 
 - Fix **Not watched by me** skipping TV shows and showing a warning when Plex provides only a TMDB ID.

@@ -898,7 +898,7 @@ class RuntimeReportTests(unittest.TestCase):
              **{key: valid[key] for key in
                 ('socket_manifest', 'socket_manifest_sha256', 'socket_probes', 'hashlib_probes')},
              'source_manifest_sha256': 'e' * 64, 'install_manifest_sha256': 'f' * 64},
-            {'version': '1.2.6-r3', 'libraries': {'musl': library('ld-musl-aarch64.so.1')},
+            {'version': '1.2.6-r5', 'libraries': {'musl': library('ld-musl-aarch64.so.1')},
              'aliases': musl['aliases'], 'probes': dict(checks.MUSL_PROBES),
              'source_manifest_sha256': 'a' * 64, 'install_manifest_sha256': 'b' * 64},
             {'version': '3.55.0', 'source_id': valid['sqlite_source_id'],
@@ -923,7 +923,7 @@ class RuntimeReportTests(unittest.TestCase):
         self.assertEqual(report, {
             'schema': 9, 'arch': 'arm64', 'success': True, 'tests': 5, 'failures': 0,
             'errors': [], 'versions': {'expat': '2.11.0', 'openssl': '3.5.9', 'python': '3.14.11',
-                                      'musl': '1.2.6-r3', 'sqlite': '3.55.0'},
+                                      'musl': '1.2.6-r5', 'sqlite': '3.55.0'},
             'loaded_libraries': {**expat['libraries'], **openssl['libraries'], **python['libraries'],
                                  **musl['libraries'], **sqlite['libraries']},
             'expat_source_manifest_sha256': 'c' * 64,
@@ -963,7 +963,7 @@ class RuntimeReportTests(unittest.TestCase):
         self.assertEqual(report['tests'], 5)
         self.assertEqual(report['failures'], 1)
         self.assertEqual(report['errors'], [{'check': 'expat', 'message': 'wrong binding'}])
-        self.assertEqual(report['versions'], {'openssl': '3.5.9', 'python': '3.14.11', 'musl': '1.2.6-r3',
+        self.assertEqual(report['versions'], {'openssl': '3.5.9', 'python': '3.14.11', 'musl': '1.2.6-r5',
                                             'sqlite': '3.55.0'})
         ssl_check.assert_called_once()
         python_check.assert_called_once()

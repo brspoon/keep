@@ -61,8 +61,7 @@ def reviewed_findings(results, security_reviews, today):
                 image_config_sha256=config)
             if reason:
                 raise ValueError('Docker Hub finding blocks ' + arch + ': ' + finding['id'] + ': ' + reason)
-            component = finding['id'] in policy.get('scout_component_reviews', {})
-            if finding not in original and (original or component):
+            if finding not in original:
                 raise ValueError('Docker Hub finding differs from original native Scout evidence for ' + arch)
 
 

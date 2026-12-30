@@ -17,3 +17,8 @@ jobs:
           persist-credentials: false
       - name: Warn about upcoming image-exception review deadlines
         run: python3 -B scripts/review_image.py --check-deadlines
+      - name: Check for additional deadlines on the development branch
+        if: github.repository == 'brspoon/keep' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/preview_deadlines.py

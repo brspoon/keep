@@ -279,6 +279,13 @@ class HubFalsePositiveReviewTests(unittest.TestCase):
             with self.subTest(arch=arch, scanner='grype'), self.assertRaisesRegex(ValueError, 'successful native'):
                 self.validate(context=context)
 
+    def test_hosted_finding_requires_a_match_even_if_original_scout_was_clean(self):
+        for arch in DIGESTS:
+            context = copy.deepcopy(self.context)
+            context[arch]['scout']['runs'][0]['results'] = []
+            with self.subTest(arch=arch), self.assertRaisesRegex(ValueError, 'differs from original native Scout'):
+                self.validate(context=context)
+
     def test_original_scout_identity_is_compared_even_after_native_review_acceptance(self):
         context = copy.deepcopy(self.context)
         context['amd64']['scout'] = self.scout_report({**self.FINDING, 'fixed_version': 'different'})
