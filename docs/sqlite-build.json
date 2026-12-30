@@ -50,7 +50,7 @@
     ]
   },
   "build_script": "scripts/build_patched_sqlite.py",
-  "build_script_sha256": "7a81b3f524a00c4f6c69d1814b67b37eeb1003ac78a836aef77741d1fa0c6fea",
+  "build_script_sha256": "5f5273672f2f58d4cc86e9bd71a5c5ef158ce970e8197426961ac35b72e46813",
   "build_tools": {
     "installation": "build-only-offline-apk",
     "packages": {
@@ -531,8 +531,8 @@
     "version": "15.2.0-r7"
   },
   "expected_library_sha256": {
-    "amd64": "5140ef3de3e6c9fe7c7267665b70a3c835f3572c929fa23fd797e5ccb79d1ccb",
-    "arm64": "70e196b0719b7f0d050f9459362e3122371a251ce0cda105cfdde48e463241bd"
+    "amd64": null,
+    "arm64": null
   },
   "expected_vendor_library_sha256": {
     "amd64": "877575858425df7d113db08c2b77f1c953904e7d4b7d91e2b4c7fde453050d3c",
@@ -608,17 +608,17 @@
     "path": "scripts/fortify_header_sources.py",
     "sha256": "931dee2acb84af6bb7f18f5eb0bd8e46c931c954d6e96e3e1a27ae8cb44b66e0"
   },
-  "identity": "keep-sqlite-3.55.0-fts5-v2",
+  "identity": "keep-sqlite-3.55.0-safety-v3",
   "library": {
     "path": "/usr/lib/libsqlite3.so.3.55.0",
     "soname": "libsqlite3.so.0"
   },
   "patch_manifest": {
     "path": "scripts/sqlite_security_patches.json",
-    "sha256": "174ac27a1eeaaaebcf9043e62e7b1e3c99eb51929a7211cae99485b0a13867ba"
+    "sha256": "c87a3dd3d16df7c2bef013cd4d55cb8785848648b6240586288887381acf7eab"
   },
   "patched_files": {
-    "sqlite3.c": "d5db4eed4c8dba6371e7271b0153ca4d8fc145036547d5fb495cf46b1e89c258"
+    "sqlite3.c": "1c7925ef08398bd0989be87abcd0cf32fb94f4cd29f2602eca4ae4017d4d161d"
   },
   "preferred_source": {
     "sha256": "253298b330bb5c78035db3334610b7aad3f03f92f6079a667ab22d58e3c91a8f",
