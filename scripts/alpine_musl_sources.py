@@ -22,14 +22,14 @@ else:
     from dhi_python_packages import gzip_parts, tar_entries, verify_rsa, metadata_fields
 
 
-VERSION = '1.2.6-r3'
+VERSION = '1.2.6-r5'
 UPSTREAM_VERSION = '1.2.6'
-BUILD_COMMIT = '8f79d39391b46d6dbf1800fb68b8212a21d5ee2e'
+BUILD_COMMIT = '440576dfec0247bbf8648a7403ee55780f5d821d'
 UPSTREAM_COMMIT = '7813e9119eb5fe681b6750b8a033a0490bca0941'
 APORTS_URL = 'https://github.com/alpinelinux/aports/archive/' + BUILD_COMMIT + '.tar.gz'
-APORTS_SHA256 = 'ea30c7a4e842d60d44f71796bbd5ab84a2f9cc5c47f4da1558043fca9a9b79d4'
+APORTS_SHA256 = '59dec11b28a8278ed15c810f1b600d05a2695cd72dcb2c77aa31eb1bdb742d5c'
 APKBUILD_URL = 'https://raw.githubusercontent.com/alpinelinux/aports/' + BUILD_COMMIT + '/main/musl/APKBUILD'
-APKBUILD_SHA256 = '22c5adb3f3b68ab84e5ff7d20df68447063d1ecb5c7b39afd5a04a1dfd444a35'
+APKBUILD_SHA256 = '130e8eb5348dcd3381dd30a91f743556e227c28225681888d40038e0a6f31dd8'
 PATCH_URL = 'https://raw.githubusercontent.com/alpinelinux/aports/' + BUILD_COMMIT + '/main/musl/CVE-2026-107891.patch'
 PATCH_SHA256 = '0cf0090ab433e8f9ed08ae03a0c93aff557c1d3e347260f62a61a10281f5333b'
 PATCH_SHA512 = 'df73a35b9da531021ad5b1a6aad12b9d8d69de2bed7fc91b1156d9727476ab25c0d3c2341d60488152ee8ccbddb83786e91fff950cdb177b9b04673da98fdc4e'
@@ -51,37 +51,42 @@ KEYS = {
 }
 BINARY_SHA256 = {
     "amd64": {
-        "musl": "e142255d0fa397f14318996bc10378093dcc069dc3dd1b6818c8f28a789c21da",
-        "musl-dev": "310b51cff12e1d5ce5f135c558a82e2550427da5465bbd16c9ff9b05e63ee3d9"
+        "musl": "68a66da8e260dfc2b9e9e79ca7dc27a86761f2ef37ce528691e4f703fd8b004a",
+        "musl-dev": "4e328d5efa22ae7826d08fa7f81fb799c5c5c2a9e64c4a408c537552dbd563e6"
     },
     "arm64": {
-        "musl": "2e17864102278d9049c3a56f1bceed9e8cf287065617e579325123443daed8a5",
-        "musl-dev": "45afe0a9f78de3402b6b5d11f5153ed955bf59d59b45344d9c3fed9f4bbf2f66"
+        "musl": "04912da3d3c9e625407deda74692705f3d714eb9ff9bf0d3a051fe3dede515ac",
+        "musl-dev": "f80612338c6661ed2f5fb7c0f15734950c23e50dfd3f3340958bc96c24b59a34"
     }
 }
 PKGINFO_SHA256 = {
     "amd64": {
-        "musl": "9ce97a54370f1059cbdd6b940a2b0fac4d5e2b370103b0329895310af948d8e0",
-        "musl-dev": "fcee1d1112be6ad0b3b23243e111dbc98cc11c508592361e5113d2774df490df"
+        "musl": "42d37749614ceddf24545d9564a2a397d65f18265580baa42293e4ee4817dbdf",
+        "musl-dev": "e3ce50913d8a38547428c6fc2885ed4ad998821f0965a0197ee68ab221f8c633"
     },
     "arm64": {
-        "musl": "f9cdee26ee21a62f00b1cd6bf92a01af98b7e72aac4e851a5708d9669acfc178",
-        "musl-dev": "7314b4c227776e953da2de01a66889836d088213e075de55938a8b2f8ada0087"
+        "musl": "4d1510df72cbe35908dce9c639725f81e83bd0151375564a349f945ca512248c",
+        "musl-dev": "b3958d302dab683d3d86ef773254437b0de03723e79c65dde18738cef1565a5f"
     }
 }
 LOADER_SHA256 = {
-    "amd64": "095b047c631447e4fa50401fa7ffce01f678587040d65ba18c574981dc630de5",
-    "arm64": "53282acc2be8a08a9fdcf880334bf35bbfd0a13862b7f3616be3919fcda11793"
+    "amd64": "7cf8883d95629f63854bf7cb23ae7ff6eec57380e613d4c9b2c8604ba866cf94",
+    "arm64": "e35da2c2299c868355888d163d59997c20b5bc29f2cc5f3138798078039ba278"
 }
 LIBRARY_SHA256 = LOADER_SHA256
 DEV_INVENTORY_SHA256 = {
-    "amd64": "c7df0bc3f11bcc74540cf830af54e39e437133eb3a945529cbc9550100b87bd8",
-    "arm64": "b943e9901a06ee38128d0064ab20cbdf12d99979bc59b668ebd106c31f8d2313"
+    "amd64": "3ebaedfcfe04d764c1bb5747b2e3d29cf175a1a93da2abef69d79267c5a4a04f",
+    "arm64": "ed35eba7edfd8c15d3f2243a8dd27e94e07b7b13363d7133e484db7e395b2c9e"
 }
 CONTEXT_FILES = {
     "0001-add-stub-for-pthread_mutexattr_setprioceiling.patch": {
         "sha256": "b2067680c66af9eb9f4fdc1fa5d9337a9fd62bdab2c437b416aa97d79eb884ee",
         "sha512": "83ec0f774dbb5d4f4d4b917d149ea0ef609d028d18ae7624e90fedda6e3174c91ade93751bfd376adfa2848155110fc4dd02b6790363b98e5395c4787e8731e8"
+    },
+    "CVE-2026-107891-2.patch": {
+        "sha256": "47eb65ad19fb47991babd185b885ce2c7daabef7ad9d3c7d4789c5de715397fd",
+        "sha512": "c4db3c35bbf89624f3a5f806456e6d707b137f44629a8ffdc371e35a12aee328f7485759d62265a2b6ad5602a5f915def1304dc14133403b0ab130f1bbec2463",
+        "upstream_commit": "be9f02c865e902e41cf86d3e72451b33ef247ee3"
     },
     "CVE-2026-107891.patch": {
         "sha256": "0cf0090ab433e8f9ed08ae03a0c93aff557c1d3e347260f62a61a10281f5333b",
@@ -94,6 +99,11 @@ CONTEXT_FILES = {
     "CVE-2026-6042.patch": {
         "sha256": "1d0be2e72b9d5bd16546b923aa8af861d271322f01644716a81823bec4065c99",
         "sha512": "f7849abeab0e4eab992a80464afa07b9c8aae5cee76040523b9dbc0931435f28ea8f5792b8a4a0cd6d608ac2f37e3225e89afcb3171a0a6df44450ed57cee83b"
+    },
+    "OVE-20261229-0001.patch": {
+        "sha256": "f44bd3fd9fcd465dd9072b4a662d1901d9a325c02aa81db8d1532d2396c3b204",
+        "sha512": "8cd89cb651750fc030dea445fa55e57121322b20508578234649a5e8d5f35c660aa6ea3de23131413c0dc65b27b411070b00be1f5a11c8802c35a6009d2c2207",
+        "upstream_commit": "6e87820d545c37b79797c41c988feeb9295715f1"
     },
     "__stack_chk_fail_local.c": {
         "sha256": "299a7d75a09de3e2e11e7fb4acc3182e4a14e868093d2f30938fce9bfcff13da",
@@ -348,7 +358,7 @@ def prepare_packages(package_spec, architecture, output_root, fetch=download):
 def recipe_identity(body):
     text = body.decode('utf-8')
     for field, value in {'pkgname': 'musl', 'pkgver': UPSTREAM_VERSION,
-                         'pkgrel': '3', 'license': '"MIT"'}.items():
+                         'pkgrel': VERSION.rsplit('-r', 1)[1], 'license': '"MIT"'}.items():
         if re.findall(r'^' + field + r'=([^\n]+)$', text, re.M) != [value]:
             raise ValueError('musl APKBUILD identity mismatch')
     blocks = re.findall(r'^source="([^"]*)"', text, re.M)
@@ -362,7 +372,8 @@ def recipe_identity(body):
     if (len(rows) != len(expected_sums) or any(len(row) != 2 for row in rows)
             or {row[1]: row[0] for row in rows} != expected_sums):
         raise ValueError('musl APKBUILD source or patch checksum mismatch')
-    if '#   ' + VERSION + ':\n#     - CVE-2026-107891\n' not in text:
+    if ('#   ' + VERSION + ':\n#     - OVE-20261229-0001\n' not in text or
+            '#   1.2.6-r3:\n#     - CVE-2026-107891\n' not in text):
         raise ValueError('musl APKBUILD lacks the reviewed security-fix declaration')
 
 
@@ -387,6 +398,9 @@ def context_files(body):
     for name, expected in CONTEXT_FILES.items():
         checked(files[name], 'sha256', expected['sha256'], 'musl recipe input ' + name)
         checked(files[name], 'sha512', expected['sha512'], 'musl recipe input ' + name)
+        commit = expected.get('upstream_commit')
+        if commit and not files[name].startswith(('>From ' + commit + ' ').encode()):
+            raise ValueError('musl patch has the wrong upstream fix identity')
     patch = files['CVE-2026-107891.patch']
     checked(patch, 'sha256', PATCH_SHA256, 'musl security patch')
     checked(patch, 'sha512', PATCH_SHA512, 'musl security patch')

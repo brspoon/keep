@@ -9,6 +9,10 @@ import re
 
 FINDING_FIELDS = {'id', 'severity', 'purl', 'affected_version', 'fixed_version'}
 SOURCE_BINDINGS = {'scripts/alpine_musl_sources.py', 'scripts/runtime_dependency_checks.py'}
+MUSL_R5_FINDINGS = {
+    'CVE-2026-107891': ('HIGH', '1.2.6-r6'),
+    'OVE-20261229-0001': ('UNSPECIFIED', '1.2.6-r9'),
+}
 COMPONENT_SOURCE_BINDINGS = {
     'scripts/image_distribution.py', 'scripts/runtime_dependency_checks.py',
     'scripts/build_patched_sqlite.py', 'scripts/sqlite_security_checks.py',
@@ -90,6 +94,14 @@ def scout_deadlines(policy):
         if rule['purl'] != purl or rule['severity'] not in {'CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNSPECIFIED'}:
             raise ValueError(f'{finding}: invalid Scout package or severity binding')
         required_bindings = OPENSSL_SOURCE_BINDINGS if finding in OPENSSL_FINDINGS else SOURCE_BINDINGS
+        if rule['package'] == 'musl' and rule['version'] == '1.2.6-r5':
+            if finding not in MUSL_R5_FINDINGS:
+                raise ValueError('Unreviewed musl r5 finding')
+            severity, fixed = MUSL_R5_FINDINGS[finding]
+            if any(rule.get(k) != v for k, v in {
+                    'type': 'apk', 'distribution': 'alpine', 'distribution_version': '3.24',
+                    'severity': severity, 'affected_version': '<' + fixed, 'fixed_version': fixed}.items()):
+                raise ValueError(f'{finding}: musl r5 finding identity differs')
         if finding in OPENSSL_FINDINGS and any(rule.get(k) != v for k, v in {
                 'type': 'apk', 'package': 'openssl', 'version': '3.5.9-r0',
                 'severity': 'MEDIUM' if finding == 'CVE-2026-88822' else 'HIGH',
@@ -113,6 +125,10 @@ def scout_deadlines(policy):
             raise ValueError(f'{finding}: invalid Scout review deadline') from error
         if deadline.isoformat() != review['deadline']:
             raise ValueError(f'{finding}: Scout deadline must use YYYY-MM-DD')
+        if rule['package'] == 'musl' and rule['version'] == '1.2.6-r5':
+            start = datetime.date.fromisoformat(review.get('reviewed_on', ''))
+            if start.isoformat() != review['reviewed_on'] or start > deadline:
+                raise ValueError(f'{finding}: invalid musl review dates')
         deadlines[finding] = deadline
     components = component_deadlines(policy)
     if set(deadlines) & set(components):
@@ -135,8 +151,15 @@ def finding_decision(finding, policy, today, *, inventory=None, layers=None,
         return 'unmatched_finding'
     expected = {key: rule[key] for key in FINDING_FIELDS - {'id'}}
     expected['id'] = finding['id']
-    if finding != expected:
-        native = {'amd64': 'x86_64', 'arm64': 'aarch64'}.get(arch)
+    native = {'amd64': 'x86_64', 'arm64': 'aarch64'}.get(arch)
+    if rule['package'] == 'musl' and rule['version'] == '1.2.6-r5':
+        # Both original 1.30.0 reports include the architecture. Require it on Hub too.
+        expected['purl'] = expected['purl'].replace('?', f'?arch={native}&', 1)
+        if native is None or finding != expected:
+            return 'exception_mismatch'
+        if today < datetime.date.fromisoformat(rule['review']['reviewed_on']):
+            return 'exception_not_started'
+    elif finding != expected:
         # Scout 1.30 adds the native APK architecture to this same stable-branch match.
         legacy_purl = 'pkg:apk/alpine/musl@1.2.6-r3?os_name=alpine&os_version=3.24'
         if (finding['id'] != 'CVE-2026-107891' or native is None

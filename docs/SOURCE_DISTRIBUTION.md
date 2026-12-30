@@ -68,7 +68,7 @@ are also included. Both architectures' committed notice union is regenerated
 from their checked native inventories and verified in the rebuilt source-archive
 gate. Passing source and notice checks does not waive the separate security gate.
 
-Alpine's signed musl `1.2.6-r3` runtime replacement and its matching build-only
+Alpine's signed musl `1.2.6-r5` runtime replacement and its matching build-only
 `musl-dev` package have their own exact native APK, metadata and signing-key pins.
 The complete immutable aports context, every recipe input and patch, upstream
 source archive, full `COPYRIGHT` and the reviewed TRE/math/crypt/architecture
@@ -78,13 +78,9 @@ packages do not acquire a Docker package-build or source-image attestation claim
 The development package is used only to build dependencies; the final package
 inventory continues to contain the core musl package alone. Complete native
 compatibility, source-archive and installed-notice verification remains mandatory.
-The [native notice preparation](https://github.com/brspoon/keep/actions/runs/39726218264)
-verified both replacement-package source sets and original DHI sources. Their
-reviewed union contains 53 package/architecture groups, with all 124 full notice
-texts unchanged. New r3 source attributions accompany the separately labeled
-original-base r2 records; every other existing source attribution is unchanged.
-This preparation does not replace the rebuilt archive and installed-notice gates
-or successful complete scanner acceptance.
+The r5 recipe includes both regex patches and the network interface fix.
+Each native manifest ties twelve musl attributions to the updated source
+bundle. The full notice texts and original-base r2 records are unchanged.
 
 The Python source lock covers all 17 pinned distributions,
 including Certifi's MPL-covered material. Native CFFI wheel bytes are checked
