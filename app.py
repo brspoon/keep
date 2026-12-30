@@ -38,7 +38,8 @@ import plex_defaults_email
 MASKED_CONNECTION_FIELDS = tuple(name for name in SECRETS if name != 'PUSHOVER_APP_TOKEN') + ("PLEX_MACHINE_IDENTIFIER",)
 from contextvars import ContextVar
 from service_discovery import (JellyfinClient, JellyfinVerificationError, QuickConnectUnavailable,
-                               discover_collections, paired_collections, PairingError, test_plex)
+                               discover_collections, paired_collections, PairingError, test_plex,
+                               plex_lan_url, verify_local_plex)
 import smtplib
 import os
 os.umask(0o077)
@@ -1533,7 +1534,7 @@ def plex_callback():
             return "Sign in with the existing Keep owner's Plex account.", 403
         try:
             resources = owned_plex_servers(auth_token)
-            if not resources:
+            if not resources and purpose == 'bootstrap':
                 return "Plex didn’t return a usable server for this owner. Check the account, server ownership and advertised addresses, then retry.", 400
             if purpose == 'bootstrap':
                 onboarding.claim(payload['bootstrap'], str(plex_user['id']))
@@ -5735,29 +5736,30 @@ def owned_plex_servers(token):
         identifier, credential = row.get('clientIdentifier'), row.get('accessToken')
         if not isinstance(identifier, str) or not identifier or not isinstance(credential, str) or not credential:
             continue
-        urls = []
-        manual = False
+        urls, local = [], []
         connections = row.get('connections', [])
         if not isinstance(connections, list):
             continue
         for connection in connections[:8]:
+            if not isinstance(connection, dict):
+                continue
             try:
                 url = validate('PLEX_SERVER_URL', connection.get('uri'))
-                # Automatic discovery only sends credentials over verified TLS.
-                # Private HTTP remains an explicit advanced/manual choice.
                 if url.startswith('https://') and url not in urls:
                     urls.append(url)
-                elif url.startswith('http://'):
-                    manual = True
-            except (ValueError, AttributeError):
+                elif (url.startswith('http://') and connection.get('local') is True
+                      and connection.get('relay', False) is False):
+                    address = plex_lan_url(url)
+                    if address not in local:
+                        local.append(address)
+            except (ValueError, AttributeError, TypeError):
                 continue
-        if urls:
-            result.append({'id': identifier, 'name': str(row.get('name') or 'Plex server')[:200],
-                           'token': credential, 'urls': urls[:3]})
-        elif manual:
-            # The owner can enter settings separately. Discard the discovered
-            # credential and address entirely for HTTP-only resources.
-            result.append({'name': str(row.get('name') or 'Plex server')[:200], 'urls': []})
+        server = {'name': str(row.get('name') or 'Plex server')[:200], 'urls': urls[:3]}
+        if urls or local:
+            server.update(id=identifier, token=credential)
+        if local:
+            server['local'] = local
+        result.append(server)
     return result
 
 
@@ -6428,16 +6430,44 @@ def select_plex():
     if not flow or flow[0] != 'selection' or flow[1].get('owner') != owner_id():
         return 'Plex selection expired or already used. Connect Plex again.', 400
     servers = flow[1]['servers']
+    choices = [i for i, server in enumerate(servers) if server['urls'] or server.get('local')]
+    # Selection and consent are distinct steps. A stale form must never approve
+    # a different address after retrying discovery or opening another tab.
+    confirm = flow[1].get('confirm')
+    if 'confirm' not in flow[1] and len(choices) == 1 and not servers[choices[0]]['urls']:
+        confirm = choices[0]
+    attempted = False
     if request.method == 'POST':
-        server = next((server for index, server in enumerate(servers) if str(index) == request.form.get('server')), None)
-        if not server or not server['urls']:
-            return 'Choose an eligible owned server. Connect Plex again to retry.', 400
+        if confirm is not None:
+            if (request.form.getlist('confirm_http') != [key] or 'server' in request.form
+                    or len(request.form.getlist('address')) != 1):
+                return 'Confirm the local address before connecting. Try Plex again.', 400
+            selected = confirm
+            server = servers[selected]
+            local = server['local']
+            address = request.form['address']
+            if address not in map(str, range(len(local))):
+                return 'Choose a discovered local address.', 400
+            addresses = [local.pop(int(address))]
+        else:
+            if ('confirm_http' in request.form or 'address' in request.form
+                    or len(request.form.getlist('server')) != 1 or request.form['server'] not in map(str, choices)):
+                return 'Choose an eligible owned server. Connect Plex again to retry.', 400
+            selected = int(request.form['server'])
+            server = servers[selected]
+            addresses, server['urls'] = server['urls'], []
         deadline = time.monotonic() + 20
-        for url in server['urls']:
+        for url in addresses:
             if time.monotonic() >= deadline:
                 break
+            attempted = True
             try:
-                test_plex(url, server['token'], server['id'])
+                if confirm is not None:
+                    verify_local_plex(url, server['token'], server['id'])
+                elif url.startswith('https://'):
+                    test_plex(url, server['token'], server['id'])
+                else:
+                    continue
             except (ValueError, requests.RequestException, ET.ParseError):
                 continue
             connection_settings.save({'PLEX_SERVER_URL': url, 'PLEX_MACHINE_IDENTIFIER': server['id'],
@@ -6450,14 +6480,20 @@ def select_plex():
             session.pop('plex_selection_binding', None)
             log_activity('configuration-updated', 'Owner connected a verified Plex server')
             return redirect('/setup' if onboarding.pending() else '/settings/connections')
-        return render_template('setup.html', mode='selection', servers=[], manual=[server['name']],
-                               pending=onboarding.pending(), failed=True, csrf_token=get_csrf_token()), 400
-    # Pass only display-safe fields to the template.
+        choices = [i for i in choices if servers[i]['urls'] or servers[i].get('local')]
+        confirm = selected if server.get('local') else None
+        if choices:
+            key = onboarding.put_flow(binding, 'selection', dict(owner=owner_id(), servers=servers, confirm=confirm))
+            session['plex_selection'] = key
+    candidate = servers[confirm] if confirm is not None else None
     return render_template('setup.html', mode='selection', csrf_token=get_csrf_token(),
-                           pending=onboarding.pending(),
-                           manual=[server['name'] for server in servers if not server['urls']],
-                           servers=[{'id': str(index), 'name': server['name']}
-                                    for index, server in enumerate(servers) if server['urls']])
+                           pending=onboarding.pending(), failed=attempted,
+                           local_name=candidate['name'] if candidate else '',
+                           addresses=candidate['local'] if candidate else [],
+                           confirmation=key if candidate else '',
+                           unavailable=[s['name'] for s in servers] if not choices else [],
+                           servers=[dict(id=str(i), name=servers[i]['name'], local=not servers[i]['urls'])
+                                    for i in choices]), 400 if attempted and not choices else 200
 
 
 def connection_failure_message(service, error):

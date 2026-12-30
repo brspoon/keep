@@ -1,4 +1,5 @@
 """Bounded service probes. Callers must enforce setup or owner authorization and CSRF."""
+import ipaddress
 import json
 import math
 import re
@@ -115,6 +116,49 @@ def discover_collections(base_url, *, plex_id=None):
     if plex_id is not None:
         return {int(cid): row['title'] for cid, row in paired_collections(base_url, 'plex', plex_id).items()}
     return {cid: row['title'] for cid, row in _collection_rows(base_url).items()}
+
+
+_PLEX_LAN = tuple(map(ipaddress.ip_network, ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7')))
+
+
+def plex_lan_url(value):
+    """Never infer locality from a hostname or from Plex's local flag alone."""
+    parts = urlsplit(value)
+    if (parts.scheme != 'http' or not parts.hostname or '%' in parts.hostname or
+            parts.path not in ('', '/') or parts.query or parts.fragment or parts.username is not None):
+        raise ValueError('Invalid local Plex address')
+    host = ipaddress.ip_address(parts.hostname)
+    if not any(host in network for network in _PLEX_LAN):
+        raise ValueError('Expected a private network address')
+    address = str(host) if host.version == 4 else f'[{host}]'
+    if parts.port == 0:
+        raise ValueError('Invalid Plex port')
+    origin = f'http://{address}' + (f':{parts.port}' if parts.port else '')
+    if value.rstrip('/') != origin:
+        raise ValueError('Invalid local Plex address')
+    return origin
+
+
+def verify_local_plex(url, token, machine_id):
+    """After confirmation, check the server identity before sending the token."""
+    origin = plex_lan_url(url)
+    deadline = time.monotonic() + 15
+    with requests.Session() as http:
+        http.trust_env = False
+
+        def read(path, headers):
+            with http.get(origin + path, headers=headers, timeout=(3, 5), allow_redirects=False,
+                          stream=True) as response:
+                if response.status_code != 200:
+                    raise ValueError('Plex did not respond')
+                return ET.fromstring(_read_response(response, deadline))
+
+        identity = read('/identity', {})
+        if not machine_id or identity.tag != 'MediaContainer' or identity.get('machineIdentifier') != machine_id:
+            raise ValueError('Plex machine identifier does not match')
+        accounts = read('/accounts', {'X-Plex-Token': token, 'Accept': 'application/xml'})
+        if accounts.tag != 'MediaContainer':
+            raise ValueError('Unexpected Plex accounts response')
 
 
 def test_plex(base_url, token, machine_id):
