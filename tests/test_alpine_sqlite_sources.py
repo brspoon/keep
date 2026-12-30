@@ -78,6 +78,9 @@ class AlpineSQLiteSourceTests(unittest.TestCase):
         self.stack.enter_context(patch.object(sources, 'PREFERRED_SOURCE_SHA512', hashlib.sha512(self.preferred).hexdigest()))
         self.stack.enter_context(patch.object(sources, 'LICENSE_SHA256', hashlib.sha256(self.license_body).hexdigest()))
         self.stack.enter_context(patch.object(sources, 'AMALGAMATION_SHA256', hashlib.sha256(b'ordinary preferred source').hexdigest()))
+        self.patches = {name: name.encode() for name in sources.RECIPE_PATCHES}
+        hashes = {name: hashlib.sha512(body).hexdigest() for name, body in self.patches.items()}
+        self.stack.enter_context(patch.object(sources, 'RECIPE_PATCHES', hashes))
         self.recipe = self.make_recipe()
         self.recipes = self.make_recipes()
         self.stack.enter_context(patch.object(sources, 'APKBUILD_SHA256', hashlib.sha256(self.recipe).hexdigest()))
@@ -87,7 +90,7 @@ class AlpineSQLiteSourceTests(unittest.TestCase):
 
     @staticmethod
     def url(arch):
-        return f'https://dl-cdn.alpinelinux.org/alpine/edge/main/{sources.ARCHES[arch]}/sqlite-libs-3.55.0-r0.apk'
+        return f'https://dl-cdn.alpinelinux.org/alpine/edge/main/{sources.ARCHES[arch]}/sqlite-libs-3.55.0-r1.apk'
 
     def apk(self, arch, *, changes=None, library=None, alias='libsqlite3.so.3.55.0', signer=None,
             dependencies=None, provides=None, extra_payload=(), control_extra=(),
@@ -117,15 +120,18 @@ class AlpineSQLiteSourceTests(unittest.TestCase):
         return signed + control + data, metadata
 
     def make_recipe(self):
-        return ('pkgname=sqlite\npkgver=3.55.0\npkgrel=0\nlicense="blessing"\n'
+        return ('pkgname=sqlite\npkgver=3.55.0\npkgrel=1\nlicense="blessing"\n'
                 'source="https://www.sqlite.org/2026/sqlite-autoconf-$_ver.tar.gz\n'
-                '\thttps://www.sqlite.org/2026/sqlite-src-$_ver.zip\n\t"\n'
+                '\thttps://www.sqlite.org/2026/sqlite-src-$_ver.zip\n\tCVE-2026-154740.patch\n\tCVE-2026-154739.patch\n\t"\n'
                 f'sha512sums="\n{sources.SOURCE_SHA512}  sqlite-autoconf-3550000.tar.gz\n'
-                f'{sources.PREFERRED_SOURCE_SHA512}  sqlite-src-3550000.zip\n"\n').encode()
+                f'{sources.PREFERRED_SOURCE_SHA512}  sqlite-src-3550000.zip\n'
+                + ''.join(f'{digest}  {name}\n' for name, digest in sources.RECIPE_PATCHES.items())
+                + '"\n').encode()
 
     def make_recipes(self, recipe=None):
         prefix = sources.APORTS_PREFIX + '/main/sqlite/'
         return archive([(prefix + 'APKBUILD', self.recipe if recipe is None else recipe),
+                        *((prefix + name, data) for name, data in self.patches.items()),
                         (sources.APORTS_PREFIX + '/README.md', b'whole pinned build context')])
 
     @staticmethod
@@ -160,6 +166,8 @@ class AlpineSQLiteSourceTests(unittest.TestCase):
                     self.assertEqual(hashlib.sha256((Path(directory) / row['path']).read_bytes()).hexdigest(), row['sha256'])
                 self.assertEqual((Path(directory) / f'aports-{sources.BUILD_COMMIT}.tar.gz').read_bytes(), self.recipes)
                 self.assertEqual((Path(directory) / 'SQLite-LICENSE.md').read_bytes(), self.license_body)
+                for name, body in self.patches.items():
+                    self.assertEqual((Path(directory) / 'context/main/sqlite' / name).read_bytes(), body)
                 installation = json.loads((Path(directory) / 'SQLITE_SECURITY.json').read_text())
                 self.assertEqual(installation, sources.security_manifest(self.package_spec, arch))
                 self.assertEqual(result['source_manifest_sha256'], installation['source_manifest_sha256'])
@@ -174,7 +182,7 @@ class AlpineSQLiteSourceTests(unittest.TestCase):
             with self.subTest(arch=arch), tempfile.TemporaryDirectory() as directory:
                 result = sources.prepare_packages(self.package_spec, arch, directory, fetch=fetch)
                 self.assertEqual(set(fetched), {self.url(arch), self.package_spec['signing_keys'][arch]['url']})
-                self.assertEqual(result['package_version'], '3.55.0-r0')
+                self.assertEqual(result['package_version'], '3.55.0-r1')
                 self.assertEqual(result['version'], '3.55.0')
                 self.assertEqual(result['library']['sha256'], sources.LIBRARY_SHA256[arch])
                 self.assertEqual((Path(directory) / 'source-lock.json').read_bytes(), sources.source_lock_bytes(self.package_spec))
@@ -315,12 +323,29 @@ class AlpineSQLiteSourceTests(unittest.TestCase):
             self.collect(directory, arch='ppc64le')
 
     def test_recipe_identity_and_source_checksum_are_exact(self):
-        for original, replacement in ((b'pkgrel=0', b'pkgrel=1'),
+        for original, replacement in ((b'pkgrel=1', b'pkgrel=0'),
+                                      (b'CVE-2026-154740.patch', b'missing.patch'),
+                                      (sources.RECIPE_PATCHES['CVE-2026-154739.patch'].encode(), b'0' * 128),
                                       (sources.SOURCE_SHA512.encode(), b'0' * 128),
                                       (sources.PREFERRED_SOURCE_SHA512.encode(), b'0' * 128)):
             changed = self.recipe.replace(original, replacement)
             with self.subTest(original=original), self.assertRaises(ValueError):
                 sources.recipe_identity(changed)
+
+    def test_missing_or_changed_vendor_patch_stops_collection(self):
+        for name in sources.RECIPE_PATCHES:
+            for missing in (True, False):
+                with self.subTest(name=name, missing=missing), patch.dict(self.patches):
+                    if missing:
+                        del self.patches[name]
+                    else:
+                        self.patches[name] = b'changed'
+                    recipes = self.make_recipes()
+                    self.bodies[sources.APORTS_URL] = recipes
+                    with patch.object(sources, 'APORTS_SHA256', hashlib.sha256(recipes).hexdigest()):
+                        self.package_spec = sources.reviewed_spec()
+                        with tempfile.TemporaryDirectory() as directory, self.assertRaises(ValueError):
+                            self.collect(directory)
 
     def test_changed_aports_or_source_archive_is_rejected(self):
         for url in (sources.APORTS_URL, sources.SOURCE_URL, sources.PREFERRED_SOURCE_URL):

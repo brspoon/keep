@@ -901,15 +901,15 @@
     },
     {
       "origin": "sqlite",
-      "version": "3.55.0-r0",
+      "version": "3.55.0-r1",
       "source_method": "alpine-signed-sqlite-v1",
       "recipe": {
         "path": "main/sqlite/APKBUILD",
-        "revision": "2a17a7ad24d892cd4af0fd9f061d4b558cd49a45",
-        "url": "https://gitlab.alpinelinux.org/api/v4/projects/alpine%2Faports/repository/files/main%2Fsqlite%2FAPKBUILD/raw?ref=2a17a7ad24d892cd4af0fd9f061d4b558cd49a45",
-        "sha256": "3f65408eda3d485cdd0f673aecda1a04634791cbc09e9e39206a125dcd73f391",
-        "archive_url": "https://gitlab.alpinelinux.org/api/v4/projects/alpine%2Faports/repository/archive.tar.gz?sha=2a17a7ad24d892cd4af0fd9f061d4b558cd49a45",
-        "archive_sha256": "3b40d3937207c0c63d47e4bceb8e9b53e168b28b6f76e28cda16653e7d3f73a2"
+        "revision": "e36b4644865da1757126fdcbaed294cf9bc1b747",
+        "url": "https://gitlab.alpinelinux.org/api/v4/projects/alpine%2Faports/repository/files/main%2Fsqlite%2FAPKBUILD/raw?ref=e36b4644865da1757126fdcbaed294cf9bc1b747",
+        "sha256": "a72576c6c094c18d21e585cb4349087610c4aa6f4dcae3a8cb2213b8beaf3cd1",
+        "archive_url": "https://gitlab.alpinelinux.org/api/v4/projects/alpine%2Faports/repository/archive.tar.gz?sha=e36b4644865da1757126fdcbaed294cf9bc1b747",
+        "archive_sha256": "5ca796f53968a0ad0afe4a25169dc08d661a914f89639078611bd5ae324dad95"
       },
       "source": {
         "url": "https://www.sqlite.org/2026/sqlite-autoconf-3550000.tar.gz",
@@ -943,21 +943,21 @@
       "packages": [
         {
           "name": "sqlite-libs",
-          "version": "3.55.0-r0",
+          "version": "3.55.0-r1",
           "license": "blessing",
-          "build_commit": "2a17a7ad24d892cd4af0fd9f061d4b558cd49a45",
+          "build_commit": "e36b4644865da1757126fdcbaed294cf9bc1b747",
           "binaries": {
             "amd64": {
-              "url": "https://dl-cdn.alpinelinux.org/alpine/edge/main/x86_64/sqlite-libs-3.55.0-r0.apk",
-              "sha256": "fe362008f747976163fef057d47ae5560836abb8c4baa742f7447b3053f496d3",
-              "pkginfo_sha256": "d91e7f18949a0b727cb5e137842a16c4d29e544c37c6fd1dcfc7aa70f80239ba",
-              "library_sha256": "877575858425df7d113db08c2b77f1c953904e7d4b7d91e2b4c7fde453050d3c"
+              "url": "https://dl-cdn.alpinelinux.org/alpine/edge/main/x86_64/sqlite-libs-3.55.0-r1.apk",
+              "sha256": "f779ff6e3ce601a0a774c91500027fa02040f48ce9e2cc38de9f5881fa8d1548",
+              "pkginfo_sha256": "0a77ca71812f160cc55bb2700f20fddce915c64347043e5ab585f87f7be90c85",
+              "library_sha256": "b66eb82365757123cbb723cd5d9d929b856a7552a3e630347fd58b862a15dde7"
             },
             "arm64": {
-              "url": "https://dl-cdn.alpinelinux.org/alpine/edge/main/aarch64/sqlite-libs-3.55.0-r0.apk",
-              "sha256": "47956ca05a5c48405bfc65f12f7354ccc13e2eebc0410c350cc92ffc10fd1ba1",
-              "pkginfo_sha256": "2c9b86550b42af71069ab95852222649042fd58fed435a17ca2d119e7d75474b",
-              "library_sha256": "4a82aafa072bbab560af8320b255ec479c80153b56d245f480c3485b684b8062"
+              "url": "https://dl-cdn.alpinelinux.org/alpine/edge/main/aarch64/sqlite-libs-3.55.0-r1.apk",
+              "sha256": "3b100e4254783125436b4490837215af43132ed20ee6b0f218c18a93f6e4a3b0",
+              "pkginfo_sha256": "b26c655febf490a8df5dc0649c2bc604d9632f7f24bab9a79761be702795e7dc",
+              "library_sha256": "a8d034fce8fe21463102e5ae77684dee34df5c7f68e6792b8d42457a8c6eda3b"
             }
           }
         }

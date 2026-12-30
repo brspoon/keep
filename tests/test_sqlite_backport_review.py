@@ -1,4 +1,4 @@
-"""The package record alone must never qualify an FTS5 backport."""
+"""The package record alone must never qualify a SQLite backport."""
 import copy
 import datetime
 import json
@@ -21,32 +21,50 @@ def match(number, native):
         'vulnerability': {'id': finding, 'namespace': 'nvd:cpe',
                           'severity': 'High' if number in (154739, 154740) else 'Medium',
                           'fix': {'state': '', 'versions': []}},
-        'artifact': {'name': 'sqlite-libs', 'type': 'apk', 'version': '3.55.0-r0',
+        'artifact': {'name': 'sqlite-libs', 'type': 'apk', 'version': '3.55.0-r1',
                      'metadataType': 'ApkMetadata', 'metadata': {'Arch': native},
                      'locations': [{'path': location, 'accessPath': location,
                                     'annotations': {'evidence': 'primary'}}],
-                     'purl': 'pkg:apk/alpine/sqlite-libs@3.55.0-r0?arch=' + native +
+                     'purl': 'pkg:apk/alpine/sqlite-libs@3.55.0-r1?arch=' + native +
                              '&distro=alpine-3.24&upstream=sqlite'},
         'matchDetails': [{'type': 'cpe-match', 'matcher': 'apk-matcher',
                           'searchedBy': {'namespace': 'nvd:cpe',
                               'cpes': ['cpe:2.3:a:sqlite:sqlite:3.55.0:*:*:*:*:*:*:*'],
-                              'package': {'name': 'sqlite', 'version': '3.55.0-r0'}},
+                              'package': {'name': 'sqlite', 'version': '3.55.0-r1'}},
                           'found': {'vulnerabilityID': finding, 'versionConstraint': '<= 3.55.0 (unknown)',
                                     'cpes': ['cpe:2.3:a:sqlite:sqlite:*:*:*:*:*:*:*:*']}}],
     }
 
 
 class SQLiteReviewTests(unittest.TestCase):
+    def test_locking_sorting_and_recovery_fixes_remain_bound_to_their_sources(self):
+        changes = json.loads((ROOT / build.PATCH_PATH).read_bytes())['patches']
+        paths = {c['commit']: {edit['path'] for edit in c['edits']} for c in changes}
+        for commit, source in (
+            ('cb28ed859db05209b0edaaa90fae808b525c1feb', 'src/os_unix.c'),
+            ('2a027e28b79326843b37d41d62a767d0275a8962', 'src/vdbesort.c'),
+            ('b99c7b6b82f5e628a6617c1c37ddef41fa53cd14', 'src/btree.c'),
+            ('534d945ddbd5f51d67d070be11fae55804546566', 'src/pager.c'),
+            ('3e50b3e1c40cf9cb8ed81749234eac0a6afcbcf6', 'src/vtab.c'),
+        ):
+            with self.subTest(commit=commit):
+                self.assertIn(source, paths[commit])
+
     def test_upstream_hardening_does_not_expand_scanner_reviews(self):
         patch = json.loads((ROOT / build.PATCH_PATH).read_bytes())
         changes = patch['patches']
         commits = [change['commit'] for change in changes]
         self.assertEqual(len(commits), len(set(commits)))
         self.assertEqual(len({change['fossil_commit'] for change in changes}), len(commits))
+        self.assertEqual(len(changes), 107)
         for change in changes:
             self.assertTrue(change['edits'])
             for edit in change['edits']:
-                self.assertTrue(edit['path'].startswith('ext/fts5/'))
+                path = Path(edit['path'])
+                self.assertNotIn('..', path.parts)
+                self.assertIn(path.suffix, ('.c', '.h'))
+                self.assertIn(str(path.parent), ('src', 'ext/fts3', 'ext/fts5', 'ext/rtree', 'ext/session'))
+        self.assertTrue(all(not c['advisories'] for c in changes[5:]))
         policy = review_image.reviewed_policy(ROOT)['grype_backport_reviews']
         mapped = {finding: [change['commit'] for change in changes if finding in change['advisories']]
                   for finding in {item for change in changes for item in change['advisories']}}
@@ -83,13 +101,15 @@ class SQLiteReviewTests(unittest.TestCase):
             self.assertEqual(len(assess(matches, day='2027-01-13')['accepted_fixed']), 5)
             self.assertEqual(len(assess(matches, day='2027-01-14')['blocked']), 5)
             self.assertEqual(len(assess(matches * 2)['blocked']), 5)
+            old_package = json.loads(json.dumps(matches).replace('3.55.0-r1', '3.55.0-r0'))
+            self.assertEqual(len(assess(old_package)['blocked']), 5)
             for field in ('library', 'manifest'):
                 changed = copy.deepcopy(proof)
                 changed[field]['sha256' if field == 'library' else 'qualified'] = False
                 self.assertEqual(len(assess(matches, changed)['blocked']), 5)
             changed = copy.deepcopy(matches)
             changed[0]['vulnerability']['fix']['state'] = 'fixed'
-            changed[1]['artifact']['version'] = '3.55.0-r1'
+            changed[1]['artifact']['version'] = '3.55.0-r0'
             changed[2]['matchDetails'][0]['matcher'] = 'other'
             changed[3]['artifact']['metadata']['Arch'] = 'other'
             changed[4]['vulnerability']['severity'] = 'High'

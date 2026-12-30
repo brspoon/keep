@@ -13,9 +13,9 @@
     "scripts/python_security_patches.json": "8e7da07e2577ebabe4291a64d68f098b7025cde0e5faae87f7baede606768693",
     "scripts/patch_python_runtime.py": "7e04ab28f407cd4e78b21b31b357c9d93b39fafe1aabd988145673ff34034ac1",
     "scripts/python_security_checks.py": "6238d76408139eb7af727b77368374ccb05d3cec98759d9c6072e09828465df4",
-    "scripts/alpine_expat_sources.py": "23abafe9ed977468b6ac744354f2380538ebb8b5837d5a9a3147541605fad140",
+    "scripts/alpine_expat_sources.py": "54f767687d56438e12b4c57f773217df68a2ee75784de9f59a90a598ef22bc43",
     "scripts/runtime_dependency_checks.py": "eff7d8c3161200a003b160beda020ea9bb6ac3c06ddfb3cb15f7560ba7b5585d",
-    "docs/os-package-sources.json": "a31df532ea3f1496c303fff07ee2843cf984e0213414b40febb71815143556d5",
+    "docs/os-package-sources.json": "bfaa198078819a2105f5c58a6f5d9b74b855269b2b0504a97835c21f58b8f512",
     ".dockerignore": "f5bd763ff3d84ea81b0699ef672e39241eb777745e4582e4080b40812a999d3b",
     "scripts/review_image.py": "731a81fdeb58771293dc9b4f3bed7a670ee9ad1e38ef529a384c703dcd0cb5fc",
     "scripts/alpine_zlib_sources.py": "48e4efea36608b7aa471de7124ec27ef89b4b8388e20004d554ecb2efe3a138d",
@@ -46,7 +46,7 @@
     "scripts/expat_security_patches.json": "c416dd1b862bfdd5c9f4ed24df340e4c0965602519d3647cbe9883cc67c8aaa0",
     "scripts/expat_security_checks.py": "293e15b76deb820aacc27a33f7d3f9c08f3f2669882a90b6c6e2a65aa30b786d",
     "docs/expat-build.json": "147773a6b9e4a278176d82db183b297d732a7dbc1916604d2f0576d11321bdae",
-    "scripts/image_distribution.py": "b71fe09af7d8b8625356b946c279f4a11d0d11956bf2122b8c681b9b502167fc",
+    "scripts/image_distribution.py": "94331544e292f4c4a63438abe56b4f119a51b6f2fa810d6dc07545398cfe6599",
     ".github/workflows/runtime-base-review.yml": "059e208bbf7736b2c7fea68767f3c8763597737a4a337ab2e14fc903e7604f54",
     "scripts/fortify_header_sources.py": "931dee2acb84af6bb7f18f5eb0bd8e46c931c954d6e96e3e1a27ae8cb44b66e0",
     "scripts/dhi_cpp_packages.py": "3563bab213c2e8d24ccf362d51e58ff1275ec09cce383c10148185b9b87c7cfb",
@@ -61,11 +61,11 @@
     "docs/python-socket-build.json": "7f01c992bfeec188b98ae23e18da5f818116b7f652cfbacc0e5e1cf91398b30a",
     "scripts/security-fixtures/distrusted.zip": "8a9874e20b8583e80e9d7d6c82ea566c22d50458a93bfef6400d70dde132a053",
     "docs/source-archive-fixtures.json": "78704b3e2a2e16e4f166985b3fbae236b32b8078fb2f96ab019883b791ba08b4",
-    "scripts/build_patched_sqlite.py": "7a81b3f524a00c4f6c69d1814b67b37eeb1003ac78a836aef77741d1fa0c6fea",
-    "scripts/sqlite_security_patches.json": "174ac27a1eeaaaebcf9043e62e7b1e3c99eb51929a7211cae99485b0a13867ba",
-    "scripts/sqlite_security_checks.py": "5b6471de27e9c952ff9ea5c39505296b666d2cca7c67c0878ba8aab3c3ba93c7",
-    "docs/sqlite-build.json": "975ea181044998528d64b9c5e1aed61ed705be3ee601f6072c79ea33c4849f0c",
-    "scripts/alpine_sqlite_sources.py": "dc670810d6fa0fbb24f2fd7388934bc987d6bcb2d478676c74e56915ce282618",
+    "scripts/build_patched_sqlite.py": "f9a641b7a085e986b8c22ee057f1497e59bdf596ce8490f92753ffefc27bf6fb",
+    "scripts/sqlite_security_patches.json": "c87a3dd3d16df7c2bef013cd4d55cb8785848648b6240586288887381acf7eab",
+    "scripts/sqlite_security_checks.py": "b867f71adab126fe698b9e0bd62e395828abbaf5c9e8180dbf6e1c11b583fc55",
+    "docs/sqlite-build.json": "8f425776d44ba8f92d9c59dd1eed8953461689e64fe4642d18386ad863059506",
+    "scripts/alpine_sqlite_sources.py": "488e5ca55e1f39a1dd2c7f90cf9271832746132c99f915c63f1ad1a5f7f6b545",
     "scripts/hashlib_security_checks.py": "f1792656ccca3aeb84825dc454f64a8dfe97feed7cac91d96af55d4f9b284c25",
     "docs/openssl-build.json": "a251085d5ca0431ef09c8c56509dce6787effd9ccc90d8120471d7c373cddea8",
     "scripts/openssl_build_tools.py": "cb9af504166f17799475d79e71ca89d449a78d87682d3fcd78faa463db26de26",
@@ -76,7 +76,7 @@
     "scripts/dhi_openssl_packages.py": "abbcf9b45d7fac1cab18eee1c93092e30bf0989135ef134a8b9a82e7231937a1",
     "scripts/check_vendor_openssl_sources.py": "62c60d679ac29c0c3cd91cbbb22175cbdca0b915742aa58d08ad3691d4b06b1d",
     "docs/openssl-vendor-source-candidate.json": "0e7f2b1281da53da6375442b2e2e53e0bb09f7551cca493cb918ea0bfbcabc92",
-    "docs/licenses/os/manifest.json": "717d20be101a63ccff4f73b8288253d353886f8fba0dfdb6a34877d76f1e73da",
+    "docs/licenses/os/manifest.json": "af4c3d6ee0f47c2d3c3fefc9008b35b4df812d71a1f22264f1642c5e507528f6",
     "scripts/source_download.py": "38ba60f8da614e4c1b884fe38bff9f356fbb8c4333f368949d4bf35b366f30e6"
   },
   "exceptions": {
@@ -357,9 +357,9 @@
             "namespace": "nvd:cpe",
             "package": "sqlite-libs",
             "type": "apk",
-            "version": "3.55.0-r0",
-            "purl": "pkg:apk/alpine/sqlite-libs@3.55.0-r0?arch=x86_64&distro=alpine-3.24&upstream=sqlite",
-            "match_details_sha256": "379fda388731798f1822e9dc6f90f7310b92dc50f17a5b926f5375d5672c2c0e"
+            "version": "3.55.0-r1",
+            "purl": "pkg:apk/alpine/sqlite-libs@3.55.0-r1?arch=x86_64&distro=alpine-3.24&upstream=sqlite",
+            "match_details_sha256": "8cc4188e6842c06bfa8aaa889e99a43b2da6ef1cea126c96b8ef8832eeb8d5a6"
           }
         ],
         "arm64": [
@@ -368,9 +368,9 @@
             "namespace": "nvd:cpe",
             "package": "sqlite-libs",
             "type": "apk",
-            "version": "3.55.0-r0",
-            "purl": "pkg:apk/alpine/sqlite-libs@3.55.0-r0?arch=aarch64&distro=alpine-3.24&upstream=sqlite",
-            "match_details_sha256": "379fda388731798f1822e9dc6f90f7310b92dc50f17a5b926f5375d5672c2c0e"
+            "version": "3.55.0-r1",
+            "purl": "pkg:apk/alpine/sqlite-libs@3.55.0-r1?arch=aarch64&distro=alpine-3.24&upstream=sqlite",
+            "match_details_sha256": "8cc4188e6842c06bfa8aaa889e99a43b2da6ef1cea126c96b8ef8832eeb8d5a6"
           }
         ]
       },
@@ -378,7 +378,7 @@
         "3504ed01978e059f6cdc1610d91e6ce77b59cd2b"
       ],
       "review": {
-        "approval": "Only the CVE-2026-152923 sqlite-libs 3.55.0-r0 CPE match from validation 52146857847 with the qualified native replacement and all listed upstream FTS5 changes. No automatic renewal.",
+        "approval": "Only the CVE-2026-152923 sqlite-libs 3.55.0-r1 CPE match on the signed Alpine input with the qualified native replacement and all listed upstream FTS5 changes. No automatic renewal.",
         "deadline": "2027-01-13",
         "remove_when": "Both native scans clear this match. Reassess when SQLite or Alpine ships the fixes.",
         "reviewed_on": "2026-12-30"
@@ -393,9 +393,9 @@
             "namespace": "nvd:cpe",
             "package": "sqlite-libs",
             "type": "apk",
-            "version": "3.55.0-r0",
-            "purl": "pkg:apk/alpine/sqlite-libs@3.55.0-r0?arch=x86_64&distro=alpine-3.24&upstream=sqlite",
-            "match_details_sha256": "46b319ebb902c9912d8f033c176f15bbd365972c08f16bdaba01cf00d55d553f"
+            "version": "3.55.0-r1",
+            "purl": "pkg:apk/alpine/sqlite-libs@3.55.0-r1?arch=x86_64&distro=alpine-3.24&upstream=sqlite",
+            "match_details_sha256": "d7bd605a8c7258ea55a61b2036242fdd44141115aceed51787e43efa1d771b57"
           }
         ],
         "arm64": [
@@ -404,9 +404,9 @@
             "namespace": "nvd:cpe",
             "package": "sqlite-libs",
             "type": "apk",
-            "version": "3.55.0-r0",
-            "purl": "pkg:apk/alpine/sqlite-libs@3.55.0-r0?arch=aarch64&distro=alpine-3.24&upstream=sqlite",
-            "match_details_sha256": "46b319ebb902c9912d8f033c176f15bbd365972c08f16bdaba01cf00d55d553f"
+            "version": "3.55.0-r1",
+            "purl": "pkg:apk/alpine/sqlite-libs@3.55.0-r1?arch=aarch64&distro=alpine-3.24&upstream=sqlite",
+            "match_details_sha256": "d7bd605a8c7258ea55a61b2036242fdd44141115aceed51787e43efa1d771b57"
           }
         ]
       },
@@ -414,7 +414,7 @@
         "2f98790dd224128726c92a5771334d50fbab5f3a"
       ],
       "review": {
-        "approval": "Only the CVE-2026-154739 sqlite-libs 3.55.0-r0 CPE match from validation 52146857847 with the qualified native replacement and all listed upstream FTS5 changes. No automatic renewal.",
+        "approval": "Only the CVE-2026-154739 sqlite-libs 3.55.0-r1 CPE match on the signed Alpine input with the qualified native replacement and all listed upstream FTS5 changes. No automatic renewal.",
         "deadline": "2027-01-13",
         "remove_when": "Both native scans clear this match. Reassess when SQLite or Alpine ships the fixes.",
         "reviewed_on": "2026-12-30"
@@ -429,9 +429,9 @@
             "namespace": "nvd:cpe",
             "package": "sqlite-libs",
             "type": "apk",
-            "version": "3.55.0-r0",
-            "purl": "pkg:apk/alpine/sqlite-libs@3.55.0-r0?arch=x86_64&distro=alpine-3.24&upstream=sqlite",
-            "match_details_sha256": "3012613b1d43271d9cb55e546fce4c940036c55fde2fcb0c586f656ebcc3fe7c"
+            "version": "3.55.0-r1",
+            "purl": "pkg:apk/alpine/sqlite-libs@3.55.0-r1?arch=x86_64&distro=alpine-3.24&upstream=sqlite",
+            "match_details_sha256": "bbda3c8fd449b8e1b52759aadc0ab88367d60e574fb17137be961bf5e6e864a9"
           }
         ],
         "arm64": [
@@ -440,9 +440,9 @@
             "namespace": "nvd:cpe",
             "package": "sqlite-libs",
             "type": "apk",
-            "version": "3.55.0-r0",
-            "purl": "pkg:apk/alpine/sqlite-libs@3.55.0-r0?arch=aarch64&distro=alpine-3.24&upstream=sqlite",
-            "match_details_sha256": "3012613b1d43271d9cb55e546fce4c940036c55fde2fcb0c586f656ebcc3fe7c"
+            "version": "3.55.0-r1",
+            "purl": "pkg:apk/alpine/sqlite-libs@3.55.0-r1?arch=aarch64&distro=alpine-3.24&upstream=sqlite",
+            "match_details_sha256": "bbda3c8fd449b8e1b52759aadc0ab88367d60e574fb17137be961bf5e6e864a9"
           }
         ]
       },
@@ -451,7 +451,7 @@
         "152da2a6123ffc311ffdf24a843fe0f3360a43c0"
       ],
       "review": {
-        "approval": "Only the CVE-2026-154740 sqlite-libs 3.55.0-r0 CPE match from validation 52146857847 with the qualified native replacement and all listed upstream FTS5 changes. No automatic renewal.",
+        "approval": "Only the CVE-2026-154740 sqlite-libs 3.55.0-r1 CPE match on the signed Alpine input with the qualified native replacement and all listed upstream FTS5 changes. No automatic renewal.",
         "deadline": "2027-01-13",
         "remove_when": "Both native scans clear this match. Reassess when SQLite or Alpine ships the fixes.",
         "reviewed_on": "2026-12-30"
@@ -466,9 +466,9 @@
             "namespace": "nvd:cpe",
             "package": "sqlite-libs",
             "type": "apk",
-            "version": "3.55.0-r0",
-            "purl": "pkg:apk/alpine/sqlite-libs@3.55.0-r0?arch=x86_64&distro=alpine-3.24&upstream=sqlite",
-            "match_details_sha256": "e788f144bed7423087a2296eb46d3168a69ef0d52fafaec3c45c5f01ad62cb38"
+            "version": "3.55.0-r1",
+            "purl": "pkg:apk/alpine/sqlite-libs@3.55.0-r1?arch=x86_64&distro=alpine-3.24&upstream=sqlite",
+            "match_details_sha256": "96d66a5bab0d114696aca4026693a8e35f635058113ae21b8f7395fc4d8781b2"
           }
         ],
         "arm64": [
@@ -477,9 +477,9 @@
             "namespace": "nvd:cpe",
             "package": "sqlite-libs",
             "type": "apk",
-            "version": "3.55.0-r0",
-            "purl": "pkg:apk/alpine/sqlite-libs@3.55.0-r0?arch=aarch64&distro=alpine-3.24&upstream=sqlite",
-            "match_details_sha256": "e788f144bed7423087a2296eb46d3168a69ef0d52fafaec3c45c5f01ad62cb38"
+            "version": "3.55.0-r1",
+            "purl": "pkg:apk/alpine/sqlite-libs@3.55.0-r1?arch=aarch64&distro=alpine-3.24&upstream=sqlite",
+            "match_details_sha256": "96d66a5bab0d114696aca4026693a8e35f635058113ae21b8f7395fc4d8781b2"
           }
         ]
       },
@@ -487,7 +487,7 @@
         "028c36f0c9d947aae67fe00aa37b7464c6596d7a"
       ],
       "review": {
-        "approval": "Only the CVE-2026-154741 sqlite-libs 3.55.0-r0 CPE match from validation 52146857847 with the qualified native replacement and all listed upstream FTS5 changes. No automatic renewal.",
+        "approval": "Only the CVE-2026-154741 sqlite-libs 3.55.0-r1 CPE match on the signed Alpine input with the qualified native replacement and all listed upstream FTS5 changes. No automatic renewal.",
         "deadline": "2027-01-13",
         "remove_when": "Both native scans clear this match. Reassess when SQLite or Alpine ships the fixes.",
         "reviewed_on": "2026-12-30"
@@ -502,9 +502,9 @@
             "namespace": "nvd:cpe",
             "package": "sqlite-libs",
             "type": "apk",
-            "version": "3.55.0-r0",
-            "purl": "pkg:apk/alpine/sqlite-libs@3.55.0-r0?arch=x86_64&distro=alpine-3.24&upstream=sqlite",
-            "match_details_sha256": "1a0503368c28a75882d68e36161c64ea71d8ec583a3f1e6ef3c7224958fe363b"
+            "version": "3.55.0-r1",
+            "purl": "pkg:apk/alpine/sqlite-libs@3.55.0-r1?arch=x86_64&distro=alpine-3.24&upstream=sqlite",
+            "match_details_sha256": "363611f75f47199b6a1b0ca1f9c012f10af7a32f34ccc29b039048bb209673c8"
           }
         ],
         "arm64": [
@@ -513,9 +513,9 @@
             "namespace": "nvd:cpe",
             "package": "sqlite-libs",
             "type": "apk",
-            "version": "3.55.0-r0",
-            "purl": "pkg:apk/alpine/sqlite-libs@3.55.0-r0?arch=aarch64&distro=alpine-3.24&upstream=sqlite",
-            "match_details_sha256": "1a0503368c28a75882d68e36161c64ea71d8ec583a3f1e6ef3c7224958fe363b"
+            "version": "3.55.0-r1",
+            "purl": "pkg:apk/alpine/sqlite-libs@3.55.0-r1?arch=aarch64&distro=alpine-3.24&upstream=sqlite",
+            "match_details_sha256": "363611f75f47199b6a1b0ca1f9c012f10af7a32f34ccc29b039048bb209673c8"
           }
         ]
       },
@@ -523,7 +523,7 @@
         "2e21a28e8d6f579abceae3e995797a866e83356e"
       ],
       "review": {
-        "approval": "Only the CVE-2026-154742 sqlite-libs 3.55.0-r0 CPE match from validation 52146857847 with the qualified native replacement and all listed upstream FTS5 changes. No automatic renewal.",
+        "approval": "Only the CVE-2026-154742 sqlite-libs 3.55.0-r1 CPE match on the signed Alpine input with the qualified native replacement and all listed upstream FTS5 changes. No automatic renewal.",
         "deadline": "2027-01-13",
         "remove_when": "Both native scans clear this match. Reassess when SQLite or Alpine ships the fixes.",
         "reviewed_on": "2026-12-30"

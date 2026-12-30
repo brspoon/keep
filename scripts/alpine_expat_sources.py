@@ -70,7 +70,7 @@ def download(url):
 
 # The archive stores original bytes by digest. Trust remains with the reviewed
 # source lock and Alpine signatures. Never consult a moving branch at build time.
-ARCHIVE_COMMIT = 'a5e3ce2f8bd300e21b7ecac83a3e7970d2389ee7'
+ARCHIVE_COMMIT = '8c1743fb877b3bef3feeaab08d859f6ebc99b29c'
 
 
 def signed_input(fetch, record, label):
