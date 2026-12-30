@@ -92,7 +92,7 @@ def regression_report(policy, arch):
 
 
 class ScoutExceptionPolicyTests(unittest.TestCase):
-    def test_renewal_preserves_exact_python_sqlite_and_musl_reviews(self):
+    def test_exact_python_sqlite_musl_and_openssl_reviews(self):
         policy = json.loads((ROOT / 'docs/image-exceptions.json').read_text())
         python_findings = ('CVE-2025-15367', 'CVE-2026-103995', 'CVE-2026-116566', 'CVE-2026-147483')
         self.assertEqual(set(policy['exceptions']), set(python_findings) | {'CVE-2026-107784'})
@@ -106,7 +106,10 @@ class ScoutExceptionPolicyTests(unittest.TestCase):
                  *policy['grype_backport_reviews'].values(), *policy['scout_exceptions'].values(),
                  *policy['scout_component_reviews'].values()]
         sqlite = [rule for rule in rules if rule.get('component') == 'sqlite']
-        self.assertEqual(len(rules), 16)
+        openssl = {key for key, rule in policy['grype_backport_reviews'].items()
+                   if rule['component'] == 'openssl'}
+        self.assertEqual(openssl, {'CVE-2026-120664'})
+        self.assertEqual(len(rules), 17)
         self.assertEqual(len(policy['exceptions']) + sum(
             rule.get('component') == 'python' for rule in rules), 9)
         self.assertEqual(len(sqlite), 5)

@@ -64,9 +64,18 @@ def check(architecture, lock, *, output=None, fetch=dhi.download):
     return evidence
 
 
-def verify_runtime_binding(runtime, architecture, lock):
-    if (runtime.get('openssl_receipt') != openssl.runtime_manifest(architecture)
-            or runtime.get('runtime_version') != openssl.VERSION
+def verify_runtime_binding(runtime, architecture, lock, *, replacement_root=None):
+    receipt = runtime.get('openssl_receipt')
+    vendor = openssl.runtime_manifest(architecture)
+    if replacement_root is not None:
+        from build_patched_openssl import verify_manifest
+        verified = verify_manifest(receipt, architecture, root=replacement_root)
+        originals = verified['native']['vendor_files']
+        if any(originals.get(path) != checksum for path, checksum in vendor['native']['files'].items()):
+            raise ValueError('OpenSSL replacement input differs from signed vendor libraries')
+    elif receipt != vendor:
+        raise ValueError('OpenSSL runtime evidence differs from the pinned package payloads')
+    if (runtime.get('runtime_version') != openssl.VERSION
             or runtime.get('mapped_hashes_verified') is not True):
         raise ValueError('OpenSSL runtime evidence differs from the pinned package payloads')
     packages = runtime['openssl_packages']

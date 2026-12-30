@@ -41,8 +41,6 @@ RUN ["python", "-B", "/opt/scripts/build_patched_expat.py", "--preparation", "--
 FROM runtime-inputs AS sqlite-preparation
 RUN ["python", "-B", "/opt/scripts/build_patched_sqlite.py", "--preparation", "--output", "/opt/sqlite-preparation"]
 
-FROM dhi.io/python:3.14-alpine3.24@sha256:b945ad65f9dcea58d20d119a7a7d650517cb9d27ad26031ac5a6d3ceeaa972f7 AS openssl-vendor
-
 FROM runtime-inputs AS openssl-build-inputs
 ENV KEEP_OPENSSL_BUILD_IMAGE=dhi.io/python:3.14-alpine3.24-dev@sha256:b718c87cdd7bb7dc88d6bbe347f81123b9cf6f2dac6eec6d4828c2cd8262582d
 COPY scripts/build_patched_openssl.py scripts/openssl_build_tools.py scripts/openssl_security_patches.json /opt/scripts/
@@ -52,16 +50,24 @@ RUN --mount=from=package-manager,source=/sbin/apk,target=/sbin/apk \
     --mount=from=package-manager,source=/usr/lib/libapk.so.3.0.0,target=/usr/lib/libapk.so.3.0.0 \
     ["python", "-B", "/opt/scripts/openssl_build_tools.py", "--install"]
 
+COPY scripts/dhi_openssl_packages.py /opt/runtime-build-tools/
+RUN ["python", "-B", "-c", "import platform, sys; sys.path.insert(0, '/opt/runtime-build-tools'); from dhi_openssl_packages import prepare_packages; prepare_packages({'x86_64': 'amd64', 'aarch64': 'arm64'}[platform.machine()], '/opt/runtime-packages/openssl-vendor')"]
+
+# OpenSSL package baseline for the ABI and file comparisons in both native builds.
+FROM dhi.io/python:3.14-alpine3.24@sha256:b945ad65f9dcea58d20d119a7a7d650517cb9d27ad26031ac5a6d3ceeaa972f7 AS openssl-vendor
+USER 0
+RUN --mount=from=package-manager,source=/sbin/apk,target=/sbin/apk \
+    --mount=from=package-manager,source=/usr/lib/libapk.so.3.0.0,target=/usr/lib/libapk.so.3.0.0 \
+    --mount=from=openssl-build-inputs,source=/opt/runtime-packages/openssl-vendor,target=/opt/vendor \
+    ["python", "-B", "-c", "import pathlib, subprocess; subprocess.run(['/sbin/apk', 'add', '--no-network', '--repositories-file', '/dev/null', '--keys-dir', '/opt/vendor/keys', '--no-cache', '--upgrade', *sorted(pathlib.Path('/opt/vendor').glob('*.apk'))], check=True)"]
+
 FROM openssl-build-inputs AS openssl-preparation
 RUN --mount=from=openssl-vendor,source=/usr,target=/opt/openssl-vendor-usr \
     ["python", "-B", "/opt/scripts/build_patched_openssl.py", "--preparation", "--output", "/opt/openssl-preparation"]
 
 FROM openssl-build-inputs AS dependencies
-ARG KEEP_VENDOR_OPENSSL=1
-COPY scripts/dhi_openssl_packages.py /opt/runtime-build-tools/
-RUN ["python", "-B", "-c", "import os, platform, sys; sys.path.insert(0, '/opt/runtime-build-tools'); from dhi_openssl_packages import prepare_packages; os.environ['KEEP_VENDOR_OPENSSL'] == '1' and prepare_packages({'x86_64': 'amd64', 'aarch64': 'arm64'}[platform.machine()], '/opt/runtime-packages/openssl-vendor')"]
 RUN --mount=from=openssl-vendor,source=/usr,target=/opt/openssl-vendor-usr \
-    ["python", "-B", "-c", "import os, subprocess; os.environ['KEEP_VENDOR_OPENSSL'] != '1' and subprocess.run(['python', '-B', '/opt/scripts/build_patched_openssl.py', '--output', '/opt/runtime-packages/openssl-patched'], check=True)"]
+    ["python", "-B", "/opt/scripts/build_patched_openssl.py", "--output", "/opt/runtime-packages/openssl-patched"]
 RUN ["python", "-B", "/opt/scripts/build_patched_expat.py", "--output", "/opt/runtime-packages/expat-patched"]
 RUN ["python", "-B", "/opt/scripts/build_patched_sqlite.py", "--output", "/opt/runtime-packages/sqlite-patched"]
 # Keep the original cp314 compiler environment with matching updated libc headers;
@@ -113,9 +119,8 @@ RUN --mount=from=package-manager,source=/sbin/apk,target=/sbin/apk \
     --mount=from=socket-builder,source=/opt/scripts,target=/opt/scripts \
     --mount=from=socket-builder,source=/opt/docs,target=/opt/docs \
     ["python", "-B", "/opt/runtime-build-tools/install_runtime_packages.py", "--install"]
-RUN --mount=from=dependencies,source=/opt/runtime-packages,target=/opt/runtime-packages \
-    --mount=from=dependencies,source=/opt/docs,target=/opt/docs \
-    ["python", "-B", "-c", "import os, shutil; os.environ['KEEP_VENDOR_OPENSSL'] != '1' and (shutil.copyfile('/opt/runtime-packages/openssl-patched/OPENSSL_SECURITY.json', '/app/OPENSSL_SECURITY.json'), shutil.copyfile('/opt/docs/openssl-build.json', '/app/OPENSSL_BUILD.json'))"]
+COPY --from=dependencies /opt/runtime-packages/openssl-patched/OPENSSL_SECURITY.json /app/OPENSSL_SECURITY.json
+COPY --from=dependencies /opt/docs/openssl-build.json /app/OPENSSL_BUILD.json
 COPY --from=socket-builder /opt/runtime-packages/socket-patched/SOCKET_SECURITY.json /app/SOCKET_SECURITY.json
 COPY --from=socket-builder /opt/runtime-packages/socket-patched/PYTHON_SOCKET_BUILD.json /app/PYTHON_SOCKET_BUILD.json
 COPY --from=socket-builder /opt/runtime-packages/socket-patched/pyconfig.h /app/PYTHON_SOCKET_PYCONFIG.h

@@ -46,7 +46,7 @@ EXPAT_LIBRARY_SHA256 = {
     'amd64': 'bb7f2d4fb34a539e72e92de0dac9c4a58f2d8767e5b0b158208cc7cbdd6a2b82',
     'arm64': 'e2ae906a0287caeacf90f69835369ac050de22d343ed836ae139ff0cb9b54453',
 }
-OPENSSL_VERSION = '3.5.9'
+OPENSSL_VERSION = '3.5.10'
 SSL_LIBRARY = Path('/usr/lib/libssl.so.3')
 CRYPTO_LIBRARY = Path('/usr/lib/libcrypto.so.3')
 MANIFEST_PATH = Path('/app/EXPAT_SECURITY.json')

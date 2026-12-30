@@ -152,6 +152,11 @@ Keep 2.30.11 installs Docker's signed OpenSSL, libssl3 and libcrypto3
 `3.5.10-r2` packages. Their [source records](openssl-vendor-source-candidate.json)
 are separate from the original base layer's OpenSSL `3.5.9-r0` materials.
 
+Starting with 2.40.3 the signed 3.5.10-r2 inputs remain in the source
+records. The distribution also includes the source archive, patch set,
+build instructions and notices for the rebuilt OpenSSL files. The native
+inventory and runtime checks identify the replacement actually loaded.
+
 If the reviewed OpenSSL 3.5.9-r0 package repository has no retrievable image or
 package attestation, a separate narrow reconstruction checks the actual APK
 identities against the signed pinned base provenance and runtime inventory,

@@ -8,37 +8,21 @@ import build_patched_openssl as build
 import openssl_build_tools as perl
 
 
-def retain(stage, inventory, arch, *, root, fetch):
-    from build_distribution_bundle import copy_file, file_records, write_json
-    from collect_package_sources import verify_openssl_replacement, retain_expat_compiler_provenance
+def inspect_notices(source, output, arch, manifest_sha256):
+    from build_distribution_bundle import write_json
     from package_source_notices import _inspect_records, readable
-    replacement = verify_openssl_replacement(inventory, arch, root=root)
-    spec = build.reviewed_spec(root)
-    output = Path(stage) / 'openssl-overlay'
-    if output.exists() or output.is_symlink():
-        raise ValueError('OpenSSL source output must be new')
-    output.mkdir()
-    source = output / 'preferred-source'
-    build.replay_sources(source.resolve(), root=root, fetch=fetch)
-    for name in ('scripts/build_patched_openssl.py', 'scripts/openssl_build_tools.py',
-                 'scripts/openssl_overlay_sources.py', 'scripts/openssl_security_patches.json',
-                 'docs/openssl-build.json', 'docs/openssl-build-tools.json'):
-        copy_file(root, name, output / Path(name).name)
-    write_json(output / 'OPENSSL_SECURITY.json', replacement['manifest'])
-    compiler_source = Path(stage) / 'os-packages/expat/public-sources/compiler-provenance'
-    compiler = retain_expat_compiler_provenance(compiler_source,
-        output / 'compiler-provenance', arch, root=root)
+
     # The original archive and exact patched tree remain independently visible.
     # The archive supplies complete upstream license and attribution material.
     archive = source / (build.SOURCE_DIRECTORY + '.tar.gz')
     records = [{'path': archive.name, 'source_path': archive.name, 'type': 'file',
                 'sha256': build.SOURCE_SHA256, 'bytes': archive.stat().st_size}]
-    binding = {'origin': 'openssl-overlay', 'version': '3.5.9', 'architecture': arch,
+    binding = {'origin': 'openssl-overlay', 'version': '3.5.10', 'architecture': arch,
                  'provider_oci_binding': False, 'source_image_digest': None,
                  'binding_method': 'Reviewed upstream source, exact backports and native replacement build',
-                 'replacement_manifest_sha256': replacement['manifest_sha256']}
+                 'replacement_manifest_sha256': manifest_sha256}
     report = _inspect_records(source, output / 'source-notices', origin='openssl-overlay',
-        version='3.5.9', architecture=arch, manifest={'files': records}, binding=binding)
+        version='3.5.10', architecture=arch, manifest={'files': records}, binding=binding)
     if not report['success']:
         raise ValueError('OpenSSL replacement notices are incomplete')
     # Explicit full AUTHORS attribution, matching the original OpenSSL collector.
@@ -56,6 +40,29 @@ def retain(stage, inventory, arch, *, root, fetch):
         'provenance': {**binding, 'source_url': build.SOURCE_URL}})
     report['standalone_notice_count'] += 1
     write_json(output / 'source-notices/package-material-inventory.json', report)
+
+
+def retain(stage, inventory, arch, *, root, fetch):
+    from build_distribution_bundle import copy_file, file_records, write_json
+    from package_source_notices import _inspect_records, readable
+    from collect_package_sources import verify_openssl_replacement, retain_expat_compiler_provenance
+    replacement = verify_openssl_replacement(inventory, arch, root=root)
+    spec = build.reviewed_spec(root)
+    output = Path(stage) / 'openssl-overlay'
+    if output.exists() or output.is_symlink():
+        raise ValueError('OpenSSL source output must be new')
+    output.mkdir()
+    source = output / 'preferred-source'
+    build.replay_sources(source.resolve(), root=root, fetch=fetch)
+    for name in ('scripts/build_patched_openssl.py', 'scripts/openssl_build_tools.py',
+                 'scripts/openssl_overlay_sources.py', 'scripts/openssl_security_patches.json',
+                 'docs/openssl-build.json', 'docs/openssl-build-tools.json'):
+        copy_file(root, name, output / Path(name).name)
+    write_json(output / 'OPENSSL_SECURITY.json', replacement['manifest'])
+    compiler_source = Path(stage) / 'os-packages/expat/public-sources/compiler-provenance'
+    compiler = retain_expat_compiler_provenance(compiler_source,
+        output / 'compiler-provenance', arch, root=root)
+    inspect_notices(source, output, arch, replacement['manifest_sha256'])
     perl_output = output / 'build-only-perl'
     perl_spec = perl.prepare(perl_output, arch, root=root, fetch=fetch)
     perl_proof = perl.verify_sources(perl_output, perl_spec)
@@ -99,7 +106,7 @@ def retain(stage, inventory, arch, *, root, fetch):
     # notice report without adding it to the runtime OS-notice union.
     (perl_output / 'source-notices/package-material-inventory.json').rename(
         perl_output / 'source-notices/build-only-source-inventory.json')
-    coverage = {'origin': 'openssl-overlay', 'version': '3.5.9', 'architecture': arch,
+    coverage = {'origin': 'openssl-overlay', 'version': '3.5.10', 'architecture': arch,
                 'provider_oci_binding': False, 'vendor_apk_signature_applies_to_replacement': False,
                 'build_lock_sha256': replacement['build_lock_sha256'],
                 'replacement_manifest_sha256': replacement['manifest_sha256'],
