@@ -47,7 +47,7 @@ class SQLiteReviewTests(unittest.TestCase):
             matches = [match(n, native) for n in (152923, 154739, 154740, 154741, 154742)]
             config = 'a' * 64
 
-            def assess(rows, replacement=proof, day='2026-12-27', binding='sha256:' + config):
+            def assess(rows, replacement=proof, day='2026-12-30', binding='sha256:' + config):
                 report = {'source': {'type': 'image', 'target': {'os': 'linux', 'architecture': arch,
                           'imageID': 'sha256:' + config}}, 'matches': rows}
                 return review_image.assess(report, {'runs': [{'results': []}]},
@@ -58,8 +58,9 @@ class SQLiteReviewTests(unittest.TestCase):
             self.assertEqual(len(assess(matches)['accepted_fixed']), 5)
             self.assertEqual(len(assess(matches, None)['blocked']), 5)
             self.assertEqual(len(assess(matches, binding=None)['blocked']), 5)
-            self.assertEqual(len(assess(matches, day='2026-12-26')['blocked']), 5)
-            self.assertEqual(len(assess(matches, day='2027-01-07')['blocked']), 5)
+            self.assertEqual(len(assess(matches, day='2026-12-29')['blocked']), 5)
+            self.assertEqual(len(assess(matches, day='2027-01-13')['accepted_fixed']), 5)
+            self.assertEqual(len(assess(matches, day='2027-01-14')['blocked']), 5)
             self.assertEqual(len(assess(matches * 2)['blocked']), 5)
             for field in ('library', 'manifest'):
                 changed = copy.deepcopy(proof)
