@@ -140,11 +140,16 @@ class PatchedSqliteBuildTests(unittest.TestCase):
 
     def test_installed_notice_attribution_matches_each_native_library(self):
         notices = json.loads((build.ROOT / 'docs/licenses/os/manifest.json').read_bytes())
+        archives = {row['path'] for row in build.source_download_records()
+                    if row['role'] == 'upstream-source' and '/' not in row['path']}
         for arch in build.TARGETS:
             expected = build.digest(build.json_bytes(build.expected_manifest(arch)))
             rows = [row for notice in notices['notices'] for row in notice['provenance']
                     if row.get('origin') == 'sqlite-overlay' and row['architecture'] == arch]
-            self.assertTrue(rows, arch)
+            package, = [row for row in notices['packages']
+                        if row['origin'] == 'sqlite-overlay' and row['architecture'] == arch]
+            self.assertEqual(len(rows), package['runtime_notice_count'], arch)
+            self.assertEqual({row['source_path'].split('!', 1)[0] for row in rows}, archives, arch)
             self.assertEqual({row['replacement_manifest_sha256'] for row in rows}, {expected}, arch)
 
     def test_source_records_retain_both_original_upstream_archives(self):

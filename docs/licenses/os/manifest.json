@@ -7988,7 +7988,7 @@
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "a62dd77c2f2353651802716404debd750d1405811dd323c2b1467bfd87300797",
+          "replacement_manifest_sha256": "ace112fec5f9603d9d92b86a3f00ef1e43b0adbc9ad9f65d348ed0b5f6784657",
           "source_path": "sqlite-autoconf-3550000.tar.gz!sqlite-autoconf-3550000/autosetup/LICENSE",
           "discovery": "notice-file"
         },
@@ -7999,7 +7999,7 @@
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "a62dd77c2f2353651802716404debd750d1405811dd323c2b1467bfd87300797",
+          "replacement_manifest_sha256": "ace112fec5f9603d9d92b86a3f00ef1e43b0adbc9ad9f65d348ed0b5f6784657",
           "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/autosetup/LICENSE",
           "discovery": "notice-file"
         },
@@ -8052,7 +8052,7 @@
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "10048216821a056717d6f42dfe56de94e0d0dc6ae2688900b6101573c2d64ddb",
+          "replacement_manifest_sha256": "c4b2fe24a51bb3dc34d9c2b4213ba4ec1bd86ea36ae857125256a9ed338bf9ed",
           "source_path": "sqlite-autoconf-3550000.tar.gz!sqlite-autoconf-3550000/autosetup/LICENSE",
           "discovery": "notice-file"
         },
@@ -8063,7 +8063,7 @@
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "10048216821a056717d6f42dfe56de94e0d0dc6ae2688900b6101573c2d64ddb",
+          "replacement_manifest_sha256": "c4b2fe24a51bb3dc34d9c2b4213ba4ec1bd86ea36ae857125256a9ed338bf9ed",
           "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/autosetup/LICENSE",
           "discovery": "notice-file"
         }
@@ -8172,7 +8172,7 @@
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "a62dd77c2f2353651802716404debd750d1405811dd323c2b1467bfd87300797",
+          "replacement_manifest_sha256": "ace112fec5f9603d9d92b86a3f00ef1e43b0adbc9ad9f65d348ed0b5f6784657",
           "source_path": "sqlite-autoconf-3550000.tar.gz!sqlite-autoconf-3550000/tea/license.terms",
           "discovery": "notice-file"
         },
@@ -8183,7 +8183,7 @@
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "a62dd77c2f2353651802716404debd750d1405811dd323c2b1467bfd87300797",
+          "replacement_manifest_sha256": "ace112fec5f9603d9d92b86a3f00ef1e43b0adbc9ad9f65d348ed0b5f6784657",
           "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/autoconf/tea/license.terms",
           "discovery": "notice-file"
         },
@@ -8236,7 +8236,7 @@
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "10048216821a056717d6f42dfe56de94e0d0dc6ae2688900b6101573c2d64ddb",
+          "replacement_manifest_sha256": "c4b2fe24a51bb3dc34d9c2b4213ba4ec1bd86ea36ae857125256a9ed338bf9ed",
           "source_path": "sqlite-autoconf-3550000.tar.gz!sqlite-autoconf-3550000/tea/license.terms",
           "discovery": "notice-file"
         },
@@ -8247,7 +8247,7 @@
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "10048216821a056717d6f42dfe56de94e0d0dc6ae2688900b6101573c2d64ddb",
+          "replacement_manifest_sha256": "c4b2fe24a51bb3dc34d9c2b4213ba4ec1bd86ea36ae857125256a9ed338bf9ed",
           "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/autoconf/tea/license.terms",
           "discovery": "notice-file"
         }
@@ -8335,7 +8335,7 @@
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "a62dd77c2f2353651802716404debd750d1405811dd323c2b1467bfd87300797",
+          "replacement_manifest_sha256": "ace112fec5f9603d9d92b86a3f00ef1e43b0adbc9ad9f65d348ed0b5f6784657",
           "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/tool/win/sqlite.vsix!license.txt",
           "discovery": "notice-file"
         },
@@ -8367,7 +8367,7 @@
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "10048216821a056717d6f42dfe56de94e0d0dc6ae2688900b6101573c2d64ddb",
+          "replacement_manifest_sha256": "c4b2fe24a51bb3dc34d9c2b4213ba4ec1bd86ea36ae857125256a9ed338bf9ed",
           "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/tool/win/sqlite.vsix!license.txt",
           "discovery": "notice-file"
         }
@@ -14583,7 +14583,7 @@
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "a62dd77c2f2353651802716404debd750d1405811dd323c2b1467bfd87300797",
+          "replacement_manifest_sha256": "ace112fec5f9603d9d92b86a3f00ef1e43b0adbc9ad9f65d348ed0b5f6784657",
           "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/LICENSE.md",
           "discovery": "notice-file"
         },
@@ -14608,7 +14608,7 @@
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "10048216821a056717d6f42dfe56de94e0d0dc6ae2688900b6101573c2d64ddb",
+          "replacement_manifest_sha256": "c4b2fe24a51bb3dc34d9c2b4213ba4ec1bd86ea36ae857125256a9ed338bf9ed",
           "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/LICENSE.md",
           "discovery": "notice-file"
         }
