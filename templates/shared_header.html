@@ -6,25 +6,25 @@
     <img src="/static/keep-icon.svg?v={{ app_version }}" alt="" width="64" height="64">
     <span><span class="app-name">Keep</span><span class="app-tagline">Keep what you love.</span></span>
   </a>
-  {% include 'shared_browse_tabs.html' %}
+  {% if not jellyfin %}{% include 'shared_browse_tabs.html' %}{% endif %}
   <div class="user-menu" id="account-menu">
     <button type="button" class="account-toggle" aria-label="Account menu{% if owner and review_sections %}, Admin needs review{% endif %}" aria-expanded="false" aria-controls="account-links"{% if owner and review_sections %} data-owner-review{% endif %}>
       <span class="user-avatar{% if not plex_user.thumb %} fallback{% endif %}">{% if plex_user.thumb %}<img src="{{ plex_user.thumb }}" alt="">{% else %}{{ plex_user.username[:1]|upper }}{% endif %}</span>
       <svg class="account-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
     <div class="user-links" id="account-links" hidden>
-      <a class="logout-link" id="preferences-open" href="/preferences" aria-haspopup="dialog" aria-controls="preferences-dialog">Preferences</a>
+      {% if not jellyfin %}<a class="logout-link" id="preferences-open" href="/preferences" aria-haspopup="dialog" aria-controls="preferences-dialog">Preferences</a>{% endif %}
       {% if owner %}<a class="logout-link" href="/settings/general" {% if review_sections %}data-owner-review aria-label="Admin, needs review" {% endif %}{% if request.path.startswith('/settings/') %}aria-current="page"{% endif %}>Admin</a>{% endif %}
-      <a class="logout-link" href="/help" {% if request.path == '/help' %}aria-current="page"{% endif %}>FAQ</a>
+      {% if not jellyfin %}<a class="logout-link" href="/help" {% if request.path == '/help' %}aria-current="page"{% endif %}>FAQ</a>{% endif %}
       <a class="logout-link" href="/logout">Logout</a>
     </div>
   </div>
 </header>
-<script>{% include 'shared_header_counts.js' %}</script>
+{% if not jellyfin %}<script>{% include 'shared_header_counts.js' %}</script>{% endif %}
 {% if request.path.startswith('/settings/') or request.path == '/help' %}
 <button id="back-to-top" class="back-to-top" type="button" aria-label="Back to top" title="Back to top" disabled><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 11 6-6 6 6M12 5v14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 {% endif %}
-{% include 'shared_preferences.html' %}
+{% if not jellyfin %}{% include 'shared_preferences.html' %}{% endif %}
 <dialog id="unsaved-dialog" class="unsaved-dialog" aria-labelledby="unsaved-title" aria-describedby="unsaved-description">
   <h2 id="unsaved-title">Leave without saving?</h2>
   <p id="unsaved-description">You have unsaved changes. Stay to save them, or discard them and continue.</p>

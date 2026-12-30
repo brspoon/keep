@@ -33,6 +33,7 @@ import api_v1
 import helper_retirement
 import plex_library_access
 import plex_user_defaults
+import jellyfin_users
 import plex_defaults_email
 MASKED_CONNECTION_FIELDS = tuple(name for name in SECRETS if name != 'PUSHOVER_APP_TOKEN') + ("PLEX_MACHINE_IDENTIFIER",)
 from contextvars import ContextVar
@@ -129,6 +130,10 @@ def security_headers(response):
 @app.context_processor
 def release_context():
     context = {"app_version": APP_VERSION, "theme_mode": "system"}
+    if getattr(g, 'jellyfin_setup', False):
+        context.update(theme_mode=getattr(g, 'keep_theme_mode', 'system'), jellyfin=True,
+                       owner=bool(session.get('jellyfin_owner')), plex_user=getattr(g, 'header_user', None))
+        return context
     # Detail fragments have no navigation, admin badges or Preferences menu.
     if request.endpoint == 'get_title_details':
         return context
@@ -1645,16 +1650,8 @@ def require_keep_auth():
         return None
     installed_owner = owner_id()
     if installed_owner.startswith('jellyfin:'):
-        # This milestone exposes setup and its owner summary only. Never run
-        # a Jellyfin installation through Plex access checks, APIs or mutations.
         g.jellyfin_setup = True
-        if request.endpoint in ('login', 'logout', 'jellyfin_login', 'verify_jellyfin_setup'):
-            return None
-        if request.endpoint in ('home', 'setup') and request.method == 'GET' and request.path in ('/', '/setup'):
-            if session.get('jellyfin_owner') != installed_owner:
-                return redirect('/login')
-            return jellyfin_overview()
-        return 'This feature is unavailable during Jellyfin setup.', 403
+        return jellyfin_request(installed_owner)
     if request.path == '/api/v1' or request.path.startswith('/api/v1/'):
         return None  # The supported API independently authenticates Bearer keys.
     public_paths = {
@@ -1706,7 +1703,7 @@ def require_keep_auth():
 @app.route("/login")
 def login():
     if getattr(g, 'jellyfin_setup', False):
-        if session.get('jellyfin_owner') == owner_id():
+        if session.get('jellyfin_owner') == owner_id() or session.get('jellyfin_member') or session.get('plex_user'):
             return redirect('/')
         return jellyfin_login_page()
     if not owner_id():
@@ -1779,6 +1776,8 @@ def local_login():
         hash_matches = False
     valid = bool(profile and profile["status"] == "active" and hash_matches)
     if not valid:
+        if getattr(g, 'jellyfin_setup', False):
+            return jellyfin_login_page('The email address or password is incorrect.'), 401
         return render_auth_page(
             local_login=True,
             error="The email address or password is incorrect.",
@@ -1804,12 +1803,15 @@ def render_auth_page(
     message="Review what’s leaving Plex and save the things you want to keep.",
     button_label="Sign in with Plex",
     button_url="/auth/plex",
-    footnote="Access is limited to users authorized on this Plex server.",
+    footnote=None,
     local_login=False,
     error=None,
     forgot_password=False,
     reset_requested=False,
 ):
+    if footnote is None:
+        provider = 'Jellyfin' if getattr(g, 'jellyfin_setup', False) else 'Plex'
+        footnote = f'Access is limited to users authorized on this {provider} server.'
     return render_template_string("""
     <!doctype html>
     <html lang="en" data-theme="{{ theme_mode }}">
@@ -1991,8 +1993,8 @@ def render_auth_page(
               <p class="footnote"><a class="back-link" href="/login">Back to sign in</a></p>
             {% endif %}
           {% else %}
-          {% if button_url == '/auth/plex' %}
-          <form method="post" action="/auth/plex"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="plex-button" type="submit">{{ button_label }}</button></form>
+          {% if button_url in ('/auth/plex', '/login/jellyfin') %}
+          <form method="post" action="{{ button_url }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="plex-button" type="submit">{{ button_label }}</button></form>
           {% else %}<a class="plex-button" href="{{ button_url }}">{{ button_label }}</a>{% endif %}
           {% if local_login %}
           <div class="divider">Household sign-in</div>
@@ -5635,6 +5637,8 @@ def settings_page():
 
 @app.route('/settings/general', methods=['GET', 'POST'])
 def settings_general():
+    if getattr(g, 'jellyfin_setup', False):
+        return jellyfin_admin(g.directory_connection, g.verified_admin, owner_id(), general=True)
     denied = require_owner()
     if denied:
         return denied
@@ -5777,8 +5781,9 @@ def setup_start(message='', provider='plex', url=''):
 
 
 def jellyfin_login_page(message=''):
-    return render_template('setup.html', mode='jellyfin_login', server=onboarding.jellyfin_connection()['server'],
-                           message=message, csrf_token=get_csrf_token())
+    return render_auth_page(message='Review what’s leaving Jellyfin and save the things you want to keep.',
+                            button_label='Sign in with Jellyfin', button_url='/login/jellyfin',
+                            local_login=True, error=message)
 
 
 @app.post('/login/jellyfin')
@@ -5791,19 +5796,251 @@ def jellyfin_login():
     return start_jellyfin_setup(None)
 
 
-def jellyfin_overview():
+def jellyfin_member_login(client, flow, result):
+    member = result['member']
+    owner = flow['owner']
     connection = onboarding.jellyfin_connection()
+    try:
+        # Member sessions are proof of identity only. Never persist a member token.
+        client.logout(result['token'])
+    except JellyfinVerificationError as exc:
+        return jellyfin_login_page(str(exc)), 403
+    try:
+        if connection['url'] != flow['url'] or connection['server']['id'] != flow['server']['id']:
+            raise JellyfinVerificationError('Server changed.')
+        with closing(attribution_db()) as db, db:
+            directory = jellyfin_users.sync(db, connection, APP_VERSION)
+            profile = db.execute("SELECT * FROM user_profiles WHERE plex_id=? AND auth_type='jellyfin'",
+                                 (member['id'],)).fetchone()
+            if (not profile or member['id'] == owner or directory['users'].get(member['id']) != member
+                    or not jellyfin_users.view(profile, directory, owner)['active']):
+                raise JellyfinVerificationError('Member unavailable.')
+            db.execute("UPDATE user_profiles SET last_seen_at=CURRENT_TIMESTAMP WHERE plex_id=?", (member['id'],))
+    except JellyfinVerificationError:
+        return jellyfin_login_page('Keep couldn’t verify your access. Check with the Keep owner.'), 403
+    session.clear()
+    session.permanent = True
+    session['jellyfin_member'] = dict(id=member['id'], session_version=profile['session_version'])
+    return redirect('/')
+
+
+def jellyfin_request(owner):
+    """Allow only the provider-neutral sign-in routes and implemented Jellyfin views."""
+    endpoint = request.endpoint
+    if endpoint in ('login', 'logout', 'jellyfin_login', 'verify_jellyfin_setup',
+                    'local_login', 'forgot_local_password', 'local_setup'):
+        return None
+    home = endpoint in ('home', 'setup') and request.method == 'GET' and request.path in ('/', '/setup')
+    edits = ('create_local_user', 'save_user_settings', 'update_user_access')
+    admin = endpoint in ('settings_page', 'settings_users', 'sync_jellyfin_users', 'settings_general') or endpoint in edits
+    if not home and not admin:
+        return 'This feature is unavailable during Jellyfin setup.', 403
+    connection = onboarding.jellyfin_connection()
+    if session.get('jellyfin_owner') != owner:
+        if admin:
+            return 'Only the Keep owner can manage users.', 403
+        return jellyfin_member_page(owner, connection['server']['id'])
+    if request.method == 'POST':
+        denied = require_form_csrf()
+        if denied:
+            return denied
     with closing(attribution_db()) as db:
-        active = db.execute("""SELECT 1 FROM user_profiles WHERE plex_id=?
-            AND auth_type='jellyfin' AND status='active'""", (session['jellyfin_owner'],)).fetchone()
-    if not active:
+        profile = db.execute("""SELECT * FROM user_profiles WHERE plex_id=?
+            AND auth_type='jellyfin' AND status='active'""", (owner,)).fetchone()
+    if not profile:
         session.clear()
         return redirect('/login')
+    g.keep_theme_mode = profile['theme_mode']
+    verified = dict(connection)
+    started = time.time()
     try:
-        refresh_jellyfin(connection)
+        refresh_jellyfin(verified)
     except JellyfinVerificationError as exc:
+        with closing(attribution_db()) as db:
+            jellyfin_users.pause(db, connection, started)
         session.clear()
         return jellyfin_login_page(str(exc)), 403
+    if home:
+        return jellyfin_overview(verified)
+    if endpoint == 'settings_page':
+        return redirect('/settings/users')
+    g.header_user = dict(username=verified['admin']['name'], thumb='')
+    if endpoint in edits:
+        return jellyfin_admin(connection, verified['admin'], owner, general=False)
+    g.directory_connection = connection
+    g.verified_admin = verified['admin']
+    return None
+
+
+def jellyfin_member_page(owner, server):
+    member = session.get('jellyfin_member')
+    login = member or session.get('plex_user') or {}
+    with closing(attribution_db()) as db:
+        profile = db.execute('SELECT * FROM user_profiles WHERE plex_id=? AND auth_type=?',
+                             (login.get('id'), 'jellyfin' if member else 'local')).fetchone()
+        if (not profile or profile['plex_id'] == owner or profile['status'] != 'active'
+                or login.get('session_version') != profile['session_version']):
+            session.clear()
+            return redirect('/login')
+        directory = jellyfin_users.read(db, server)
+        account = jellyfin_users.view(profile, directory, owner)
+    if directory['fresh'] and not account['active']:
+        session.clear()
+        return jellyfin_login_page('Your access has changed. Check with the Keep owner.'), 403
+    g.keep_theme_mode = profile['theme_mode']
+    g.header_user = dict(username=account['name'], thumb='')
+    return render_template('general.html', member=account,
+                           libraries=directory['libraries'], fresh=directory['fresh'])
+
+
+def jellyfin_admin(connection, verified, owner, general):
+    section = 'general' if general else 'users'
+    server = connection['server']['id']
+    status, message = 200, session.pop('jellyfin_notice', '')
+    with closing(attribution_db()) as db:
+        directory = jellyfin_users.read(db, server)
+        if request.method == 'POST' or not directory['fresh'] or directory['libraries'] != verified['libraries']:
+            try:
+                directory = jellyfin_users.sync(db, connection, APP_VERSION, verified=verified)
+            except JellyfinVerificationError as exc:
+                return str(exc), 409
+        if not directory['fresh']:
+            message = 'Keep couldn’t verify Jellyfin users. Library access is paused until the next successful sync.'
+            status = 503
+        elif request.method == 'POST':
+            try:
+                with db:
+                    db.execute('BEGIN IMMEDIATE')
+                    directory = jellyfin_users.read(db, server)
+                    if (not directory['fresh'] or directory['libraries'] != verified['libraries']
+                            or not jellyfin_users.connection_current(db, connection)):
+                        raise ValueError('Library access changed. Refresh and try again.')
+                    link, message = edit_jellyfin_users(db, owner, directory, general)
+            except sqlite3.IntegrityError:
+                message, status = 'That email address is already in use.', 400
+            except ValueError as exc:
+                message, status = str(exc), 400
+            else:
+                if link:
+                    try:
+                        token = issue_local_setup(link, reset=request.endpoint == 'update_user_access')
+                        if not email_enabled():
+                            return private_setup_link(token)
+                        message = 'Email sent with a private password link.'
+                    except (LookupError, ValueError, OSError, smtplib.SMTPException):
+                        message = 'The account was saved. Check email settings and request a new password link.'
+                session['jellyfin_notice'] = message
+                return redirect('/settings/' + section)
+        if general:
+            return render_template('general.html', duration_value=temporary_keep_days(), directory=directory,
+                                   csrf_token=get_csrf_token(), revision=jellyfin_users.revision(directory),
+                                   notice=message if status == 200 else '', error=message if status != 200 else ''), status
+        profiles = db.execute("""SELECT plex_id, auth_type, status, plex_username, full_name, display_name,
+            email, last_seen_at, invite_expires_at, password_hash != '' AS password_hash,
+            session_version, can_remove_any, can_keep_indefinitely, local_sections
+            FROM user_profiles WHERE auth_type IN ('jellyfin','local')
+            ORDER BY plex_id=? DESC, lower(coalesce(nullif(full_name,''),nullif(display_name,''),plex_username))""",
+                              (owner,))
+        accounts = [jellyfin_editor(profile, directory, owner) for profile in profiles]
+    sections = {k: dict(library_key=k, name=v['name'], service='Jellyfin')
+                for k, v in directory['libraries'].items()} if directory['fresh'] else {}
+    return render_admin_list(section='users', section_title='Users', owner_plex_id=owner,
+        admin_active_path='/settings/users', users=accounts, policy=dict(sections=sections),
+        directory=directory, revision=jellyfin_users.revision(directory),
+        notice=message if status == 200 else '', settings_error=message if status != 200 else '',
+        email_delivery_enabled=email_enabled(), csrf_token=get_csrf_token()), status
+
+
+def jellyfin_editor(profile, directory, owner):
+    account = jellyfin_users.view(profile, directory, owner)
+    user = dict(profile)
+    invite = invite_expiry_label(profile['invite_expires_at'])
+    count = len(account['effective'])
+    user.update(is_owner=account['owner'], version=jellyfin_users.revision(directory, account),
+                library_label=('1 library' if count == 1 else f'{count} libraries') if directory['fresh'] else '—',
+                filter_status='disabled' if account['state'] == 'disabled' else profile['status'],
+                follow=account['follow'], allowed=account['allowed'], library_grants=account['selected'],
+                last_seen_label=relative_timestamp(profile['last_seen_at']) if profile['last_seen_at'] else 'Never signed in',
+                invite_label=invite, expired=profile['status']=='pending' and invite=='Setup link expired',
+                access_label=profile['status'].title(), access_tone='on' if profile['status']=='active' else 'off',
+                editable=account['state']=='active' and directory['fresh'])
+    if account['state'] != 'active' and not account['owner'] and profile['status'] != 'disabled':
+        user['access_tone'] = 'warn'
+        user['access_label'] = {'missing':'No Jellyfin access', 'disabled':'Disabled in Jellyfin',
+                                'restricted':'Restricted in Jellyfin'}.get(account['state'], 'Unverified')
+    if profile['status']=='pending':
+        user['access_tone'] = 'warn'
+    return user
+
+
+def edit_jellyfin_users(db, owner, directory, general):
+    form = request.form
+    action = form.get('action')
+    if request.endpoint == 'sync_jellyfin_users':
+        if action != 'sync':
+            raise ValueError('Choose a valid action.')
+        return None, 'Jellyfin users synced.'
+    if request.endpoint == 'create_local_user':
+        action = 'invite'
+    elif request.endpoint == 'save_user_settings':
+        action = 'save'
+    elif request.endpoint == 'update_user_access':
+        if action not in ('invite', 'disable', 'enable'):
+            raise ValueError('Choose a valid action.')
+        if action == 'invite':
+            action = 'reset'
+    if general and action is None:
+        value = form.get('keep_duration_days', '').strip()
+        if not re.fullmatch(r'[0-9]{1,3}', value) or not 1 <= int(value) <= 365:
+            raise ValueError('Enter a whole number between 1 and 365 days.')
+        db.execute('UPDATE general_settings SET keep_duration_days=? WHERE id=1', (int(value),))
+        return None, 'Keep duration saved.'
+    if general or action == 'invite':
+        if form.get('revision') != jellyfin_users.revision(directory):
+            raise ValueError('Settings changed. Review the latest selections and try again.')
+        if general:
+            if action != 'defaults':
+                raise ValueError('Choose a valid action.')
+            db.execute('UPDATE jellyfin_directory SET follow=?, indefinite=? WHERE server=?',
+                       (form.get('follow') == '1', form.get('indefinite') == '1', directory['server']))
+            return None, 'Defaults saved for newly discovered users.'
+        name = ' '.join(form.get('full_name', '').split())
+        address = form.get('email', '').strip().lower()
+        if not name or len(name) > 120 or not valid_email_address(address):
+            raise ValueError('Enter a name and a valid email address.')
+        uid = 'local:' + uuid.uuid4().hex
+        db.execute("""INSERT INTO user_profiles(plex_id,email,full_name,auth_type,status,local_sections)
+                      VALUES (?,?,?,'local','pending','[]')""", (uid, address, name))
+    else:
+        uid = request.view_args.get('plex_id') or request.view_args.get('user_id')
+    profile = db.execute("SELECT * FROM user_profiles WHERE plex_id=? AND auth_type IN ('jellyfin','local')",
+                         (uid,)).fetchone()
+    if not profile or (uid == owner and action != 'save'):
+        raise ValueError('Choose a member account.')
+    account = jellyfin_users.view(profile, directory, owner)
+    if action != 'invite' and form.get('editor_version') != jellyfin_users.revision(directory, account):
+        raise ValueError('Access changed. Review the latest selections and try again.')
+    if action in ('save', 'invite'):
+        full = ' '.join(form.get('full_name', profile['full_name']).split())
+        display = ' '.join(form.get('display_name', profile['display_name']).split())
+        if len(full) > 120 or len(display) > 60 or (action == 'invite' and not display):
+            raise ValueError('Enter a valid name and display name.')
+        if not account['owner']:
+            jellyfin_users.save(db, directory, account, form)
+        db.execute('UPDATE user_profiles SET full_name=?, display_name=? WHERE plex_id=?', (full, display, uid))
+        return uid if action == 'invite' else None, 'Permissions saved.'
+    if action in ('enable', 'disable'):
+        status = 'disabled' if action == 'disable' else (
+            'pending' if account['local'] and not profile['password_hash'] else 'active')
+        db.execute("""UPDATE user_profiles SET status=?, session_version=session_version+1,
+                      invite_token_hash=NULL, invite_expires_at=NULL WHERE plex_id=?""", (status, uid))
+        return None, 'Keep sign-in updated.'
+    if action == 'reset' and account['local'] and profile['status'] != 'disabled':
+        return uid, ''
+    raise ValueError('Choose a valid action.')
+
+
+def jellyfin_overview(connection):
     message = ''
     selected = get_collections()
     try:
@@ -5895,7 +6132,7 @@ def verify_jellyfin_setup():
             if returning:
                 return jellyfin_login_page('Please sign in again.'), 400
             return setup_start('This setup session ended. Start again.', 'jellyfin'), 400
-        result = client.verify_admin(data['server']['id'], **credentials)
+        result = client.authenticate(data['server']['id'], owner=data.get('owner'), **credentials)
     except JellyfinVerificationError as exc:
         if polling:
             return '', 409
@@ -5909,6 +6146,8 @@ def verify_jellyfin_setup():
             return jellyfin_login_page(str(exc)), 400
         return setup_start(str(exc), 'jellyfin', data['url']), 400
     if returning:
+        if 'member' in result:
+            return jellyfin_member_login(client, data, result)
         previous = onboarding.renew_jellyfin(data, result)
         if previous is None:
             try:
@@ -6529,8 +6768,17 @@ def acknowledge_upgrade():
     return redirect('/settings/users')
 
 
+@app.post('/settings/users/jellyfin')
+def sync_jellyfin_users():
+    if not getattr(g, 'jellyfin_setup', False):
+        return 'Jellyfin is not configured.', 403
+    return jellyfin_admin(g.directory_connection, g.verified_admin, owner_id(), general=False)
+
+
 @app.get("/settings/users")
 def settings_users():
+    if getattr(g, 'jellyfin_setup', False):
+        return jellyfin_admin(g.directory_connection, g.verified_admin, owner_id(), general=False)
     return render_settings_section("users")
 
 
@@ -6995,6 +7243,21 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
     settings_error_email = session.pop("settings_error_email", "")
     if error:
         settings_error, settings_error_email, notice = error, '', None
+    return render_admin_list(section=section, section_title={"users": "Users", "email": "Email",
+                                          "activity": "Activity"}[section],
+        users=users, unmatched=owner_review_summary().upgrade, **activity_context,
+        notice=notice,
+        settings_error=settings_error, settings_error_email=settings_error_email,
+        expanded_recipient=expanded_recipient, new_recipient_email=new_recipient_email,
+        admin_active_path=f'/settings/{section}',
+        owner_plex_id=owner_id(), email_delivery_enabled=email_enabled(), csrf_token=get_csrf_token(),
+        policy=policy, libraries=libraries, plex_sync=plex_sync, draft=draft, invalid_field=invalid_field,
+        converting_user=converting_user,
+        expanded_user=session.pop('expanded_user', '') if section == 'users' else '',
+        requester=local_requester_options() if section == 'users' else None)
+
+
+def render_admin_list(**context):
     return render_template_string("""
 <!doctype html>
 <html lang="en" data-theme="{{ theme_mode }}">
@@ -7065,7 +7328,7 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
             color:var(--muted); font-size:11px; }
         .source { display:inline-flex; margin-left:7px; padding:3px 7px; border:1px solid var(--border);
             border-radius:999px; color:var(--muted); font-size:10px; font-weight:800; text-transform:uppercase; }
-        .source-plex { border-color:rgba(245,166,35,.45); background:rgba(245,166,35,.12); color:#ffc45f; }
+        .source-plex, .source-jellyfin { border-color:rgba(245,166,35,.45); background:rgba(245,166,35,.12); color:#ffc45f; }
         .source-local { border-color:rgba(82,168,255,.42); background:rgba(82,168,255,.12); color:#8bc7ff; }
         .source-owner { border-color:rgba(172,140,255,.48); background:rgba(172,140,255,.14); color:#c9b6ff; }
         .fields { display:grid; grid-template-columns:1fr 1fr minmax(210px,auto) auto; gap:12px; align-items:end; }
@@ -7143,16 +7406,17 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
 <link rel="stylesheet" href="/static/keep-ui.css?v={{ app_version }}">
 <script defer src="/static/keep-toast.js?v={{ app_version }}"></script>
 <script defer src="/static/keep-interactions.js?v={{ app_version }}"></script>
-{% if section == 'users' %}<script defer src="/static/keep-user-list.js?v={{ app_version }}"></script><script defer src="/static/keep-plex-users.js?v={{ app_version }}"></script>{% endif %}
+{% if section == 'users' and not jellyfin %}<script defer src="/static/keep-user-list.js?v={{ app_version }}"></script><script defer src="/static/keep-plex-users.js?v={{ app_version }}"></script>{% endif %}
 {% include 'shared_assets.html' %}
 </head>
-<body class="admin-ui">{% include 'shared_whats_new.html' %}<a class="skip-link" href="#main-content">Skip to content</a>
+<body class="admin-ui">{% if not jellyfin %}{% include 'shared_whats_new.html' %}{% endif %}<a class="skip-link" href="#main-content">Skip to content</a>
     {% include 'shared_header.html' %}
     <main class="page" id="main-content" tabindex="-1">
     <div class="page-heading"><h2>{{ {'users':'Users', 'email':'Email', 'activity':'Activity'}[section] }}</h2><p class="subtitle">{{ {'users':'Manage accounts, library access, and Keep permissions.', 'email':'Manage digest recipients and the collections they follow.', 'activity':'Review account changes, library actions and notification deliveries.'}[section] }}</p></div>
     {% include 'shared_admin_tabs.html' %}
     {% if notice %}<div class="notice" id="settings-saved-notice" role="status">{{ notice }}</div>{% endif %}
-    {% if settings_error %}<div class="settings-error" {% if section == "users" %}data-toast-error hidden{% endif %} role="alert">{{ settings_error }}</div>{% endif %}
+    {% if jellyfin and not directory.fresh %}<p class="review-note" role="status">{{ settings_error }}</p>
+    {% elif settings_error %}<div class="settings-error" {% if section == "users" %}data-toast-error hidden{% endif %} role="alert">{{ settings_error }}</div>{% endif %}
     {% if section == "users" %}
     {% if unmatched %}
     <form class="review-note upgrade-summary" method="post" action="/settings/users/acknowledge-upgrade">
@@ -7182,11 +7446,11 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
         {% from 'shared_time.html' import local_time %}
         {% for user in users %}
         {% set user_name = user.display_name or user.plex_username or "Local user" %}
-        <article class="user-card" data-filters="{{ user.auth_type }} {{ user.status }}{% if user.account_review %} review{% endif %}{% if user.expired %} expired{% endif %}">
+        <article class="user-card" data-filters="{{ user.auth_type }} {{ user.filter_status if jellyfin else user.status }}{% if user.account_review %} review{% endif %}{% if user.expired %} expired{% endif %}">
             <button type="button" class="admin-card-header" data-user-toggle aria-expanded="false" aria-controls="user-editor-{{ user.plex_id }}" aria-label="Edit {{ user_name }}" aria-describedby="user-address-{{ user.plex_id }} user-status-{{ user.plex_id }}">
             <span class="identity">
                 <span class="user-account"><strong>{{ user_name }}</strong><span class="source source-{{ user.auth_type }}">{{ user.auth_type }}</span>{% if user.account_review %}{% include 'review_badge.html' %}{% endif %}{% if user.expired %}<span class="source review-tag">Invitation expired</span>{% endif %}{% if user.is_owner %}<span class="source source-owner"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m12 3 8 3v6c0 4-5 7-8 9-3-2-8-5-8-9V6l8-3Z" stroke="currentColor" stroke-width="1.7"/><path d="m8 12 3 3 5-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Owner</span>{% endif %}</span>
-                <span id="user-address-{{ user.plex_id }}"><!--email_off-->{{ user.email or "Not provided" }}<!--/email_off--></span>
+                <span id="user-address-{{ user.plex_id }}"><!--email_off-->{{ user.email or (user.library_label if user.auth_type == 'jellyfin' else 'Not provided') }}<!--/email_off--></span>
                 <span id="user-status-{{ user.plex_id }}" class="status {{ user.access_tone }}">{{ user.access_label }}</span>
             </span>
             <span class="visually-hidden" data-edit-label>Edit</span>{% include "admin_chevron.html" %}</button>
@@ -7195,6 +7459,8 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
             {% set converting = can_convert and converting_user == user.plex_id %}
             {% if can_convert %}<div data-plex-editor{% if converting %} hidden{% endif %}>{% endif %}
             <div class="account-meta">
+                {% if user.auth_type == "jellyfin" %}<span>Jellyfin username: {{ user.plex_username }}</span>
+                <span>Jellyfin access checked: {{ local_time(directory.verified) if directory.fresh else 'Unavailable' }}</span>{% endif %}
                 {% if user.auth_type == "plex" and user.plex_username %}<span>Plex username: {{ user.plex_username }}</span>{% endif %}
                 <span>Last sign-in: {{ local_time(user.last_seen_at, label=user.last_seen_label) }}</span>
                 {% if user.auth_type == "plex" %}<span>Plex access checked: {{ local_time(user.plex_checked_at, label=user.plex_checked_label) }}</span>{% endif %}
@@ -7219,12 +7485,12 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
                         {% else %}
                         <button form="user-{{ user.plex_id }}-enable" class="secondary" type="submit">Enable access</button>
                         {% endif %}
-                        {% if user.auth_type == "local" %}
+                        {% if user.auth_type == "local" and not jellyfin %}
                         <button form="user-{{ user.plex_id }}-delete" class="danger" type="submit">Delete user</button>
                         {% endif %}
                     </div>
                     {% endif %}
-                    <button class="save-button" type="submit"{% if user.auth_type == 'local' and not policy.sections %} disabled{% endif %}{% if user.account_review and (not user.conflict or user.conflict.ignored) %} data-review{% endif %}>{{ 'Save and confirm' if user.account_review and not user.conflict else 'Save' }}</button>
+                    {% if not jellyfin or user.editable %}<button class="save-button" type="submit"{% if user.auth_type == 'local' and not policy.sections %} disabled{% endif %}{% if user.account_review and (not user.conflict or user.conflict.ignored) %} data-review{% endif %}>{{ 'Save and confirm' if user.account_review and not user.conflict else 'Save' }}</button>{% endif %}
                 </div>
             </form>
             {% if can_convert %}</div>{% include 'account_conversion.html' %}{% endif %}
@@ -7233,21 +7499,24 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
             <form id="user-{{ user.plex_id }}-invite" method="post" action="/settings/users/{{ user.plex_id }}/access">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <input type="hidden" name="action" value="invite">
+                {% if jellyfin %}<input type="hidden" name="editor_version" value="{{ user.version }}">{% endif %}
             </form>
             {% endif %}
             {% if user.status != "disabled" %}
             <form id="user-{{ user.plex_id }}-disable" method="post" action="/settings/users/{{ user.plex_id }}/access">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <input type="hidden" name="action" value="disable">
+                {% if jellyfin %}<input type="hidden" name="editor_version" value="{{ user.version }}">{% endif %}
             </form>
             {% endif %}
             {% if user.status == "disabled" %}
             <form id="user-{{ user.plex_id }}-enable" method="post" action="/settings/users/{{ user.plex_id }}/access">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <input type="hidden" name="action" value="enable">
+                {% if jellyfin %}<input type="hidden" name="editor_version" value="{{ user.version }}">{% endif %}
             </form>
             {% endif %}
-            {% if user.auth_type == "local" %}
+            {% if user.auth_type == "local" and not jellyfin %}
             <form id="user-{{ user.plex_id }}-delete" method="post" action="/settings/users/{{ user.plex_id }}/access"
                   onsubmit="return confirm('Delete this local user? Their email subscriptions will also be removed.');">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -7257,7 +7526,7 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
             {% endif %}
             </div>
         </article>
-        {% else %}<div class="empty">No users yet. Sync Plex users or add a local user.</div>{% endfor %}
+        {% else %}<div class="empty">No users yet. Sync {{ 'Jellyfin' if jellyfin else 'Plex' }} users or add a local user.</div>{% endfor %}
     </section>
     {% endif %}
     {% if section == "activity" %}
@@ -7291,18 +7560,7 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
         }
     </script>
 </main></body></html>
-    """, section=section, section_title={"users": "Users", "email": "Email",
-                                          "activity": "Activity"}[section],
-        users=users, unmatched=owner_review_summary().upgrade, **activity_context,
-        notice=notice,
-        settings_error=settings_error, settings_error_email=settings_error_email,
-        expanded_recipient=expanded_recipient, new_recipient_email=new_recipient_email,
-        admin_active_path=f'/settings/{section}',
-        owner_plex_id=owner_id(), email_delivery_enabled=email_enabled(), csrf_token=get_csrf_token(),
-        policy=policy, libraries=libraries, plex_sync=plex_sync, draft=draft, invalid_field=invalid_field,
-        converting_user=converting_user,
-        expanded_user=session.pop('expanded_user', '') if section == 'users' else '',
-        requester=local_requester_options() if section == 'users' else None)
+    """, **context)
 
 
 LIBRARY_REQUIRED = 'Select at least one library for this user.'
@@ -8098,6 +8356,12 @@ def background_maintenance_once(state):
     if expired:
         end_jellyfin_session(expired)
     if owner_id().startswith('jellyfin:'):
+        onboarding.cleanup()
+        try:
+            with closing(attribution_db()) as db:
+                jellyfin_users.sync(db, onboarding.jellyfin_connection(), APP_VERSION, scheduled=True)
+        except JellyfinVerificationError:
+            app.logger.warning('Jellyfin discovery deferred. Check the owner connection.')
         return
     # Each pass installs its own settings. Don't leak that snapshot into a
     # later discovery or other work on the same thread, even after a failure.
@@ -9128,6 +9392,7 @@ def _initialize_application_schema():
         db.execute(f"""CREATE INDEX IF NOT EXISTS unconfirmed_deletions ON activity_log(action)
                        WHERE {notifications.UNCONFIRMED}""")
         plex_user_defaults.init_schema(db)
+        jellyfin_users.init_schema(db)
         plex_defaults_email.init_schema(db)
     notification_settings_store(initialize=True)
     with closing(attribution_db()) as db, db:

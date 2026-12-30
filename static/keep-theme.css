@@ -159,7 +159,7 @@ html[data-appearance="light"] :is(.auth-ui .plex-button, .auth-ui .local-form bu
  .admin-create-dialog button[type="submit"], .whats-new-done) {
  background:var(--accent); color:var(--on-accent);
 }
-html[data-appearance="light"] .admin-ui .source-plex {
+html[data-appearance="light"] .admin-ui :is(.source-plex,.source-jellyfin) {
  background:var(--accent-soft); color:var(--accent-ink); border-color:var(--option-accent-border);
 }
 html[data-appearance="light"] .admin-ui .source-local {

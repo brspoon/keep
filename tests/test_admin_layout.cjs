@@ -288,4 +288,9 @@ test('Admin collapses overflowing links and restores focus after Escape or inter
   events.resize();
   assert.equal(toggle.hidden, true);
   assert.equal(document.activeElement, link);
+  links.scrollWidth = 180;
+  nav.clientWidth = 360;
+  window.matchMedia = query => ({matches: query === '(max-width: 760px)'});
+  events.resize();
+  assert.equal(toggle.hidden, false, 'short admin lists use the same phone picker');
 });

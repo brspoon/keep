@@ -74,7 +74,7 @@ both to become healthy. It then prints a setup address such as
 3. Review the movie and TV libraries under your server name. Use **Change server** if you chose the wrong one. Under **Connect Maintainerr**, enter the address Keep can reach and select **Find collections**. Keep checks that Maintainerr reports the same server type and server ID.
 4. Choose at least one collection. Jellyfin setup lists movie and show collections in libraries the administrator can access. If none appear, check the libraries and collections in Maintainerr. Setup only reads from Maintainerr.
 5. Select **Verify and finish setup**. Keep rechecks the server and your selection. If email is enabled, Keep tests the SMTP connection and configured authentication without sending an email.
-6. On **Setup verified**, select **Open Keep**. In this preview, Jellyfin opens a read-only summary. The same administrator can sign back in with Quick Connect or a password.
+6. On **Setup verified**, select **Open Keep**. In this preview, a Jellyfin owner can select **Manage users** to review access. Members can sign in to see their library permissions. Browsing and Keep actions are still in development for Jellyfin.
 
 Radarr, Sonarr, Seerr, Tautulli and all notification services are optional.
 See the [Maintainerr webhook](#maintainerr-webhook-for-notifications) for Leaving notifications.
@@ -89,6 +89,26 @@ If you've already saved the Plex server, Maintainerr address and collections,
 review the saved settings and select **Verify services and finish setup**.
 Optional connections can be configured later in **Admin → Connections**.
 Existing Plex installations keep their provider and settings.
+
+### Jellyfin accounts in the preview
+
+The administrator who finishes setup is the only Keep owner. Other Jellyfin
+administrators have ordinary member access. Keep discovers users from that server
+every ten minutes, including people who haven't signed in yet. Select **Sync
+Jellyfin users** in **Admin → Users** to check again. Changes here affect Keep
+only. Keep matches accounts by server and user ID, so renaming a user preserves
+their settings.
+
+Under **General**, choose whether newly discovered users automatically follow
+Jellyfin library access and whether they can keep titles indefinitely. Under
+**Users**, choose a smaller set of libraries for an individual or disable their
+Keep sign-in. Only verified movie and TV libraries shared with both the owner
+and the user are available. Keep pauses access if it cannot verify the directory.
+Accounts with time, rating or tag restrictions are held for now.
+
+Use **Add local user** for someone without a Jellyfin account. Choose
+libraries explicitly. Share their private setup link directly or use configured
+email delivery. A local account grants access to Keep only.
 
 Keep the installation's `.env` private: it contains deployment secrets. The data
 volume also holds account and service credentials. [Back up both](PORTABLE_BACKUP.md) before

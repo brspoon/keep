@@ -180,7 +180,7 @@ def _jellyfin_key(value):
 
 
 class JellyfinClient:
-    """Authenticate a Jellyfin administrator and verify the same identity on reuse."""
+    """Bind sign-in and directory reads to the configured Jellyfin server."""
 
     def __init__(self, url, version, device_id=None):
         self.url = jellyfin_url(url)
@@ -209,7 +209,7 @@ class JellyfinClient:
                     if response.status_code != 200:
                         raise JellyfinUnavailable()
                     result = json.loads(_read_response(response, deadline))
-                    if not isinstance(result, dict):
+                    if not isinstance(result, list if path == '/Users' else dict):
                         raise JellyfinUnavailable()
                     return result
         except (requests.RequestException, ValueError, RecursionError, OSError):
@@ -234,7 +234,7 @@ class JellyfinClient:
             raise JellyfinUnavailable()
         return result['Authenticated']
 
-    def verify_admin(self, server_id, *, secret=None, username=None, password=None):
+    def authenticate(self, server_id, *, owner=None, secret=None, username=None, password=None):
         if self.identify()['id'] != server_id:
             raise JellyfinVerificationError('The Jellyfin server changed. Start again and check its address.')
         if secret:
@@ -248,6 +248,9 @@ class JellyfinClient:
             if _jellyfin_id(result.get('ServerId')) != server_id or not isinstance(result.get('User'), dict):
                 raise JellyfinUnavailable()
             user_id = _jellyfin_id(result['User'].get('Id'))
+            if owner is not None and 'jellyfin:' + user_id != owner:
+                me = self._identity(server_id, user_id, token)
+                return {'member': self._account(server_id, me), 'token': token}
             return self.admin(server_id, user_id, token)
         except JellyfinVerificationError:
             self.logout(token)
@@ -259,10 +262,63 @@ class JellyfinClient:
         except JellyfinVerificationError:
             raise JellyfinVerificationError('Keep couldn’t sign out. Revoke this Keep session in Jellyfin’s Devices list.') from None
 
-    def admin(self, server_id, user_id, token):
+    def _identity(self, server_id, user_id, token):
         me = self._request('GET', '/Users/Me', token=token)
         if _jellyfin_id(me.get('Id')) != user_id or _jellyfin_id(me.get('ServerId')) != server_id:
             raise JellyfinUnavailable()
+        return me
+
+    @staticmethod
+    def _account(server_id, user):
+        if not isinstance(user, dict) or _jellyfin_id(user.get('ServerId')) != server_id:
+            raise JellyfinUnavailable()
+        account = dict(id='jellyfin:' + _jellyfin_id(user.get('Id')),
+                       name=_jellyfin_text(user.get('Name')), folders=[], state='unverified')
+        policy = user.get('Policy')
+        if not isinstance(policy, dict) or type(policy.get('IsDisabled')) is not bool:
+            return account
+        if policy['IsDisabled']:
+            return dict(account, state='disabled')
+        # A folder grant cannot prove item or time restrictions are satisfied.
+        if (any(policy.get(k) for k in ('AccessSchedules', 'AllowedTags', 'BlockedTags', 'BlockUnratedItems'))
+                or any(policy.get(k) is not None for k in ('MaxParentalRating', 'MaxParentalSubRating'))):
+            return dict(account, state='restricted')
+        blocked = policy.get('BlockedMediaFolders', [])
+        if not isinstance(blocked, list) or type(policy.get('EnableAllFolders')) is not bool:
+            return account
+        try:
+            # Jellyfin Folder.IsVisible checks a nonempty block list first.
+            excluded = sorted({_jellyfin_id(v) for v in blocked})
+            folders = None
+            if not excluded and not policy['EnableAllFolders']:
+                if not isinstance(policy.get('EnabledFolders'), list):
+                    return account
+                folders = sorted({_jellyfin_id(v) for v in policy['EnabledFolders']})
+            return dict(account, state='active', folders=folders, blocked=excluded)
+        except JellyfinUnavailable:
+            return account
+
+    def users(self, server_id, admin):
+        users = {}
+        owner = 'jellyfin:' + admin['id']
+        for raw in self._request('GET', '/Users', token=admin['token']):
+            user = self._account(server_id, raw)
+            uid = user['id']
+            if uid in users:
+                raise JellyfinUnavailable()
+            policy = raw.get('Policy')
+            if uid == owner:
+                if user['state'] != 'active' or policy.get('IsAdministrator') is not True:
+                    raise JellyfinUnavailable()
+                if not set(admin['libraries']).issubset(jellyfin_folders(user, admin['libraries'])):
+                    raise JellyfinUnavailable()
+            users[uid] = user
+        if owner not in users:
+            raise JellyfinUnavailable()
+        return users
+
+    def admin(self, server_id, user_id, token):
+        me = self._identity(server_id, user_id, token)
         policy = me.get('Policy')
         if (not isinstance(policy, dict) or policy.get('IsDisabled') is not False
                 or policy.get('IsAdministrator') is not True):
@@ -272,21 +328,29 @@ class JellyfinClient:
         items = self._request('GET', '/Library/MediaFolders', token=token).get('Items')
         if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
             raise JellyfinUnavailable()
-        allowed = policy.get('EnabledFolders')
-        restricted = policy.get('EnableAllFolders') is not True
-        if restricted and not isinstance(allowed, list):
-            raise JellyfinUnavailable()
-        ids = {_jellyfin_id(value) for value in allowed} if restricted else None
+        account = self._account(server_id, me)
+        if account['state'] != 'active':
+            raise JellyfinVerificationError('Keep couldn’t verify the administrator’s library restrictions.')
         libraries = {}
         for item in items:
             if item.get('CollectionType') not in ('movies', 'tvshows'):
                 continue
             key = _jellyfin_id(item.get('Id'))
-            if ids is not None and key not in ids:
-                continue
             if key in libraries:
                 raise JellyfinUnavailable()
             libraries[key] = {'name': _jellyfin_text(item.get('Name')), 'type': item['CollectionType']}
+        allowed = jellyfin_folders(account, libraries)
+        libraries = {key: library for key, library in libraries.items() if key in allowed}
         if not libraries:
             raise JellyfinVerificationError('Give this administrator access to a movie or TV show library, then try again.')
         return {'name': _jellyfin_text(me.get('Name')), 'id': user_id, 'libraries': libraries, 'token': token}
+
+
+def jellyfin_folders(user, libraries):
+    """Limit one verified policy to the server's known movie and show folders."""
+    if user.get('state') != 'active':
+        return set()
+    allowed = set(libraries)
+    if user['folders'] is not None:
+        allowed.intersection_update(user['folders'])
+    return allowed.difference(user['blocked'])

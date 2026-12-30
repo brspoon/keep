@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script src="/static/keep-theme.js?v={{ app_version }}"></script>
 <meta name="theme-color" content="#f5a623"><meta name="referrer" content="same-origin">
-<title>General · Keep Admin</title>
+<title>{{ 'Library visibility · Keep' if member else 'General · Keep Admin' }}</title>
 {% include 'shared_brand_head.html' %}
 <link rel="stylesheet" href="/static/keep-ui.css?v={{ app_version }}">
 <link rel="stylesheet" href="/static/keep-general.css?v={{ app_version }}">
@@ -16,7 +16,20 @@
 <a class="skip-link" href="#main-content">Skip to content</a>
 {% include 'shared_header.html' %}
 <main class="page" id="main-content" tabindex="-1">
-<div class="page-heading"><h2>General</h2><p class="subtitle">Set the duration of temporary Keeps and defaults for new Plex users.</p></div>
+{% if member %}
+<div class="page-heading"><h2>{{ member.name }}</h2><p class="subtitle">Your Keep account</p></div>
+<div class="settings-panels">
+<section class="general-panel"><h2>Library visibility</h2>
+{% if not fresh %}<p class="review-note" role="status">Keep couldn’t verify library access. Try again after the next sync.</p>
+{% elif member.effective %}
+<ul>{% for key in member.effective %}<li>{{ libraries[key].name }}</li>{% endfor %}</ul>
+{% if member.indefinite %}<p>You can keep titles indefinitely.</p>{% endif %}
+{% if member.remove %}<p>You can manage anyone’s Keeps.</p>{% endif %}
+<p class="general-help">Browsing and Keep actions are still in development.</p>
+{% else %}<p>No libraries are shared with you. Ask the Keep owner to check your access.</p>{% endif %}
+</section></div>
+{% else %}
+<div class="page-heading"><h2>General</h2><p class="subtitle">Set the duration of temporary Keeps and defaults for new {{ 'Jellyfin' if jellyfin else 'Plex' }} users.</p></div>
 {% include 'shared_admin_tabs.html' %}
 {% if error %}<p class="general-feedback is-error" id="general-error" role="alert">{{ error }}</p>
 {% elif notice %}<p id="settings-saved-notice" hidden>{{ notice }}</p>{% endif %}
@@ -33,6 +46,7 @@
     </div>
     <p class="general-help" id="keep-duration-range">1–365 days. Default: 30 days.</p>
     <p class="general-help" id="keep-duration-effect">New Keeps and extensions use this duration. Saving leaves existing expiration dates and extension availability unchanged.</p>
+    {% if not jellyfin %}
     <div class="plex-default-options watch-release">
       <div>
         <label class="plex-default-choice" for="watch-release">
@@ -42,12 +56,38 @@
         <p class="general-help plex-choice-help" id="watch-release-help">Applies to existing and new temporary Keeps. Only new plays by the person who kept the title count. Protection ends early only if the title no longer meets the collection’s rules.</p>
       </div>
     </div>
+    {% endif %}
     <button class="general-save save-button" type="submit">Save changes</button>
   </form>
 </section>
-{% include 'plex_defaults_general.html' %}
+{% if jellyfin %}
+<section class="general-panel plex-defaults-panel" aria-labelledby="jellyfin-defaults-heading">
+  <h2 id="jellyfin-defaults-heading">Jellyfin users</h2>
+  <p>Choose defaults for new Jellyfin users, scoped to their verified shared libraries.</p>
+  <form method="post" action="/settings/general" class="general-form plex-defaults-form" data-save-key="jellyfin-user-defaults">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" value="defaults">
+    <input type="hidden" name="revision" value="{{ revision }}">
+    <div class="plex-default-options">
+      <div>
+        <label class="plex-default-choice"><input type="checkbox" name="follow" value="1"{% if directory.follow %} checked{% endif %}>
+          <span>Follow Jellyfin library access</span></label>
+        <p class="general-help plex-choice-help">When off, new users start with no libraries until you select them in Users.</p>
+      </div>
+      <div>
+        <label class="plex-default-choice"><input type="checkbox" name="indefinite" value="1"{% if directory.indefinite %} checked{% endif %}>
+          <span>Allow indefinite Keeps</span></label>
+        <p class="general-help plex-choice-help">New users can protect titles without an expiration date.</p>
+      </div>
+    </div>
+    <p class="general-help">Existing owner choices and user opt-outs are preserved.</p>
+    <button class="general-save save-button" type="submit">Save changes</button>
+  </form>
+</section>
+{% else %}{% include 'plex_defaults_general.html' %}{% endif %}
 
 </div>
+{% endif %}
 </main>
-{% include 'shared_whats_new.html' %}
+{% if not jellyfin %}{% include 'shared_whats_new.html' %}{% endif %}
 </body></html>

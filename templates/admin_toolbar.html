@@ -12,23 +12,32 @@
   </div>
   {% if is_users %}
   <div class="user-filter"><select id="user-filter" aria-label="Filter users">
-    {% for value, text in [('all','All users'),('plex','Plex'),('local','Local'),('pending','Pending'),('disabled','Disabled'),('review','Needs review'),('expired','Invitation expired')] %}
+    {% for value, text in [('all','All users'),('jellyfin','Jellyfin') if jellyfin else ('plex','Plex'),('local','Local'),('pending','Pending'),('disabled','Disabled'),('review','Needs review'),('expired','Invitation expired')] if not jellyfin or value != 'review' %}
     <option value="{{ value }}">{{ text }}</option>
     {% endfor %}
   </select></div>
   <div class="admin-toolbar-controls">
     <div class="admin-toolbar-actions">
+      {% if jellyfin %}
+      <form method="post" action="/settings/users/jellyfin">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" value="sync">
+        <button class="admin-sync-button" type="submit">Sync Jellyfin users</button>
+      </form>
+      {% else %}
       <form id="plex-user-sync-form" method="post" action="/settings/users/plex-sync">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button class="admin-sync-button" id="plex-user-sync-button" type="submit" {% if not plex_sync.can_run or plex_sync.queued or plex_sync.status == 'running' %}disabled{% endif %}>Sync Plex users</button>
       </form>
+      {% endif %}
       <button type="button" class="admin-add-button" aria-controls="local-draft" aria-expanded="false" disabled>Add local user</button>
     </div>
     <div class="admin-toolbar-feedback">
-      <p class="help" id="plex-user-sync-status" role="status" aria-live="polite">{% if plex_sync.queued %}Sync queued.{% elif plex_sync.status == 'running' %}Sync running.{% elif plex_sync.action_reason %}{{ plex_sync.action_reason }}{% elif plex_sync.last_run %}Plex users synced.{% endif %}</p>
+      {% if jellyfin %}<p class="help" role="status">{{ 'Access checked every 10 minutes.' if directory.fresh else 'Sync unavailable.' }}</p>
+      {% else %}<p class="help" id="plex-user-sync-status" role="status" aria-live="polite">{% if plex_sync.queued %}Sync queued.{% elif plex_sync.status == 'running' %}Sync running.{% elif plex_sync.action_reason %}{{ plex_sync.action_reason }}{% elif plex_sync.last_run %}Plex users synced.{% endif %}</p>{% endif %}
     </div>
   </div>
-  <script id="plex-user-sync-snapshot" type="application/json">{{ plex_sync|tojson }}</script>
+  {% if not jellyfin %}<script id="plex-user-sync-snapshot" type="application/json">{{ plex_sync|tojson }}</script>{% endif %}
   {% endif %}
 </div>
 <noscript><p class="help">Enable JavaScript to search or add {{ label }}.</p></noscript>

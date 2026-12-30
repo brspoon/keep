@@ -21,7 +21,8 @@
   <ul class="verified-libraries">{% for title in collections.values() %}<li>{{ title }}</li>{% endfor %}</ul>
   {% if email %}<small>SMTP verified. No email was sent.</small>{% endif %}
   {% if mode == 'overview' %}
-    <p class="verification-note">This beta supports Jellyfin setup. Browsing and Keep actions are still in development.</p>
+    <a class="setup-link primary" href="/settings/users">Manage users</a>
+    <p class="verification-note">Browsing and Keep actions are still in development.</p>
     <a class="setup-link" href="/logout">Sign out</a>
   {% else %}
     <a class="setup-link primary" href="/">Open Keep</a>

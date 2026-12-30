@@ -64,9 +64,9 @@ class JellyfinFixture(unittest.TestCase):
         self.assertFalse(kwargs['allow_redirects'])
         self.assertTrue(kwargs['stream'])
         self.assertIn('DeviceId=', kwargs['headers']['Authorization'])
-        self.assertEqual(TOKEN in str(kwargs), path in ('/Users/Me', '/Library/MediaFolders', '/Sessions/Logout'))
+        self.assertEqual(TOKEN in str(kwargs), path in ('/Users/Me', '/Users', '/Library/MediaFolders', '/Sessions/Logout'))
         self.assertEqual(method, 'GET' if path in ('/System/Info/Public', '/QuickConnect/Connect',
-                                                     '/Users/Me', '/Library/MediaFolders') else 'POST')
+                                                     '/Users/Me', '/Users', '/Library/MediaFolders') else 'POST')
         if path == '/Users/AuthenticateByName':
             self.assertEqual(kwargs['json'], {'Username': 'Morgan', 'Pw': PASSWORD})
         if path == '/Users/AuthenticateWithQuickConnect':
@@ -392,7 +392,8 @@ class PairingTests(JellyfinFixture):
         self.assertEqual(self.finish('password', csrf_token=csrf).status_code, 403)
         self.assertEqual(self.client.get('/').location, '/login')
         self.assertEqual(self.store.jellyfin_connection(), saved)
-        self.assertEqual(self.paths[-1], '/Sessions/Logout')
+        # Close the temporary member session before rechecking the saved owner's identity.
+        self.assertEqual(self.paths[-3:], ['/Sessions/Logout', '/System/Info/Public', '/Users/Me'])
 
     def test_configured_email_is_checked_before_commit_and_can_be_retried(self):
         keep.connection_settings.save(dict(EMAIL_ENABLED='true', SMTP_HOST='smtp.test',

@@ -62,7 +62,7 @@
 <div class="sign-in-panels">
 {% if code %}
 <section class="quick-connect" id="quick-choice" aria-label="Quick Connect">
-  <p>In Jellyfin, open your administrator profile, select <strong>Quick Connect</strong> and enter this code.</p>
+  <p>In Jellyfin, open your {{ 'profile' if returning else 'administrator profile' }}, select <strong>Quick Connect</strong> and enter this code.</p>
   <div class="quick-code">
     <input id="quick-code" aria-label="Quick Connect code" value="{{ code }}" readonly
            tabindex="-1" inputmode="none" autocomplete="off" spellcheck="false">
