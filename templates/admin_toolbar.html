@@ -1,7 +1,7 @@
 {% set is_users = section == 'users' %}
 {% set label = 'users' %}
 {% set count = users|length %}
-<div class="admin-toolbar">
+<div class="admin-toolbar"{% if is_users %} data-users{% endif %}>
   <div class="admin-list-search" data-search-rows=".user-card" data-search-label="{{ label }}">
     <div class="admin-search-field keep-search-control">
       {% include 'shared_search_icon.html' %}
@@ -33,8 +33,11 @@
       <button type="button" class="admin-add-button" aria-controls="local-draft" aria-expanded="false" disabled>Add local user</button>
     </div>
     <div class="admin-toolbar-feedback">
-      {% if jellyfin %}<p class="help" role="status">{{ 'Access checked every 10 minutes.' if directory.fresh else 'Sync unavailable.' }}</p>
-      {% else %}<p class="help" id="plex-user-sync-status" role="status" aria-live="polite">{% if plex_sync.queued %}Sync queued.{% elif plex_sync.status == 'running' %}Sync running.{% elif plex_sync.action_reason %}{{ plex_sync.action_reason }}{% elif plex_sync.last_run %}Plex users synced.{% endif %}</p>{% endif %}
+      {% if jellyfin %}
+        {% if not directory.fresh %}<p class="help" role="status">Sync unavailable.</p>{% endif %}
+      {% else %}
+        <p class="help" id="plex-user-sync-status" role="status" aria-live="polite">{% if plex_sync.queued %}Sync queued.{% elif plex_sync.status == 'running' %}Sync running.{% elif plex_sync.action_reason %}{{ plex_sync.action_reason }}{% elif plex_sync.status in ('failed', 'review', 'interrupted') %}Plex user sync needs attention.{% endif %}</p>
+      {% endif %}
     </div>
   </div>
   {% if not jellyfin %}<script id="plex-user-sync-snapshot" type="application/json">{{ plex_sync|tojson }}</script>{% endif %}

@@ -238,6 +238,17 @@ test('activity discards stale results and offers a retry after an error', async 
   assert.deepEqual(f.list.nodes, ['new']);
 });
 
+test('Users stack search, filter and actions at the same breakpoint, including 723px', () => {
+  const css = fs.readFileSync('static/keep-admin.css', 'utf8');
+  const rules = css.split('@media').find(rule => rule.includes('.admin-toolbar[data-users]'));
+  assert.ok(rules);
+  assert.ok(Number(rules.match(/max-width:\s*(\d+)px/)?.[1]) >= 723);
+  assert.match(rules, /\.admin-toolbar\[data-users\]\s*\{[^}]*flex-direction:\s*column-reverse/);
+  assert.match(rules, /\.admin-list-search\s*\{[^}]*width:\s*100%/);
+  assert.match(rules, /\.user-filter\s*\{[^}]*width:\s*100%/);
+  assert.match(rules, /\.admin-toolbar-actions\s*\{[^}]*display:\s*grid/);
+});
+
 test('Admin collapses overflowing links and restores focus after Escape or interrupted navigation', () => {
   const events = {};
   const link = {textContent:'General', focus() { document.activeElement = this; }};
@@ -250,7 +261,7 @@ test('Admin collapses overflowing links and restores focus after Escape or inter
     focus() { document.activeElement = this; }
   };
   const nav = {
-    clientWidth:360, classList:{remove() {}, toggle() {}},
+    clientWidth:360, classList:{remove() {}, toggle() {}}, hasAttribute: () => false,
     querySelector: selector => ({'[aria-current="page"]':link, '#admin-sections':links, '.admin-section-toggle':toggle}[selector]),
     addEventListener(name, handler) { events[name] = handler; },
     contains: el => el === toggle || el === link
@@ -292,5 +303,8 @@ test('Admin collapses overflowing links and restores focus after Escape or inter
   nav.clientWidth = 360;
   window.matchMedia = query => ({matches: query === '(max-width: 760px)'});
   events.resize();
-  assert.equal(toggle.hidden, false, 'short admin lists use the same phone picker');
+  assert.equal(toggle.hidden, true, 'sections that fit stay visible by default');
+  nav.hasAttribute = key => key === 'data-phone-picker';
+  events.resize();
+  assert.equal(toggle.hidden, false, 'short Jellyfin section lists use the same phone picker');
 });

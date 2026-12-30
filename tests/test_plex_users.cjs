@@ -47,12 +47,13 @@ function fixture({job=baseline(),initialJson,hidden=false,fetchAvailable=true,ab
   };
 }
 
-test('idle uses concise status and automatically reads after 15 seconds without optional controls',async()=>{
+test('idle sync has no persistent note and automatically reads after 15 seconds',async()=>{
   const f=fixture();assert.equal(f.calls.length,0);assert.equal(f.listCalls.length,0);
-  assert.equal(f.ids['plex-user-sync-status'].textContent,'Plex users synced.');
+  assert.equal(f.ids['plex-user-sync-status'].textContent,'');
   assert.equal(f.ids['plex-user-sync-button'].textContent,'Sync Plex users');
   await f.advance(14999);assert.equal(f.calls.length,0);await f.advance(1);assert.equal(f.calls[0].options.method,'GET');
   f.respond(0,200,{job:baseline()});await settle();assert.equal(f.listCalls.length,0);assert.equal(f.toasts.length,0);
+  assert.equal(f.ids['plex-user-sync-status'].textContent,'');
 });
 test('invalid state and unsupported browsers preserve ordinary form submission',async()=>{
   for(const options of[{fetchAvailable:false},{abortAvailable:false},{initialJson:'<html>'},{job:baseline({id:'other'})},{job:baseline({queued:'false'})}]){
@@ -68,6 +69,7 @@ test('one CSRF POST uses GET polling and announces success only after the user-l
   await f.poll(complete());assert.equal(f.listCalls.length,1);assert.equal(f.toasts.some(toast=>toast.tone==='ok'),false);
   assert.equal(f.ids['plex-user-sync-status'].textContent,'Updating Plex users…');await f.merge();
   assert.equal(f.toasts.at(-1).tone,'ok');assert.equal(f.toasts.at(-1).message,'Plex users synced.');
+  assert.equal(f.ids['plex-user-sync-status'].textContent,'');
   assert.equal(f.ids['plex-user-sync-button'].disabled,false);assert.equal(f.ids['plex-user-sync-form'].attrs['aria-busy'],'false');
   assert.deepEqual(f.navigation,[]);assert.equal(f.unsaved.value,'Unsaved account display name');assert.equal(f.calls.filter(call=>call.options.method==='POST').length,1);
 });
@@ -207,5 +209,5 @@ test('a list response after pagehide cannot toast and is retried when visible',a
 test('initially hidden pages wait for visibility and do not require shared toasts',async()=>{
   const f=fixture({hidden:true,toast:false});assert.equal(f.calls.length,0);assert.equal(f.timers.size,0);
   f.document.hidden=false;await f.document.fire('visibilitychange');f.respond(0,200,{job:complete()});await settle();await f.merge();
-  assert.equal(f.ids['plex-user-sync-status'].textContent,'Plex users synced.');assert.deepEqual(f.navigation,[]);
+  assert.equal(f.ids['plex-user-sync-status'].textContent,'');assert.deepEqual(f.navigation,[]);
 });

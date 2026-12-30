@@ -160,7 +160,8 @@ body.preferences-ui { display:block; padding:0; }
 .admin-ui .activity-when, .admin-ui .activity-actor { color:var(--muted); font-size:13px; }
 @media(max-width:700px) {
   .admin-ui .panel { padding:18px; }
-  .admin-toolbar .creation-panel, .admin-toolbar .creation-panel[open] { width:100%; }
+  .admin-toolbar { flex-direction:column-reverse; gap:12px; }
+  .admin-toolbar .creation-panel, .admin-toolbar .creation-panel[open], .admin-toolbar .admin-list-search { width:100%; }
   .admin-ui .activity-row { display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; }
   .admin-ui .activity-row > :last-child { grid-column:1/-1; grid-row:1; }
 }

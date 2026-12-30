@@ -17,8 +17,9 @@
       const focused = document.activeElement;
       // Measure the full tab row even if the disclosure is currently closed.
       navigation.classList.remove('compact');
-      // Keep the same section picker on phones even with fewer available sections.
-      const compact = window.matchMedia?.('(max-width: 760px)').matches || links.scrollWidth > navigation.clientWidth;
+      // Match Plex's phone picker while Jellyfin has fewer sections.
+      const compact = links.scrollWidth > navigation.clientWidth ||
+        (navigation.hasAttribute('data-phone-picker') && window.matchMedia('(max-width: 760px)').matches);
       navigation.classList.toggle('compact', compact);
       toggle.hidden = !compact;
       if (title && title.textContent.trim() === currentTab.textContent.trim()) {

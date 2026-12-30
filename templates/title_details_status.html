@@ -1,6 +1,6 @@
 {% from 'shared_time.html' import local_time %}
 <div class="details-facts">{% if details.runtime %}<span>{{ details.runtime }}</span>{% endif %}{% if title_status.state %}<span class="details-state-badge {{ title_status.state }}">{{ title_status.state|capitalize }}</span>{% endif %}{% if title_status.state not in ('leaving', 'kept') %}<span class="details-keep-status">{{ keep_status }}</span>{% endif %}</div>
-{% if title_status.state == 'leaving' and title_status.days is not none %}<p class="details-timeline"><strong>{{ title_status.days }} {{ 'day' if title_status.days == 1 else 'days' }} until possible removal</strong> from {{ 'Jellyfin' if jellyfin else 'Plex' }}. Choose Keep to protect this title. Watching alone may not prevent removal.</p>{% endif %}
+{% if title_status.state == 'leaving' and title_status.days is not none %}<p class="details-timeline"><strong>{{ title_status.days }} {{ 'day' if title_status.days == 1 else 'days' }} until possible removal</strong> from {{ 'Jellyfin' if jellyfin else 'Plex' }}. Choose Keep to protect this title.</p>{% endif %}
 {% if title_status.state == 'kept' %}
 <p class="details-timeline"><strong>
   {%- if title_status.days == '∞' -%}Kept indefinitely
