@@ -101,8 +101,10 @@ python3 -B scripts/review_image.py --check-deadlines --warning-days 14
 ```
 
 Upcoming deadlines within the notice window and expired exceptions produce
-Actions warnings and a step summary. They do not fail this advisory check;
-malformed policy does. The check does not build, scan or publish an image. Native
+Actions warnings and a step summary. A malformed policy fails the check.
+On main, the daily and manual workflow also reads the development policy at
+its exact commit and reports additional deadlines. Only the main checkout
+runs code. The check does not build, scan or publish an image. Native
 validation and promotion still reject a finding that needs an expired exception,
 while a clean scan can pass with unused expired exceptions. See
 [image security](IMAGE_SECURITY.md#exception-review-deadlines).

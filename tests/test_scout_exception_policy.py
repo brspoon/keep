@@ -98,13 +98,16 @@ class ScoutExceptionPolicyTests(unittest.TestCase):
         self.assertEqual(set(policy['exceptions']), set(python_findings) | {'CVE-2026-107784'})
         self.assertNotIn('CVE-2026-124249', policy['grype_backport_reviews'])
         self.assertEqual(policy['grype_component_reviews'], {})
-        self.assertEqual(policy['scout_exceptions'], {})
+        self.assertEqual(set(policy['scout_exceptions']), {FINDING_ID, 'OVE-20261229-0001'})
+        for rule in policy['scout_exceptions'].values():
+            self.assertEqual(rule['version'], '1.2.6-r5')
+            self.assertEqual(rule['review']['reviewed_on'], '2026-12-30')
         self.assertEqual(policy['scout_component_reviews'], {})
         rules = [*policy['exceptions'].values(), *policy['grype_component_reviews'].values(),
                  *policy['grype_backport_reviews'].values(), *policy['scout_exceptions'].values(),
                  *policy['scout_component_reviews'].values()]
         sqlite = [rule for rule in rules if rule.get('component') == 'sqlite']
-        original = [rule for rule in rules if rule not in sqlite]
+        original = [rule for rule in rules if rule not in sqlite and rule.get('package') != 'musl']
         self.assertEqual(len(original), 9)
         self.assertEqual(len(sqlite), 5)
         self.assertEqual({rule['review']['reviewed_on'] for rule in original}, {'2026-12-21'})
@@ -129,6 +132,29 @@ class ScoutExceptionPolicyTests(unittest.TestCase):
             clean = self.assess({'runs': [{'results': []}]}, arch=arch,
                                 day=datetime.date(2026, 11, 12), policy=policy, matches=[])
             self.assertFalse(clean['blocked'] or clean['scout_blocked'])
+
+    def test_r5_requires_exact_native_identity_and_review_window(self):
+        policy = review_image.reviewed_policy(ROOT)
+        start, end = datetime.date(2026, 12, 30), datetime.date(2027, 1, 6)
+        for arch, native, other in [('amd64', 'x86_64', 'arm64'), ('arm64', 'aarch64', 'amd64')]:
+            for identifier, severity, fixed in [(FINDING_ID, 'HIGH', '1.2.6-r6'),
+                                                 ('OVE-20261229-0001', 'UNSPECIFIED', '1.2.6-r9')]:
+                purl = f'pkg:apk/alpine/musl@1.2.6-r5?arch={native}&os_name=alpine&os_version=3.24'
+                finding = dict(id=identifier, purl=purl, severity=severity,
+                               affected_version='<' + fixed, fixed_version=fixed)
+                with self.subTest(arch=arch, identifier=identifier):
+                    for day in (start, end):
+                        self.assertIsNone(finding_decision(finding, policy, day, arch=arch))
+                    for day in (start - datetime.timedelta(days=1), end + datetime.timedelta(days=1)):
+                        self.assertIsNotNone(finding_decision(finding, policy, day, arch=arch))
+                    for wrong in (None, other):
+                        self.assertIsNotNone(finding_decision(finding, policy, start, arch=wrong))
+                    for key, value in [('id', 'OVE-20261229-0002'), ('severity', 'MEDIUM'),
+                                       ('fixed_version', '1.2.6-r8'), ('affected_version', '<1.2.6-r8'),
+                                       ('purl', purl.replace('r5?', 'r3?')),
+                                       ('purl', purl.replace('3.24', 'edge')),
+                                       ('purl', purl.replace(f'arch={native}&', ''))]:
+                        self.assertIsNotNone(finding_decision({**finding, key: value}, policy, start, arch=arch))
 
     def setUp(self):
         self.policy = policy_fixture()

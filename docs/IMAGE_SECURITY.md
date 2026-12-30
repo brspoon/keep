@@ -9,9 +9,18 @@ includes the fix for `OVE-20261229-0001` and both patches for
 records `1.2.6-r5` for the new advisory. The [edge database](https://secdb.alpinelinux.org/edge/main.json)
 records `1.2.6-r9` for that branch.
 
-The previous Scout exception covered only the earlier regex finding on r3.
-It has been removed. Any Scout finding blocks publication, including one
-with a different package threshold. Keep the complete reports for review.
+[Native qualification](https://github.com/brspoon/keep/actions/runs/52658644806)
+verified the loaded libraries on both architectures. Scout 1.30.0 reported
+High for the regex advisory with a fixed version of r6 and Unspecified for
+the netlink advisory with r9. Both thresholds match edge. The original regex
+patch, its follow-up and the netlink patch have identical checksums in the
+two recipes. See [Scout issue 248](https://github.com/docker/scout-cli/issues/248).
+
+The r3 exception is retired. Through January 6, 2027 UTC, only these two exact
+Scout matches on signed Alpine 3.24 musl r5 can pass. Each requires the original
+architecture-qualified package URL, severity, range and fixed version. Keep
+the full reports and the unfiltered Docker Hub counts. Changed findings need
+a new review. An older package cannot use either review.
 
 ## Keep 2.37.0
 
