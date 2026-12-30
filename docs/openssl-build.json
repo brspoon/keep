@@ -1,20 +1,9 @@
 {
   "build_image": "dhi.io/python:3.14-alpine3.24-dev@sha256:b718c87cdd7bb7dc88d6bbe347f81123b9cf6f2dac6eec6d4828c2cd8262582d",
-  "build_script_sha256": "db1203526fada064aff5afe01c29e20abab9a886dcf4ea27a6a5e0134b1d083c",
+  "build_script_sha256": "1d75c8e89fd847291cbc6b069762642b688b24e5b04c04e42795e0ab9cb96f08",
   "commits": [
-    "159e1de0c448d7b9f09ad768c8e141def4aa1eb4",
-    "a0051cfe699bf5a047bc1c4faef65f80f7987366",
-    "1a73dc590cbad62d6f0329ea4779eadaa8d8fd75",
-    "f6244675833e097c2429a40d1b206d95385bd42f",
-    "257a3427aa0ef8d9dd2ef5b3e2d1c021a221b116",
-    "9491b0d9cc7950af1f3dc89499bd5433b9cd4f43",
-    "c8f6d04f8e6d40b1bf83334e4a2ec9daf5943a3d",
-    "f3acb0a3328046741479482c51cec815839e1b05",
-    "1ad851363d5b8588b0d40edcc045fd633e93f0c2",
-    "734c6cd7444bdbf589bfec917e47598c1b21ddd3",
-    "468c287cf451a834b370b69ab321b8ffdfac23aa",
-    "2d1e77189821165ace305acd93380b46b5e5d1dd",
-    "c4a1649912be238d09ecd3cecad175276973bb09"
+    "7b8b76968ed09e0d9b9e4a920f269c4b639953f9",
+    "efa1372d949a1ceb61063aa4cd9fb89caeca1257"
   ],
   "compiler_profile_sha256": "e2e447d0692ad253132e242220ac83689a571036909b43abb2af44159d1e798f",
   "configure_options": [
@@ -73,7 +62,7 @@
     "usr/lib/engines-3/padlock.so",
     "usr/lib/ossl-modules/legacy.so"
   ],
-  "identity": "keep-openssl-3.5.9-november-backports-v3",
+  "identity": "keep-openssl-3.5.10-december-backports-v1",
   "native": {
     "amd64": {
       "abi": {
@@ -90,24 +79,24 @@
       },
       "compiler_sha256": "cd314c5e8159e9984b63685b98a04797b4f77af3c1f771c27f240d3491a4f89c",
       "files": {
-        "usr/bin/openssl": "db49403b06a90b18315266ac1d43c9790746b89e5377222af4f208add965c723",
+        "usr/bin/openssl": "a9652baf967a626639c4b230f8ee9676be253ec4de4c4310fcd56eea1ef52115",
         "usr/lib/engines-3/afalg.so": "f89ff3d80781678f1223b7c7afac3a014783fb9b1c2b6d39b0c9bc9cec174360",
         "usr/lib/engines-3/capi.so": "21b01c3c5f53f80536c7bd72d62016a57131e0526eeecd77ebb935ab84cfaf15",
         "usr/lib/engines-3/loader_attic.so": "c2f64d30b5143faf5bfc374ee7ec99396809f923bc84002a358b8582788be741",
         "usr/lib/engines-3/padlock.so": "061ac4520b6035a2e76b975d2fe6dd3cae0b862ee4c43486ab9f272b5584f114",
-        "usr/lib/libcrypto.so.3": "5fe42daca95749c1925de615abbc2d86f2b135942c2146c25ea28f651ad28be4",
-        "usr/lib/libssl.so.3": "54478d8726ce3577ef1d42b73877caebf36714bb6486f3e76f411671a6df3eff",
-        "usr/lib/ossl-modules/legacy.so": "9ee631cdc2e31b37175203e9427881d200f95e2b4e6ca6c564e957ad46444da7"
+        "usr/lib/libcrypto.so.3": "df573a17f1a7e54347ebef069efaf00f66b61b34c303cc29d07a9dc1c5c555ee",
+        "usr/lib/libssl.so.3": "d313c0fe01149ebdaa981eaf606a769cca94b81874ff1da838428cf7df9476f5",
+        "usr/lib/ossl-modules/legacy.so": "e85f908b6b887ed4b8ced63e192013ae4354c5b64435cf7d04f81d9ccdc83491"
       },
       "vendor_files": {
-        "usr/bin/openssl": "0c0e0730dac7f85d2ffc1692b4c182dfc2387aefe0af750980ed7f5034c25465",
-        "usr/lib/engines-3/afalg.so": "aa3d8b95a731de2cb73aa0c87afc092590c97adb7597612c60ffcb2ddfbd8473",
-        "usr/lib/engines-3/capi.so": "d8b1ca564e82846f198b1dbd14f47b572ee0eba7a87c496c543fb95204384500",
-        "usr/lib/engines-3/loader_attic.so": "0b701136968613d92b2fecb26fc81cba1c3165ebbb596b441e85ce056dfc45c0",
-        "usr/lib/engines-3/padlock.so": "ee2c5a461a0fa15e97fd5dc2c180c5f7a3b00c916e9baa26663e296a4d1e2fba",
-        "usr/lib/libcrypto.so.3": "e61a4c4e545736e6bbe61d8dd58a8e134380ae991083074485cd147cb587927d",
-        "usr/lib/libssl.so.3": "3ea9d32848e6ec2e817f06d199f4d05e2fce05a059298978bde6da69c18bb513",
-        "usr/lib/ossl-modules/legacy.so": "a0b072d1bed0f186675ca245a2d6daf53c619e786a3911b9675288c514211e46"
+        "usr/bin/openssl": "89c5611b1035bf93d5c067c0159063ca2acc2b178eaf0b4faa783340ff047b19",
+        "usr/lib/engines-3/afalg.so": "f3b8865f4f7f1ab258bf9abcf1175918a540a630d3dc9f854fcd8f228a4354c3",
+        "usr/lib/engines-3/capi.so": "93b14a7bf1318b36d02e052eef76e68f25380b2fc5f6fb6e64062509b0d49e77",
+        "usr/lib/engines-3/loader_attic.so": "6ae87f7f3359fa4368711cc41bc1d80d847da76fc1bc737c9b3af416da542c2c",
+        "usr/lib/engines-3/padlock.so": "095c613b1916233046770ec1faf0edd4ff316d641c9ed3e235acc8e1d754ac97",
+        "usr/lib/libcrypto.so.3": "b296f607ff913c3f9cd5978e118460a4f5fc1692468e968633bda1d05759b3d5",
+        "usr/lib/libssl.so.3": "6e6a00b51686355fa3620b7b2df1ff2218884447a736de844d75b1819b5d8e23",
+        "usr/lib/ossl-modules/legacy.so": "c75d5f3a733af7564f2dd7b35f62e94fc31c2caf9ddf84a45bf6562c96c82ae0"
       }
     },
     "arm64": {
@@ -125,33 +114,33 @@
       },
       "compiler_sha256": "b006211469e77f67bb5ba4c72f94242ae69f6d989d8e13e73113a6fdeca715db",
       "files": {
-        "usr/bin/openssl": "83c9021d3c81b7a53b1942e4fe8eeb6360155ed2a7e523c01c29155b5038df34",
+        "usr/bin/openssl": "c9672dd5bfb327403ab0fc988d75423a6f53ec2eb6f8372785252e875c40ec23",
         "usr/lib/engines-3/afalg.so": "793423de3363ce77eebd6eb80e69209b70738c8216c0625cc96223ddd0c65abb",
         "usr/lib/engines-3/capi.so": "36a045b795d5427759570f0e361fcfd12b3088ee3a9e7d639d531827852f8571",
         "usr/lib/engines-3/loader_attic.so": "b51fe98f7716f8332b8edb3bc9ef71be45b67efc7a0081f5863f58b4b968e3c7",
         "usr/lib/engines-3/padlock.so": "c007ba8e8451aeccb0d19262532e97ca6ddc7e12db32d721318d7ccd9be9b520",
-        "usr/lib/libcrypto.so.3": "29f6e0ab43b546cda9a9b01f8483ce5cd7c6275421eb396419c10d81334a8930",
-        "usr/lib/libssl.so.3": "a35b6c15fe51fadc57c4b3ad827de1f17fefcc4e4a442c4dd4d30e9300fcabd6",
-        "usr/lib/ossl-modules/legacy.so": "fb7ebbb8e9654f1132ad7999605f86b246b2c1e6630871a11c57c5b6676bc988"
+        "usr/lib/libcrypto.so.3": "b04c2b17dfa5f1ca139489d662e8fe248cf4b439cfb5c62e1b8e1c34a9db6f12",
+        "usr/lib/libssl.so.3": "d76e1f4d99fd9e7d6051c4aa1a2184fd762ff1c4b13ee27d26cac473f25d4fb5",
+        "usr/lib/ossl-modules/legacy.so": "11c9d7c68a801ea6e5836c27bf1b3d758e6367a8e4f9a82b05655a15ee465a07"
       },
       "vendor_files": {
-        "usr/bin/openssl": "50a841d01fbef9b455a1f8f9850cb3fdffc15074b801dcdc4a784ac01c462caf",
-        "usr/lib/engines-3/afalg.so": "80665368e7cf4ce7f8f4dd175c23d090c82f8bc83d3cb5e39375211fe3547705",
-        "usr/lib/engines-3/capi.so": "96a7cb5eae8e3bfe344722354cd25d20f1de8b0e1834b936601908ce25f58011",
-        "usr/lib/engines-3/loader_attic.so": "8133c6ee96f86f3611aa0e6adf1789c81ab88fa651b6b955bb67c51cf0c71870",
-        "usr/lib/engines-3/padlock.so": "f0b3533b6bf76d742072b07e377552f32b4a63657f8bb189544f99bfcd520b6c",
-        "usr/lib/libcrypto.so.3": "afa7b4175d9312db308350b2a24b11b81d02a30f9004baf04645e4e308c62701",
-        "usr/lib/libssl.so.3": "568397c9a83ec0b1b64b0f77025333511227bc281fa0304c9e3dfd0d79fa43a6",
-        "usr/lib/ossl-modules/legacy.so": "052718917c2a8e1e94be67fa37f1ee3580dd04f7233581c931b3c1a3f7492c22"
+        "usr/bin/openssl": "a9ac0d53c4b5e78e4ee796770a2a38581c1dbef19c23df2c299590f65a8c288c",
+        "usr/lib/engines-3/afalg.so": "423b271aa07e49f7e6fb40f12c3fe0b73649153fcc67f38fde99ac54bac5ecd9",
+        "usr/lib/engines-3/capi.so": "d0ad89cb4bf324e3c9d1433462a55078211c78cce5b9df5e2fc2bdbd4ee23033",
+        "usr/lib/engines-3/loader_attic.so": "1f07a6b574a9b0d9a25fdc04aaf10c329ed1d0464faab9b75204f6e8fa2f4ab9",
+        "usr/lib/engines-3/padlock.so": "2fece9a814a67b3976d2f7eca0e742ed18e50dc6fd352b172f884d1b9b7569db",
+        "usr/lib/libcrypto.so.3": "5d824f4b4ce2289a459e1c6d9f9e8f44aadfdc9379ee3d54f23c4503c9aea652",
+        "usr/lib/libssl.so.3": "3f3037df05f350630360acecfd1b2dabd51cf1cbd312d8439e26e205404138f1",
+        "usr/lib/ossl-modules/legacy.so": "4f0883954fa3e101030823248b96e1cd753ea71c86efdfae47c21713165a55f2"
       }
     }
   },
-  "patch_sha256": "9479088830ca56dc34a949554fed8b39503524bc3579b7af7084fc304f05b76c",
+  "patch_sha256": "c16551604c2fd74b1e34d17d7852306a9cc83218fdd77d8136345cfd7b134305",
   "perl_helper_sha256": "cb9af504166f17799475d79e71ca89d449a78d87682d3fcd78faa463db26de26",
   "perl_lock_sha256": "ab1c9835a194ff22f161d9498268fa34e1b12e731cad548cd12941cf74b32cc8",
   "schema": "keep-openssl-build-v1",
-  "source_sha256": "603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a",
-  "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz",
+  "source_sha256": "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03",
+  "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
   "toolchain": {
     "build_tools": {
       "helper_sha256": "648f9c4be04ffa54e13d3dc0d382f8c6f019b76619ac14163486581b7370b9fa",

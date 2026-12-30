@@ -41,6 +41,17 @@ class SQLiteReviewTests(unittest.TestCase):
         changes = json.loads((ROOT / build.PATCH_PATH).read_bytes())['patches']
         paths = {c['commit']: {edit['path'] for edit in c['edits']} for c in changes}
         for commit, source in (
+            ('ded758b7594b5180e31a9ed75823cd527c475d2e', 'src/expr.c'),
+            ('e886c70c579e9dbd33339dd80e9cf192d76c4681', 'src/expr.c'),
+            ('e886c70c579e9dbd33339dd80e9cf192d76c4681', 'src/select.c'),
+            ('3273491cf16ddbf3202ea3719b832b62741a6cd4', 'ext/fts5/fts5_expr.c'),
+            ('3273491cf16ddbf3202ea3719b832b62741a6cd4', 'ext/fts5/fts5_index.c'),
+            ('3f88284fe6169dd172020f25d9e429aff49ed228', 'src/pager.c'),
+            ('3f88284fe6169dd172020f25d9e429aff49ed228', 'src/pager.h'),
+            ('0afe1dadf889febb13407b3bd959503f976bbc2f', 'src/select.c'),
+            ('ad7e236b4ce94f315ffb04037a70b5d533b3656a', 'ext/fts5/fts5_index.c'),
+            ('b1b913a4ec31aeb45640b94bdff9409dcc457843', 'src/where.c'),
+            ('6230f180ee1593512ae31c55c0effc487bbbc3ab', 'src/whereexpr.c'),
             ('cb28ed859db05209b0edaaa90fae808b525c1feb', 'src/os_unix.c'),
             ('2a027e28b79326843b37d41d62a767d0275a8962', 'src/vdbesort.c'),
             ('b99c7b6b82f5e628a6617c1c37ddef41fa53cd14', 'src/btree.c'),
@@ -56,7 +67,7 @@ class SQLiteReviewTests(unittest.TestCase):
         commits = [change['commit'] for change in changes]
         self.assertEqual(len(commits), len(set(commits)))
         self.assertEqual(len({change['fossil_commit'] for change in changes}), len(commits))
-        self.assertEqual(len(changes), 107)
+        self.assertEqual(len(changes), 115)
         for change in changes:
             self.assertTrue(change['edits'])
             for edit in change['edits']:

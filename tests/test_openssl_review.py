@@ -44,6 +44,67 @@ class OpenSSLReviewTests(unittest.TestCase):
                 'files': {name: {'path': '/' + name, 'sha256': checksum}
                           for name, checksum in spec['native'][arch]['files'].items()}}}
 
+    def test_grype_certificate_finding_requires_exact_native_backports(self):
+        from tests.test_scout_exception_policy import regression_report
+
+        policy = review_image.reviewed_policy(ROOT)
+        finding = 'CVE-2026-120664'
+        version = '3.5.10-r2'
+        location = '/lib/apk/db/installed'
+        constraint = ('>= 1.0.2, < 1.0.2zu||>= 1.1.1, < 1.1.1zl||>= 3.0.0, < 3.0.25||'
+                      '>= 3.5.0, < 3.5.11||>= 4.0.0, < 4.0.5||>= 4.1.0, < 4.1.2 (unknown)')
+        for arch, native in [('amd64', 'x86_64'), ('arm64', 'aarch64')]:
+            matches = []
+            for package in ('openssl', 'libcrypto3', 'libssl3'):
+                purl = f'pkg:apk/alpine/{package}@{version}?arch={native}&distro=alpine-3.24'
+                matches.append({
+                    'vulnerability': {'id': finding, 'namespace': 'nvd:cpe', 'severity': 'High',
+                                      'fix': {'state': 'unknown', 'versions': []}},
+                    'artifact': {'name': package, 'type': 'apk', 'version': version,
+                                 'metadataType': 'ApkMetadata', 'metadata': {'Arch': native},
+                                 'locations': [{'path': location, 'accessPath': location,
+                                                'annotations': {'evidence': 'primary'}}],
+                                 'purl': purl if package == 'openssl' else purl + '&upstream=openssl'},
+                    'matchDetails': [{
+                        'type': 'cpe-match', 'matcher': 'apk-matcher',
+                        'searchedBy': {'namespace': 'nvd:cpe',
+                                       'cpes': ['cpe:2.3:a:openssl:openssl:3.5.10:*:*:*:*:*:*:*'],
+                                       'package': {'name': 'openssl', 'version': version}},
+                        'found': {'vulnerabilityID': finding, 'versionConstraint': constraint,
+                                  'cpes': ['cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:*']}}],
+                })
+
+            def assess(rows, proof=self.inventory[arch], day='2027-01-13', binding='sha256:' + self.config):
+                report = {'source': {'type': 'image', 'target': {'os': 'linux', 'architecture': arch,
+                          'imageID': 'sha256:' + self.config}}, 'matches': rows}
+                return review_image.assess(
+                    report, {'runs': [{'results': []}]}, regression_report(policy, arch),
+                    policy, arch, datetime.date.fromisoformat(day), inventory=proof, root=ROOT,
+                    layers={'architecture': arch, **self.layers}, expected_image_config=binding)
+
+            self.assertEqual(len(assess(matches)['accepted_fixed']), 3)
+            self.assertEqual(len(assess(matches, None)['blocked']), 3)
+            self.assertEqual(len(assess(matches, binding=None)['blocked']), 3)
+            self.assertEqual(len(assess(matches, day='2027-01-14')['blocked']), 3)
+            self.assertEqual(len(assess(matches * 2)['blocked']), 3)
+            for field in ('files', 'manifest'):
+                bad = copy.deepcopy(self.inventory[arch])
+                record = bad['openssl_replacement'][field]
+                if field == 'files':
+                    record[build.FILES[0]]['sha256'] = '0' * 64
+                else:
+                    record['upstream_tests'] = False
+                self.assertEqual(len(assess(matches, bad)['blocked']), 3)
+            changed = copy.deepcopy(matches)
+            changed[0]['vulnerability']['fix']['state'] = 'fixed'
+            changed[1]['artifact']['version'] = '3.5.10-r1'
+            changed[2]['matchDetails'][0]['matcher'] = 'other'
+            self.assertEqual(len(assess(changed)['blocked']), 3)
+            changed = copy.deepcopy(matches)
+            for row in changed:
+                row['vulnerability']['id'] = 'CVE-2026-95690'
+            self.assertEqual(len(assess(changed)['blocked']), 3)
+
     def finding(self, identifier):
         rule = self.policy['scout_exceptions'][identifier]
         return {'id': identifier, **{name: rule[name] for name in (
