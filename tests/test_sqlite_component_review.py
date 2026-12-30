@@ -16,7 +16,7 @@ class SQLiteComponentReviewTests(unittest.TestCase):
         lock = json.loads((ROOT / 'docs/os-package-sources.json').read_bytes())
         origin = next(row for row in lock['origins'] if row['origin'] == 'sqlite')
         vendor = origin['packages'][0]
-        package = {'name': 'sqlite-libs', 'version': '3.55.0-r0', 'origin': 'sqlite',
+        package = {'name': 'sqlite-libs', 'version': '3.55.0-r1', 'origin': 'sqlite',
             'provides': ['so:libsqlite3.so.0=3.55.0'],
             'payloads': ['usr/lib/libsqlite3.so.0', 'usr/lib/libsqlite3.so.3.55.0']}
         inventory = {'os_packages': [{**{key: vendor[key] for key in

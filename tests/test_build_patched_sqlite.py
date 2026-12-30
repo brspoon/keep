@@ -113,7 +113,7 @@ class PatchedSqliteBuildTests(unittest.TestCase):
         self.assertEqual(spec['fortify_headers'], build.fortify.reviewed_spec())
         self.assertEqual(spec['cpp_packages'], build.cpp.reviewed_spec())
         self.assertEqual(spec['build_tools'], build.build_tools.reviewed_spec())
-        self.assertEqual(spec['vendor_package']['version'], '3.55.0-r0')
+        self.assertEqual(spec['vendor_package']['version'], '3.55.0-r1')
         self.assertEqual(spec['upstream_version'], '3.55.0')
 
     def test_compile_is_library_only_and_keeps_features_limits_and_zero_defaults(self):
@@ -128,9 +128,9 @@ class PatchedSqliteBuildTests(unittest.TestCase):
             self.assertIn('-DSQLITE_MAX_VARIABLE_NUMBER=250000', command)
             self.assertIn('-DSQLITE_MAX_MMAP_SIZE=0x7fff0000', command)
             self.assertEqual(set(build.VENDOR_COMPILE_OPTIONS) - set(build.REQUIRED_COMPILE_OPTIONS),
-                             {'MAX_MMAP_SIZE=0x1000000000'})
+                             {'COMPILER=gcc-16.2.0', 'MAX_MMAP_SIZE=0x1000000000'})
             self.assertEqual(set(build.REQUIRED_COMPILE_OPTIONS) - set(build.VENDOR_COMPILE_OPTIONS),
-                             {'MAX_MMAP_SIZE=0x7fff0000'})
+                             {'COMPILER=gcc-15.2.0', 'MAX_MMAP_SIZE=0x7fff0000'})
             self.assertIn('DEFAULT_MMAP_SIZE=0', build.REQUIRED_COMPILE_OPTIONS)
             self.assertIn('-DSQLITE_DEFAULT_AUTOVACUUM=0', command)
             self.assertIn('-DSQLITE_DEFAULT_RECURSIVE_TRIGGERS=0', command)
@@ -140,12 +140,27 @@ class PatchedSqliteBuildTests(unittest.TestCase):
 
     def test_installed_notice_attribution_matches_each_native_library(self):
         notices = json.loads((build.ROOT / 'docs/licenses/os/manifest.json').read_bytes())
+        archives = {row['path'] for row in build.source_download_records()
+                    if row['role'] == 'upstream-source' and '/' not in row['path']}
         for arch in build.TARGETS:
             expected = build.digest(build.json_bytes(build.expected_manifest(arch)))
             rows = [row for notice in notices['notices'] for row in notice['provenance']
                     if row.get('origin') == 'sqlite-overlay' and row['architecture'] == arch]
-            self.assertTrue(rows, arch)
+            package, = [row for row in notices['packages']
+                        if row['origin'] == 'sqlite-overlay' and row['architecture'] == arch]
+            self.assertEqual(len(rows), package['runtime_notice_count'], arch)
+            self.assertEqual({row['source_path'].split('!', 1)[0] for row in rows}, archives, arch)
             self.assertEqual({row['replacement_manifest_sha256'] for row in rows}, {expected}, arch)
+
+    def test_patch_manifest_and_native_build_bind_the_same_output(self):
+        manifest = json.loads((build.ROOT / build.PATCH_PATH).read_bytes())
+        self.assertEqual(manifest['patched_files'], {'sqlite3.c': build.PATCHED_SHA256})
+        for arch in build.TARGETS:
+            receipt = build.expected_manifest(arch)
+            replay = build.source_replay_record()
+            self.assertEqual(replay['patched_files'], manifest['patched_files'])
+            self.assertEqual(receipt['source_replay_sha256'], build.digest(build.json_bytes(replay)))
+            self.assertEqual(receipt['patch_manifest_sha256'], build.PATCH_SHA256)
 
     def test_source_records_retain_both_original_upstream_archives(self):
         records = build.source_download_records()
@@ -192,7 +207,7 @@ class PatchedSqliteBuildTests(unittest.TestCase):
             (self.root / 'docs/os-package-sources.json').write_bytes(build.json_bytes(mapping))
             with self.subTest(field=field), self.assertRaises(ValueError):
                 build.verify_vendor_source_map(self.root)
-        self.assertEqual(build.verify_vendor_source_map(build.ROOT)['version'], '3.55.0-r0')
+        self.assertEqual(build.verify_vendor_source_map(build.ROOT)['version'], '3.55.0-r1')
 
     def fake_library(self, *, options=None, version=None, source_id=None, threads=1, limits=None):
         library = Mock()
@@ -221,6 +236,19 @@ class PatchedSqliteBuildTests(unittest.TestCase):
         for arguments in cases:
             with self.subTest(arguments=arguments), patch.object(build.ctypes, 'CDLL', return_value=self.fake_library(**arguments)), self.assertRaises(ValueError):
                 build.runtime_features('/synthetic/libsqlite3.so')
+
+    def test_vendor_and_rebuilt_library_require_their_own_compiler(self):
+        for path, expected, wrong in (
+            (Path(build.VENDOR_LIBRARY), build.VENDOR_COMPILE_OPTIONS, 'COMPILER=gcc-15.2.0'),
+            (Path('/synthetic/libsqlite3.so'), build.REQUIRED_COMPILE_OPTIONS, 'COMPILER=gcc-16.2.0'),
+        ):
+            with self.subTest(path=path):
+                with patch.object(build.ctypes, 'CDLL', return_value=self.fake_library(options=list(expected))):
+                    self.assertEqual(build.runtime_features(path)['compile_options'], sorted(expected))
+                changed = [wrong if opt.startswith('COMPILER=') else opt for opt in expected]
+                with patch.object(build.ctypes, 'CDLL', return_value=self.fake_library(options=changed)):
+                    with self.assertRaisesRegex(ValueError, 'compiled features'):
+                        build.runtime_features(path)
 
     def test_invalid_architecture_or_truncated_elf_is_rejected(self):
         for body in (b'', b'not an ELF', b'\x7fELF\x02\x01' + bytes(58)):
