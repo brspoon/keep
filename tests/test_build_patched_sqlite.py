@@ -152,6 +152,16 @@ class PatchedSqliteBuildTests(unittest.TestCase):
             self.assertEqual({row['source_path'].split('!', 1)[0] for row in rows}, archives, arch)
             self.assertEqual({row['replacement_manifest_sha256'] for row in rows}, {expected}, arch)
 
+    def test_patch_manifest_and_native_build_bind_the_same_output(self):
+        manifest = json.loads((build.ROOT / build.PATCH_PATH).read_bytes())
+        self.assertEqual(manifest['patched_files'], {'sqlite3.c': build.PATCHED_SHA256})
+        for arch in build.TARGETS:
+            receipt = build.expected_manifest(arch)
+            replay = build.source_replay_record()
+            self.assertEqual(replay['patched_files'], manifest['patched_files'])
+            self.assertEqual(receipt['source_replay_sha256'], build.digest(build.json_bytes(replay)))
+            self.assertEqual(receipt['patch_manifest_sha256'], build.PATCH_SHA256)
+
     def test_source_records_retain_both_original_upstream_archives(self):
         records = build.source_download_records()
         upstream = [row for row in records if row['role'] == 'upstream-source' and '/' not in row['path']]

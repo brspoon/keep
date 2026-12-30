@@ -30,9 +30,9 @@ architecture-qualified package URL, severity, range and fixed version. Keep
 the full reports and the unfiltered Docker Hub counts. Changed findings need
 a new review. An older package cannot use either review.
 
-## SQLite FTS5 backports
+## SQLite backports
 
-Keep applies 16 upstream FTS5 changes to the official SQLite 3.55.0
+Keep applies 107 upstream changes to the official SQLite 3.55.0
 amalgamation. The [patch manifest](../scripts/sqlite_security_patches.json)
 records each Git and Fossil revision and the exact source edits, including
 the follow-up for CVE-2026-154740. The [build lock](sqlite-build.json)
@@ -48,6 +48,15 @@ typed table pointers to the vocabulary module. This includes the
 to an earlier backport. An empty `advisories` list identifies a source fix
 that grants no scanner exception.
 
+The remaining 91 changes cover SQLite core and the other bundled modules.
+The [Unix file lock fix](https://github.com/sqlite/sqlite/commit/cb28ed859db05209b0edaaa90fae808b525c1feb)
+matters when the web threads and worker share a database. Closing one
+connection could release another connection's lock. The changes also
+address sorting, B-tree updates, journal recovery, schema changes,
+auto-vacuum, text conversion, JSON, FTS3/4, R-Tree, Geopoly and Session.
+The manifest records the runtime edits only. It omits upstream test
+programs, new public APIs and unrelated feature work.
+
 Grype still sees the installed `sqlite-libs` 3.55.0-r0 package record.
 The [review](image-exceptions.json) covers CVE-2026-152923 and
 CVE-2026-154739 through CVE-2026-154742. It expires at the end of
@@ -56,10 +65,15 @@ January 13, 2027 UTC. It requires the exact per-platform matches from
 the corresponding commits, image identity and qualified replacement
 library. Native checks verify the loaded library and exercise FTS5 prefix
 and phrase searches, vocabulary counts across rollback, ranking after
-an index merge and index integrity. Scanner reports remain unmodified.
+an index merge and index integrity. They also check file locks from an
+independent process, wide sorts, auto-vacuum and database reopening,
+FTS3/4, R-Tree and JSON. Scanner reports remain unmodified.
 
-Before renewal, compare upstream FTS5 changes since the pinned release with
-the manifest, including fixes without advisory IDs and follow-up changes.
+Before renewal or a build, review the full SQLite history since the
+pinned release, including core code and all shipped extensions. Record
+the upstream revision, compare changes against the manifest and check
+prerequisites, follow-ups and fixes without advisory IDs. Distinguish
+ordinary app and recovery paths from features that are only compiled in.
 Report outstanding fixes and their applicability before requesting a build.
 Recheck SQLite releases and signed Alpine packages.
 Remove the patches once the chosen source includes all fixes, then

@@ -20,7 +20,8 @@ MAXIMUM_SECONDS = 12
 MAXIMUM_OUTPUT_BYTES = 4096
 PROBES = ('collate_depth_raw', 'collate_depth_quoted', 'collate_view_reparse',
           'collation_controls', 'transaction_rollback', 'wal', 'backup_integrity',
-          'fts5_controls', 'fts5_vocabulary', 'fts5_ranked_search')
+          'fts5_controls', 'fts5_vocabulary', 'fts5_ranked_search',
+          'file_locking', 'storage_integrity', 'wide_sort', 'virtual_tables')
 
 
 def require(condition, message):
@@ -162,12 +163,104 @@ def exercise_fts5():
         database.execute("INSERT INTO titles(titles) VALUES ('integrity-check')")
 
 
+def exercise_file_locking(directory):
+    """An unrelated connection closing must preserve a writer's file lock."""
+    import sqlite3
+    from concurrent.futures import ThreadPoolExecutor
+
+    path = Path(directory) / 'locks.sqlite3'
+
+    def read_and_close():
+        with closing(sqlite3.connect(path, timeout=0)) as reader:
+            return reader.execute('SELECT count(*) FROM entries').fetchone()
+
+    with closing(sqlite3.connect(path, timeout=0)) as writer:
+        writer.execute('CREATE TABLE entries(id INTEGER PRIMARY KEY)')
+        writer.execute('BEGIN IMMEDIATE')
+        writer.execute('INSERT INTO entries VALUES (1)')
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            require(pool.submit(read_and_close).result() == (0,),
+                    'SQLite reader saw uncommitted data')
+        # The second writer must be a separate process. SQLite also maintains
+        # in-process bookkeeping, which alone cannot verify the OS file lock.
+        other_writer = """
+import sqlite3, sys
+from contextlib import closing
+with closing(sqlite3.connect(sys.argv[1], timeout=0)) as db:
+    try:
+        db.execute('BEGIN IMMEDIATE')
+    except sqlite3.OperationalError as error:
+        if error.sqlite_errorcode != sqlite3.SQLITE_BUSY:
+            raise
+        print('busy')
+    else:
+        print(db.execute('SELECT count(*) FROM entries').fetchone()[0])
+        db.rollback()
+"""
+        for expected in ('busy', '1'):
+            result = subprocess.run([sys.executable, '-I', '-B', '-c', other_writer, str(path)],
+                                    capture_output=True, text=True, timeout=3, check=True)
+            require(result.stdout.strip() == expected, 'SQLite file locking failed')
+            if expected == 'busy':
+                writer.commit()
+
+
+def exercise_storage(directory):
+    import sqlite3
+    path = Path(directory) / 'storage.sqlite3'
+    with closing(sqlite3.connect(path)) as db:
+        db.execute('PRAGMA auto_vacuum=FULL')
+        require(db.execute('PRAGMA auto_vacuum').fetchone() == (1,),
+                'SQLite auto-vacuum unavailable')
+        db.execute('CREATE TABLE cache(id INTEGER PRIMARY KEY, body BLOB NOT NULL)')
+        db.executemany('INSERT INTO cache VALUES (?, zeroblob(2048))',
+                       [(i,) for i in range(1, 65)])
+        db.commit()
+        pages = db.execute('PRAGMA page_count').fetchone()[0]
+        db.execute('DELETE FROM cache WHERE id > 3')
+        db.commit()
+        require(db.execute('PRAGMA page_count').fetchone()[0] < pages,
+                'SQLite auto-vacuum retained unused pages')
+        db.execute('VACUUM')
+    with closing(sqlite3.connect(path)) as db:
+        require(db.execute('SELECT id, length(body) FROM cache ORDER BY id').fetchall()
+                == [(1, 2048), (2, 2048), (3, 2048)]
+                and db.execute('PRAGMA integrity_check').fetchall() == [('ok',)],
+                'SQLite storage integrity failed after reopening')
+        # Exercise wide sorter records using ordinary, valid values.
+        fields = ', '.join(['id'] * 132)
+        rows = db.execute(f'SELECT {fields} FROM cache ORDER BY -id').fetchall()
+        require(rows == [(i,) * 132 for i in (3, 2, 1)], 'SQLite wide row sort failed')
+
+
+def exercise_virtual_tables():
+    import sqlite3
+    with closing(sqlite3.connect(':memory:')) as db:
+        for module in ('fts3', 'fts4'):
+            db.execute(f'CREATE VIRTUAL TABLE titles USING {module}(title)')
+            db.execute("INSERT INTO titles VALUES ('Blue Planet')")
+            require(db.execute("SELECT title FROM titles WHERE titles MATCH 'blue'").fetchall()
+                    == [('Blue Planet',)], 'SQLite ' + module + ' search failed')
+            db.execute('DROP TABLE titles')
+        db.execute('CREATE VIRTUAL TABLE regions USING rtree(id, lo, hi)')
+        db.execute('INSERT INTO regions VALUES (1, 2, 4)')
+        require(db.execute('SELECT id FROM regions WHERE lo <= 3 AND hi >= 3').fetchall()
+                == [(1,)] and db.execute("SELECT rtreecheck('regions')").fetchone() == ('ok',),
+                'SQLite R-Tree integrity failed')
+        require(db.execute("SELECT value FROM json_each(?) ORDER BY key",
+                           ('["one","two"]',)).fetchall() == [('one',), ('two',)],
+                'SQLite JSON table failed')
+
+
 def _exercise():
     exercise_collate_depth()
     exercise_fts5()
+    exercise_virtual_tables()
     with tempfile.TemporaryDirectory(prefix='keep-sqlite-probes-') as directory:
         exercise_view_reparse(directory)
         exercise_database_controls(directory)
+        exercise_file_locking(directory)
+        exercise_storage(directory)
     return expected_report()
 
 
