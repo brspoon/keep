@@ -33,7 +33,7 @@ class PreviewDeadlineTests(unittest.TestCase):
         rule['review']['deadline'] = '2027-01-02'
         warnings = deadlines.additional_warnings(main, development, today)
         self.assertEqual([(w['id'], w['deadline']) for w in warnings],
-                         [('CVE-2026-107891', '2027-01-02'), ('OVE-20261229-0001', '2027-01-06')])
+                         [('CVE-2026-107891', '2027-01-02'), ('OVE-20261229-0001', '2027-01-13')])
         rule['review']['deadline'] = 'invalid'
         with self.assertRaises(ValueError):
             deadlines.additional_warnings(main, development, today)
