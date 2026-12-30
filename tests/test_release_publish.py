@@ -17,6 +17,7 @@ import review_image
 import hub_analysis_review
 import candidate_publication
 
+STABLE_VERSION = '2.21.4'
 SHA = 'a' * 40
 DIGESTS = {'amd64': 'sha256:' + '1' * 64, 'arm64': 'sha256:' + '2' * 64}
 CONFIGS = {'amd64': 'sha256:' + '3' * 64, 'arm64': 'sha256:' + '4' * 64}
@@ -47,18 +48,22 @@ def inspected_image(arch, config=None):
     return {'Id': config or CONFIGS[arch], 'Architecture': arch, 'Os': 'linux',
             'Config': {'User': '10001:10001', 'Labels': {
                 'org.opencontainers.image.revision': SHA,
-                'org.opencontainers.image.version': Path('VERSION').read_text().strip(),
+                'org.opencontainers.image.version': STABLE_VERSION,
                 'org.opencontainers.image.source': 'https://github.com/example/keep'}}}
 
 
 class ReleasePublishTests(unittest.TestCase):
+    def setUp(self):
+        # Stable-path fixtures must also run when the checkout is a beta.
+        self.enterContext(patch.object(publisher.channel, 'source_version', return_value=STABLE_VERSION))
+
     @contextmanager
     def original_release_evidence(self, *, matches=None, config_digests=None,
                                   empty_exceptions=False, day=None, legacy=False,
                                   review_policy=None, review_changes=None):
         import tests.test_release_materials as fixtures
         fixture = fixtures.ReleaseMaterialsTests()
-        fixture.VERSION = Path('VERSION').read_text().strip()
+        fixture.VERSION = STABLE_VERSION
         fixture.setUp()
         # Preserve the caller's publisher environment; only the asset producer
         # run fields are supplied by this fixture below.
@@ -158,7 +163,7 @@ class ReleasePublishTests(unittest.TestCase):
                 docker.assert_not_called()
 
     def test_existing_commit_tag_is_never_overwritten(self):
-        plan = publisher.release_plan('example/keep', Path('VERSION').read_text().strip(), SHA)
+        plan = publisher.release_plan('example/keep', STABLE_VERSION, SHA)
         with patch.object(publisher, 'hub', return_value={}):
             with self.assertRaisesRegex(ValueError, 'overwrite'):
                 publisher.require_new_tags(plan, 'example/keep', 'token')

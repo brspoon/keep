@@ -102,6 +102,24 @@ class ReleaseUpdateTests(unittest.TestCase):
             self.assertNotIn('If-None-Match', call.kwargs['headers'])
             self.assertLessEqual(max(call.kwargs['timeout']), 5)
 
+    def test_installed_previews_track_the_final_release_without_exposing_previews_as_updates(self):
+        for number, (installed, comparison) in enumerate((
+                ('3.0.0-beta.10', 'ahead'), ('2.10.0-rc.1', 'update_available'),
+                ('2.10.0', 'up_to_date'), ('2.9.0', 'update_available'))):
+            with self.subTest(installed=installed):
+                store = updates.Store(self.path, installed_version=installed)
+                self.succeed(recent=[release('3.0.0-beta.11', prerelease=True),
+                                     release('3.0.0-rc.1'), release()])
+                now = 100000 * (number + 1)
+                store.check(now=now)
+                result = store.snapshot(installed, now=now)
+                self.assertEqual(result['comparison'], comparison)
+                self.assertEqual(result['installed_version'], installed)
+                self.assertEqual([row['version'] for row in result['releases']], ['2.10.0'])
+        for bad in ('2.10.0-beta.0', '2.10.0-rc.01', '2.10.0-alpha.1', '2.10.0-preview'):
+            with self.assertRaises(ValueError):
+                updates.Store(self.path, installed_version=bad)
+
     def test_history_omits_drafts_prereleases_and_nonsemantic_tags_and_is_bounded(self):
         recent = [release('nightly'), release('2.20.0', prerelease=True), release('2.19.0', draft=True),
                   release('v2.10.0'), release('2.10.0'), *[release(f'2.{i}.0') for i in range(9, 4, -1)]]

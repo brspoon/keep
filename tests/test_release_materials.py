@@ -530,7 +530,7 @@ class ReleaseMaterialsTests(unittest.TestCase):
             unittest.mock.call('/releases?per_page=100&page=1'),
             unittest.mock.call('/releases', method='POST', data={
                 'tag_name': self.VERSION, 'target_commitish': self.REVISION,
-                'name': 'Keep ' + self.VERSION + ' candidate', 'draft': True,
+                'name': 'Keep ' + self.VERSION + ' candidate', 'draft': True, 'prerelease': False,
                 'body': 'Release candidate. Corresponding sources and native security evidence are retained here. Release acceptance and finalization are pending.'})])
 
     def test_upload_streams_and_refuses_overwrite_or_redirect(self):

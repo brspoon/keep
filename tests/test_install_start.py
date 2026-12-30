@@ -424,13 +424,13 @@ class InstallStartTests(unittest.TestCase):
         version = (source / "VERSION").read_text().strip()
         for name in ("install.sh", "install.ps1", "README.md", "docs/INSTALLATION.md"):
             with self.subTest(path=name):
-                references = re.findall(r"https://raw\.githubusercontent\.com/brspoon/keep/([0-9]+\.[0-9]+\.[0-9]+)/",
+                references = re.findall(r"https://raw\.githubusercontent\.com/brspoon/keep/([0-9]+\.[0-9]+\.[0-9]+(?:-(?:beta|rc)\.[1-9][0-9]*)?)/",
                                         (source / name).read_text())
                 self.assertTrue(references, "Missing versioned installation URL")
                 self.assertEqual(set(references), {version})
         for name in ("compose.yml", ".env.example"):
             with self.subTest(path=name):
-                references = re.findall(r"brspoon/keep:([0-9]+\.[0-9]+\.[0-9]+)", (source / name).read_text())
+                references = re.findall(r"brspoon/keep:([0-9]+\.[0-9]+\.[0-9]+(?:-(?:beta|rc)\.[1-9][0-9]*)?)", (source / name).read_text())
                 self.assertEqual(references, [version])
 
     def test_real_free_port_probe_rejects_an_occupied_port(self):

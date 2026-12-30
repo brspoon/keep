@@ -24,8 +24,8 @@ new summary.
 Every pull request receives read-only Python, JavaScript and Windows installer
 checks without repository secrets. After merging, the main-push workflow builds
 and fully validates amd64 and arm64 once. Native security, installation, recovery,
-and matching-source checks remain required before publication. Only trusted main
-jobs receive the credentials needed to obtain the pinned base and source materials.
+and matching-source checks remain required before publication. Pull requests
+never receive the credentials used to obtain the pinned base and source materials.
 
 The workflow first classifies the complete Git diff. Only explicitly allowlisted
 prose and screenshots for an already published version may skip native image
@@ -200,6 +200,57 @@ Matching source archives and original verification evidence are retained for
 every distributed version, independently of container tag cleanup or support
 status. CI log expiry is not a source-retention policy. See
 [source distribution](SOURCE_DISTRIBUTION.md).
+
+## Public previews
+
+Use pull requests into the protected `brspoon/develop` branch for the next
+release. Keep production fixes on `main` and bring them back into development
+by pull request. Merging a development change publishes nothing. Test new
+features in isolation before making the first public beta.
+
+Use **Qualify and publish Keep previews** on `brspoon/develop`. To inspect a
+proposed tag set and current retention without building or writing anything, run
+
+```sh
+gh workflow run preview.yml --ref brspoon/develop -f operation=plan -f plan_version=3.0.0-beta.1
+```
+
+Use a new numbered version such as `3.0.0-beta.1` or `3.0.0-rc.1` in
+`VERSION` and the corresponding installer and Compose pins. Leave the stable
+installation example on Docker Hub unchanged. Each operation below needs the
+same full development commit SHA in `revision`. If the branch advances,
+qualify the new head before continuing.
+
+1. Run `validate` with `confirmation=validate-preview`. Check the application,
+   Windows installer and both native builds. Retain the exact images, sources,
+   notices, test results and scanner evidence in the private validation draft.
+2. Run `stage` with `confirmation=stage-preview` and the successful
+   `validation_run_id`. This transfers the retained images to temporary
+   `preview-transfer-*` tags for hosted review. Record the successful staging
+   run ID and attempt. Check both Docker Hub results against the original
+   evidence using the same review procedure as stable.
+3. After approval, run `release` with `confirmation=release-preview`, the
+   same `validation_run_id`, `candidate_run_id`, `candidate_run_attempt`,
+   fresh `hub_analysis_review` JSON and reviewed `release_notes`. Verify
+   the numbered tag, `preview-sha-<commit>` and finally `preview` resolve to
+   the same two tested images. Check that GitHub shows a prerelease on the
+   exact commit and the latest stable release is unchanged.
+
+Never reuse a published number. If a run stops after writing any tag, preserve
+its evidence and reconcile the registry and GitHub state before proceeding.
+Run `python3 scripts/preview_registry.py` with any additional active version
+numbers as arguments to review retention. Preserve the latest three previews,
+the newest RC, active tests, referenced digests and unreviewed transfers.
+This report never deletes tags. Review the complete manifest graph before
+any cleanup. Keep the stable rollback inventory separate.
+
+For the final release, change to the numeric version, review the development
+changes in a pull request to `main`, and follow the stable process below.
+After verifying publication, run `sync` on `main` with its full released SHA
+and `confirmation=sync-preview` to point an existing preview at the same
+digest. This skips rebuilding and refuses to replace a newer preview with
+an older maintenance release. Reconcile the two branches by pull request
+and retain the protected development branch for the next cycle.
 
 ## Publishing a validated main commit
 

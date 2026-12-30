@@ -25,6 +25,7 @@ from publish_image import hub
 from publish_release import github_repository, repository_visibility, require_current_source, require_manual_dispatch
 from registry_transfer import checked_digest
 import review_image
+import release_channel as channel
 from candidate_publication import publication_identity
 
 ARCHES = ('amd64', 'arm64')
@@ -87,7 +88,7 @@ def guard():
         raise ValueError('Release material writes are restricted to Keep')
     require_current_source(os.environ['GITHUB_SHA'], True)
     version = Path('VERSION').read_text().strip()
-    if not re.fullmatch(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)', version):
+    if not channel.valid_version(version):
         raise ValueError('Invalid release version')
     return version
 
@@ -263,10 +264,12 @@ def draft(version, *, create=False):
         release = api('/releases', method='POST', data={
             'tag_name': version, 'target_commitish': os.environ['GITHUB_SHA'],
             'name': 'Keep ' + version + ' candidate', 'draft': True,
+            'prerelease': channel.preview(),
             'body': 'Release candidate. Corresponding sources and native security evidence are retained here. Release acceptance and finalization are pending.'})
     else:
         raise ValueError('A prepared release draft is required')
     if (release.get('draft') is not True or release.get('tag_name') != version or
+            release.get('prerelease', False) is not channel.preview() or
             release.get('target_commitish') != os.environ['GITHUB_SHA'] or
             not isinstance(release.get('id'), int)):
         raise ValueError('Release draft differs from the confirmed source')
@@ -375,7 +378,7 @@ def archive_native(arch):
     token = hub('auth/token', payload={'identifier': os.environ['DOCKERHUB_USERNAME'],
                                      'secret': os.environ['DOCKERHUB_TOKEN']})['access_token']
     repository_visibility(hub('repositories/' + image + '/', token), 'is_private', 'Docker Hub')
-    tag = f'transfer-{run}-{attempt}-{arch}'
+    tag = f'{channel.prefix()}transfer-{run}-{attempt}-{arch}'
     if transfer_tag_metadata(tag, token).get('digest') != native:
         raise ValueError('Native transfer tag changed before source archival')
     inspected = json.loads(subprocess.check_output(['docker', 'image', 'inspect', 'keep-ci']))[0]
@@ -625,7 +628,7 @@ def aggregate():
                                      'secret': os.environ['DOCKERHUB_TOKEN']})['access_token']
     repository_visibility(hub('repositories/' + image + '/', token), 'is_private', 'Docker Hub')
     for arch, identity in identities.items():
-        tag = f"transfer-{identity['run_id']}-{identity['run_attempt']}-{arch}"
+        tag = f"{channel.prefix()}transfer-{identity['run_id']}-{identity['run_attempt']}-{arch}"
         if hub('repositories/' + image + '/tags/' + tag + '/', token).get('digest') != identity['native_digest']:
             raise ValueError('Original native transfer tag differs from durable evidence')
     guard()
@@ -649,7 +652,7 @@ def verify():
                                            indent=2, sort_keys=True) + '\n')
         guard()
         upload(release, identity_path)
-    print('Corresponding sources and original native evidence verified before stable promotion.')
+    print('Corresponding sources and original native evidence verified before promotion.')
 
 
 def main():

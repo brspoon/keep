@@ -27,6 +27,7 @@ from build_distribution_bundle import file_sha
 import release_materials as materials
 from publish_release import require_manual_dispatch
 from registry_transfer import checked_digest
+import release_channel as channel
 
 REPOSITORY = 'brspoon/keep'
 WORKFLOW = '.github/workflows/image.yml'
@@ -87,7 +88,7 @@ def context():
         raise ValueError('Validated builds are restricted to the primary Keep repository')
     revision = os.environ.get('GITHUB_SHA', '')
     version = Path('VERSION').read_text().strip()
-    if not SHA.fullmatch(revision) or not re.fullmatch(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)', version):
+    if not SHA.fullmatch(revision) or not channel.valid_version(version):
         raise ValueError('Invalid tested source identity')
     return version, revision
 
@@ -149,14 +150,14 @@ def run_record(run_id, *, completed):
     repository_id = positive(repository.get('id'), 'repository ID')
     if repository.get('full_name') != REPOSITORY or type(repository.get('private')) is not bool:
         raise ValueError('Invalid primary repository identity')
-    workflow = api('/actions/workflows/image.yml')
+    workflow = api('/actions/workflows/' + Path(channel.workflow()).name)
     workflow_id = positive(workflow.get('id'), 'workflow ID')
-    if workflow.get('path') != WORKFLOW:
+    if workflow.get('path') != channel.workflow():
         raise ValueError('Validation workflow identity differs')
     run = api(f'/actions/runs/{run_id}')
     if (run.get('id') != run_id or run.get('workflow_id') != workflow_id or
-            run.get('path') != WORKFLOW or run.get('event') != 'push' or
-            run.get('head_branch') != 'main' or run.get('head_sha') != revision or
+            run.get('path') != channel.workflow() or run.get('event') != ('workflow_dispatch' if channel.preview() else 'push') or
+            run.get('head_branch') != channel.branch() or run.get('head_sha') != revision or
             run.get('repository', {}).get('id') != repository_id or
             run.get('repository', {}).get('full_name') != REPOSITORY or
             run.get('head_repository', {}).get('id') != repository_id or
@@ -170,13 +171,16 @@ def run_record(run_id, *, completed):
 
 def current_main():
     _, revision = context()
-    if api('/git/ref/heads/main').get('object', {}).get('sha') != revision:
+    if api('/git/ref/heads/' + channel.branch()).get('object', {}).get('sha') != revision:
         raise ValueError('Selected tested revision is not current main')
 
 
 def push_guard():
     context()
-    if os.environ.get('GITHUB_EVENT_NAME') != 'push' or os.environ.get('GITHUB_REF') != 'refs/heads/main':
+    if channel.preview():
+        channel.require_preview('validate')
+        current_main()
+    elif os.environ.get('GITHUB_EVENT_NAME') != 'push' or os.environ.get('GITHUB_REF') != 'refs/heads/main':
         raise ValueError('Private candidate retention requires a trusted main push')
     run, _ = run_record(os.environ.get('GITHUB_RUN_ID'), completed=False)
     if run['run_attempt'] != positive(os.environ.get('GITHUB_RUN_ATTEMPT'), 'current run attempt'):
@@ -235,7 +239,7 @@ def origin(run_id):
 
 
 def candidate_tag(run_id):
-    return f"candidate-{os.environ['GITHUB_SHA']}-{positive(run_id, 'validation run ID')}"
+    return f"{channel.prefix()}candidate-{os.environ['GITHUB_SHA']}-{positive(run_id, 'validation run ID')}"
 
 
 def candidate(run_id, *, create=False):
@@ -248,7 +252,7 @@ def candidate(run_id, *, create=False):
     elif create:
         release = api('/releases', method='POST', data={
             'tag_name': tag, 'target_commitish': os.environ['GITHUB_SHA'],
-            'name': 'Unpublished main validation ' + os.environ['GITHUB_SHA'][:12],
+            'name': 'Unpublished ' + channel.branch() + ' validation ' + os.environ['GITHUB_SHA'][:12],
             'draft': True, 'prerelease': True,
             'body': 'Private storage for exact tested native images and original evidence. '
                     'This candidate is not approved for publication.'})
@@ -264,7 +268,7 @@ def candidate(run_id, *, create=False):
 def prepare():
     run = push_guard()
     candidate(run['id'], create=True)
-    print('Prepared unpublished storage for this main validation run.')
+    print('Prepared unpublished storage for validation on ' + channel.branch())
 
 
 def inspect_image(arch, config=None):
@@ -472,7 +476,7 @@ def artifact_metadata(row, run, repository_id, arch):
             type(row.get('size_in_bytes')) is not int or not 0 < row['size_in_bytes'] <= ZIP_LIMIT or
             workflow_run.get('id') != run['id'] or workflow_run.get('repository_id') != repository_id or
             workflow_run.get('head_repository_id') != repository_id or
-            workflow_run.get('head_branch') != 'main' or workflow_run.get('head_sha') != run['head_sha']):
+            workflow_run.get('head_branch') != channel.branch() or workflow_run.get('head_sha') != run['head_sha']):
         raise ValueError('Immutable validation index artifact identity differs or has expired')
     positive(row.get('id'), 'artifact ID')
     return attempt
@@ -606,7 +610,7 @@ def check():
         index = read_index(artifact)
         require_current_layout(index)
         validate_index(index, run, repository_id, artifact, arch)
-    print('Selected current-main validation completed all required gates and retains both native indexes.')
+    print('Selected validation completed all required gates and retains both native indexes.')
 
 
 def provenance(arch, index, artifact):
@@ -681,7 +685,7 @@ def restore(arch):
     proof = provenance(arch, index, artifact)
     Path(f'validation-provenance-{arch}.json').write_text(json.dumps(proof, sort_keys=True, indent=2) + '\n')
     current_main()
-    print('Restored original tested main image and untouched sources/evidence: ' + arch)
+    print('Restored original tested image and untouched sources/evidence: ' + arch)
 
 
 def main():

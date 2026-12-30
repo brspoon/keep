@@ -31,6 +31,9 @@ IMAGE_RE = re.compile(
     r"^(?:[A-Za-z0-9._-]+(?::[0-9]+)?/)?[A-Za-z0-9._/-]+"
     r"(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}|@sha256:[a-fA-F0-9]{64})$"
 )
+# This installer is also downloaded standalone. Keep the accepted release
+# grammar in sync with release_channel.py without importing the repository.
+PINNED_VERSION = r"(?:0|[1-9][0-9]{0,8})(?:\.(?:0|[1-9][0-9]{0,8})){2}(?:-(?:beta|rc)\.[1-9][0-9]{0,8})?"
 RELEASE_VERSION = "2.40.1"
 RELEASE_BASE = f"https://raw.githubusercontent.com/brspoon/keep/{RELEASE_VERSION}/"
 MANAGED_KEYS = ("KEEP_URL", "FLASK_SECRET_KEY", "KEEP_WEBHOOK_SECRET", "KEEP_IMAGE",
@@ -579,7 +582,7 @@ def prepare_bundle(directory, source_directory=None, downloader=download_release
     existing = {name: _check_regular(path, missing_ok=True) is not None for name, path in paths.items()}
     if all(existing.values()):
         version = _read_regular(paths["VERSION"]).decode("ascii").strip()
-        if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        if not re.fullmatch(PINNED_VERSION, version):
             raise InstallError("existing VERSION is invalid; installation files were retained")
         _read_regular(paths["compose.yml"])
         return version
@@ -753,7 +756,7 @@ def start_installation(directory, *, requested_url=None, requested_image=None, b
             version = prepare_bundle(directory, source_directory, downloader)
             saved_image = settings.get("KEEP_IMAGE", "")
             if not containers and saved_image and not skip_pull and not (
-                    re.search(r":[0-9]+\.[0-9]+\.[0-9]+$", saved_image) or "@sha256:" in saved_image):
+                    re.search(":" + PINNED_VERSION + r"\Z", saved_image) or "@sha256:" in saved_image):
                 raise InstallError("restoring an existing installation requires a pinned version or digest image; refusing to pull a moving tag")
         else:
             if containers:

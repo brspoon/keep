@@ -14,6 +14,11 @@ import subprocess
 import urllib.error
 import urllib.request
 
+if __package__:
+    from .release_channel import DEVELOP, PRERELEASE
+else:
+    from release_channel import DEVELOP, PRERELEASE
+
 
 REPOSITORY = 'brspoon/keep'
 API = 'https://api.github.com/repos/' + REPOSITORY
@@ -216,6 +221,10 @@ def announcement(root, revision):
 def check_announcement(root):
     """Check the release tree even when VERSION changed in an earlier commit."""
     version = git(root, 'show', 'HEAD:VERSION').decode().strip()
+    preview = PRERELEASE.fullmatch(version)
+    if preview and os.environ.get('GITHUB_BASE_REF') == DEVELOP:
+        # Compare the eventual release with the most recent stable announcement.
+        version = preview[1]
     if not VERSION.fullmatch(version):
         raise ValueError('Invalid release version')
     if git(root, 'rev-parse', '--is-shallow-repository').strip() != b'false':

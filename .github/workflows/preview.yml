@@ -1,0 +1,321 @@
+name: Qualify and publish Keep previews
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        description: Plan is read-only. Validation, staging and publication are separate runs.
+        options: [plan, validate, stage, release, sync]
+        default: plan
+        required: true
+      plan_version:
+        type: string
+        description: Example version for a read-only plan
+        default: 3.0.0-beta.1
+      revision:
+        type: string
+        description: Exact full branch SHA for all operations except plan
+      confirmation:
+        type: string
+        description: Enter validate-preview, stage-preview, release-preview or sync-preview to match the operation
+      validation_run_id:
+        type: string
+        description: Successful preview validation for staging or publication
+      candidate_run_id:
+        type: string
+        description: Completed staging run for publication
+      candidate_run_attempt:
+        type: string
+        description: Successful staging attempt for publication
+      hub_analysis_review:
+        type: string
+        description: Fresh Docker Hub review of both staged digests for publication
+      release_notes:
+        type: string
+        description: Reviewed public GitHub prerelease notes for publication
+
+permissions:
+  contents: read
+concurrency:
+  # Serialize all changes to the public repository with stable promotion.
+  group: keep-image-refs/heads/main
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  invalid-request:
+    if: >-
+      github.repository != 'brspoon/keep' ||
+      (inputs.operation != 'sync' && github.ref != 'refs/heads/brspoon/develop') ||
+      (inputs.operation == 'sync' && (github.ref != 'refs/heads/main' ||
+       inputs.confirmation != 'sync-preview' || inputs.revision != github.sha))
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: |
+          echo 'Use brspoon/develop for previews. Sync requires the released main SHA and sync-preview on main.'
+          exit 1
+
+  preflight:
+    if: github.repository == 'brspoon/keep' && github.ref == 'refs/heads/brspoon/develop' && inputs.operation != 'sync'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: &preview
+      KEEP_RELEASE_CHANNEL: preview
+      KEEP_PREVIEW_SHA: ${{ inputs.revision }}
+      KEEP_RELEASE_PUBLISH: ${{ inputs.operation == 'stage' || inputs.operation == 'release' }}
+      KEEP_RELEASE_CONFIRMATION: ${{ inputs.confirmation }}
+      KEEP_VALIDATION_RUN_ID: ${{ inputs.validation_run_id }}
+      KEEP_CANDIDATE_ONLY: ${{ inputs.operation == 'stage' }}
+      KEEP_CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+      KEEP_CANDIDATE_RUN_ATTEMPT: ${{ inputs.candidate_run_attempt }}
+      DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
+    steps:
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check operation, source and version
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          KEEP_PLAN_VERSION: ${{ inputs.plan_version }}
+          KEEP_HUB_ANALYSIS_REVIEW: ${{ inputs.hub_analysis_review }}
+          KEEP_PREVIEW_NOTES: ${{ inputs.release_notes }}
+          OPERATION: ${{ inputs.operation }}
+        run: python3 scripts/preview_release.py "$OPERATION"
+      - name: Review preview retention without changing tags
+        if: inputs.operation == 'plan'
+        run: python3 scripts/preview_registry.py
+  installer-windows:
+    needs: preflight
+    if: inputs.operation == 'validate'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.14'
+      - name: Parse the launcher with Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          if ($PSVersionTable.PSVersion.Major -ne 5) { throw 'Windows PowerShell 5.1 is required for this check' }
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'install.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -ne 0) { throw 'Installation launcher has PowerShell syntax errors' }
+      - name: Test native Windows permissions, locking and launcher behavior
+        shell: powershell
+        run: |
+          python -B -m unittest discover -s tests -p test_install_platform.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  contributor-tests:
+    needs: preflight
+    if: inputs.operation == 'validate'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - name: Warn about upcoming image-exception review deadlines
+        run: python -B scripts/review_image.py --check-deadlines
+      - name: Install pinned application dependencies
+        run: |
+          python -B scripts/bootstrap_build_pip.py
+          python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Test contribution without registry or publishing credentials
+        run: |
+          python -B -m unittest discover -s tests
+          node --test tests/test_*.cjs
+  prepare-candidate:
+    needs: [installer-windows, contributor-tests]
+    if: inputs.operation == 'validate'
+    permissions: &evidence
+      contents: write
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: *preview
+    steps:
+      - *checkout
+      - name: Prepare isolated preview storage
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/validated_build.py prepare
+
+  image:
+    needs: prepare-candidate
+    if: inputs.operation == 'validate'
+    permissions: *evidence
+    uses: ./.github/workflows/native-image.yml
+    with:
+      preview_revision: ${{ inputs.revision }}
+      preview_confirmation: ${{ inputs.confirmation }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+      KEEP_PRIVATE_IMAGE_MARKERS: ${{ secrets.KEEP_PRIVATE_IMAGE_MARKERS }}
+
+  required-checks:
+    needs: [preflight, installer-windows, contributor-tests, prepare-candidate, image]
+    if: always() && inputs.operation == 'validate'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require successful validation and both native builds
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          jobs = json.loads(os.environ['RESULTS'])
+          if len(jobs) != 5 or any(job['result'] != 'success' for job in jobs.values()):
+              raise SystemExit('Incomplete preview validation')
+          PY
+
+  validated-preview:
+    needs: preflight
+    if: inputs.operation == 'stage' || inputs.operation == 'release'
+    permissions: *evidence
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env: *preview
+    steps:
+      - *checkout
+      - name: Verify retained preview validation
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/validated_build.py check
+      - name: Reject an existing version
+        env: &registry
+          GITHUB_TOKEN: ${{ github.token }}
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        id: version
+        run: python3 scripts/release_needed.py
+      - run: test "${{ steps.version.outputs.publish }}" = true
+
+  prepare-release:
+    needs: validated-preview
+    if: inputs.operation == 'stage'
+    permissions: *evidence
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    env: *preview
+    steps:
+      - *checkout
+      - name: Prepare the version draft release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/release_materials.py prepare
+
+  release-native:
+    needs: prepare-release
+    if: inputs.operation == 'stage'
+    permissions: *evidence
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    name: Promote retained image (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env: *preview
+    steps:
+      - *checkout
+      - name: Restore the exact image and original evidence from preview validation
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/validated_build.py restore ${{ matrix.arch }}
+      - name: Transfer retained image through the registry without rebuilding
+        env: *registry
+        run: python3 scripts/registry_transfer.py stage ${{ matrix.arch }}
+      - name: Archive original corresponding sources and evidence in the approved version draft
+        env: *registry
+        run: python3 scripts/release_materials.py archive-native ${{ matrix.arch }}
+
+  tested-images:
+    needs: [validated-preview, prepare-release, release-native]
+    if: >-
+      always() && !cancelled() && needs.validated-preview.result == 'success' &&
+      ((inputs.operation == 'stage' && needs.prepare-release.result == 'success' && needs.release-native.result == 'success') ||
+       (inputs.operation == 'release' && needs.prepare-release.result == 'skipped' && needs.release-native.result == 'skipped'))
+    permissions: *evidence
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env: *preview
+    outputs:
+      amd64: ${{ steps.aggregate.outputs.amd64 }}
+      arm64: ${{ steps.aggregate.outputs.arm64 }}
+      amd64_config: ${{ steps.aggregate.outputs.amd64_config }}
+      arm64_config: ${{ steps.aggregate.outputs.arm64_config }}
+    steps:
+      - *checkout
+      - name: Verify original native evidence and source assets before aggregating tested digests
+        id: aggregate
+        env: *registry
+        run: python3 scripts/release_materials.py aggregate
+
+  publish-release:
+    needs: [validated-preview, tested-images]
+    if: >-
+      always() && !cancelled() && github.repository == 'brspoon/keep' &&
+      github.ref == 'refs/heads/brspoon/develop' && inputs.revision == github.sha &&
+      inputs.operation == 'release' && inputs.confirmation == 'release-preview' &&
+      needs.validated-preview.result == 'success' && needs.tested-images.result == 'success'
+    permissions: *evidence
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env: *preview
+    steps:
+      - *checkout
+      - name: Verify both original images and promote preview last
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          KEEP_HUB_ANALYSIS_REVIEW: ${{ inputs.hub_analysis_review }}
+          KEEP_PREVIEW_NOTES: ${{ inputs.release_notes }}
+          TESTED_DIGESTS: '{"amd64":"${{ needs.tested-images.outputs.amd64 }}","arm64":"${{ needs.tested-images.outputs.arm64 }}"}'
+          TESTED_CONFIG_DIGESTS: '{"amd64":"${{ needs.tested-images.outputs.amd64_config }}","arm64":"${{ needs.tested-images.outputs.arm64_config }}"}'
+        run: |
+          python3 scripts/release_materials.py verify
+          python3 scripts/registry_transfer.py fetch
+          python3 scripts/publish_release.py --image "$DOCKERHUB_IMAGE" --revision "$GITHUB_SHA" --artifacts artifacts --execute --release
+          python3 scripts/preview_release.py finalize
+          python3 scripts/registry_transfer.py cleanup
+
+  sync-preview:
+    if: >-
+      github.repository == 'brspoon/keep' && github.ref == 'refs/heads/main' &&
+      inputs.operation == 'sync' && inputs.confirmation == 'sync-preview' &&
+      inputs.revision == github.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - name: Follow the verified stable digest after a preview cycle
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          KEEP_PREVIEW_SHA: ${{ inputs.revision }}
+          KEEP_RELEASE_CONFIRMATION: ${{ inputs.confirmation }}
+        run: python3 scripts/preview_registry.py --sync
