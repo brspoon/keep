@@ -65,6 +65,25 @@ def _read(read, url, limit):
     return root
 
 
+def setup_libraries(machine, base, read):
+    """Return display names and media types only, without enumerating titles or user shares."""
+    base = base.rstrip('/')
+    _require(machine and _read(read, base + '/identity', 0).get('machineIdentifier') == machine)
+    root = _read(read, base + '/library/sections', MAX_SECTIONS)
+    _require(root.get('machineIdentifier', machine) == machine)
+    libraries, seen = {}, set()
+    for row in root:
+        key = _number(row.get('key'))
+        _require(row.tag == 'Directory' and key not in seen)
+        seen.add(key)
+        kind = _KINDS.get(row.get('type'))
+        if kind:
+            title = _text(row.get('title')).strip()
+            _require(title)
+            libraries[key] = {'name': title, 'type': 'movies' if kind == 'movie' else 'tvshows'}
+    return libraries
+
+
 def _path(value):
     """Return a lexical absolute path identity without consulting this host."""
     _text(value, 4096)

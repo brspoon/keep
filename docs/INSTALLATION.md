@@ -71,7 +71,7 @@ both to become healthy. It then prints a setup address such as
 2. Verify the account that will own Keep.
    - **Plex** — Sign in as the server owner. Choose the server that Maintainerr uses and select **Verify and continue**.
    - **Jellyfin** — Enter the server address, including any base path. Approve the Quick Connect code from a signed-in Jellyfin administrator account or choose **Password**. Keep saves a Jellyfin device access token in its database. It never saves your Jellyfin password.
-3. On **Connect Maintainerr**, enter the address Keep can reach and select **Find collections**. Keep checks that Maintainerr reports the same server type and server ID. If either check fails, verify the address and Maintainerr's media server connection.
+3. Review the movie and TV libraries under your server name. Use **Change server** if you chose the wrong one. Under **Connect Maintainerr**, enter the address Keep can reach and select **Find collections**. Keep checks that Maintainerr reports the same server type and server ID.
 4. Choose at least one collection. Jellyfin setup lists movie and show collections in libraries the administrator can access. If none appear, check the libraries and collections in Maintainerr. Setup only reads from Maintainerr.
 5. Select **Verify and finish setup**. Keep rechecks the server and your selection. If email is enabled, Keep tests the SMTP connection and configured authentication without sending an email.
 6. On **Setup verified**, select **Open Keep**. In this preview, Jellyfin opens a read-only summary. The same administrator can sign back in with Quick Connect or a password.
@@ -85,10 +85,10 @@ selected collections together when verification succeeds. Use **Change server**
 to cancel a pending Jellyfin pairing and disconnect its temporary session.
 
 Plex saves ownership at sign-in. Open `/setup` to resume an unfinished setup.
-For advanced settings, use **Setup checklist and advanced settings** and
-**Configure services and collections**. After saving changes in Connections,
-select **Return to Setup** and complete the verification. Existing Plex
-installations keep their provider and settings.
+If you've already saved the Plex server, Maintainerr address and collections,
+review the saved settings and select **Verify services and finish setup**.
+Optional connections can be configured later in **Admin → Connections**.
+Existing Plex installations keep their provider and settings.
 
 Keep the installation's `.env` private: it contains deployment secrets. The data
 volume also holds account and service credentials. [Back up both](PORTABLE_BACKUP.md) before

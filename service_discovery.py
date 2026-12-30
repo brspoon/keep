@@ -83,18 +83,24 @@ def paired_collections(base_url, provider, machine_id, libraries=None):
             if row.get('mediaServerType') != provider:
                 continue
             library, media = row.get('libraryId'), row.get('type')
+            library_type = 'movies' if media == 'movie' else 'tvshows' if media == 'show' else None
             label = ''
             if provider == 'jellyfin':
-                if media not in ('movie', 'show'):
+                if not library_type:
                     continue
                 try:
                     library = _jellyfin_id(library)
                 except JellyfinVerificationError:
                     continue
                 folder = (libraries or {}).get(library)
-                if not folder or folder['type'] != {'movie': 'movies', 'show': 'tvshows'}[media]:
+                if not folder or folder['type'] != library_type:
                     continue
                 label = folder['name']
+            elif provider == 'plex' and libraries:
+                # Plex's section list is for display only. It does not define access.
+                folder = libraries.get(str(library))
+                if folder and folder['type'] == library_type:
+                    label = folder['name']
             result[str(cid)] = {'title': row['title'], 'library': library, 'label': label, 'type': media}
         if not result:
             raise PairingError('No compatible collections found. Create a movie or TV show collection in Maintainerr, then try again.')

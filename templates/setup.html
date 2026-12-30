@@ -1,3 +1,18 @@
+{% macro change_server(plex=false) -%}
+  {% if plex %}
+    <form method="post" action="/settings/connections/plex/connect" class="switch-server">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="setup-return" type="submit">
+  {% else %}
+    <a class="switch-server setup-return" href="/setup">
+  {% endif %}
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M3 7h17l-4-4M21 17H4l4 4"/>
+    </svg>
+    Change server
+  {% if plex %}</button></form>{% else %}</a>{% endif %}
+{%- endmacro -%}
 <!doctype html>
 <html lang="en" data-theme="{{ theme_mode }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="/static/keep-theme.js?v={{ app_version }}"></script>

@@ -295,7 +295,16 @@ class FirstRunJourneyTests(unittest.TestCase):
             ('KEEP_COLLECTIONS', '{}', 'Collections: select and save at least one Maintainerr collection.'),
         ):
             with self.subTest(field=field), self.saved_setup_configuration(**{field: value}):
-                response = self.client.get('/setup')
+                if field in ('MAINTAINERR_URL', 'KEEP_COLLECTIONS'):
+                    with patch.object(keep, 'plex_setup_libraries', return_value={}):
+                        guided = self.client.get('/setup')
+                    self.assertIn('Find collections', guided.text)
+                    self.assertNotIn('setup-finish', guided.text)
+                    self.assertNotIn('Setup checklist and advanced settings', guided.text)
+                    # A direct submit of the old checklist must still explain the missing setting.
+                    response = self.client.post('/setup', data={'csrf_token': 'bootstrap-csrf'})
+                else:
+                    response = self.client.get('/setup')
                 self.assertEqual(response.status_code, 200)
                 page = response.get_data(as_text=True)
                 self.assert_setup_finish_control(page, missing=[message])

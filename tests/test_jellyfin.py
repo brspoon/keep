@@ -121,6 +121,9 @@ class JellyfinSetupTests(JellyfinFixture):
         self.assertIn(b'Shows', result.data)
         self.assertNotIn(b'Music collection', result.data)
         self.assertIn(b'Connect Maintainerr', result.data)
+        self.assertLess(result.text.index('Available libraries'), result.text.index('Connect Maintainerr'))
+        self.assertNotIn('<details', result.text)
+        self.assertIn('switch-server', result.text)
         self.assertEqual(self.paths[-1], '/Library/MediaFolders')
         self.assertEqual(len({c.kwargs['headers']['Authorization'].split(', Token=')[0]
                               for c in self.http.call_args_list}), 1)
@@ -489,7 +492,7 @@ class PairingTests(JellyfinFixture):
             db.execute('DROP TRIGGER reject_save')
         self.assertIn(b'Setup verified', self.pair(result, 'finish', collection='1').data)
 
-    def test_plex_uses_the_same_picker_without_jellyfin_or_optional_services(self):
+    def configure_plex_owner(self):
         self.store.claim(keep.bootstrap_digest(self.code), '12345')
         user = dict(id='12345', username='Morgan', email='', thumb='')
         keep.remember_plex_user(user, access_verified=True)
@@ -497,7 +500,49 @@ class PairingTests(JellyfinFixture):
             session['plex_user'] = user
         keep.connection_settings.save(dict(PLEX_SERVER_URL='https://plex.test',
             PLEX_MACHINE_IDENTIFIER='machine', PLEX_ADMIN_TOKEN='private'), plex_override=True)
-        page = self.client.get('/setup')
+
+    def test_plex_library_preview_failure_does_not_block_or_disclose_unverified_names(self):
+        self.configure_plex_owner()
+        identity = b'<MediaContainer machineIdentifier="machine"/>'
+        row = b'<Directory key="1" type="movie" title="Unverified"/>'
+        for replies in (
+            [requests.Timeout(SECRET)],
+            [b'<MediaContainer machineIdentifier="other"/>'],
+            [identity, b'<MediaContainer machineIdentifier="other">' + row + b'</MediaContainer>'],
+            [identity, b'<MediaContainer size="2">' + row + b'</MediaContainer>'],
+            [identity, b'<MediaContainer>' + row + row + b'</MediaContainer>'],
+        ):
+            with patch('service_discovery.read_service', side_effect=replies):
+                page = self.client.get('/setup')
+            self.assertIn('couldn’t load the Plex library list', page.text)
+            self.assertNotIn('Unverified', page.text)
+            self.assertNotIn(SECRET, page.text)
+            self.assertIn('Find collections', page.text)
+            self.assertTrue(self.store.pending())
+        with patch('service_discovery.read_service', side_effect=[identity, b'<MediaContainer size="0"/>']):
+            self.assertIn('No movie or TV libraries', self.client.get('/setup').text)
+
+    def test_plex_uses_the_same_picker_without_jellyfin_or_optional_services(self):
+        self.configure_plex_owner()
+        catalog = b"""<MediaContainer size="3">
+            <Directory key="1" type="movie" title="Films &amp; more"><Location path="/private/movies"/></Directory>
+            <Directory key="2" type="show" title="Kids &lt;TV&gt;"/>
+            <Directory key="3" type="artist" title="Music"/>
+        </MediaContainer>"""
+        with patch('service_discovery.read_service', side_effect=[
+                b'<MediaContainer machineIdentifier="machine"/>', catalog]) as read:
+            page = self.client.get('/setup')
+        self.assertEqual([c.args[0] for c in read.call_args_list],
+                         ['https://plex.test/identity', 'https://plex.test/library/sections'])
+        self.assertEqual(len({c.kwargs['deadline'] for c in read.call_args_list}), 1)
+        for call in read.call_args_list:
+            self.assertEqual(call.args[1]['X-Plex-Token'], 'private')
+        self.assertLess(page.text.index('Available libraries'), page.text.index('Connect Maintainerr'))
+        self.assertIn('Films &amp; more', page.text)
+        self.assertIn('Kids &lt;TV&gt;', page.text)
+        self.assertIn('switch-server', page.text)
+        for hidden in ('Music', 'private', '<details', 'Setup checklist', 'setup-finish'):
+            self.assertNotIn(hidden, page.text)
         self.assertIn(b'Connect Maintainerr', page.data)
         self.assertNotIn(b'Jellyfin', page.data)
         wrong = self.pair(page)
@@ -506,6 +551,7 @@ class PairingTests(JellyfinFixture):
         self.api['/api/media-server']['machineId'] = 'machine'
         self.rows[0].update(mediaServerType='plex', libraryId='1')
         choices = self.pair(wrong)
+        self.assertIn('Films &amp; more', choices.text)
         self.assertNotIn('Shows to review', choices.text)
         with patch.object(keep, 'test_plex') as probe:
             result = self.pair(choices, 'finish', collection='1')

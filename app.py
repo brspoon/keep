@@ -5960,7 +5960,22 @@ def plex_pairing():
                 fingerprint=connection_settings.connection_fingerprint('plex', connection_value))
 
 
-def show_pairing(provider, data, *, message='', selected=(), missing=None):
+def plex_setup_libraries(data):
+    from service_discovery import read_service
+    deadline = time.monotonic() + 4
+    headers = {**plex_headers(), 'Accept': 'application/xml', 'X-Plex-Token': connection_value('PLEX_ADMIN_TOKEN')}
+
+    def read(url):
+        return ET.fromstring(read_service(url, headers, deadline=deadline))
+
+    try:
+        return plex_library_access.setup_libraries(data['server']['id'], data['url'], read)
+    except ValueError:
+        # The preview grants no permissions. Setup still verifies Plex and Maintainerr on submit.
+        return None
+
+
+def show_pairing(provider, data, *, message='', selected=()):
     binding = session.setdefault('jellyfin_binding' if provider == 'jellyfin' else 'pair_binding', secrets.token_urlsafe(32))
     key = onboarding.put_flow(binding, 'pair-' + provider, data)
     if provider == 'jellyfin':
@@ -5969,12 +5984,10 @@ def show_pairing(provider, data, *, message='', selected=(), missing=None):
     return render_template('setup.html', mode='collections' if data.get('choices') else 'pair',
         key=key, csrf_token=get_csrf_token(), provider=provider, server=data['server'],
         account=admin.get('name') or (session.get('plex_user') or {}).get('username'),
-        libraries=list(admin.get('libraries', {}).values()),
+        libraries=admin.get('libraries', data.get('libraries')),
         maintainerr_url=data.get('address', connection_value('MAINTAINERR_URL')),
         address_managed='MAINTAINERR_URL' in os.environ,
-        choices=data.get('choices', {}), selected=selected, message=message,
-        missing_configuration=missing, plex_configured=True, plex_url=data['url'],
-        collections=get_collections() if provider == 'plex' else {}, email=email_enabled())
+        choices=data.get('choices', {}), selected=selected, message=message)
 
 
 def setup_selection(choices):
@@ -6054,7 +6067,7 @@ def pair_maintainerr():
             raise PairingError('Check the Maintainerr address before selecting collections.')
 
         choices = paired_collections(data['address'], provider, data['server']['id'],
-                                     data.get('admin', {}).get('libraries'))
+                                     data.get('admin', {}).get('libraries', data.get('libraries')))
         if action == 'discover':
             data['choices'] = choices
             return show_pairing(provider, data, selected={str(cid) for cid in get_collections()}
@@ -6118,7 +6131,9 @@ def setup():
                            'Verification failed. Check your services and selected Maintainerr collections before finishing.')
         if request.method == 'GET' and all(connection_value(name) for name in PLEX_FIELDS) and (
                 not connection_value('MAINTAINERR_URL') or not get_collections()):
-            return show_pairing('plex', plex_pairing(), missing=missing_configuration)
+            data = plex_pairing()
+            data['libraries'] = plex_setup_libraries(data)
+            return show_pairing('plex', data)
         return render_template('setup.html', mode='summary', csrf_token=get_csrf_token(),
                                message=message, missing_configuration=missing_configuration,
                                collections=get_collections(), email=email_enabled(),
