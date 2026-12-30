@@ -27,18 +27,22 @@ else:
     )
 
 
-VERSION = '3.55.0-r0'
+VERSION = '3.55.0-r1'
 UPSTREAM_VERSION = '3.55.0'
 UPSTREAM_COMMIT = '65ceee7c97b1ec3db2c2e76a78f3c254abc1d473'
 AMALGAMATION_SHA256 = 'd16663a4682aed21b2e595c68d94758b94c1efba655636093cf18f12b4c1df5a'
-BUILD_COMMIT = '2a17a7ad24d892cd4af0fd9f061d4b558cd49a45'
+BUILD_COMMIT = 'e36b4644865da1757126fdcbaed294cf9bc1b747'
 APORTS_URL = ('https://gitlab.alpinelinux.org/api/v4/projects/alpine%2Faports/'
               f'repository/archive.tar.gz?sha={BUILD_COMMIT}')
 APORTS_PREFIX = f'aports-{BUILD_COMMIT}-{BUILD_COMMIT}'
-APORTS_SHA256 = '3b40d3937207c0c63d47e4bceb8e9b53e168b28b6f76e28cda16653e7d3f73a2'
+APORTS_SHA256 = '5ca796f53968a0ad0afe4a25169dc08d661a914f89639078611bd5ae324dad95'
 APKBUILD_URL = ('https://gitlab.alpinelinux.org/api/v4/projects/alpine%2Faports/'
                 f'repository/files/main%2Fsqlite%2FAPKBUILD/raw?ref={BUILD_COMMIT}')
-APKBUILD_SHA256 = '3f65408eda3d485cdd0f673aecda1a04634791cbc09e9e39206a125dcd73f391'
+APKBUILD_SHA256 = 'a72576c6c094c18d21e585cb4349087610c4aa6f4dcae3a8cb2213b8beaf3cd1'
+RECIPE_PATCHES = {
+    'CVE-2026-154740.patch': '785ce2eb8064c463f4827c4fa9c2b23cdd10b2f4cfe71c12586dd026e8b30ea677bf78e4ca272ba116cde4e1f00b168b28ceea40c1428824cf2e3bdcbeb8c19c',
+    'CVE-2026-154739.patch': '1f6af0037762adbb4158c79f6f31324c5e44ae583dcd5d64f547c983a055885e00a16b6da141364783aad27f3fda63465916637b98570aa46c835a5ff901b834',
+}
 SOURCE_URL = 'https://www.sqlite.org/2026/sqlite-autoconf-3550000.tar.gz'
 SOURCE_SHA256 = '1d9c4569215c99f8e8e1c4a8aa405a89105de45bb1ce010a6bfba9dfa74049e8'
 SOURCE_SHA512 = '442141e24bd3b0eac045c876faaefede5033b2e8517aaf3bc66e57cf0b391c3688c891dd27756040a738892d759500a5f2effca45ed84c768ca0f768d4249867'
@@ -54,16 +58,16 @@ KEYS = {
               'sha256': 'd11f6b21c61b4274e182eb888883a8ba8acdbf820dcc7a6d82a7d9fc2fd2836d'},
 }
 BINARY_SHA256 = {
-    'amd64': 'fe362008f747976163fef057d47ae5560836abb8c4baa742f7447b3053f496d3',
-    'arm64': '47956ca05a5c48405bfc65f12f7354ccc13e2eebc0410c350cc92ffc10fd1ba1',
+    'amd64': 'f779ff6e3ce601a0a774c91500027fa02040f48ce9e2cc38de9f5881fa8d1548',
+    'arm64': '3b100e4254783125436b4490837215af43132ed20ee6b0f218c18a93f6e4a3b0',
 }
 LIBRARY_SHA256 = {
-    'amd64': '877575858425df7d113db08c2b77f1c953904e7d4b7d91e2b4c7fde453050d3c',
-    'arm64': '4a82aafa072bbab560af8320b255ec479c80153b56d245f480c3485b684b8062',
+    'amd64': 'b66eb82365757123cbb723cd5d9d929b856a7552a3e630347fd58b862a15dde7',
+    'arm64': 'a8d034fce8fe21463102e5ae77684dee34df5c7f68e6792b8d42457a8c6eda3b',
 }
 PKGINFO_SHA256 = {
-    'amd64': 'd91e7f18949a0b727cb5e137842a16c4d29e544c37c6fd1dcfc7aa70f80239ba',
-    'arm64': '2c9b86550b42af71069ab95852222649042fd58fed435a17ca2d119e7d75474b',
+    'amd64': '0a77ca71812f160cc55bb2700f20fddce915c64347043e5ab585f87f7be90c85',
+    'arm64': 'b26c655febf490a8df5dc0649c2bc604d9632f7f24bab9a79761be702795e7dc',
 }
 ROOT = Path(__file__).resolve().parents[1]
 LIBRARY_PATH = 'usr/lib/libsqlite3.so.3.55.0'
@@ -168,15 +172,17 @@ def verify_apk(body, architecture, key):
 def recipe_identity(body):
     text = body.decode('utf-8')
     for key, value in {'pkgname': 'sqlite', 'pkgver': UPSTREAM_VERSION,
-                       'pkgrel': '0', 'license': '"blessing"'}.items():
+                       'pkgrel': '1', 'license': '"blessing"'}.items():
         if re.findall(r'^' + key + r'=([^\n]+)$', text, re.M) != [value]:
             raise ValueError('SQLite APKBUILD identity mismatch')
     declaration = ('source="https://www.sqlite.org/2026/sqlite-autoconf-$_ver.tar.gz\n'
-                   '\thttps://www.sqlite.org/2026/sqlite-src-$_ver.zip\n\t"')
+                   '\thttps://www.sqlite.org/2026/sqlite-src-$_ver.zip\n'
+                   + ''.join(f'\t{name}\n' for name in RECIPE_PATCHES) + '\t"')
     if text.count(declaration) != 1 or len(re.findall(r'^source=', text, re.M)) != 1:
         raise ValueError('SQLite APKBUILD source declaration mismatch')
     sums = SOURCE_SHA512 + '  sqlite-autoconf-3550000.tar.gz\n' + PREFERRED_SOURCE_SHA512 + '  sqlite-src-3550000.zip'
-    if re.findall(r'^sha512sums="\n([^"\n]+\n[^"\n]+)\n"$', text, re.M) != [sums]:
+    sums += ''.join(f'\n{digest}  {name}' for name, digest in RECIPE_PATCHES.items())
+    if re.findall(r'^sha512sums="\n([^"]+)\n"$', text, re.M) != [sums]:
         raise ValueError('SQLite APKBUILD source checksum mismatch')
 
 
@@ -278,6 +284,10 @@ def collect_sources(package_spec, architecture, runtime_inventory, output_root, 
     recipe_identity(recipe)
     retain(root, records, f'aports-{BUILD_COMMIT}.tar.gz', recipes, APORTS_URL, 'complete-alpine-build-recipes')
     retain(root, records, 'context/main/sqlite/APKBUILD', recipe, APKBUILD_URL, 'matching-apk-build-script', prefix + 'APKBUILD')
+    for name, digest in RECIPE_PATCHES.items():
+        patch = checked(read_member(recipes, prefix + name), 'sha512', digest, 'SQLite recipe patch')
+        retain(root, records, 'context/main/sqlite/' + name, patch, APORTS_URL,
+               'matching-apk-build-patch', prefix + name)
     source = checked(fetch(SOURCE_URL), 'sha256', SOURCE_SHA256, 'sqlite source')
     checked(source, 'sha512', SOURCE_SHA512, 'sqlite recipe source')
     amalgamation(source)

@@ -458,14 +458,15 @@ sources remain separate. The upstream synthetic distrusted-SPKI test fixture is
 retained in Keep's matching source under the Python license; its public test
 credentials are excluded from the runtime image.
 
-The signed Alpine SQLite 3.55.0-r0 input has its own complete aports context,
-checksum-matching amalgamation and preferred-source ZIP, full license notice,
+The signed Alpine SQLite 3.55.0-r1 input has its own complete aports context,
+both vendor patches checked against the recipe, checksum-matching amalgamation
+and preferred-source ZIP, full license notice,
 native APK metadata and RSA proof. Keep's hardened library and toolchain retain
 their separate source/build records. Vendor-signature coverage must not be
 attributed to the custom library. Original DHI SQLite source-image bindings and
 full notices remain in the earlier-layer materials.
 
-For 2.37.0 the SQLite overlay retains the [FTS5 patch manifest](../scripts/sqlite_security_patches.json)
+The SQLite overlay retains the [SQLite patch manifest](../scripts/sqlite_security_patches.json)
 and [build lock](sqlite-build.json). Replay checks the original 3.55.0
 archives before applying the edits and verifies the resulting `sqlite3.c`
 against its own hash. Keep both the original archives and the patch inputs

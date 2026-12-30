@@ -30,6 +30,25 @@ class SQLiteSecurityTests(unittest.TestCase):
         version, source_id = self.identity()
         return {'version': version, 'source_id': source_id, 'probes': checks.expected_report()}
 
+    def test_fts5_queries_and_required_native_evidence(self):
+        checks.exercise_fts5()
+        for field in ('fts5_vocabulary', 'fts5_ranked_search'):
+            report = checks.expected_report()
+            self.assertIs(report.pop(field), True)
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                checks.validate_report(report)
+
+    def test_file_locks_survive_a_reader_closing_and_release_on_commit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            checks.exercise_file_locking(directory)
+
+    def test_storage_reopens_and_sorts_wide_rows_after_vacuum(self):
+        with tempfile.TemporaryDirectory() as directory:
+            checks.exercise_storage(directory)
+
+    def test_shipped_virtual_table_controls(self):
+        checks.exercise_virtual_tables()
+
     def test_retained_report_requires_every_probe_and_exact_types(self):
         checks.validate_report(checks.expected_report())
         for field, value in checks.expected_report().items():
