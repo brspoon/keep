@@ -61,10 +61,10 @@
     "docs/python-socket-build.json": "7f01c992bfeec188b98ae23e18da5f818116b7f652cfbacc0e5e1cf91398b30a",
     "scripts/security-fixtures/distrusted.zip": "8a9874e20b8583e80e9d7d6c82ea566c22d50458a93bfef6400d70dde132a053",
     "docs/source-archive-fixtures.json": "78704b3e2a2e16e4f166985b3fbae236b32b8078fb2f96ab019883b791ba08b4",
-    "scripts/build_patched_sqlite.py": "c5eab3d325d4ffa06c78515587af1c58a5f21cb25fa2c1d465c5f3d4dd85945b",
+    "scripts/build_patched_sqlite.py": "f9a641b7a085e986b8c22ee057f1497e59bdf596ce8490f92753ffefc27bf6fb",
     "scripts/sqlite_security_patches.json": "c87a3dd3d16df7c2bef013cd4d55cb8785848648b6240586288887381acf7eab",
     "scripts/sqlite_security_checks.py": "b867f71adab126fe698b9e0bd62e395828abbaf5c9e8180dbf6e1c11b583fc55",
-    "docs/sqlite-build.json": "d6cad0ba2a385d531e0cae53a58adbae03453648e65c86d59196de2bba7261d8",
+    "docs/sqlite-build.json": "8f425776d44ba8f92d9c59dd1eed8953461689e64fe4642d18386ad863059506",
     "scripts/alpine_sqlite_sources.py": "488e5ca55e1f39a1dd2c7f90cf9271832746132c99f915c63f1ad1a5f7f6b545",
     "scripts/hashlib_security_checks.py": "f1792656ccca3aeb84825dc454f64a8dfe97feed7cac91d96af55d4f9b284c25",
     "docs/openssl-build.json": "a251085d5ca0431ef09c8c56509dce6787effd9ccc90d8120471d7c373cddea8",
@@ -76,7 +76,7 @@
     "scripts/dhi_openssl_packages.py": "abbcf9b45d7fac1cab18eee1c93092e30bf0989135ef134a8b9a82e7231937a1",
     "scripts/check_vendor_openssl_sources.py": "62c60d679ac29c0c3cd91cbbb22175cbdca0b915742aa58d08ad3691d4b06b1d",
     "docs/openssl-vendor-source-candidate.json": "0e7f2b1281da53da6375442b2e2e53e0bb09f7551cca493cb918ea0bfbcabc92",
-    "docs/licenses/os/manifest.json": "da94bd874e62420f651781ae80feb8199b33de2725d0f414e514c2dd971e89db",
+    "docs/licenses/os/manifest.json": "af4c3d6ee0f47c2d3c3fefc9008b35b4df812d71a1f22264f1642c5e507528f6",
     "scripts/source_download.py": "38ba60f8da614e4c1b884fe38bff9f356fbb8c4333f368949d4bf35b366f30e6"
   },
   "exceptions": {

@@ -87,11 +87,14 @@ REQUIRED_COMPILE_OPTIONS = (
     'MAX_SCHEMA=10000000', 'MAX_SQL_LENGTH=1000000000', 'MAX_TRIGGER_DEPTH=1000', 'MAX_VARIABLE_NUMBER=250000',
     'MAX_VDBE_OP=250000000', 'MAX_WORKER_THREADS=8', 'MUTEX_PTHREADS', 'SECURE_DELETE',
     'SOUNDEX', 'SYSTEM_MALLOC', 'TEMP_STORE=1', 'THREADSAFE=1', 'USE_URI')
-# Alpine uses SQLite 3.55's 64-bit ceiling. Keep pins its smaller ceiling.
-VENDOR_COMPILE_OPTIONS = tuple(
-    'MAX_MMAP_SIZE=0x1000000000' if option == 'MAX_MMAP_SIZE=0x7fff0000' else option
-    for option in REQUIRED_COMPILE_OPTIONS
-)
+# Alpine edge r1 uses a newer compiler and SQLite's 64-bit mapping ceiling.
+# Keep builds the replacement with the pinned builder and a smaller ceiling.
+VENDOR_OPTION_OVERRIDES = {
+    'COMPILER=gcc-15.2.0': 'COMPILER=gcc-16.2.0',
+    'MAX_MMAP_SIZE=0x7fff0000': 'MAX_MMAP_SIZE=0x1000000000',
+}
+VENDOR_COMPILE_OPTIONS = tuple(VENDOR_OPTION_OVERRIDES.get(option, option)
+                               for option in REQUIRED_COMPILE_OPTIONS)
 ENVIRONMENT = {
     'PATH': '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
     'CC': '/usr/bin/gcc', 'LC_ALL': 'C', 'TZ': 'UTC', 'SOURCE_DATE_EPOCH': SOURCE_DATE_EPOCH,

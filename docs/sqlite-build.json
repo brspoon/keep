@@ -50,7 +50,7 @@
     ]
   },
   "build_script": "scripts/build_patched_sqlite.py",
-  "build_script_sha256": "c5eab3d325d4ffa06c78515587af1c58a5f21cb25fa2c1d465c5f3d4dd85945b",
+  "build_script_sha256": "f9a641b7a085e986b8c22ee057f1497e59bdf596ce8490f92753ffefc27bf6fb",
   "build_tools": {
     "installation": "build-only-offline-apk",
     "packages": {

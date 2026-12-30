@@ -128,9 +128,9 @@ class PatchedSqliteBuildTests(unittest.TestCase):
             self.assertIn('-DSQLITE_MAX_VARIABLE_NUMBER=250000', command)
             self.assertIn('-DSQLITE_MAX_MMAP_SIZE=0x7fff0000', command)
             self.assertEqual(set(build.VENDOR_COMPILE_OPTIONS) - set(build.REQUIRED_COMPILE_OPTIONS),
-                             {'MAX_MMAP_SIZE=0x1000000000'})
+                             {'COMPILER=gcc-16.2.0', 'MAX_MMAP_SIZE=0x1000000000'})
             self.assertEqual(set(build.REQUIRED_COMPILE_OPTIONS) - set(build.VENDOR_COMPILE_OPTIONS),
-                             {'MAX_MMAP_SIZE=0x7fff0000'})
+                             {'COMPILER=gcc-15.2.0', 'MAX_MMAP_SIZE=0x7fff0000'})
             self.assertIn('DEFAULT_MMAP_SIZE=0', build.REQUIRED_COMPILE_OPTIONS)
             self.assertIn('-DSQLITE_DEFAULT_AUTOVACUUM=0', command)
             self.assertIn('-DSQLITE_DEFAULT_RECURSIVE_TRIGGERS=0', command)
@@ -236,6 +236,19 @@ class PatchedSqliteBuildTests(unittest.TestCase):
         for arguments in cases:
             with self.subTest(arguments=arguments), patch.object(build.ctypes, 'CDLL', return_value=self.fake_library(**arguments)), self.assertRaises(ValueError):
                 build.runtime_features('/synthetic/libsqlite3.so')
+
+    def test_vendor_and_rebuilt_library_require_their_own_compiler(self):
+        for path, expected, wrong in (
+            (Path(build.VENDOR_LIBRARY), build.VENDOR_COMPILE_OPTIONS, 'COMPILER=gcc-15.2.0'),
+            (Path('/synthetic/libsqlite3.so'), build.REQUIRED_COMPILE_OPTIONS, 'COMPILER=gcc-16.2.0'),
+        ):
+            with self.subTest(path=path):
+                with patch.object(build.ctypes, 'CDLL', return_value=self.fake_library(options=list(expected))):
+                    self.assertEqual(build.runtime_features(path)['compile_options'], sorted(expected))
+                changed = [wrong if opt.startswith('COMPILER=') else opt for opt in expected]
+                with patch.object(build.ctypes, 'CDLL', return_value=self.fake_library(options=changed)):
+                    with self.assertRaisesRegex(ValueError, 'compiled features'):
+                        build.runtime_features(path)
 
     def test_invalid_architecture_or_truncated_elf_is_rejected(self):
         for body in (b'', b'not an ELF', b'\x7fELF\x02\x01' + bytes(58)):
