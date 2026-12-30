@@ -10,12 +10,12 @@ function setup(reply, clipboard, legacy = () => false) {
   const button = {};
   const form = {action: '/setup/jellyfin', querySelector: () => button,
     requestSubmit(submitter) { assert.equal(submitter, button); calls.push('submit'); }};
-  const alternate = {open: false}, status = {};
+  const passwordMethod = {checked: false}, status = {};
   const display = {value: '032189', parentElement: {dataset: {}}, focus() {}, select() {},
     setSelectionRange(a, b) { this.selection = this.value.slice(a, b); }};
   const copy = {addEventListener: (key, cb) => events[key] = cb};
   const feedback = {};
-  const elements = {'quick-form': form, 'password-choice': alternate, 'quick-status': status,
+  const elements = {'quick-form': form, 'password-method': passwordMethod, 'quick-status': status,
     'copy-quick-code': copy, 'quick-code': display, 'quick-copy-status': feedback};
   const document = {execCommand: legacy, getElementById: id => elements[id], addEventListener: (k, cb) => events[k] = cb};
   vm.runInNewContext(code, {
@@ -29,7 +29,7 @@ function setup(reply, clipboard, legacy = () => false) {
       return reply();
     },
   });
-  return {calls, timers, events, alternate, status, display, feedback};
+  return {calls, timers, events, passwordMethod, status, display, feedback};
 }
 
 test('only Jellyfin approval causes an automatic submission', async () => {
@@ -44,13 +44,23 @@ test('only Jellyfin approval causes an automatic submission', async () => {
 });
 
 test('choosing password sign-in while polling prevents an automatic submission', async () => {
-  const page = setup(() => { page.alternate.open = true; return {ok: true, status: 200}; });
+  const page = setup(() => { page.passwordMethod.checked = true; return {ok: true, status: 200}; });
   await page.timers.shift()();
   await page.timers.shift()();
   assert.deepEqual(page.calls, ['poll']);
   page.events.submit();
   await page.timers.shift()();
   assert.equal(page.timers.length, 0);
+});
+
+test('switching back to Quick Connect resumes the original approval check', async () => {
+  const page = setup(() => ({ok: true, status: 200}));
+  page.passwordMethod.checked = true;
+  await page.timers.shift()();
+  assert.deepEqual(page.calls, []);
+  page.passwordMethod.checked = false;
+  await page.timers.shift()();
+  assert.deepEqual(page.calls, ['poll', 'submit']);
 });
 
 test('expired approvals or connection loss leave manual sign-in available', async () => {

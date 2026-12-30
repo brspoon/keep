@@ -30,7 +30,15 @@
 {% else %}
 <div class="server-identity">
   <img src="/static/service-icons/jellyfin.svg?v={{ app_version }}" alt="" width="38" height="38">
-  <div><h2>{{ server.name }}</h2><small>{{ jellyfin_url }}</small></div>
+  <h2>{{ server.name }}</h2>
+  <small>{{ jellyfin_url }}</small>
+  <a class="setup-return" href="/setup">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M3 7h17l-4-4M21 17H4l4 4"/>
+    </svg>
+    Change server
+  </a>
 </div>
 {% if mode == 'jellyfin' %}
 {% macro challenge(action) %}
@@ -39,8 +47,28 @@
   <input type="hidden" name="action" value="{{ action }}">
 {% endmacro %}
 {% if code %}
-<section class="quick-connect" aria-labelledby="quick-title">
-  <h3 id="quick-title">Sign in with Quick Connect</h3>
+<fieldset class="sign-in-method" aria-label="Jellyfin sign-in method">
+  <label>
+    <input type="radio" name="sign_in_method" id="quick-method" value="quick" aria-controls="quick-choice" checked>
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3M6 12h12"/>
+    </svg>
+    Quick Connect
+  </label>
+  <label>
+    <input type="radio" name="sign_in_method" id="password-method" value="password" aria-controls="password-choice">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="4" y="10" width="16" height="11" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/>
+    </svg>
+    Password
+  </label>
+</fieldset>
+{% endif %}
+<div class="sign-in-panels">
+{% if code %}
+<section class="quick-connect" id="quick-choice" aria-label="Quick Connect">
   <p>In Jellyfin, open your administrator profile, select <strong>Quick Connect</strong> and enter this code.</p>
   <div class="quick-code">
     <input id="quick-code" aria-label="Quick Connect code" value="{{ code }}" readonly
@@ -60,9 +88,7 @@
   </form>
 </section>
 {% endif %}
-<details id="password-choice" {% if not code %}open{% endif %}>
-  <summary>Use your Jellyfin username and password</summary>
-  <form method="post" action="/setup/jellyfin">
+  <form id="password-choice" method="post" action="/setup/jellyfin">
     {{ challenge('password') }}
     <label for="jellyfin-username">Jellyfin username</label>
     <input name="username" id="jellyfin-username" autocomplete="username" maxlength="256" required>
@@ -71,7 +97,7 @@
     <small>Keep sends these credentials to the server above and never saves your password.{% if jellyfin_url.startswith('http://') %} Only use HTTP on a trusted network.{% endif %}</small>
     <button type="submit">Sign in with Jellyfin</button>
   </form>
-</details>
+</div>
 {% else %}
 <h3 class="verified-title">Administrator verified</h3>
 <p>Verified <strong>{{ result.name }}</strong>{% if result.libraries %} with access to {{ result.libraries|length }} {{ 'library' if result.libraries|length == 1 else 'libraries' }}{% endif %}.</p>
@@ -86,5 +112,4 @@
 {% endif %}
 <p class="verification-note">The test session has ended. Keep hasn’t saved a connection, assigned an owner or changed your media.</p>
 {% endif %}
-<a class="setup-return" href="/setup">Back to server selection</a>
 {% endif %}

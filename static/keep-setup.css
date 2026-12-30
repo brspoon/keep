@@ -67,13 +67,60 @@ html[data-appearance="light"] .server-options .plex-logo { background: #191a1e; 
 .server-setup label[for] { display: block; margin: 20px 0 8px; font-size: var(--text-label); }
 .server-setup small { display: block; line-height: 1.5; font-size: 13px; margin-top: 6px; }
 .server-setup form > button { width: 100%; margin-top: 24px; font-size: 16px; }
-.server-identity { display: flex; align-items: center; gap: 14px; padding-bottom: 20px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
-.server-identity img { flex: none; }
-.server-identity small { margin: 3px 0 0; }
+.server-identity {
+  display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center;
+  gap: 3px 14px; padding-bottom: 20px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere;
+}
+.server-identity img { grid-row: 1 / 3; }
+.server-identity small { grid-column: 2; margin: 0; }
+.server-identity .setup-return {
+  grid-area: 1 / 3 / 3; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 8px 13px; min-height: var(--target-size); border: 1px solid var(--border-hover);
+  border-radius: var(--radius-control); color: var(--text); background: var(--surface-2);
+  font-size: 14px; font-weight: 600; text-decoration: none;
+}
+.server-identity .setup-return:hover { border-color: var(--accent); color: var(--accent-ink); }
+.server-setup .sign-in-method {
+  display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; margin-top: 20px;
+  padding: 4px; border-radius: 13px; background: var(--surface-2);
+}
+.sign-in-method label {
+  display: flex; align-items: center; justify-content: center; gap: 8px; position: relative;
+  min-height: var(--target-size); font-size: 14px; border-radius: 9px; color: var(--muted);
+  border: 1px solid transparent; cursor: pointer;
+}
+.sign-in-method input[type=radio] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.sign-in-method label:hover { color: var(--text); }
+.sign-in-method label:has(:checked) { color: var(--accent-ink); background: var(--accent-soft); border-color: var(--accent); }
+.sign-in-method label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Reserve space for the taller method without exposing inactive fields to keyboard or screen reader users. */
+.sign-in-panels { display: grid; grid-template-columns: minmax(0,1fr); }
+.sign-in-panels > * { grid-area: 1 / 1; display: flex; flex-direction: column; }
+.sign-in-method:has(#quick-method:checked) + .sign-in-panels #password-choice,
+.sign-in-method:has(#password-method:checked) + .sign-in-panels #quick-choice { visibility: hidden; }
+.sign-in-panels #password-choice { margin-top: 0; }
+.sign-in-panels #password-choice small { margin: 10px 0 20px; }
+.sign-in-panels #password-choice button { margin-top: auto; }
+.sign-in-panels .quick-connect { justify-content: space-between; }
+@media (max-width: 480px) {
+  .server-identity { column-gap: 9px; }
+  .server-identity img { width: 30px; height: 30px; grid-row: 1; }
+  .server-identity h2 { font-size: 17px; }
+  .server-identity small { grid-column: 1 / -1; }
+  .server-identity .setup-return { grid-row: 1; padding: 8px 10px; font-size: 13px; }
+  .server-identity .setup-return svg { display: none; }
+  .sign-in-method label { gap: 5px; font-size: 13px; }
+}
+@media (max-width: 374px) {
+  .sign-in-method svg { display: none; }
+}
+@media (forced-colors: active) {
+  .sign-in-method label:has(:checked) { border-color: Highlight; }
+}
 .server-setup h3 { font-size: 19px; margin-top: 24px; }
 .quick-code {
   display: grid; justify-items: center; position: relative; border: 1px solid transparent; border-radius: 12px;
-  background: var(--accent-soft); color: var(--accent-ink); padding: 15px 8px 44px;
+  background: var(--accent-soft); color: var(--accent-ink); padding: 24px 8px 50px;
 }
 .server-setup .quick-code #quick-code {
   display: block; width: 100%; min-width: 0; min-height: 0; padding: 0; border: 0; background: transparent;
@@ -81,7 +128,7 @@ html[data-appearance="light"] .server-options .plex-logo { background: #191a1e; 
   text-align: center; letter-spacing: .19em; text-indent: .19em; user-select: all; -webkit-user-select: all;
 }
 .server-setup .quick-code #copy-quick-code {
-  position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0 8px 16px;
+  position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0 8px 21px;
   align-items: flex-end; justify-content: center; gap: 6px; line-height: 17px;
   color: inherit; background: transparent; transform: none; font-size: 14px;
 }
@@ -100,10 +147,6 @@ html[data-appearance="light"] .server-options .plex-logo { background: #191a1e; 
 }
 .server-setup #quick-status { font-size: 14px; margin: 12px 0; text-align: center; }
 .server-setup #quick-form, .server-setup #quick-form button { margin: 0; }
-.server-setup details { margin-top: 16px; }
-.server-setup summary, .server-setup .setup-return { font-size: 14px; font-weight: 600; cursor: pointer; padding: 14px 0; }
-.server-setup .setup-return { display: inline-block; color: var(--muted); margin: 8px 0 -10px; text-underline-offset: 3px; }
-.server-setup .setup-return:hover { color: var(--text); }
 .server-setup .verified-title { color: var(--positive); }
 .verified-libraries { margin: 16px 0; padding: 0; list-style: none; }
 .verified-libraries li { display: flex; justify-content: space-between; align-items: baseline; min-height: 44px; padding: 12px 0; gap: 16px; border-top: 1px solid var(--border); margin: 0; font-size: 15px; }

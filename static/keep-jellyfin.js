@@ -53,7 +53,7 @@
     }, 2200);
   });
 
-  const alternate = document.getElementById('password-choice');
+  const passwordMethod = document.getElementById('password-method');
   const status = document.getElementById('quick-status');
   const deadline = Date.now() + 5 * 60 * 1000;
   let submitted = false;
@@ -64,13 +64,13 @@
       status.textContent = 'Check approval manually or start again for a new code.';
       return;
     }
-    if (!alternate.open && !document.hidden) {
+    if (!passwordMethod.checked && !document.hidden) {
       const body = new FormData(form);
       body.set('action', 'poll');
       try {
         const result = await fetch(form.action, {method: 'POST', body, redirect: 'error', cache: 'no-store'});
         if (submitted) return;
-        if (result.status === 200 && !alternate.open) {
+        if (result.status === 200 && !passwordMethod.checked) {
           form.requestSubmit(form.querySelector('button'));
           return;
         }
