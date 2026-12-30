@@ -418,7 +418,7 @@ class LoadedLibraryIdentityTests(unittest.TestCase):
              patch.object(checks, 'openssl_runtime_manifest', return_value={'native': {'files': {
                  'usr/lib/libssl.so.3': hashlib.sha256(ssl_library.read_bytes()).hexdigest(),
                  'usr/lib/libcrypto.so.3': hashlib.sha256(crypto_library.read_bytes()).hexdigest()}}}), \
-             patch.object(checks, 'exercise_openssl', return_value='3.5.9'), \
+             patch.object(checks, 'exercise_openssl', return_value='3.5.10'), \
              patch.object(checks.certificate_trust, 'qualify_trust', return_value=trust_report('amd64')) as trust:
             result = checks.check_openssl('amd64', maps)
             trust.assert_called_once_with('amd64', checks.TLS_CERTIFICATE,
@@ -673,16 +673,16 @@ class BenignFunctionalChecksTests(unittest.TestCase):
                 checks.exercise_expat()
 
     def test_default_ca_trust_and_in_memory_tls_object_work_without_network(self):
-        with patch.object(ssl, 'OPENSSL_VERSION', 'OpenSSL 3.5.9 fixture'), \
-             patch.object(ssl, 'OPENSSL_VERSION_INFO', (3, 5, 0, 9, 0)):
-            self.assertEqual(checks.exercise_openssl(), '3.5.9')
+        with patch.object(ssl, 'OPENSSL_VERSION', 'OpenSSL 3.5.10 fixture'), \
+             patch.object(ssl, 'OPENSSL_VERSION_INFO', (3, 5, 0, 10, 0)):
+            self.assertEqual(checks.exercise_openssl(), '3.5.10')
         with patch.object(ssl, 'OPENSSL_VERSION', 'OpenSSL 3.5.8 fixture'):
             with self.assertRaisesRegex(ValueError, 'ssl version'):
                 checks.exercise_openssl()
 
     def test_openssl_numeric_version_must_match_the_reviewed_release(self):
-        with patch.object(ssl, 'OPENSSL_VERSION', 'OpenSSL 3.5.9 fixture'):
-            for version in ((3, 5, 0, 8, 0), (3, 5, 9, 0, 0), (3, 5, 0, 9, 15)):
+        with patch.object(ssl, 'OPENSSL_VERSION', 'OpenSSL 3.5.10 fixture'):
+            for version in ((3, 5, 0, 8, 0), (3, 5, 10, 0, 0), (3, 5, 0, 10, 15)):
                 with self.subTest(version=version), \
                      patch.object(ssl, 'OPENSSL_VERSION_INFO', version):
                     with self.assertRaisesRegex(ValueError, 'ssl version'):
@@ -885,7 +885,7 @@ class RuntimeReportTests(unittest.TestCase):
              'build_manifest': replacement,
              'build_manifest_sha256': hashlib.sha256(build_patched_expat.json_bytes(replacement)).hexdigest(),
              'security_probes': checks.expat_security.expected_report()},
-            {'version': '3.5.9', 'certificate_trust': trust_report('arm64'),
+            {'version': '3.5.10', 'certificate_trust': trust_report('arm64'),
              'build_manifest': valid['openssl_build_manifest'],
              'build_manifest_sha256': valid['openssl_build_manifest_sha256'],
              'libraries': {'ssl': library('libssl.so.3'),
@@ -922,7 +922,7 @@ class RuntimeReportTests(unittest.TestCase):
             report = checks.qualify_runtime()
         self.assertEqual(report, {
             'schema': 9, 'arch': 'arm64', 'success': True, 'tests': 5, 'failures': 0,
-            'errors': [], 'versions': {'expat': '2.11.0', 'openssl': '3.5.9', 'python': '3.14.11',
+            'errors': [], 'versions': {'expat': '2.11.0', 'openssl': '3.5.10', 'python': '3.14.11',
                                       'musl': '1.2.6-r5', 'sqlite': '3.55.0'},
             'loaded_libraries': {**expat['libraries'], **openssl['libraries'], **python['libraries'],
                                  **musl['libraries'], **sqlite['libraries']},
@@ -963,7 +963,7 @@ class RuntimeReportTests(unittest.TestCase):
         self.assertEqual(report['tests'], 5)
         self.assertEqual(report['failures'], 1)
         self.assertEqual(report['errors'], [{'check': 'expat', 'message': 'wrong binding'}])
-        self.assertEqual(report['versions'], {'openssl': '3.5.9', 'python': '3.14.11', 'musl': '1.2.6-r5',
+        self.assertEqual(report['versions'], {'openssl': '3.5.10', 'python': '3.14.11', 'musl': '1.2.6-r5',
                                             'sqlite': '3.55.0'})
         ssl_check.assert_called_once()
         python_check.assert_called_once()

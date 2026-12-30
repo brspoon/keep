@@ -8,6 +8,21 @@ and arm64 through January 13, 2027 UTC inclusive. The [current policy](image-exc
 defines the exact package, evidence and removal conditions for each finding.
 Earlier release dates below are historical. Reviews do not renew automatically.
 
+## December OpenSSL backports
+
+Keep installs the signed Docker 3.5.10-r2 packages and rebuilds their
+OpenSSL payloads with the [certificate verification fix](https://github.com/openssl/openssl/commit/7b8b76968ed09e0d9b9e4a920f269c4b639953f9)
+and [DTLS fix](https://github.com/openssl/openssl/commit/efa1372d949a1ceb61063aa4cd9fb89caeca1257)
+from the 3.5 branch. Each native build runs the upstream test suite and
+checks the vendor and replacement files against the [build lock](openssl-build.json).
+
+Grype still sees the original package versions. Through January 13, 2027
+UTC inclusive, the CVE-2026-120664 review covers only the recorded matches
+on openssl, libssl3 and libcrypto3 with the verified replacement. Changes in
+fix metadata require review. CVE-2026-95690 has no exception. Recheck the
+[advisory](https://openssl-library.org/news/secadv/20261222.txt) and both
+vendor packages before retiring these patches.
+
 ## Alpine 3.24 musl update
 
 The runtime and build headers use the signed `1.2.6-r5` packages for amd64
@@ -32,7 +47,7 @@ a new review. An older package cannot use either review.
 
 ## SQLite backports
 
-Keep applies 107 upstream changes to the official SQLite 3.55.0
+Keep applies 115 upstream changes to the official SQLite 3.55.0
 amalgamation. The [patch manifest](../scripts/sqlite_security_patches.json)
 records each Git and Fossil revision and the exact source edits, including
 the follow-up for CVE-2026-154740. The [build lock](sqlite-build.json)
@@ -48,7 +63,7 @@ typed table pointers to the vocabulary module. This includes the
 to an earlier backport. An empty `advisories` list identifies a source fix
 that grants no scanner exception.
 
-The remaining 91 changes cover SQLite core and the other bundled modules.
+The next 91 changes cover SQLite core and the other bundled modules.
 The [Unix file lock fix](https://github.com/sqlite/sqlite/commit/cb28ed859db05209b0edaaa90fae808b525c1feb)
 matters when the web threads and worker share a database. Closing one
 connection could release another connection's lock. The changes also
@@ -56,6 +71,11 @@ address sorting, B-tree updates, journal recovery, schema changes,
 auto-vacuum, text conversion, JSON, FTS3/4, R-Tree, Geopoly and Session.
 The manifest records the runtime edits only. It omits upstream test
 programs, new public APIs and unrelated feature work.
+
+The final eight fixes cover stale cache entries when leaving WAL mode,
+damaged FTS5 token data, FTS5 compiler compatibility, aggregate filters,
+column lookup and IN queries with joins, collations or compound selects.
+They add no scanner exceptions.
 
 The signed [Alpine 3.55.0-r1 packages](https://github.com/alpinelinux/aports/commit/e36b4644865da1757126fdcbaed294cf9bc1b747)
 include patches for CVE-2026-154739 and CVE-2026-154740. Keep builds its

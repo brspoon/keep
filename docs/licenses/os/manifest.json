@@ -390,15 +390,6 @@
       "runtime_notice_count": 1
     },
     {
-      "origin": "sqlite-overlay",
-      "version": "3.55.0",
-      "architecture": "amd64",
-      "source_image_digest": null,
-      "provider_oci_binding": false,
-      "binding_method": "Reviewed upstream SQLite source and native library build",
-      "runtime_notice_count": 6
-    },
-    {
       "origin": "openssl-vendor",
       "version": "3.5.10-r2",
       "architecture": "arm64",
@@ -774,11 +765,38 @@
     {
       "origin": "sqlite-overlay",
       "version": "3.55.0",
+      "architecture": "amd64",
+      "source_image_digest": null,
+      "provider_oci_binding": false,
+      "binding_method": "Reviewed upstream SQLite source and native library build",
+      "runtime_notice_count": 6
+    },
+    {
+      "origin": "sqlite-overlay",
+      "version": "3.55.0",
       "architecture": "arm64",
       "source_image_digest": null,
       "provider_oci_binding": false,
       "binding_method": "Reviewed upstream SQLite source and native library build",
       "runtime_notice_count": 6
+    },
+    {
+      "origin": "openssl-overlay",
+      "version": "3.5.10",
+      "architecture": "amd64",
+      "source_image_digest": null,
+      "provider_oci_binding": false,
+      "binding_method": "Reviewed upstream source, exact backports and native replacement build",
+      "runtime_notice_count": 3
+    },
+    {
+      "origin": "openssl-overlay",
+      "version": "3.5.10",
+      "architecture": "arm64",
+      "source_image_digest": null,
+      "provider_oci_binding": false,
+      "binding_method": "Reviewed upstream source, exact backports and native replacement build",
+      "runtime_notice_count": 3
     }
   ],
   "notices": [
@@ -878,6 +896,28 @@
           "native_image_digest": "sha256:233127fc1adc0748f183e2341864e6c3caa2c9855819657c26b4a49c50fd7f06",
           "source_path": "openssl-3.5.9-LICENSE.txt!openssl-3.5.9/LICENSE.txt",
           "discovery": "notice-file"
+        },
+        {
+          "architecture": "amd64",
+          "binding_method": "Reviewed upstream source, exact backports and native replacement build",
+          "origin": "openssl-overlay",
+          "provider_oci_binding": false,
+          "replacement_manifest_sha256": "43b566a2a2d3a827b60eadc76f38d167a40a84829b593ccee149fac9c39401cd",
+          "source_image_digest": null,
+          "version": "3.5.10",
+          "source_path": "openssl-3.5.10.tar.gz!openssl-3.5.10/LICENSE.txt",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "arm64",
+          "binding_method": "Reviewed upstream source, exact backports and native replacement build",
+          "origin": "openssl-overlay",
+          "provider_oci_binding": false,
+          "replacement_manifest_sha256": "9f76007094f67ad0f1e7da8b8bd02a5a380689667656f402a18b53c95641784b",
+          "source_image_digest": null,
+          "version": "3.5.10",
+          "source_path": "openssl-3.5.10.tar.gz!openssl-3.5.10/LICENSE.txt",
+          "discovery": "notice-file"
         }
       ]
     },
@@ -930,6 +970,28 @@
           "source_manifest_sha256": "9bf06efcbf5ab678296623e7e01cbbce0cc840d2eedf175aae83c87c2c8d8f42",
           "native_image_digest": "sha256:233127fc1adc0748f183e2341864e6c3caa2c9855819657c26b4a49c50fd7f06",
           "source_path": "openssl-3.5.9.tar.gz!openssl-3.5.9/external/perl/Text-Template-1.56/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "amd64",
+          "binding_method": "Reviewed upstream source, exact backports and native replacement build",
+          "origin": "openssl-overlay",
+          "provider_oci_binding": false,
+          "replacement_manifest_sha256": "43b566a2a2d3a827b60eadc76f38d167a40a84829b593ccee149fac9c39401cd",
+          "source_image_digest": null,
+          "version": "3.5.10",
+          "source_path": "openssl-3.5.10.tar.gz!openssl-3.5.10/external/perl/Text-Template-1.56/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
+          "architecture": "arm64",
+          "binding_method": "Reviewed upstream source, exact backports and native replacement build",
+          "origin": "openssl-overlay",
+          "provider_oci_binding": false,
+          "replacement_manifest_sha256": "9f76007094f67ad0f1e7da8b8bd02a5a380689667656f402a18b53c95641784b",
+          "source_image_digest": null,
+          "version": "3.5.10",
+          "source_path": "openssl-3.5.10.tar.gz!openssl-3.5.10/external/perl/Text-Template-1.56/LICENSE",
           "discovery": "notice-file"
         }
       ]
@@ -7982,28 +8044,6 @@
           "discovery": "notice-file"
         },
         {
-          "origin": "sqlite-overlay",
-          "version": "3.55.0",
-          "architecture": "amd64",
-          "provider_oci_binding": false,
-          "source_image_digest": null,
-          "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "60c83abbc5bfdf330c149352087c8b686427af4968fccae192c96dc243ec9428",
-          "source_path": "sqlite-autoconf-3550000.tar.gz!sqlite-autoconf-3550000/autosetup/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
-          "origin": "sqlite-overlay",
-          "version": "3.55.0",
-          "architecture": "amd64",
-          "provider_oci_binding": false,
-          "source_image_digest": null,
-          "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "60c83abbc5bfdf330c149352087c8b686427af4968fccae192c96dc243ec9428",
-          "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/autosetup/LICENSE",
-          "discovery": "notice-file"
-        },
-        {
           "architecture": "arm64",
           "binding_method": "signed-build-provenance",
           "for_packages": [
@@ -8048,11 +8088,33 @@
         {
           "origin": "sqlite-overlay",
           "version": "3.55.0",
+          "architecture": "amd64",
+          "provider_oci_binding": false,
+          "source_image_digest": null,
+          "binding_method": "Reviewed upstream SQLite source and native library build",
+          "replacement_manifest_sha256": "59f461bfe74cb2d31a1ff73f3287f0b9c99a5d7f32e0bfcf2ae2328501dc683e",
+          "source_path": "sqlite-autoconf-3550000.tar.gz!sqlite-autoconf-3550000/autosetup/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
+          "origin": "sqlite-overlay",
+          "version": "3.55.0",
+          "architecture": "amd64",
+          "provider_oci_binding": false,
+          "source_image_digest": null,
+          "binding_method": "Reviewed upstream SQLite source and native library build",
+          "replacement_manifest_sha256": "59f461bfe74cb2d31a1ff73f3287f0b9c99a5d7f32e0bfcf2ae2328501dc683e",
+          "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/autosetup/LICENSE",
+          "discovery": "notice-file"
+        },
+        {
+          "origin": "sqlite-overlay",
+          "version": "3.55.0",
           "architecture": "arm64",
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "8cf44956bb62b85a83d9581a6df2a53b20d9d6f5dab82eace48584add16423bf",
+          "replacement_manifest_sha256": "f399d8b6e0dff5fbb629c236dc09d945db74b526a1606f3447b64e44de55df8c",
           "source_path": "sqlite-autoconf-3550000.tar.gz!sqlite-autoconf-3550000/autosetup/LICENSE",
           "discovery": "notice-file"
         },
@@ -8063,7 +8125,7 @@
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "8cf44956bb62b85a83d9581a6df2a53b20d9d6f5dab82eace48584add16423bf",
+          "replacement_manifest_sha256": "f399d8b6e0dff5fbb629c236dc09d945db74b526a1606f3447b64e44de55df8c",
           "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/autosetup/LICENSE",
           "discovery": "notice-file"
         }
@@ -8166,28 +8228,6 @@
           "discovery": "notice-file"
         },
         {
-          "origin": "sqlite-overlay",
-          "version": "3.55.0",
-          "architecture": "amd64",
-          "provider_oci_binding": false,
-          "source_image_digest": null,
-          "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "60c83abbc5bfdf330c149352087c8b686427af4968fccae192c96dc243ec9428",
-          "source_path": "sqlite-autoconf-3550000.tar.gz!sqlite-autoconf-3550000/tea/license.terms",
-          "discovery": "notice-file"
-        },
-        {
-          "origin": "sqlite-overlay",
-          "version": "3.55.0",
-          "architecture": "amd64",
-          "provider_oci_binding": false,
-          "source_image_digest": null,
-          "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "60c83abbc5bfdf330c149352087c8b686427af4968fccae192c96dc243ec9428",
-          "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/autoconf/tea/license.terms",
-          "discovery": "notice-file"
-        },
-        {
           "architecture": "arm64",
           "binding_method": "signed-build-provenance",
           "for_packages": [
@@ -8232,11 +8272,33 @@
         {
           "origin": "sqlite-overlay",
           "version": "3.55.0",
+          "architecture": "amd64",
+          "provider_oci_binding": false,
+          "source_image_digest": null,
+          "binding_method": "Reviewed upstream SQLite source and native library build",
+          "replacement_manifest_sha256": "59f461bfe74cb2d31a1ff73f3287f0b9c99a5d7f32e0bfcf2ae2328501dc683e",
+          "source_path": "sqlite-autoconf-3550000.tar.gz!sqlite-autoconf-3550000/tea/license.terms",
+          "discovery": "notice-file"
+        },
+        {
+          "origin": "sqlite-overlay",
+          "version": "3.55.0",
+          "architecture": "amd64",
+          "provider_oci_binding": false,
+          "source_image_digest": null,
+          "binding_method": "Reviewed upstream SQLite source and native library build",
+          "replacement_manifest_sha256": "59f461bfe74cb2d31a1ff73f3287f0b9c99a5d7f32e0bfcf2ae2328501dc683e",
+          "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/autoconf/tea/license.terms",
+          "discovery": "notice-file"
+        },
+        {
+          "origin": "sqlite-overlay",
+          "version": "3.55.0",
           "architecture": "arm64",
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "8cf44956bb62b85a83d9581a6df2a53b20d9d6f5dab82eace48584add16423bf",
+          "replacement_manifest_sha256": "f399d8b6e0dff5fbb629c236dc09d945db74b526a1606f3447b64e44de55df8c",
           "source_path": "sqlite-autoconf-3550000.tar.gz!sqlite-autoconf-3550000/tea/license.terms",
           "discovery": "notice-file"
         },
@@ -8247,7 +8309,7 @@
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "8cf44956bb62b85a83d9581a6df2a53b20d9d6f5dab82eace48584add16423bf",
+          "replacement_manifest_sha256": "f399d8b6e0dff5fbb629c236dc09d945db74b526a1606f3447b64e44de55df8c",
           "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/autoconf/tea/license.terms",
           "discovery": "notice-file"
         }
@@ -8329,17 +8391,6 @@
           "discovery": "notice-file"
         },
         {
-          "origin": "sqlite-overlay",
-          "version": "3.55.0",
-          "architecture": "amd64",
-          "provider_oci_binding": false,
-          "source_image_digest": null,
-          "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "60c83abbc5bfdf330c149352087c8b686427af4968fccae192c96dc243ec9428",
-          "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/tool/win/sqlite.vsix!license.txt",
-          "discovery": "notice-file"
-        },
-        {
           "architecture": "arm64",
           "binding_method": "signed-build-provenance",
           "for_packages": [
@@ -8363,11 +8414,22 @@
         {
           "origin": "sqlite-overlay",
           "version": "3.55.0",
+          "architecture": "amd64",
+          "provider_oci_binding": false,
+          "source_image_digest": null,
+          "binding_method": "Reviewed upstream SQLite source and native library build",
+          "replacement_manifest_sha256": "59f461bfe74cb2d31a1ff73f3287f0b9c99a5d7f32e0bfcf2ae2328501dc683e",
+          "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/tool/win/sqlite.vsix!license.txt",
+          "discovery": "notice-file"
+        },
+        {
+          "origin": "sqlite-overlay",
+          "version": "3.55.0",
           "architecture": "arm64",
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "8cf44956bb62b85a83d9581a6df2a53b20d9d6f5dab82eace48584add16423bf",
+          "replacement_manifest_sha256": "f399d8b6e0dff5fbb629c236dc09d945db74b526a1606f3447b64e44de55df8c",
           "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/tool/win/sqlite.vsix!license.txt",
           "discovery": "notice-file"
         }
@@ -14554,6 +14616,30 @@
           "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz",
           "source_path": "openssl-3.5.9/AUTHORS.md",
           "discovery": "checked-public-upstream-attribution"
+        },
+        {
+          "architecture": "amd64",
+          "binding_method": "Reviewed upstream source, exact backports and native replacement build",
+          "origin": "openssl-overlay",
+          "provider_oci_binding": false,
+          "replacement_manifest_sha256": "43b566a2a2d3a827b60eadc76f38d167a40a84829b593ccee149fac9c39401cd",
+          "source_image_digest": null,
+          "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
+          "version": "3.5.10",
+          "source_path": "openssl-3.5.10/AUTHORS.md",
+          "discovery": "checked-public-upstream-attribution"
+        },
+        {
+          "architecture": "arm64",
+          "binding_method": "Reviewed upstream source, exact backports and native replacement build",
+          "origin": "openssl-overlay",
+          "provider_oci_binding": false,
+          "replacement_manifest_sha256": "9f76007094f67ad0f1e7da8b8bd02a5a380689667656f402a18b53c95641784b",
+          "source_image_digest": null,
+          "source_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
+          "version": "3.5.10",
+          "source_path": "openssl-3.5.10/AUTHORS.md",
+          "discovery": "checked-public-upstream-attribution"
         }
       ]
     },
@@ -14577,17 +14663,6 @@
           "discovery": "checked-public-standalone-notice"
         },
         {
-          "origin": "sqlite-overlay",
-          "version": "3.55.0",
-          "architecture": "amd64",
-          "provider_oci_binding": false,
-          "source_image_digest": null,
-          "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "60c83abbc5bfdf330c149352087c8b686427af4968fccae192c96dc243ec9428",
-          "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/LICENSE.md",
-          "discovery": "notice-file"
-        },
-        {
           "origin": "sqlite",
           "version": "3.55.0-r1",
           "architecture": "arm64",
@@ -14604,11 +14679,22 @@
         {
           "origin": "sqlite-overlay",
           "version": "3.55.0",
+          "architecture": "amd64",
+          "provider_oci_binding": false,
+          "source_image_digest": null,
+          "binding_method": "Reviewed upstream SQLite source and native library build",
+          "replacement_manifest_sha256": "59f461bfe74cb2d31a1ff73f3287f0b9c99a5d7f32e0bfcf2ae2328501dc683e",
+          "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/LICENSE.md",
+          "discovery": "notice-file"
+        },
+        {
+          "origin": "sqlite-overlay",
+          "version": "3.55.0",
           "architecture": "arm64",
           "provider_oci_binding": false,
           "source_image_digest": null,
           "binding_method": "Reviewed upstream SQLite source and native library build",
-          "replacement_manifest_sha256": "8cf44956bb62b85a83d9581a6df2a53b20d9d6f5dab82eace48584add16423bf",
+          "replacement_manifest_sha256": "f399d8b6e0dff5fbb629c236dc09d945db74b526a1606f3447b64e44de55df8c",
           "source_path": "sqlite-src-3550000.zip!sqlite-src-3550000/LICENSE.md",
           "discovery": "notice-file"
         }

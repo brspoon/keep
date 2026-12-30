@@ -8,7 +8,7 @@
   ],
   "local_patches": [],
   "patched_files": {
-    "sqlite3.c": "1c7925ef08398bd0989be87abcd0cf32fb94f4cd29f2602eca4ae4017d4d161d"
+    "sqlite3.c": "0a01bf264118711df204f56f597f77602e7d3753b5afb2634a2057dc361ed40d"
   },
   "patches": [
     {
@@ -2570,6 +2570,152 @@
         }
       ],
       "fossil_commit": "1c0afcc0baf4ab91b73b89d0aad1ad9ad9a3069fa7fc5379104fc290a26db8d1"
+    },
+    {
+      "advisories": [],
+      "commit": "ded758b7594b5180e31a9ed75823cd527c475d2e",
+      "edits": [
+        {
+          "after": "  if( pExpr->op==TK_COLUMN\n   || (pExpr->op==TK_AGG_COLUMN && pExpr->y.pTab!=0)\n  ){\n    assert( ExprUseYTab(pExpr) && pExpr->y.pTab!=0 );\n    /* A rowid is numeric, so sqlite3ExprDataType() has already returned. */\n    if( ALWAYS(pExpr->iColumn>=0)\n",
+          "before": "  if( pExpr->op==TK_COLUMN ){\n    assert( ExprUseYTab(pExpr) && pExpr->y.pTab!=0 );\n    /* A rowid is numeric, so sqlite3ExprDataType() has already returned. */\n    if( ALWAYS(pExpr->iColumn>=0)\n",
+          "path": "src/expr.c"
+        },
+        {
+          "after": "  ** and the RHS is not constant or has two or fewer terms,\n  ** then it is not worth creating an ephemeral table to evaluate\n  ** the IN operator so return IN_INDEX_NOOP.\n  **\n  ** Also return IN_INDEX_NOOP if the LHS has TEXT affinity but might be\n  ** a number, as can the USING column of a FULL JOIN.  The ephemeral table\n  ** would compare such a number as text, but the == operator does not.\n  */\n  if( eType==0\n   && (inFlags & IN_INDEX_NOOP_OK)\n   && ExprUseXList(pX)\n   && (!sqlite3InRhsIsConstant(pParse,pX) || pX->x.pList->nExpr<=2\n       || (sqlite3ExprAffinity(pX->pLeft)==SQLITE_AFF_TEXT\n           && sqlite3ExprTextMayBeNumeric(pX->pLeft)))\n  ){\n    pParse->nTab--;  /* Back out the allocation of the unused cursor */\n    iTab = -1;       /* Cursor is not allocated */\n",
+          "before": "  ** and the RHS is not constant or has two or fewer terms,\n  ** then it is not worth creating an ephemeral table to evaluate\n  ** the IN operator so return IN_INDEX_NOOP.\n  */\n  if( eType==0\n   && (inFlags & IN_INDEX_NOOP_OK)\n   && ExprUseXList(pX)\n   && (!sqlite3InRhsIsConstant(pParse,pX) || pX->x.pList->nExpr<=2)\n  ){\n    pParse->nTab--;  /* Back out the allocation of the unused cursor */\n    iTab = -1;       /* Cursor is not allocated */\n",
+          "path": "src/expr.c"
+        }
+      ],
+      "fossil_commit": "599178df52d4945f887406d40f25166530a2f6e34bb06947a3f652abdb2ded8f"
+    },
+    {
+      "advisories": [],
+      "commit": "e886c70c579e9dbd33339dd80e9cf192d76c4681",
+      "edits": [
+        {
+          "after": "   || (pExpr->op==TK_AGG_COLUMN && pExpr->y.pTab!=0)\n  ){\n    assert( ExprUseYTab(pExpr) && pExpr->y.pTab!=0 );\n    assert( pExpr->iColumn<pExpr->y.pTab->nCol );\n    /* A rowid is numeric, so sqlite3ExprDataType() has already returned. */\n    if( ALWAYS(pExpr->iColumn>=0)\n     && (pExpr->y.pTab->aCol[pExpr->iColumn].colFlags & COLFLAG_NOTTEXT)!=0\n",
+          "before": "   || (pExpr->op==TK_AGG_COLUMN && pExpr->y.pTab!=0)\n  ){\n    assert( ExprUseYTab(pExpr) && pExpr->y.pTab!=0 );\n    /* A rowid is numeric, so sqlite3ExprDataType() has already returned. */\n    if( ALWAYS(pExpr->iColumn>=0)\n     && (pExpr->y.pTab->aCol[pExpr->iColumn].colFlags & COLFLAG_NOTTEXT)!=0\n",
+          "path": "src/expr.c"
+        },
+        {
+          "after": "      int j;\n      assert( ExprUseYTab(p) );\n      assert( p->y.pTab!=0 );\n      assert( p->iColumn<p->y.pTab->nCol );\n      if( (j = p->iColumn)>=0 ){\n        const char *zColl = sqlite3ColumnColl(&p->y.pTab->aCol[j]);\n        pColl = sqlite3FindCollSeq(db, ENC(db), zColl, 0);\n",
+          "before": "      int j;\n      assert( ExprUseYTab(p) );\n      assert( p->y.pTab!=0 );\n      if( (j = p->iColumn)>=0 ){\n        const char *zColl = sqlite3ColumnColl(&p->y.pTab->aCol[j]);\n        pColl = sqlite3FindCollSeq(db, ENC(db), zColl, 0);\n",
+          "path": "src/expr.c"
+        },
+        {
+          "after": "  assert( v!=0 );\n  assert( pTab!=0 );\n  assert( iCol!=XN_EXPR );\n  assert( iCol<pTab->nCol );\n  if( iCol<0 || iCol==pTab->iPKey ){\n    sqlite3VdbeAddOp2(v, OP_Rowid, iTabCur, regOut);\n    VdbeComment((v, \"%s.rowid\", pTab->zName));\n",
+          "before": "  assert( v!=0 );\n  assert( pTab!=0 );\n  assert( iCol!=XN_EXPR );\n  if( iCol<0 || iCol==pTab->iPKey ){\n    sqlite3VdbeAddOp2(v, OP_Rowid, iTabCur, regOut);\n    VdbeComment((v, \"%s.rowid\", pTab->zName));\n",
+          "path": "src/expr.c"
+        },
+        {
+          "after": "  pExpr->op = TK_AGG_COLUMN;\n  pExpr->iTable = pCol->iTable;\n  pExpr->iColumn = pCol->iColumn;\n  assert( ExprUseYTab(pExpr) );\n  pExpr->y.pTab = 0;        /* iColumn is now a column of an index */\n  ExprClearProperty(pExpr, EP_Skip|EP_Collate|EP_Unlikely);\n  return WRC_Prune;\n}\n",
+          "before": "  pExpr->op = TK_AGG_COLUMN;\n  pExpr->iTable = pCol->iTable;\n  pExpr->iColumn = pCol->iColumn;\n  ExprClearProperty(pExpr, EP_Skip|EP_Collate|EP_Unlikely);\n  return WRC_Prune;\n}\n",
+          "path": "src/select.c"
+        }
+      ],
+      "fossil_commit": "d2702838f58fc8a7dc22562a67d29a65a119e855372e856c5baf20c10e8b32ef"
+    },
+    {
+      "advisories": [],
+      "commit": "3273491cf16ddbf3202ea3719b832b62741a6cd4",
+      "edits": [
+        {
+          "after": "  for(i=0; i<pExpr->nPhrase; i++){\n    Fts5ExprTerm *pT;\n    if( p->aPopulator[i].bOk==0 ) continue;\n\n    /* An empty phrase matches nothing, not even a zero-length token. */\n    if( pExpr->apExprPhrase[i]->nTerm==0 ) continue;\n\n    for(pT=&pExpr->apExprPhrase[i]->aTerm[0]; pT; pT=pT->pSynonym){\n      if( (pT->nQueryTerm==nQuery || (pT->nQueryTerm<nQuery && pT->bPrefix))\n       && memcmp(pT->pTerm, pToken, pT->nQueryTerm)==0\n",
+          "before": "  for(i=0; i<pExpr->nPhrase; i++){\n    Fts5ExprTerm *pT;\n    if( p->aPopulator[i].bOk==0 ) continue;\n    for(pT=&pExpr->apExprPhrase[i]->aTerm[0]; pT; pT=pT->pSynonym){\n      if( (pT->nQueryTerm==nQuery || (pT->nQueryTerm<nQuery && pT->bPrefix))\n       && memcmp(pT->pTerm, pToken, pT->nQueryTerm)==0\n",
+          "path": "ext/fts5/fts5_expr.c"
+        },
+        {
+          "after": "  int i2 = 0;\n  int iTest = 0;\n\n  *ppOut = 0;\n  *pnOut = 0;\n  if( pT==0 ){\n    /* If this is not a prefix iterator, then it is a tokendata=1 iterator\n    ** for a term that is not present in the index. This can only happen if \n    ** the index is corrupt or inconsistent with an external content table.\n    ** There is no token to return in this case.  */\n    if( pIter->nSeg==0 ) return SQLITE_OK;\n    assert( pToken );\n    int rc = fts5SetupPrefixIterTokendata(pIter, pToken, nToken);\n    if( rc!=SQLITE_OK ) return rc;\n    pT = pIter->pTokenDataIter;\n",
+          "before": "  int i2 = 0;\n  int iTest = 0;\n\n  assert( pT || (pToken && pIter->nSeg>0) );\n  if( pT==0 ){\n    int rc = fts5SetupPrefixIterTokendata(pIter, pToken, nToken);\n    if( rc!=SQLITE_OK ) return rc;\n    pT = pIter->pTokenDataIter;\n",
+          "path": "ext/fts5/fts5_index.c"
+        },
+        {
+          "after": "  i64 iPos = (((i64)iCol)<<32) + iOff;\n\n  assert( p->pConfig->eDetail!=FTS5_DETAIL_FULL );\n  if( pIter->nSeg>0 ){\n    /* This is a prefix term iterator. */\n    if( pT==0 ){\n",
+          "before": "  i64 iPos = (((i64)iCol)<<32) + iOff;\n\n  assert( p->pConfig->eDetail!=FTS5_DETAIL_FULL );\n  assert( pIter->pTokenDataIter || pIter->nSeg>0 );\n  if( pIter->nSeg>0 ){\n    /* This is a prefix term iterator. */\n    if( pT==0 ){\n",
+          "path": "ext/fts5/fts5_index.c"
+        },
+        {
+          "after": "      fts5TokendataIterAppendMap(p, pT, pT->terms.n, nToken, iRowid, iPos);\n      fts5BufferAppendBlob(&p->rc, &pT->terms, nToken, (const u8*)pToken);\n    }\n  }else if( pT ){\n    /* This is a tokendata=1 iterator. pT may be NULL if the query term is not\n    ** present in the index at all. In that case the caller has found the token\n    ** in the document only because the index is corrupt, or because it is\n    ** inconsistent with an external content table. There is nothing to do.  */\n    int ii;\n    for(ii=0; ii<pT->nIter; ii++){\n      Fts5Buffer *pTerm = &pT->apIter[ii]->aSeg[0].term;\n",
+          "before": "      fts5TokendataIterAppendMap(p, pT, pT->terms.n, nToken, iRowid, iPos);\n      fts5BufferAppendBlob(&p->rc, &pT->terms, nToken, (const u8*)pToken);\n    }\n  }else{\n    int ii;\n    for(ii=0; ii<pT->nIter; ii++){\n      Fts5Buffer *pTerm = &pT->apIter[ii]->aSeg[0].term;\n",
+          "path": "ext/fts5/fts5_index.c"
+        }
+      ],
+      "fossil_commit": "8b17c279e3a270223d5e3001f7aba2ea5cfa5bc5cd2dee8b741b3d3e3afa1c2e"
+    },
+    {
+      "advisories": [],
+      "commit": "3f88284fe6169dd172020f25d9e429aff49ed228",
+      "edits": [
+        {
+          "after": "** error (SQLITE_BUSY) is returned and the log connection is not closed.\n** If successful, the EXCLUSIVE lock is not released before returning.\n*/\nSQLITE_PRIVATE int SQLITE_NOINLINE sqlite3PagerCloseWal(Pager *pPager, sqlite3 *db){\n  int rc = SQLITE_OK;\n\n  assert( pPager->journalMode==PAGER_JOURNALMODE_WAL );\n",
+          "before": "** error (SQLITE_BUSY) is returned and the log connection is not closed.\n** If successful, the EXCLUSIVE lock is not released before returning.\n*/\nSQLITE_PRIVATE int sqlite3PagerCloseWal(Pager *pPager, sqlite3 *db){\n  int rc = SQLITE_OK;\n\n  assert( pPager->journalMode==PAGER_JOURNALMODE_WAL );\n",
+          "path": "src/pager.c"
+        },
+        {
+          "after": "                           pPager->pageSize, (u8*)pPager->pTmpSpace);\n      pPager->pWal = 0;\n      pagerFixMaplimit(pPager);\n\n      /* The cache might be older than the last WAL commit, which need not\n      ** change the change counter.  Reset it at the next shared lock. */\n      memset(pPager->dbFileVers, 0xff, sizeof(pPager->dbFileVers));\n      if( rc && !pPager->exclusiveMode ) pagerUnlockDb(pPager, SHARED_LOCK);\n    }\n  }\n",
+          "before": "                           pPager->pageSize, (u8*)pPager->pTmpSpace);\n      pPager->pWal = 0;\n      pagerFixMaplimit(pPager);\n      if( rc && !pPager->exclusiveMode ) pagerUnlockDb(pPager, SHARED_LOCK);\n    }\n  }\n",
+          "path": "src/pager.c"
+        },
+        {
+          "after": "SQLITE_PRIVATE   int sqlite3PagerWalNotOpen(Pager *pPager);\nSQLITE_PRIVATE   int sqlite3PagerWalCallback(Pager *pPager);\nSQLITE_PRIVATE   int sqlite3PagerOpenWal(Pager *pPager, int *pisOpen);\nSQLITE_PRIVATE   int SQLITE_NOINLINE sqlite3PagerCloseWal(Pager *pPager, sqlite3*);\n# ifdef SQLITE_ENABLE_SNAPSHOT\nSQLITE_PRIVATE   int sqlite3PagerSnapshotGet(Pager*, sqlite3_snapshot **ppSnapshot);\nSQLITE_PRIVATE   int sqlite3PagerSnapshotOpen(Pager*, sqlite3_snapshot *pSnapshot);\n",
+          "before": "SQLITE_PRIVATE   int sqlite3PagerWalNotOpen(Pager *pPager);\nSQLITE_PRIVATE   int sqlite3PagerWalCallback(Pager *pPager);\nSQLITE_PRIVATE   int sqlite3PagerOpenWal(Pager *pPager, int *pisOpen);\nSQLITE_PRIVATE   int sqlite3PagerCloseWal(Pager *pPager, sqlite3*);\n# ifdef SQLITE_ENABLE_SNAPSHOT\nSQLITE_PRIVATE   int sqlite3PagerSnapshotGet(Pager*, sqlite3_snapshot **ppSnapshot);\nSQLITE_PRIVATE   int sqlite3PagerSnapshotOpen(Pager*, sqlite3_snapshot *pSnapshot);\n",
+          "path": "src/pager.h"
+        }
+      ],
+      "fossil_commit": "de7c74860bc0e69ca8fb5d9fe368857fc19a7df29075fd4a96865ef0d4b773a0"
+    },
+    {
+      "advisories": [],
+      "commit": "0afe1dadf889febb13407b3bd959503f976bbc2f",
+      "edits": [
+        {
+          "after": "       && ALWAYS(pAggInfo->aFunc[0].pFExpr!=0)\n       && ALWAYS(ExprUseXList(pAggInfo->aFunc[0].pFExpr))\n       && pAggInfo->aFunc[0].pFExpr->x.pList!=0\n       && !ExprHasProperty(pAggInfo->aFunc[0].pFExpr, EP_WinFunc)\n      ){\n        /* The WHERE loop may skip rows with a duplicate DISTINCT value,\n        ** as long as the aggregate has no FILTER clause. tag-20261230-1 */\n        Expr *pExpr = pAggInfo->aFunc[0].pFExpr->x.pList->a[0].pExpr;\n        pExpr = sqlite3ExprDup(db, pExpr, 0);\n        pDistinct = sqlite3ExprListDup(db, pGroupBy, 0);\n",
+          "before": "       && ALWAYS(pAggInfo->aFunc[0].pFExpr!=0)\n       && ALWAYS(ExprUseXList(pAggInfo->aFunc[0].pFExpr))\n       && pAggInfo->aFunc[0].pFExpr->x.pList!=0\n      ){\n        Expr *pExpr = pAggInfo->aFunc[0].pFExpr->x.pList->a[0].pExpr;\n        pExpr = sqlite3ExprDup(db, pExpr, 0);\n        pDistinct = sqlite3ExprListDup(db, pGroupBy, 0);\n",
+          "path": "src/select.c"
+        },
+        {
+          "after": "            regAcc = ++pParse->nMem;\n            sqlite3VdbeAddOp2(v, OP_Integer, 0, regAcc);\n          }\n        }else if( pAggInfo->nFunc==1\n               && pAggInfo->aFunc[0].iDistinct>=0\n               && !ExprHasProperty(pAggInfo->aFunc[0].pFExpr, EP_WinFunc)\n        ){\n          /* No FILTER clause.  See the comment at tag-20261230-1 */\n          assert( ExprUseXList(pAggInfo->aFunc[0].pFExpr) );\n          pDistinct = pAggInfo->aFunc[0].pFExpr->x.pList;\n          distFlag = pDistinct ? (WHERE_WANT_DISTINCT|WHERE_AGG_DISTINCT) : 0;\n",
+          "before": "            regAcc = ++pParse->nMem;\n            sqlite3VdbeAddOp2(v, OP_Integer, 0, regAcc);\n          }\n        }else if( pAggInfo->nFunc==1 && pAggInfo->aFunc[0].iDistinct>=0 ){\n          assert( ExprUseXList(pAggInfo->aFunc[0].pFExpr) );\n          pDistinct = pAggInfo->aFunc[0].pFExpr->x.pList;\n          distFlag = pDistinct ? (WHERE_WANT_DISTINCT|WHERE_AGG_DISTINCT) : 0;\n",
+          "path": "src/select.c"
+        }
+      ],
+      "fossil_commit": "2a1304dd6418dc18c3b591b6cd3d2fa288160a21408f01959bc7e678682fa967"
+    },
+    {
+      "advisories": [],
+      "commit": "ad7e236b4ce94f315ffb04037a70b5d533b3656a",
+      "edits": [
+        {
+          "after": "    ** for a term that is not present in the index. This can only happen if \n    ** the index is corrupt or inconsistent with an external content table.\n    ** There is no token to return in this case.  */\n    int rc;\n    if( pIter->nSeg==0 ) return SQLITE_OK;\n    assert( pToken );\n    rc = fts5SetupPrefixIterTokendata(pIter, pToken, nToken);\n    if( rc!=SQLITE_OK ) return rc;\n    pT = pIter->pTokenDataIter;\n  }\n",
+          "before": "    ** for a term that is not present in the index. This can only happen if \n    ** the index is corrupt or inconsistent with an external content table.\n    ** There is no token to return in this case.  */\n    if( pIter->nSeg==0 ) return SQLITE_OK;\n    assert( pToken );\n    int rc = fts5SetupPrefixIterTokendata(pIter, pToken, nToken);\n    if( rc!=SQLITE_OK ) return rc;\n    pT = pIter->pTokenDataIter;\n  }\n",
+          "path": "ext/fts5/fts5_index.c"
+        }
+      ],
+      "fossil_commit": "c96ff251d4ed3d4bcb202b16908c0df6e518665849970c92a3df6f077fbad5d3"
+    },
+    {
+      "advisories": [],
+      "commit": "b1b913a4ec31aeb45640b94bdff9409dcc457843",
+      "edits": [
+        {
+          "after": "               (WHERE_ORDERBY_LIMIT|WHERE_ORDERBY_MIN|WHERE_ORDERBY_MAX) );\n        for(j=0; j<pLoop->nLTerm && pTerm!=pLoop->aLTerm[j]; j++){}\n        if( j>=pLoop->nLTerm ) continue;\n        if( pOBExpr->iColumn>=0 ){\n          /* Rows that are equal under the collating sequence of the IN\n          ** might differ under that of the ORDER BY term. */\n          CollSeq *pColl1 = sqlite3ExprNNCollSeq(pWInfo->pParse,\n                                                 pOrderBy->a[i].pExpr);\n          const char *zColl2 = indexInAffinityOk(pWInfo->pParse, pTerm,\n                                                 sqlite3ExprAffinity(pOBExpr));\n          assert( pColl1->zName!=0 );\n          if( sqlite3_stricmp(pColl1->zName, zColl2)!=0 ) continue;\n        }\n      }\n      if( (pTerm->eOperator&(WO_EQ|WO_IS))!=0 && pOBExpr->iColumn>=0 ){\n        Parse *pParse = pWInfo->pParse;\n",
+          "before": "               (WHERE_ORDERBY_LIMIT|WHERE_ORDERBY_MIN|WHERE_ORDERBY_MAX) );\n        for(j=0; j<pLoop->nLTerm && pTerm!=pLoop->aLTerm[j]; j++){}\n        if( j>=pLoop->nLTerm ) continue;\n      }\n      if( (pTerm->eOperator&(WO_EQ|WO_IS))!=0 && pOBExpr->iColumn>=0 ){\n        Parse *pParse = pWInfo->pParse;\n",
+          "path": "src/where.c"
+        }
+      ],
+      "fossil_commit": "ab454a6a58cb876715439b605b943c9e199ea220aa063ba8eed97b7252715c48"
+    },
+    {
+      "advisories": [],
+      "commit": "6230f180ee1593512ae31c55c0effc487bbbc3ab",
+      "edits": [
+        {
+          "after": "  ** expression). The WhereTerm.u.x.iField variable identifies the index within\n  ** the vector on the LHS that the virtual term represents.\n  **\n  ** This only works if the RHS is a simple SELECT or a multi-row VALUES\n  ** (not some other compound) that does not use window functions or a\n  ** LIMIT clause.\n  */\n  else if( pExpr->op==TK_IN\n   && pTerm->u.x.iField==0\n   && pExpr->pLeft->op==TK_VECTOR\n   && ALWAYS( ExprUseXSelect(pExpr) )\n   && (pExpr->x.pSelect->pPrior==0\n       || (pExpr->x.pSelect->selFlags & SF_MultiValue)!=0)\n       /* ^-- See bug 2026-12-28T13:02:48Z */\n#ifndef SQLITE_OMIT_WINDOWFUNC\n   && pExpr->x.pSelect->pWin==0\n#endif\n",
+          "before": "  ** expression). The WhereTerm.u.x.iField variable identifies the index within\n  ** the vector on the LHS that the virtual term represents.\n  **\n  ** This only works if the RHS is a simple SELECT (not a compound) that does\n  ** not use window functions or a LIMIT clause.\n  */\n  else if( pExpr->op==TK_IN\n   && pTerm->u.x.iField==0\n   && pExpr->pLeft->op==TK_VECTOR\n   && ALWAYS( ExprUseXSelect(pExpr) )\n   && (pExpr->x.pSelect->pPrior==0 || (pExpr->x.pSelect->selFlags & SF_Values))\n#ifndef SQLITE_OMIT_WINDOWFUNC\n   && pExpr->x.pSelect->pWin==0\n#endif\n",
+          "path": "src/whereexpr.c"
+        }
+      ],
+      "fossil_commit": "f2fd51a4b54cc3b30f575695e25adb05c7f007e5fa2e0e9571701cab186dedd6"
     }
   ],
   "schema": "keep-sqlite-patches-v1",
