@@ -353,11 +353,12 @@ def _mapped(db, libraries, scope, proof):
 
 
 def mapping_snapshot(db, libraries, scope):
+    """Return the verified Plex catalog and shares used to compute these mappings."""
     proof = _proof(db, scope)
     if not proof:
         return None, {}, {}
     matches, decisions = _mapping_decisions(db, _libraries(db, libraries), scope, proof)
-    return proof['sections'], matches, decisions
+    return proof, matches, decisions
 
 
 def mappings(db, libraries, scope):

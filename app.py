@@ -968,19 +968,24 @@ def management_configured():
     return any(connection_settings.configured(service,connection_value) for service in ('radarr','sonarr'))
 
 
-def library_policy(db):
+def library_policy(db, *, include_share_counts=False):
     scope = plex_defaults_scope()
     services = {name for name in ('radarr', 'sonarr')
                 if connection_settings.configured(name, connection_value)}
     roots = [dict(row) for row in db.execute(
         'SELECT * FROM media_libraries ORDER BY name COLLATE NOCASE, library_key')
         if row['service'] in services]
-    catalog, matches, decisions = plex_user_defaults.mapping_snapshot(db, roots, scope)
+    proof, matches, decisions = plex_user_defaults.mapping_snapshot(db, roots, scope)
+    catalog = proof['sections'] if proof else None
+    # Library visibility comes from Plex sections, independent of Manage Library
+    # permissions and the number of Radarr or Sonarr folders mapped to them.
+    share_counts = {uid: len(share['sections']) for uid, share in proof['users'].items()
+                    if not share['restricted']} if include_share_counts and proof else {}
     sections = {section_key(k): dict(library_key=section_key(k), name=v['name'],
                 service='Movies' if v['kind']=='movie' else 'TV shows', kind=v['kind'], id=k,
                 managed=any(ids == [k] for ids in matches.values())) for k,v in (catalog or {}).items()}
     return dict(sections=sections, roots=roots, matches=matches, services=services, scope=scope,
-                catalog=catalog, decisions=decisions,
+                catalog=catalog, decisions=decisions, share_counts=share_counts,
                 seerr=connection_settings.configured('seerr', connection_value))
 
 
@@ -5977,13 +5982,19 @@ def jellyfin_admin(connection, verified, owner, general):
         email_delivery_enabled=email_enabled(), csrf_token=get_csrf_token()), status
 
 
+def library_count_label(count):
+    if count is None:
+        return '—'
+    return '1 library' if count == 1 else f'{count} libraries'
+
+
 def jellyfin_editor(profile, directory, owner):
     account = jellyfin_users.view(profile, directory, owner)
     user = dict(profile)
     invite = invite_expiry_label(profile['invite_expires_at'])
-    count = len(account['effective'])
+    count = len(account['effective']) if directory['fresh'] else None
     user.update(is_owner=account['owner'], version=jellyfin_users.revision(directory, account),
-                library_label=('1 library' if count == 1 else f'{count} libraries') if directory['fresh'] else '—',
+                library_label=library_count_label(count),
                 filter_status='disabled' if account['state'] == 'disabled' else profile['status'],
                 follow=account['follow'], allowed=account['allowed'], library_grants=account['selected'],
                 last_seen_label=relative_timestamp(profile['last_seen_at']) if profile['last_seen_at'] else 'Never signed in',
@@ -7228,7 +7239,7 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
                      COALESCE(NULLIF(full_name, ''), NULLIF(display_name, ''), plex_username)
                      COLLATE NOCASE, plex_id
         """, (owner,))]
-        policy = library_policy(db) if section == 'users' else {}
+        policy = library_policy(db, include_share_counts=True) if section == 'users' else {}
         libraries = policy.get('roots', [])
         library_grants = {}
         for row in db.execute("SELECT user_id, library_key FROM user_library_permissions"):
@@ -7247,6 +7258,13 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
         user["last_seen_label"] = relative_timestamp(user["last_seen_at"]) if user["last_seen_at"] else 'Never signed in'
         user["invite_label"] = invite_expiry_label(user["invite_expires_at"])
         user["is_owner"] = str(user["plex_id"]) == owner
+        if user['auth_type'] == 'plex' and not user['email']:
+            count = None
+            if user['is_owner'] and policy['catalog'] is not None:
+                count = len(policy['catalog'])
+            elif user['status'] == 'active' and user['plex_access'] == 'active':
+                count = policy['share_counts'].get(user['plex_id'])
+            user['library_label'] = library_count_label(count)
         if user["is_owner"]:
             user["access_label"], user["access_tone"] = "Active", "on"
         elif user["status"] == "disabled":
@@ -7508,7 +7526,7 @@ def render_admin_list(**context):
             <button type="button" class="admin-card-header" data-user-toggle aria-expanded="false" aria-controls="user-editor-{{ user.plex_id }}" aria-label="Edit {{ user_name }}" aria-describedby="user-address-{{ user.plex_id }} user-status-{{ user.plex_id }}">
             <span class="identity">
                 <span class="user-account"><strong>{{ user_name }}</strong><span class="source source-{{ user.auth_type }}">{{ user.auth_type }}</span>{% if user.account_review %}{% include 'review_badge.html' %}{% endif %}{% if user.expired %}<span class="source review-tag">Invitation expired</span>{% endif %}{% if user.is_owner %}<span class="source source-owner"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m12 3 8 3v6c0 4-5 7-8 9-3-2-8-5-8-9V6l8-3Z" stroke="currentColor" stroke-width="1.7"/><path d="m8 12 3 3 5-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Owner</span>{% endif %}</span>
-                <span id="user-address-{{ user.plex_id }}"><!--email_off-->{{ user.email or (user.library_label if user.auth_type == 'jellyfin' else 'Not provided') }}<!--/email_off--></span>
+                <span id="user-address-{{ user.plex_id }}"><!--email_off-->{{ user.email or user.library_label or '—' }}<!--/email_off--></span>
                 <span id="user-status-{{ user.plex_id }}" class="status {{ user.access_tone }}">{{ user.access_label }}</span>
             </span>
             <span class="visually-hidden" data-edit-label>Edit</span>{% include "admin_chevron.html" %}</button>

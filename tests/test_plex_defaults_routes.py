@@ -101,6 +101,36 @@ class PlexDefaultsRouteTests(TestCase):
             'scope': keep._plex_sync_scope(keep._plex_sync_connection(fresh=True)),
             'started': time.monotonic()}
 
+    def test_user_cards_prefer_email_then_verified_plex_sections_without_network(self):
+        for optional in (True, False):
+            with self.subTest(radarr=optional), patch.dict(keep.os.environ,
+                    RADARR_URL='http://radarr' if optional else '', RADARR_API_KEY='test' if optional else ''):
+                with closing(keep.attribution_db()) as db, db:
+                    db.execute("UPDATE user_profiles SET email='' WHERE plex_id IN ('7', '8')")
+                    keep.plex_user_defaults.reconcile(db, proof=self.proof, scope=keep.plex_defaults_scope(), owner_id='7')
+                before = self.protected()
+                with patch.object(keep.requests.Session, 'request', side_effect=AssertionError):
+                    page = self.client.get('/settings/users')
+                self.assertEqual(page.status_code, 200)
+                for uid, value in (('7', '3 libraries'), ('8', '1 library'), ('9', 'user9@example.test')):
+                    self.assertIn(f'id="user-address-{uid}"><!--email_off-->{value}<!--/email_off-->', page.text)
+                self.assertEqual(self.protected(), before)
+
+    def test_user_cards_distinguish_empty_shares_from_unverified_access(self):
+        with closing(keep.attribution_db()) as db, db:
+            db.execute("UPDATE user_profiles SET email=''")
+            self.proof['users']['8']['sections'] = []
+            self.proof['users']['9']['restricted'] = True
+            keep.plex_user_defaults.reconcile(db, proof=self.proof, scope=self.scope, owner_id='7')
+        page = self.client.get('/settings/users')
+        self.assertIn('id="user-address-8"><!--email_off-->0 libraries', page.text)
+        self.assertIn('id="user-address-9"><!--email_off-->—', page.text)
+        with closing(keep.attribution_db()) as db, db:
+            db.execute('UPDATE plex_user_default_proof SET valid=0')
+        page = self.client.get('/settings/users')
+        for uid in ('7', '8', '9'):
+            self.assertIn(f'id="user-address-{uid}"><!--email_off-->—', page.text)
+
     def test_general_renders_only_two_new_user_default_toggles_without_writes_or_network(self):
         before = self.protected()
         with patch.object(keep.requests, 'get') as network, patch.object(keep, 'sync_plex_user_access') as sync:
