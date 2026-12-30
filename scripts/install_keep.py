@@ -34,7 +34,7 @@ IMAGE_RE = re.compile(
 # This installer is also downloaded standalone. Keep the accepted release
 # grammar in sync with release_channel.py without importing the repository.
 PINNED_VERSION = r"(?:0|[1-9][0-9]{0,8})(?:\.(?:0|[1-9][0-9]{0,8})){2}(?:-(?:beta|rc)\.[1-9][0-9]{0,8})?"
-RELEASE_VERSION = "2.40.3"
+RELEASE_VERSION = "3.0.0-beta.1"
 RELEASE_BASE = f"https://raw.githubusercontent.com/brspoon/keep/{RELEASE_VERSION}/"
 MANAGED_KEYS = ("KEEP_URL", "FLASK_SECRET_KEY", "KEEP_WEBHOOK_SECRET", "KEEP_IMAGE",
                 "KEEP_TRANSPORT_MODE", "KEEP_BIND_ADDRESS", "KEEP_PORT")
@@ -879,7 +879,7 @@ def main(argv=None):
             else:
                 print(f"Open {result['url']}/setup")
                 print(f"Owner setup code (valid for 10 minutes): {result['code']}")
-                print("Complete Plex sign-in and choose your Maintainerr collections in the browser.")
+                print("Choose your media server in the browser to continue setup.")
                 print("If the code expires, rerun this installer to issue another.")
         else:
             install(args.env, args.url, args.image)

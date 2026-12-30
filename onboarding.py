@@ -1,4 +1,4 @@
-"""Local operator bootstrap and short-lived, server-side Plex flow storage.
+"""Local operator bootstrap and short-lived, server-side sign-in flow storage.
 
 Run `python -m onboarding bootstrap` in the application's runtime environment.
 No Flask import is needed and no Plex credentials are printed.
@@ -86,8 +86,13 @@ class Onboarding:
         return code
 
     def valid_code(self, code):
-        with self.db() as db:
-            return bool(db.execute('SELECT 1 FROM bootstrap WHERE digest=? AND expires>?', (digest(code), time.time())).fetchone())
+        return self.valid_digest(digest(code))
+
+    def valid_digest(self, code_digest):
+        with self.db(write=False) as db:
+            return bool(db.execute('SELECT 1 FROM bootstrap WHERE digest=? AND expires>? '
+                                   'AND NOT EXISTS (SELECT 1 FROM installation)',
+                                   (code_digest, time.time())).fetchone())
 
     def claim(self, code_digest, verified_owner):
         if not re.fullmatch(r'[1-9][0-9]*', verified_owner):

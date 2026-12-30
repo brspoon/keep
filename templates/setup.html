@@ -2,21 +2,24 @@
 <html lang="en" data-theme="{{ theme_mode }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="/static/keep-theme.js?v={{ app_version }}"></script>
 {% include 'shared_brand_head.html' %}
-<title>{{ {'login':'Sign in', 'selection':'Choose your Plex server', 'bootstrap':'Establish ownership', 'complete':'Setup verified'}.get(mode, 'Set up Keep') }} · Keep</title>
+<title>{{ {'login':'Sign in', 'selection':'Choose your Plex server', 'bootstrap':'Choose your media server', 'complete':'Setup verified'}.get(mode, 'Set up Keep') }} · Keep</title>
 <link rel="stylesheet" href="/static/keep-ui.css?v={{ app_version }}">
 <script defer src="/static/keep-toast.js?v={{ app_version }}"></script>
 <script defer src="/static/keep-validation.js?v={{ app_version }}"></script>
 <link rel="stylesheet" href="/static/keep-connections.css?v={{ app_version }}">
 <link rel="stylesheet" href="/static/keep-setup.css?v={{ app_version }}">
 <link rel="stylesheet" href="/static/keep-theme.css?v={{ app_version }}">
-</head><body class="admin-ui connections-ui onboarding-ui"><a class="skip-link" href="#main-content">Skip to content</a>
+{% if mode in ("jellyfin", "bootstrap") %}<script defer src="/static/keep-jellyfin.js?v={{ app_version }}"></script>{% endif %}
+</head><body class="admin-ui connections-ui onboarding-ui{% if mode in ("bootstrap", "jellyfin", "jellyfin_verified") %} server-setup{% endif %}"><a class="skip-link" href="#main-content">Skip to content</a>
 <main class="page" id="main-content"><header class="topbar"><div class="brand"><img class="mark" src="/static/keep-icon.svg?v={{ app_version }}" alt="" width="64" height="64"><h1>{{ 'Sign in to Keep' if mode == 'login' else 'Set up Keep' }}</h1></div></header>
-{% if message %}<p class="settings-error" role="alert">{{ message }}</p>{% endif %}
+{% if message %}
+  {% if mode == 'jellyfin' %}<p class="setup-notice" role="status">{{ message }}</p>
+  {% elif mode == 'bootstrap' %}<p class="setup-error" role="alert">{{ message }}</p>
+  {% else %}<p class="settings-error" role="alert">{{ message }}</p>{% endif %}
+{% endif %}
 <section class="panel"><div class="panel-head"><div>
-{% if mode == 'bootstrap' %}
-<h2>Establish ownership</h2><p>Enter the setup code printed by the installer. Codes expire after ten minutes; if yours expires, rerun the installation command to get a new one.</p>
-<p>Next, sign in with the Plex account that owns your media server. This account becomes Keep’s owner.</p>
-<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><label for="bootstrap-code">Setup code</label><input id="bootstrap-code" name="bootstrap_code" type="password" autocomplete="off" required><button type="submit">Continue with Plex</button></form>
+{% if mode in ('bootstrap', 'jellyfin', 'jellyfin_verified') %}
+{% include 'setup_media_server.html' %}
 {% elif mode == 'login' %}
 <h2>Continue with Plex</h2><p>Sign in securely through Plex to access Keep.</p><form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">Sign in with Plex</button></form>
 {% elif mode == 'selection' %}

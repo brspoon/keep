@@ -1,0 +1,90 @@
+{% if mode == 'bootstrap' %}
+<form method="post" action="/setup" class="server-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <fieldset class="server-choice">
+    <legend>Choose your media server</legend>
+    <div class="server-options">
+      <label>
+        <input type="radio" name="provider" value="plex" {% if provider != 'jellyfin' %}checked{% endif %}>
+        <img class="plex-logo" src="/static/service-icons/plex.svg?v={{ app_version }}" width="65" height="30" alt="Plex">
+      </label>
+      <label>
+        <input type="radio" name="provider" value="jellyfin" {% if provider == 'jellyfin' %}checked{% endif %}>
+        <img src="/static/service-icons/jellyfin.svg?v={{ app_version }}" width="30" height="30" alt="">Jellyfin
+      </label>
+    </div>
+  </fieldset>
+  <p class="plex-only">Sign in with the Plex account that owns your server. This account becomes Keep’s owner.</p>
+  <div class="jellyfin-only">
+    <p>Use a Jellyfin administrator account. This preview checks your connection without changing ownership.</p>
+    <label for="jellyfin-url">Jellyfin server address</label>
+    <input id="jellyfin-url" name="jellyfin_url" inputmode="url" autocapitalize="none" spellcheck="false"
+           autocomplete="off" maxlength="2048" value="{{ jellyfin_url }}" placeholder="http://jellyfin:8096" aria-describedby="server-hint">
+    <small id="server-hint">Use the address Keep can reach. Include the port and any base path.</small>
+  </div>
+  <label for="bootstrap-code">Setup code</label>
+  <input id="bootstrap-code" name="bootstrap_code" type="password" autocomplete="off" required aria-describedby="bootstrap-hint">
+  <small id="bootstrap-hint">Use the code printed by the installer. It expires after 10 minutes. Rerun the installer for a new code.</small>
+  <button type="submit"><span class="plex-only">Continue with Plex</span><span class="jellyfin-only">Continue with Jellyfin</span></button>
+</form>
+{% else %}
+<div class="server-identity">
+  <img src="/static/service-icons/jellyfin.svg?v={{ app_version }}" alt="" width="38" height="38">
+  <div><h2>{{ server.name }}</h2><small>{{ jellyfin_url }}</small></div>
+</div>
+{% if mode == 'jellyfin' %}
+{% macro challenge(action) %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="flow" value="{{ key }}">
+  <input type="hidden" name="action" value="{{ action }}">
+{% endmacro %}
+{% if code %}
+<section class="quick-connect" aria-labelledby="quick-title">
+  <h3 id="quick-title">Sign in with Quick Connect</h3>
+  <p>In Jellyfin, open your administrator profile, select <strong>Quick Connect</strong> and enter this code.</p>
+  <div class="quick-code">
+    <input id="quick-code" aria-label="Quick Connect code" value="{{ code }}" readonly
+           tabindex="-1" inputmode="none" autocomplete="off" spellcheck="false">
+    <button id="copy-quick-code" type="button" hidden aria-describedby="quick-code">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <g><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v7a2 2 0 0 0 2 2"/></g>
+        <path class="copy-tick" d="m4 12 5 5L20 6"/>
+      </svg>
+      <span id="quick-copy-status" role="status" aria-live="polite">Copy code</span>
+    </button>
+  </div>
+  <p role="status" id="quick-status">Waiting for approval in Jellyfin…</p>
+  <form action="/setup/jellyfin" method="post" id="quick-form">{{ challenge('check') }}
+    <button type="submit">Check approval</button>
+  </form>
+</section>
+{% endif %}
+<details id="password-choice" {% if not code %}open{% endif %}>
+  <summary>Use your Jellyfin username and password</summary>
+  <form method="post" action="/setup/jellyfin">
+    {{ challenge('password') }}
+    <label for="jellyfin-username">Jellyfin username</label>
+    <input name="username" id="jellyfin-username" autocomplete="username" maxlength="256" required>
+    <label for="jellyfin-password">Jellyfin password</label>
+    <input name="password" id="jellyfin-password" type="password" autocomplete="current-password" maxlength="4096" required>
+    <small>Keep sends these credentials to the server above and never saves your password.{% if jellyfin_url.startswith('http://') %} Only use HTTP on a trusted network.{% endif %}</small>
+    <button type="submit">Sign in with Jellyfin</button>
+  </form>
+</details>
+{% else %}
+<h3 class="verified-title">Administrator verified</h3>
+<p>Verified <strong>{{ result.name }}</strong>{% if result.libraries %} with access to {{ result.libraries|length }} {{ 'library' if result.libraries|length == 1 else 'libraries' }}{% endif %}.</p>
+{% if result.libraries %}
+<ul class="verified-libraries">
+  {% for library in result.libraries %}
+  <li><span>{{ library.name }}</span><small>{{ 'Movies' if library.type == 'movies' else 'TV shows' }}</small></li>
+  {% endfor %}
+</ul>
+{% else %}
+<p>No movie or TV libraries are visible to this account.</p>
+{% endif %}
+<p class="verification-note">The test session has ended. Keep hasn’t saved a connection, assigned an owner or changed your media.</p>
+{% endif %}
+<a class="setup-return" href="/setup">Back to server selection</a>
+{% endif %}

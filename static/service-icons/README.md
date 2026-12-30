@@ -1,5 +1,6 @@
 Service logos sourced from https://github.com/homarr-labs/dashboard-icons (svg/sonarr.svg, svg/radarr.svg, svg/maintainerr.svg; svg/tautulli.svg retrieved 2026-09-23), others retrieved 2026-09-19.
 
+The Jellyfin icon is the unmodified [Dashboard Icons SVG](https://github.com/homarr-labs/dashboard-icons/blob/638a84c865f3cdbab3a4b715c016f0543b1e530e/svg/jellyfin.svg) from the same revision.
 The ntfy icon is the unmodified [Dashboard Icons SVG](https://github.com/homarr-labs/dashboard-icons/blob/638a84c865f3cdbab3a4b715c016f0543b1e530e/svg/ntfy.svg) from the same revision.
 The Telegram icon is the unmodified [Dashboard Icons SVG](https://github.com/homarr-labs/dashboard-icons/blob/638a84c865f3cdbab3a4b715c016f0543b1e530e/svg/telegram.svg) from the same revision.
 The Gotify icon is the unmodified [Dashboard Icons SVG](https://github.com/homarr-labs/dashboard-icons/blob/638a84c865f3cdbab3a4b715c016f0543b1e530e/svg/gotify.svg) from the same revision.
@@ -27,6 +28,7 @@ after its source-link header.
 
 | File | SHA-256 |
 | --- | --- |
+| jellyfin.svg | 7f53cf083dbb3119ec8c5acbd8049c5033227617e461540f70591ac109124306 |
 | ntfy.svg | 5e1155b02e8d819eb9024b1244dd636a773930918d88ac917602275fb9c42991 |
 | telegram.svg | 29edf9cfe2d4c80eb0acd087312eaabba8f7b4c14a4651ccaab51c35b3bb608c |
 | gotify.svg | 96fb5f819f183a582d64dc78258050edacf4656ad4bdbb92c7b6b325f197df93 |

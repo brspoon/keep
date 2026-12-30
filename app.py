@@ -36,7 +36,8 @@ import plex_user_defaults
 import plex_defaults_email
 MASKED_CONNECTION_FIELDS = tuple(name for name in SECRETS if name != 'PUSHOVER_APP_TOKEN') + ("PLEX_MACHINE_IDENTIFIER",)
 from contextvars import ContextVar
-from service_discovery import discover_collections, test_plex
+from service_discovery import (JellyfinClient, JellyfinVerificationError, QuickConnectUnavailable,
+                               discover_collections, test_plex)
 import smtplib
 import os
 os.umask(0o077)
@@ -1653,7 +1654,7 @@ def require_keep_auth():
         "/api/webhooks/maintainerr",
     }
 
-    if request.path == "/setup" and not owner_id():
+    if request.path in ("/setup", "/setup/jellyfin") and not owner_id():
         return None
     if (request.path in public_paths or request.path.startswith("/auth/local/setup/")
             or request.path.startswith("/static/")):
@@ -5745,6 +5746,90 @@ def setup_missing_configuration():
     return missing
 
 
+def setup_start(message='', provider='plex', url=''):
+    return render_template('setup.html', mode='bootstrap', message=message,
+                           provider=provider, jellyfin_url=url, csrf_token=get_csrf_token())
+
+
+def start_jellyfin_setup(code):
+    url = request.form.get('jellyfin_url', '').strip()
+    binding = session.setdefault('jellyfin_binding', secrets.token_urlsafe(32))
+    try:
+        client = JellyfinClient(url, APP_VERSION)
+        server = client.identify()
+    except JellyfinVerificationError as error:
+        return setup_start(str(error), 'jellyfin'), 400
+
+    data = dict(url=client.url, device=client.device, server=server, bootstrap=bootstrap_digest(code))
+    message = ''
+    try:
+        data.update(client.initiate())
+    except JellyfinVerificationError:
+        message = 'Quick Connect is unavailable. Sign in with your Jellyfin username and password.'
+    key = onboarding.put_flow(binding, 'jellyfin-setup', data)
+    return jellyfin_challenge(key, data, message)
+
+
+def jellyfin_challenge(key, data, message=''):
+    return render_template('setup.html', mode='jellyfin', csrf_token=get_csrf_token(),
+                           key=key, server=data['server'], jellyfin_url=data['url'],
+                           code=data.get('code'), message=message)
+
+
+@app.post('/setup/jellyfin')
+def verify_jellyfin_setup():
+    error = require_form_csrf()
+    if error:
+        return error
+    if owner_id():
+        return redirect('/login')
+    action = request.form.get('action')
+    if action not in ('poll', 'check', 'password'):
+        return 'Invalid setup action.', 400
+    polling = action == 'poll'
+    limited = persistent_rate_limit('jellyfin-poll' if polling else 'jellyfin-verify', 30 if polling else 6, 60)
+    if limited:
+        return limited
+
+    key = request.form.get('flow', '')
+    binding = session.get('jellyfin_binding', '')
+    flow = onboarding.take_flow(key, binding, consume=False)
+    if not flow or flow[0] != 'jellyfin-setup' or not onboarding.valid_digest(flow[1]['bootstrap']):
+        return setup_start('This setup session expired. Enter a current setup code.', 'jellyfin'), 400
+    data = flow[1]
+    client = JellyfinClient(data['url'], APP_VERSION, data['device'])
+    try:
+        if action in ('poll', 'check'):
+            if not data.get('secret'):
+                raise QuickConnectUnavailable()
+            approved = client.approved(data['secret'])
+            if polling:
+                return ('', 200 if approved else 204)
+            if not approved:
+                return jellyfin_challenge(key, data, 'Approval is still pending. Check the code in Jellyfin and try again.')
+            credentials = {'secret': data['secret']}
+        else:
+            credentials = {name: request.form.get(name, '') for name in ('username', 'password')}
+        # Only the first submission may exchange this challenge. Ignore posted server details.
+        if not onboarding.take_flow(key, binding) or not onboarding.valid_digest(data['bootstrap']):
+            return setup_start('This setup session ended. Start again.', 'jellyfin'), 400
+        result = client.verify_admin(data['server']['id'], **credentials)
+    except JellyfinVerificationError as exc:
+        if polling:
+            return '', 409
+        if isinstance(exc, QuickConnectUnavailable) and onboarding.valid_digest(data['bootstrap']):
+            # Let the operator use a password without repeating the installer code.
+            data.pop('code', None)
+            data.pop('secret', None)
+            retry = onboarding.put_flow(binding, 'jellyfin-setup', data)
+            return jellyfin_challenge(retry, data, str(exc)), 400
+        return setup_start(str(exc), 'jellyfin', data['url']), 400
+    if not onboarding.valid_digest(data['bootstrap']):
+        return setup_start('This setup session ended. Start again.', 'jellyfin'), 400
+    return render_template('setup.html', mode='jellyfin_verified', server=data['server'],
+                           result=result, jellyfin_url=data['url'])
+
+
 @app.route('/setup', methods=['GET', 'POST'])
 def setup():
     if owner_id():
@@ -5783,20 +5868,22 @@ def setup():
                                plex_configured=all(connection_value(name) for name in PLEX_FIELDS),
                                plex_url=connection_value('PLEX_SERVER_URL'),
                                maintainerr_url=connection_value('MAINTAINERR_URL'))
-    message = ''
-    if request.method == 'POST':
-        error = require_form_csrf()
-        if error:
-            return error
-        limited = persistent_rate_limit('bootstrap', 5, 60)
-        if limited:
-            return limited
-        code = request.form.get('bootstrap_code', '')
-        if not onboarding.valid_code(code):
-            message = 'That setup code is invalid or expired. Generate a new code locally.'
-        else:
-            return begin_plex_flow('bootstrap', {'bootstrap': bootstrap_digest(code)})
-    return render_template('setup.html', mode='bootstrap', message=message, csrf_token=get_csrf_token())
+    if request.method == 'GET':
+        session.pop('jellyfin_binding', None)
+        return setup_start()
+    error = require_form_csrf() or persistent_rate_limit('bootstrap', 5, 60)
+    if error:
+        return error
+    provider = request.form.get('provider', 'plex')
+    if provider not in ('plex', 'jellyfin'):
+        return setup_start('Choose Plex or Jellyfin.'), 400
+    code = request.form.get('bootstrap_code', '')
+    if not onboarding.valid_code(code):
+        return setup_start('That setup code is invalid or expired. Generate a new code locally.', provider)
+    if provider == 'jellyfin':
+        return start_jellyfin_setup(code)
+    session.pop('jellyfin_binding', None)
+    return begin_plex_flow('bootstrap', {'bootstrap': bootstrap_digest(code)})
 
 
 @app.post('/settings/connections/plex/connect')

@@ -39,3 +39,82 @@
 @media(max-width:420px) {
   .setup-status > div { grid-template-columns:minmax(0,1fr); gap:5px; }
 }
+
+/* One provider per installation. The selected radio also controls the no-script form. */
+.server-setup .page { max-width: 650px; }
+.server-setup .panel-head { min-width: 0; }
+.server-setup form.server-form { margin-top: 0; }
+.server-setup fieldset.server-choice { border: 0; padding: 0; }
+.server-choice legend { padding: 0; font-size: var(--text-section); font-weight: 650; }
+.server-options { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; margin-top: 18px; }
+.server-options label {
+  display: flex; align-items: center; justify-content: center; position: relative;
+  min-height: 84px; gap: 7px; padding: 12px 8px; border-radius: var(--radius-control);
+  border: 1px solid var(--border); background: var(--surface-2); cursor: pointer; font-size: 19px;
+}
+.server-options label:hover { border-color: var(--border-hover); }
+.server-options label:has(:checked) { background: var(--accent-soft); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.server-options input[type=radio] {
+  position: absolute; top: 9px; right: 9px; margin: 0; width: 16px; height: 16px;
+  min-height: 0; padding: 0; accent-color: var(--control-accent);
+}
+.server-options label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; }
+html[data-appearance="light"] .server-options .plex-logo { background: #191a1e; padding: 5px 8px; width: 80px; height: 40px; border-radius: 8px; }
+.server-form:has([value=plex]:checked) .jellyfin-only,
+.server-form:has([value=jellyfin]:checked) .plex-only { display: none; }
+.server-setup .panel p { color: var(--muted); font-size: 15px; margin: 16px 0; overflow-wrap: anywhere; }
+.server-setup .panel strong { color: var(--text); }
+.server-setup label[for] { display: block; margin: 20px 0 8px; font-size: var(--text-label); }
+.server-setup small { display: block; line-height: 1.5; font-size: 13px; margin-top: 6px; }
+.server-setup form > button { width: 100%; margin-top: 24px; font-size: 16px; }
+.server-identity { display: flex; align-items: center; gap: 14px; padding-bottom: 20px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.server-identity img { flex: none; }
+.server-identity small { margin: 3px 0 0; }
+.server-setup h3 { font-size: 19px; margin-top: 24px; }
+.quick-code {
+  display: grid; justify-items: center; position: relative; border: 1px solid transparent; border-radius: 12px;
+  background: var(--accent-soft); color: var(--accent-ink); padding: 15px 8px 44px;
+}
+.server-setup .quick-code #quick-code {
+  display: block; width: 100%; min-width: 0; min-height: 0; padding: 0; border: 0; background: transparent;
+  color: inherit; font: 650 clamp(28px, 7vw, 44px)/1.2 ui-monospace, monospace;
+  text-align: center; letter-spacing: .19em; text-indent: .19em; user-select: all; -webkit-user-select: all;
+}
+.server-setup .quick-code #copy-quick-code {
+  position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0 8px 16px;
+  align-items: flex-end; justify-content: center; gap: 6px; line-height: 17px;
+  color: inherit; background: transparent; transform: none; font-size: 14px;
+}
+#copy-quick-code:not([hidden]) { display: inline-flex; }
+.quick-code:has(button:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; }
+.quick-code button:focus-visible { outline: none; }
+.quick-code:has(button:hover) { border-color: currentColor; }
+.server-setup .quick-code[data-copy="manual"] #copy-quick-code { top: auto; height: 44px; }
+.quick-code[data-copy="manual"] svg, .quick-code:not([data-copy="done"]) .copy-tick,
+.quick-code[data-copy="done"] svg g { display: none; }
+.quick-code[data-copy="done"] { border-color: var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .quick-code { transition: border-color var(--motion-fast) ease; }
+  .quick-code[data-copy="done"] .copy-tick { animation: quick-check 220ms ease-out; }
+  @keyframes quick-check { from { stroke-dasharray: 24; stroke-dashoffset: 24; } to { stroke-dasharray: 24; stroke-dashoffset: 0; } }
+}
+.server-setup #quick-status { font-size: 14px; margin: 12px 0; text-align: center; }
+.server-setup #quick-form, .server-setup #quick-form button { margin: 0; }
+.server-setup details { margin-top: 16px; }
+.server-setup summary, .server-setup .setup-return { font-size: 14px; font-weight: 600; cursor: pointer; padding: 14px 0; }
+.server-setup .setup-return { display: inline-block; color: var(--muted); margin: 8px 0 -10px; text-underline-offset: 3px; }
+.server-setup .setup-return:hover { color: var(--text); }
+.server-setup .verified-title { color: var(--positive); }
+.verified-libraries { margin: 16px 0; padding: 0; list-style: none; }
+.verified-libraries li { display: flex; justify-content: space-between; align-items: baseline; min-height: 44px; padding: 12px 0; gap: 16px; border-top: 1px solid var(--border); margin: 0; font-size: 15px; }
+.verified-libraries small { margin: 0; flex: none; }
+.server-setup .panel .verification-note { color: var(--accent-ink); background: var(--accent-soft); font-size: 14px; border-radius: 10px; padding: 14px 16px; }
+@media(max-width: 480px) {
+  .server-options label { padding-top: 22px; gap: 4px; font-size: 16px; }
+  .server-options { gap: 8px; }
+  .server-options img:not(.plex-logo) { width: 24px; height: 24px; }
+  .server-options input[type=radio] { top: 6px; right: 6px; }
+}
+.server-setup .setup-notice, .server-setup .setup-error { padding: 14px 16px; font-size: 14px; border-radius: var(--radius-control); }
+.server-setup .setup-notice { color: var(--accent-ink); background: var(--accent-soft); }
+.server-setup .setup-error { color: var(--negative); background: var(--negative-surface); }

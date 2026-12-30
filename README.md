@@ -68,18 +68,23 @@ Keep starts on your local network. You do not need Git, a domain, or a reverse p
 
 ## Install
 
+> **Development preview.** The 3.0.0-beta.1 installer and image are unpublished.
+> Fresh setup can verify a Jellyfin administrator and list movie and TV libraries.
+> The check signs out without saving an owner. Full setup still requires Plex
+> and Maintainerr. For an existing installation, use the [current stable release](https://github.com/brspoon/keep/releases/latest).
+
 After installing the prerequisites, run one command for your system on the computer where Keep will live. Then finish setup in your browser.
 
 **Linux / macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.40.3/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/brspoon/keep/3.0.0-beta.1/install.sh | sh
 ```
 
 **Windows — PowerShell**
 
 ```powershell
-irm https://raw.githubusercontent.com/brspoon/keep/2.40.3/install.ps1 | iex
+irm https://raw.githubusercontent.com/brspoon/keep/3.0.0-beta.1/install.ps1 | iex
 ```
 
 The installer downloads the release files into a `keep` folder in your home directory, creates private configuration and secrets, pulls the prebuilt image, and starts the web app and background worker. Once both services are healthy, it prints a local setup address and a temporary owner setup code.
