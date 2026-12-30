@@ -21,16 +21,16 @@ def match(number, native):
         'vulnerability': {'id': finding, 'namespace': 'nvd:cpe',
                           'severity': 'High' if number in (154739, 154740) else 'Medium',
                           'fix': {'state': '', 'versions': []}},
-        'artifact': {'name': 'sqlite-libs', 'type': 'apk', 'version': '3.55.0-r0',
+        'artifact': {'name': 'sqlite-libs', 'type': 'apk', 'version': '3.55.0-r1',
                      'metadataType': 'ApkMetadata', 'metadata': {'Arch': native},
                      'locations': [{'path': location, 'accessPath': location,
                                     'annotations': {'evidence': 'primary'}}],
-                     'purl': 'pkg:apk/alpine/sqlite-libs@3.55.0-r0?arch=' + native +
+                     'purl': 'pkg:apk/alpine/sqlite-libs@3.55.0-r1?arch=' + native +
                              '&distro=alpine-3.24&upstream=sqlite'},
         'matchDetails': [{'type': 'cpe-match', 'matcher': 'apk-matcher',
                           'searchedBy': {'namespace': 'nvd:cpe',
                               'cpes': ['cpe:2.3:a:sqlite:sqlite:3.55.0:*:*:*:*:*:*:*'],
-                              'package': {'name': 'sqlite', 'version': '3.55.0-r0'}},
+                              'package': {'name': 'sqlite', 'version': '3.55.0-r1'}},
                           'found': {'vulnerabilityID': finding, 'versionConstraint': '<= 3.55.0 (unknown)',
                                     'cpes': ['cpe:2.3:a:sqlite:sqlite:*:*:*:*:*:*:*:*']}}],
     }
@@ -101,13 +101,15 @@ class SQLiteReviewTests(unittest.TestCase):
             self.assertEqual(len(assess(matches, day='2027-01-13')['accepted_fixed']), 5)
             self.assertEqual(len(assess(matches, day='2027-01-14')['blocked']), 5)
             self.assertEqual(len(assess(matches * 2)['blocked']), 5)
+            old_package = json.loads(json.dumps(matches).replace('3.55.0-r1', '3.55.0-r0'))
+            self.assertEqual(len(assess(old_package)['blocked']), 5)
             for field in ('library', 'manifest'):
                 changed = copy.deepcopy(proof)
                 changed[field]['sha256' if field == 'library' else 'qualified'] = False
                 self.assertEqual(len(assess(matches, changed)['blocked']), 5)
             changed = copy.deepcopy(matches)
             changed[0]['vulnerability']['fix']['state'] = 'fixed'
-            changed[1]['artifact']['version'] = '3.55.0-r1'
+            changed[1]['artifact']['version'] = '3.55.0-r0'
             changed[2]['matchDetails'][0]['matcher'] = 'other'
             changed[3]['artifact']['metadata']['Arch'] = 'other'
             changed[4]['vulnerability']['severity'] = 'High'

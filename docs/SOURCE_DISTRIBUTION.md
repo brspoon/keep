@@ -458,8 +458,9 @@ sources remain separate. The upstream synthetic distrusted-SPKI test fixture is
 retained in Keep's matching source under the Python license; its public test
 credentials are excluded from the runtime image.
 
-The signed Alpine SQLite 3.55.0-r0 input has its own complete aports context,
-checksum-matching amalgamation and preferred-source ZIP, full license notice,
+The signed Alpine SQLite 3.55.0-r1 input has its own complete aports context,
+both vendor patches checked against the recipe, checksum-matching amalgamation
+and preferred-source ZIP, full license notice,
 native APK metadata and RSA proof. Keep's hardened library and toolchain retain
 their separate source/build records. Vendor-signature coverage must not be
 attributed to the custom library. Original DHI SQLite source-image bindings and

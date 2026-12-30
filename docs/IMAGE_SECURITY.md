@@ -57,11 +57,16 @@ auto-vacuum, text conversion, JSON, FTS3/4, R-Tree, Geopoly and Session.
 The manifest records the runtime edits only. It omits upstream test
 programs, new public APIs and unrelated feature work.
 
-Grype still sees the installed `sqlite-libs` 3.55.0-r0 package record.
+The signed [Alpine 3.55.0-r1 packages](https://github.com/alpinelinux/aports/commit/e36b4644865da1757126fdcbaed294cf9bc1b747)
+include patches for CVE-2026-154739 and CVE-2026-154740. Keep builds its
+replacement library from the original upstream archive, so both fixes
+and the follow-up still belong in the patch manifest. Both vendor patches
+are retained with the matching Alpine recipe.
+
+Grype checks the installed `sqlite-libs` 3.55.0-r1 package record.
 The [review](image-exceptions.json) covers CVE-2026-152923 and
 CVE-2026-154739 through CVE-2026-154742. It expires at the end of
-January 13, 2027 UTC. It requires the exact per-platform matches from
-[validation 377](https://github.com/brspoon/keep/actions/runs/52146857847),
+January 13, 2027 UTC. It requires exact per-platform r1 matches,
 the corresponding commits, image identity and qualified replacement
 library. Native checks verify the loaded library and exercise FTS5 prefix
 and phrase searches, vocabulary counts across rollback, ranking after
@@ -75,7 +80,9 @@ the upstream revision, compare changes against the manifest and check
 prerequisites, follow-ups and fixes without advisory IDs. Distinguish
 ordinary app and recovery paths from features that are only compiled in.
 Report outstanding fixes and their applicability before requesting a build.
-Recheck SQLite releases and signed Alpine packages.
+Check the live Alpine stable and edge security databases, aports recipe
+and both signed packages before a native build. An index can lag the
+published packages. Reassess any change in fix metadata or package identity.
 Remove the patches once the chosen source includes all fixes, then
 requalify both architectures and retire the reviews as the scans clear.
 
@@ -114,7 +121,7 @@ Keep runs as UID 10001 on a digest-pinned Docker Hardened Python base. The
 runtime uses Docker's signed Python `3.14.11-r0`, OpenSSL `3.5.10-r2` and CA
 bundle `20261020-r0`, along with Alpine musl `1.2.6-r5` and zlib `1.4-r0`.
 The Expat and SQLite builds use signed Alpine inputs `2.11.0-r0` and
-`3.55.0-r0`. The build verifies packages offline and removes installation tools.
+`3.55.0-r1`. The build verifies packages offline and removes installation tools.
 
 Python 3.14.11 already rejects embedded null bytes in `getaddrinfo`
 (`CVE-2026-116566`). Keep rebuilds the compiled `_socket` extension from
@@ -1092,7 +1099,7 @@ is included in this candidate.
 
 ## Signed SQLite package candidate
 
-The candidate installs the exact Alpine `sqlite-libs 3.55.0-r0` package before
+The candidate installs the exact Alpine `sqlite-libs 3.55.0-r1` package before
 applying Keep's existing hardened SQLite 3.55.0 build. APK metadata comes from
 that signed installation. The vendor APK signature covers its input library;
 it does not cover Keep's rebuilt output. Both native builds check the signed

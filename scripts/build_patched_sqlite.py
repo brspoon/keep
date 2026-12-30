@@ -51,8 +51,8 @@ SOURCE_SHA512 = '442141e24bd3b0eac045c876faaefede5033b2e8517aaf3bc66e57cf0b391c3
 PREFERRED_SOURCE_URL = 'https://www.sqlite.org/2026/sqlite-src-3550000.zip'
 PREFERRED_SOURCE_SHA256 = '253298b330bb5c78035db3334610b7aad3f03f92f6079a667ab22d58e3c91a8f'
 PREFERRED_SOURCE_SHA512 = 'baa5202363cce1f38c90f9671487191c173e95e3dd0bcf2dacb5238cf1bc031d1846d9ad6a80f368dddbd06bf61ee7f409e284cd63fdc368d402a27145f50bf9'
-RECIPE_URL = 'https://raw.githubusercontent.com/alpinelinux/aports/2a17a7ad24d892cd4af0fd9f061d4b558cd49a45/main/sqlite/APKBUILD'
-RECIPE_SHA256 = '3f65408eda3d485cdd0f673aecda1a04634791cbc09e9e39206a125dcd73f391'
+RECIPE_URL = 'https://raw.githubusercontent.com/alpinelinux/aports/e36b4644865da1757126fdcbaed294cf9bc1b747/main/sqlite/APKBUILD'
+RECIPE_SHA256 = 'a72576c6c094c18d21e585cb4349087610c4aa6f4dcae3a8cb2213b8beaf3cd1'
 PATCH_SHA256 = 'c87a3dd3d16df7c2bef013cd4d55cb8785848648b6240586288887381acf7eab'
 PATCHED_SHA256 = '1c7925ef08398bd0989be87abcd0cf32fb94f4cd29f2602eca4ae4017d4d161d'
 AMALGAMATION_SHA256 = 'd16663a4682aed21b2e595c68d94758b94c1efba655636093cf18f12b4c1df5a'
@@ -149,11 +149,11 @@ def immutable_spec():
         'preferred_source': {'url': PREFERRED_SOURCE_URL, 'sha256': PREFERRED_SOURCE_SHA256,
             'sha512': PREFERRED_SOURCE_SHA512},
         'vendor_recipe': {'url': RECIPE_URL, 'sha256': RECIPE_SHA256},
-        'vendor_package': {'origin': 'sqlite', 'name': 'sqlite-libs', 'version': '3.55.0-r0',
-            'build_commit': '2a17a7ad24d892cd4af0fd9f061d4b558cd49a45',
+        'vendor_package': {'origin': 'sqlite', 'name': 'sqlite-libs', 'version': '3.55.0-r1',
+            'build_commit': 'e36b4644865da1757126fdcbaed294cf9bc1b747',
             'library': VENDOR_LIBRARY, 'alias': '/usr/lib/' + ALIAS,
-            'apk_sha256': {'amd64': 'fe362008f747976163fef057d47ae5560836abb8c4baa742f7447b3053f496d3',
-                'arm64': '47956ca05a5c48405bfc65f12f7354ccc13e2eebc0410c350cc92ffc10fd1ba1'}},
+            'apk_sha256': {'amd64': 'f779ff6e3ce601a0a774c91500027fa02040f48ce9e2cc38de9f5881fa8d1548',
+                'arm64': '3b100e4254783125436b4490837215af43132ed20ee6b0f218c18a93f6e4a3b0'}},
         'patch_manifest': {'path': PATCH_PATH, 'sha256': PATCH_SHA256},
         'patched_files': {'sqlite3.c': PATCHED_SHA256}, 'build_script': BUILD_SCRIPT,
         'fortify_headers': fortify.reviewed_spec(),
@@ -219,7 +219,7 @@ def _manifest(spec, arch, library_hash, compiler_hash, vendor_hash, *, qualified
     return {'schema': 'keep-sqlite-patched-security-v1', 'architecture': arch,
         'qualified': qualified, 'purpose': 'reviewed-build' if qualified else 'preparation-only',
         'identity': BUILD_IDENTITY, 'upstream_version': UPSTREAM_VERSION, 'source_id': SOURCE_ID,
-        'vendor_package_version': '3.55.0-r0', 'vendor_apk_signature_applies_to_replacement': False,
+        'vendor_package_version': '3.55.0-r1', 'vendor_apk_signature_applies_to_replacement': False,
         'build_lock_sha256': digest(json_bytes(spec)), 'build_script_sha256': spec['build_script_sha256'],
         'build_image': BUILD_IMAGE, 'source_sha256': SOURCE_SHA256,
         'preferred_source_sha256': PREFERRED_SOURCE_SHA256, 'patch_manifest_sha256': PATCH_SHA256,
@@ -456,7 +456,7 @@ def runtime_features(library):
 def verify_vendor_source_map(root):
     mapping = json.loads(regular_bytes(Path(root) / 'docs/os-package-sources.json', 'SQLite original vendor source map'))
     rows = [row for row in mapping.get('origins', []) if row.get('origin') == 'sqlite']
-    require(len(rows) == 1 and rows[0].get('version') == '3.55.0-r0', 'SQLite original vendor origin/version differs')
+    require(len(rows) == 1 and rows[0].get('version') == '3.55.0-r1', 'SQLite original vendor origin/version differs')
     packages = rows[0].get('packages', [])
     expected = immutable_spec()['vendor_package']
     require(len(packages) == 1 and packages[0].get('name') == expected['name']

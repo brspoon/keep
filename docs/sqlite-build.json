@@ -50,7 +50,7 @@
     ]
   },
   "build_script": "scripts/build_patched_sqlite.py",
-  "build_script_sha256": "5f5273672f2f58d4cc86e9bd71a5c5ef158ce970e8197426961ac35b72e46813",
+  "build_script_sha256": "c5eab3d325d4ffa06c78515587af1c58a5f21cb25fa2c1d465c5f3d4dd85945b",
   "build_tools": {
     "installation": "build-only-offline-apk",
     "packages": {
@@ -535,8 +535,8 @@
     "arm64": "5299c1595a9014a91ca0e81cfa0ee11fcb5900b016bd3539aafd8c337ba3c970"
   },
   "expected_vendor_library_sha256": {
-    "amd64": "877575858425df7d113db08c2b77f1c953904e7d4b7d91e2b4c7fde453050d3c",
-    "arm64": "4a82aafa072bbab560af8320b255ec479c80153b56d245f480c3485b684b8062"
+    "amd64": "b66eb82365757123cbb723cd5d9d929b856a7552a3e630347fd58b862a15dde7",
+    "arm64": "a8d034fce8fe21463102e5ae77684dee34df5c7f68e6792b8d42457a8c6eda3b"
   },
   "fortify_headers": {
     "build_commit": "363be18be4b1f33af5a058990ba9b297e8fb547b",
@@ -713,17 +713,17 @@
   "vendor_package": {
     "alias": "/usr/lib/libsqlite3.so.0",
     "apk_sha256": {
-      "amd64": "fe362008f747976163fef057d47ae5560836abb8c4baa742f7447b3053f496d3",
-      "arm64": "47956ca05a5c48405bfc65f12f7354ccc13e2eebc0410c350cc92ffc10fd1ba1"
+      "amd64": "f779ff6e3ce601a0a774c91500027fa02040f48ce9e2cc38de9f5881fa8d1548",
+      "arm64": "3b100e4254783125436b4490837215af43132ed20ee6b0f218c18a93f6e4a3b0"
     },
-    "build_commit": "2a17a7ad24d892cd4af0fd9f061d4b558cd49a45",
+    "build_commit": "e36b4644865da1757126fdcbaed294cf9bc1b747",
     "library": "/usr/lib/libsqlite3.so.3.55.0",
     "name": "sqlite-libs",
     "origin": "sqlite",
-    "version": "3.55.0-r0"
+    "version": "3.55.0-r1"
   },
   "vendor_recipe": {
-    "sha256": "3f65408eda3d485cdd0f673aecda1a04634791cbc09e9e39206a125dcd73f391",
-    "url": "https://raw.githubusercontent.com/alpinelinux/aports/2a17a7ad24d892cd4af0fd9f061d4b558cd49a45/main/sqlite/APKBUILD"
+    "sha256": "a72576c6c094c18d21e585cb4349087610c4aa6f4dcae3a8cb2213b8beaf3cd1",
+    "url": "https://raw.githubusercontent.com/alpinelinux/aports/e36b4644865da1757126fdcbaed294cf9bc1b747/main/sqlite/APKBUILD"
   }
 }

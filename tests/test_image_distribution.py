@@ -215,13 +215,13 @@ class ImageDistributionTests(unittest.TestCase):
             b'P:sqlite-libs\nV:3.53.4-r0\no:sqlite\nF:usr/bin\nR:sqlite3\n\n'
             b'P:renamed-tools\nV:1-r0\no:other\np:cmd:sqlite3=1\n\n')
         result = self.inspect([archive([('lib/apk/db/installed', metadata)]),
-                               archive([('lib/apk/db/installed', b'P:sqlite-libs\nV:3.55.0-r0\no:sqlite\n\n')])])
+                               archive([('lib/apk/db/installed', b'P:sqlite-libs\nV:3.55.0-r1\no:sqlite\n\n')])])
         self.assertFalse(result['success'])
         self.assertEqual({row['rule'] for row in result['sqlite_cli']['findings']},
                          {'sqlite-cli-package', 'sqlite-cli-package-payload'})
         self.assertTrue(all(row['layer'] == 0 for row in result['sqlite_cli']['findings']))
         self.assertEqual(len(result['sqlite_cli']['apk_metadata']), 2)
-        result = self.inspect([archive([('.PKGINFO', b'pkgname = sqlite\npkgver = 3.55.0-r0\norigin = sqlite\n')])])
+        result = self.inspect([archive([('.PKGINFO', b'pkgname = sqlite\npkgver = 3.55.0-r1\norigin = sqlite\n')])])
         self.assertFalse(result['success'])
 
     def test_sqlite_metadata_is_bounded_and_unsafe_payloads_are_rejected(self):
@@ -232,7 +232,7 @@ class ImageDistributionTests(unittest.TestCase):
             with self.subTest(body=repr(body)), self.assertRaises(ValueError):
                 self.inspect([archive([('lib/apk/db/installed', body)])])
         with self.assertRaisesRegex(ValueError, 'Ambiguous'):
-            self.inspect([archive([('lib/apk/db/installed', b'P:sqlite\nP:sqlite-libs\nV:3.55.0-r0\n')])])
+            self.inspect([archive([('lib/apk/db/installed', b'P:sqlite\nP:sqlite-libs\nV:3.55.0-r1\n')])])
         with self.assertRaisesRegex(ValueError, 'Ambiguous'):
             self.inspect([archive([('.PKGINFO', b'pkgname = sqlite\npkgname = sqlite-libs\n')])])
 
@@ -353,7 +353,7 @@ class SQLiteRuntimeComponentTests(unittest.TestCase):
             (root / 'usr/bin').mkdir(parents=True)
             (root / 'usr/bin/sqlite3').write_bytes(b'CLI')
             (root / 'usr/bin/renamed').symlink_to('/missing/sqlite3')
-            result = review.sqlite_cli_runtime_inventory(root, b'P:sqlite\nV:3.55.0-r0\no:sqlite\n\n')
+            result = review.sqlite_cli_runtime_inventory(root, b'P:sqlite\nV:3.55.0-r1\no:sqlite\n\n')
             self.assertFalse(result['success'])
             self.assertEqual({row['rule'] for row in result['findings']},
                              {'sqlite-cli-package', 'sqlite-cli-name', 'sqlite-cli-alias'})
