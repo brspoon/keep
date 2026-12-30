@@ -146,13 +146,46 @@ class DirectoryTests(unittest.TestCase):
         self.assertEqual(self.owner.post('/settings/general', data=data).status_code, 400)
         self.assertEqual(keep.temporary_keep_days(), 45)
 
+    def access(self, guest):
+        with guest:
+            self.assertEqual(guest.get('/').status_code, 200)
+            return keep.g.jellyfin_account
+
+    def test_owner_and_member_use_keep_browse_routes_without_crossing_providers(self):
+        member, _ = self.auth()
+        with patch.object(keep, 'browse_lists', side_effect=AssertionError):
+            for client in (self.owner, member):
+                for path in ('/settings/users', '/settings/general', '/', '/kept'):
+                    if client == member and path.startswith('/settings'):
+                        continue
+                    response = client.get(path)
+                    self.assertEqual(response.status_code, 200)
+                    self.assertIn('id="leaving-total"', response.text)
+                    self.assertIn('id="kept-total"', response.text)
+                    self.assertEqual('>Admin</a>' in response.text, client == self.owner)
+                    for text in ('Connected services', 'Your Keep account', 'Manage users', 'What happens after you watch'):
+                        self.assertNotIn(text, response.text)
+                    if path in ('/', '/kept'):
+                        self.assertIn(f'class="view-tab active" href="{path}"', response.text)
+                        self.assertIn('class="library-ui"', response.text)
+                self.assertEqual(client.get('/setup').location, '/')
+        self.assertEqual(keep.app.test_client().get('/kept').location, '/login')
+
+    def test_leaving_details_name_the_selected_media_server(self):
+        with keep.app.test_request_context('/'):
+            for jellyfin, server in ((False, 'Plex'), (True, 'Jellyfin')):
+                keep.g.jellyfin_setup = jellyfin
+                markup = keep.render_template('title_details_status.html', details={},
+                                              title_status=dict(state='leaving', days=4))
+                self.assertIn(f'from {server}.', markup)
+
     def test_guest_and_second_admin_never_get_owner_permissions(self):
         for quick in (True, False):
             self.member['Policy']['IsAdministrator'] = quick
             guest, response = self.auth(quick)
             self.assertEqual(response.location, '/')
             home = guest.get('/')
-            self.assertIn('Movies', home.text)
+            self.assertEqual(self.access(guest)['effective'], [MOVIES])
             for private in ('Shows', 'Morgan', 'Manage users', 'Maintainerr', setup.TOKEN, setup.SECRET):
                 self.assertNotIn(private, home.text)
             self.assertEqual(self.t.store.jellyfin_connection(), self.saved)
@@ -165,9 +198,7 @@ class DirectoryTests(unittest.TestCase):
         guest, _ = self.auth()
         self.member['Policy']['EnabledFolders'] = [SHOWS]
         self.worker()
-        home = guest.get('/')
-        self.assertIn('Shows', home.text)
-        self.assertNotIn('Movies', home.text)
+        self.assertEqual(self.access(guest)['effective'], [SHOWS])
         self.people.pop()
         self.worker()
         self.assertEqual(self.profile()['session_version'], 1)
@@ -180,17 +211,16 @@ class DirectoryTests(unittest.TestCase):
     def test_member_sees_edits_immediately_and_failed_owner_check_pauses_access(self):
         self.member['Policy'].update(EnableAllFolders=True)
         guest, _ = self.auth()
-        self.assertIn('Shows', guest.get('/').text)
+        self.assertIn(SHOWS, self.access(guest)['effective'])
         form = self.form('save', library_key=MOVIES, can_keep_indefinitely='1')
         self.assertEqual(self.submit(form).status_code, 302)
-        page = guest.get('/')
-        self.assertIn('Movies', page.text)
-        self.assertIn('indefinitely', page.text)
-        self.assertNotIn('Shows', page.text)
+        account = self.access(guest)
+        self.assertEqual(account['effective'], [MOVIES])
+        self.assertTrue(account['indefinite'])
         self.t.me['Policy']['IsAdministrator'] = False
         self.assertEqual(self.owner.get('/').status_code, 403)
         self.assertFalse(self.read()['fresh'])
-        self.assertNotIn('Movies', guest.get('/').text)
+        self.assertNotIn(MOVIES, self.access(guest)['effective'])
 
     def test_restricted_malformed_and_conflicting_accounts_fail_closed(self):
         for change in (dict(MaxParentalRating=0), dict(BlockedTags=['grown-up']), dict(AllowedTags=['Kids']),
@@ -207,12 +237,12 @@ class DirectoryTests(unittest.TestCase):
         self.member['Policy'].update(EnableAllFolders=True, BlockedMediaFolders=[MOVIES])
         guest, response = self.auth()
         self.assertEqual(response.location, '/')
-        self.assertNotIn('Movies', guest.get('/').text)
-        self.assertIn('Shows', guest.get('/').text)
+        self.assertNotIn(MOVIES, self.access(guest)['effective'])
+        self.assertIn(SHOWS, self.access(guest)['effective'])
         self.member['Policy'].update(EnableAllFolders=False, EnabledFolders=[])
         self.worker()
-        self.assertNotIn('Movies', guest.get('/').text)
-        self.assertIn('Shows', guest.get('/').text)
+        self.assertNotIn(MOVIES, self.access(guest)['effective'])
+        self.assertIn(SHOWS, self.access(guest)['effective'])
         self.t.me['Policy'].update(BlockedMediaFolders=[SHOWS])
         self.worker()
         self.assertEqual(list(self.read()['libraries']), [MOVIES])
@@ -221,18 +251,18 @@ class DirectoryTests(unittest.TestCase):
     def test_directory_outage_staleness_and_identity_mismatch(self):
         guest, _ = self.auth()
         self.sql('UPDATE jellyfin_directory SET verified=?, attempted=?', time.time()-901, time.time()-901)
-        self.assertNotIn('Movies', guest.get('/').text)
+        self.assertNotIn(MOVIES, self.access(guest)['effective'])
         for response in (requests.Timeout(), [self.member], self.people + [self.member],
                          [self.t.me, dict(self.member, ServerId='8'*32)], [dict(self.t.me, Policy=None)], {}):
             self.t.responses['/Users'] = response
             self.worker()
             self.assertFalse(self.read()['fresh'])
-            self.assertNotIn('Movies', guest.get('/').text)
+            self.assertNotIn(MOVIES, self.access(guest)['effective'])
             self.assertEqual(self.owner.get('/settings/users').status_code, 503)
             self.assertEqual(self.profile()['plex_username'], 'Avery')
         self.t.responses['/Users'] = self.people
         self.worker()
-        self.assertIn('Movies', guest.get('/').text)
+        self.assertIn(MOVIES, self.access(guest)['effective'])
         self.t.server['Id'] = '9' * 32
         self.worker()
         self.assertEqual(self.t.paths[-1], '/System/Info/Public')
@@ -272,7 +302,7 @@ class DirectoryTests(unittest.TestCase):
         self.assertEqual(self.profile()['can_keep_indefinitely'], 1)
         self.t.me['Policy']['EnableAllFolders'] = True
         guest, _ = self.auth()
-        self.assertNotIn('Shows', guest.get('/').text)
+        self.assertNotIn(SHOWS, self.access(guest)['effective'])
         form = self.form('save', follow='1')
         self.member['Policy'].update(EnableAllFolders=False, EnabledFolders=[SHOWS])
         self.assertEqual(self.submit(form).status_code, 400)
@@ -294,8 +324,8 @@ class DirectoryTests(unittest.TestCase):
         password = 'fictional test password'
         self.assertEqual(guest.post(path, data=dict(csrf_token=csrf, password=password, confirm_password=password)).status_code, 200)
         self.assertEqual(guest.get(path).status_code, 400)
-        self.assertIn('Shows', guest.get('/').text)
-        self.assertNotIn('Movies', guest.get('/').text)
+        self.assertIn(SHOWS, self.access(guest)['effective'])
+        self.assertNotIn(MOVIES, self.access(guest)['effective'])
         guest.get('/logout')
         login = dict(csrf_token=self.t.field(guest.get('/login'), 'csrf_token'), email=form['email'])
         self.assertEqual(guest.post('/auth/local', data=dict(login, password='bad')).status_code, 401)

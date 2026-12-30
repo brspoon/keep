@@ -134,6 +134,9 @@ def release_context():
     if getattr(g, 'jellyfin_setup', False):
         context.update(theme_mode=getattr(g, 'keep_theme_mode', 'system'), jellyfin=True,
                        owner=bool(session.get('jellyfin_owner')), plex_user=getattr(g, 'header_user', None))
+        if context['plex_user']:
+            context.update(capabilities={'delete_media': False, 'keep_indefinitely': False},
+                           csrf_token=get_csrf_token(), keep_duration_days=temporary_keep_days())
         return context
     # Detail fragments have no navigation, admin badges or Preferences menu.
     if request.endpoint == 'get_title_details':
@@ -2864,8 +2867,13 @@ def home():
     total_items = sum(map(len, leaving.values()))
     total_kept = sum(map(len, kept.values()))
 
+    return render_browse(collections, total_items, total_kept)
+
+
+def render_browse(collections, total_items, total_kept, *, unavailable=''):
     return render_template(browse_template(), collections=collections, total_items=total_items,
-                           total_kept=total_kept, is_kept_view=is_kept_view)
+                           total_kept=total_kept, is_kept_view=request.path == '/kept',
+                           browse_unavailable=unavailable)
 
 
 @lru_cache(maxsize=1)
@@ -3575,6 +3583,10 @@ def browse_template():
         {% endwith %}
         {% set empty_title = 'Nothing kept just yet' if is_kept_view else 'The coast is clear' %}
         {% set empty_description = 'Found a favorite in Leaving? Give it a Keep and it will have a home here.' if is_kept_view else 'No movies or shows are leaving right now. Enjoy what’s on the shelves.' %}
+        {% if browse_unavailable %}
+          {% set empty_title = 'Kept' if is_kept_view else 'Leaving' %}
+          {% set empty_description = browse_unavailable %}
+        {% endif %}
         {% set empty_hidden = collections|length > 0 %}
         {% include 'shared_browse_empty.html' %}
 
@@ -3746,7 +3758,7 @@ def browse_template():
         <button type="button" class="keep-duration-cancel">Cancel</button>
     </dialog>
 
-    {% include 'shared_whats_new.html' %}
+    {% if not jellyfin %}{% include 'shared_whats_new.html' %}{% endif %}
 
     <button id="back-to-top" class="back-to-top" type="button" aria-label="Back to top" title="Back to top" disabled>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 11 6-6 6 6M12 5v14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -5832,16 +5844,18 @@ def jellyfin_request(owner):
     if endpoint in ('login', 'logout', 'jellyfin_login', 'verify_jellyfin_setup',
                     'local_login', 'forgot_local_password', 'local_setup'):
         return None
-    home = endpoint in ('home', 'setup') and request.method == 'GET' and request.path in ('/', '/setup')
+    home = endpoint in ('home', 'kept', 'setup') and request.method in ('GET', 'HEAD')
     edits = ('create_local_user', 'save_user_settings', 'update_user_access')
     admin = endpoint in ('settings_page', 'settings_users', 'sync_jellyfin_users', 'settings_general') or endpoint in edits
     if not home and not admin:
         return 'This feature is unavailable during Jellyfin setup.', 403
+    if endpoint == 'setup':
+        return redirect('/')
     connection = onboarding.jellyfin_connection()
     if session.get('jellyfin_owner') != owner:
         if admin:
             return 'Only the Keep owner can manage users.', 403
-        return jellyfin_member_page(owner, connection['server']['id'])
+        return jellyfin_member_browse(owner, connection['server']['id'])
     if request.method == 'POST':
         denied = require_form_csrf()
         if denied:
@@ -5862,11 +5876,11 @@ def jellyfin_request(owner):
             jellyfin_users.pause(db, connection, started)
         session.clear()
         return jellyfin_login_page(str(exc)), 403
-    if home:
-        return jellyfin_overview(verified)
-    if endpoint == 'settings_page':
-        return redirect('/settings/users')
     g.header_user = dict(username=verified['admin']['name'], thumb='')
+    if home:
+        return jellyfin_browse(jellyfin_collection_error(verified))
+    if endpoint == 'settings_page':
+        return redirect('/settings/general')
     if endpoint in edits:
         return jellyfin_admin(connection, verified['admin'], owner, general=False)
     g.directory_connection = connection
@@ -5874,7 +5888,7 @@ def jellyfin_request(owner):
     return None
 
 
-def jellyfin_member_page(owner, server):
+def jellyfin_member_browse(owner, server):
     member = session.get('jellyfin_member')
     login = member or session.get('plex_user') or {}
     with closing(attribution_db()) as db:
@@ -5891,8 +5905,18 @@ def jellyfin_member_page(owner, server):
         return jellyfin_login_page('Your access has changed. Check with the Keep owner.'), 403
     g.keep_theme_mode = profile['theme_mode']
     g.header_user = dict(username=account['name'], thumb='')
-    return render_template('general.html', member=account,
-                           libraries=directory['libraries'], fresh=directory['fresh'])
+    g.jellyfin_account = account
+    if not directory['fresh']:
+        return jellyfin_browse('Keep couldn’t verify library access. Try again after the next sync.')
+    if not account['effective']:
+        return jellyfin_browse('No libraries are shared with you. Ask the Keep owner to check your access.')
+    return jellyfin_browse()
+
+
+def jellyfin_browse(message=''):
+    # Reuse Keep's views. Until title-level access is wired up, don't show a
+    # misleading all-clear, infer counts, or run Plex migrations for Jellyfin.
+    return render_browse([], '', '', unavailable=message or 'Jellyfin titles aren’t available in this build yet.')
 
 
 def jellyfin_admin(connection, verified, owner, general):
@@ -6042,7 +6066,7 @@ def edit_jellyfin_users(db, owner, directory, general):
     raise ValueError('Choose a valid action.')
 
 
-def jellyfin_overview(connection):
+def jellyfin_collection_error(connection):
     message = ''
     selected = get_collections()
     try:
@@ -6052,9 +6076,7 @@ def jellyfin_overview(connection):
             message = 'A selected collection has changed or is unavailable. Check Maintainerr.'
     except PairingError as exc:
         message = str(exc)
-    return render_template('setup.html', mode='overview', provider='jellyfin', server=connection['server'],
-                           account=connection['admin']['name'], collections=selected, message=message,
-                           maintainerr_url=connection_value('MAINTAINERR_URL'))
+    return message
 
 
 def start_jellyfin_setup(code):

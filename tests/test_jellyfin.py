@@ -335,7 +335,7 @@ class PairingTests(JellyfinFixture):
         self.assertEqual(self.client.post('/settings/connections/plex/connect').status_code, 403)
         self.assertEqual(self.client.get('/api/media').status_code, 403)
         self.assertEqual(self.client.get('/health').status_code, 200)
-        self.assertIn('Connected services', self.client.get('/').text)
+        self.assertIn('id="leaving-total"', self.client.get('/').text)
         self.client.get('/logout')
         self.assertEqual(self.client.get('/').location, '/login')
         login = self.client.get('/login')
@@ -346,7 +346,7 @@ class PairingTests(JellyfinFixture):
         self.assertNotIn('Change server', challenge.text)
         self.key = self.field(challenge, 'flow')
         self.assertEqual(self.finish('password', csrf_token=csrf).location, '/')
-        self.assertIn('Connected services', self.client.get('/').text)
+        self.assertIn('id="leaving-total"', self.client.get('/').text)
         self.api['/api/media-server/type']['type'] = 'plex'
         self.assertIn('instance connected to Jellyfin', self.client.get('/').text)
         self.api['/api/media-server/type']['type'] = 'jellyfin'

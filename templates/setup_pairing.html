@@ -1,6 +1,6 @@
 {% set jellyfin = provider == 'jellyfin' %}
 {% set service = 'Jellyfin' if jellyfin else 'Plex' %}
-{% set done = mode in ('complete', 'overview') %}
+{% set done = mode == 'complete' %}
 {% macro fields() %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="flow" value="{{ key }}">
@@ -12,7 +12,7 @@
 {% if done %}
   <div class="connection-title">
     <svg class="verified-mark" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="21" fill="var(--positive-surface)"/><path d="m13 22 6 6 12-13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    <div><h2>{{ 'Connected services' if mode == 'overview' else 'Setup verified' }}</h2>
+    <div><h2>Setup verified</h2>
     <small>{{ account or (plex_user.username if plex_user else 'Administrator') }} · Keep owner</small></div>
   </div>
   <div class="service-receipt">{{ logo() }}<div><strong>{{ server.name if server else 'Plex Media Server' }}</strong><small>{{ service }} connected</small></div></div>
@@ -20,13 +20,7 @@
   <h3>{{ collections|length }} {{ 'collection' if collections|length == 1 else 'collections' }} selected</h3>
   <ul class="verified-libraries">{% for title in collections.values() %}<li>{{ title }}</li>{% endfor %}</ul>
   {% if email %}<small>SMTP verified. No email was sent.</small>{% endif %}
-  {% if mode == 'overview' %}
-    <a class="setup-link primary" href="/settings/users">Manage users</a>
-    <p class="verification-note">Browsing and Keep actions are still in development.</p>
-    <a class="setup-link" href="/logout">Sign out</a>
-  {% else %}
-    <a class="setup-link primary" href="/">Open Keep</a>
-  {% endif %}
+  <a class="setup-link primary" href="/">Open Keep</a>
 {% else %}
   <div class="server-identity connected">
     {{ logo() }}

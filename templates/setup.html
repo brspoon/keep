@@ -26,7 +26,7 @@
 <link rel="stylesheet" href="/static/keep-theme.css?v={{ app_version }}">
 {% if mode in ("jellyfin", "bootstrap", "collections") %}<script defer src="/static/keep-jellyfin.js?v={{ app_version }}"></script>{% endif %}
 </head><body class="admin-ui connections-ui onboarding-ui server-setup"><a class="skip-link" href="#main-content">Skip to content</a>
-<main class="page" id="main-content"><header class="topbar"><div class="brand"><img class="mark" src="/static/keep-icon.svg?v={{ app_version }}" alt="" width="64" height="64"><h1>{{ 'Sign in to Keep' if mode in ('login', 'jellyfin_login') or returning else 'Keep' if mode == 'overview' else 'Set up Keep' }}</h1></div></header>
+<main class="page" id="main-content"><header class="topbar"><div class="brand"><img class="mark" src="/static/keep-icon.svg?v={{ app_version }}" alt="" width="64" height="64"><h1>{{ 'Sign in to Keep' if mode in ('login', 'jellyfin_login') or returning else 'Set up Keep' }}</h1></div></header>
 {% if message %}
   {% if mode == 'jellyfin' %}<p class="setup-notice" role="status">{{ message }}</p>
   {% else %}<p class="setup-error" role="alert">{{ message }}</p>{% endif %}
@@ -87,7 +87,7 @@
     <p>{{ 'Sign in securely through Plex to access Keep.' if plex else 'Use Quick Connect or your Jellyfin password to sign in to Keep.' }}</p>
     <form method="post"{% if not plex %} action="/login/jellyfin"{% endif %}><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">Sign in with {{ 'Plex' if plex else 'Jellyfin' }}</button></form>
   {% endif %}
-{% elif mode in ('pair','collections','complete','overview') %}
+{% elif mode in ('pair','collections','complete') %}
   {% include 'setup_pairing.html' %}
 {% else %}
   {% include 'setup_checklist.html' %}

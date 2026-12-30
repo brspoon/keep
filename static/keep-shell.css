@@ -160,8 +160,7 @@ body.preferences-ui { display:block; padding:0; }
 .admin-ui .activity-when, .admin-ui .activity-actor { color:var(--muted); font-size:13px; }
 @media(max-width:700px) {
   .admin-ui .panel { padding:18px; }
-  .admin-toolbar { flex-direction:column-reverse; gap:12px; }
-  .admin-toolbar .creation-panel, .admin-toolbar .creation-panel[open], .admin-toolbar .admin-list-search { width:100%; }
+  .admin-toolbar .creation-panel, .admin-toolbar .creation-panel[open] { width:100%; }
   .admin-ui .activity-row { display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; }
   .admin-ui .activity-row > :last-child { grid-column:1/-1; grid-row:1; }
 }
@@ -506,7 +505,6 @@ dialog.season-dialog .season-footer {
 .admin-ui .user-editor .save-button[data-review] { width:auto; }
 .admin-ui .local-draft .user-save-row { padding-top:16px; border-top:1px solid var(--border); }
 .admin-ui .user-filter .keep-select-trigger { min-height:var(--control-height); }
-@media(max-width:760px) { .admin-ui .user-filter { flex:auto; width:100%; } }
 
 
 .admin-ui .permissions.plex-match {

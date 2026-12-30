@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script src="/static/keep-theme.js?v={{ app_version }}"></script>
 <meta name="theme-color" content="#f5a623"><meta name="referrer" content="same-origin">
-<title>{{ 'Library visibility · Keep' if member else 'General · Keep Admin' }}</title>
+<title>General · Keep Admin</title>
 {% include 'shared_brand_head.html' %}
 <link rel="stylesheet" href="/static/keep-ui.css?v={{ app_version }}">
 <link rel="stylesheet" href="/static/keep-general.css?v={{ app_version }}">
@@ -16,19 +16,6 @@
 <a class="skip-link" href="#main-content">Skip to content</a>
 {% include 'shared_header.html' %}
 <main class="page" id="main-content" tabindex="-1">
-{% if member %}
-<div class="page-heading"><h2>{{ member.name }}</h2><p class="subtitle">Your Keep account</p></div>
-<div class="settings-panels">
-<section class="general-panel"><h2>Library visibility</h2>
-{% if not fresh %}<p class="review-note" role="status">Keep couldn’t verify library access. Try again after the next sync.</p>
-{% elif member.effective %}
-<ul>{% for key in member.effective %}<li>{{ libraries[key].name }}</li>{% endfor %}</ul>
-{% if member.indefinite %}<p>You can keep titles indefinitely.</p>{% endif %}
-{% if member.remove %}<p>You can manage anyone’s Keeps.</p>{% endif %}
-<p class="general-help">Browsing and Keep actions are still in development.</p>
-{% else %}<p>No libraries are shared with you. Ask the Keep owner to check your access.</p>{% endif %}
-</section></div>
-{% else %}
 <div class="page-heading"><h2>General</h2><p class="subtitle">Set the duration of temporary Keeps and defaults for new {{ 'Jellyfin' if jellyfin else 'Plex' }} users.</p></div>
 {% include 'shared_admin_tabs.html' %}
 {% if error %}<p class="general-feedback is-error" id="general-error" role="alert">{{ error }}</p>
@@ -87,7 +74,6 @@
 {% else %}{% include 'plex_defaults_general.html' %}{% endif %}
 
 </div>
-{% endif %}
 </main>
 {% if not jellyfin %}{% include 'shared_whats_new.html' %}{% endif %}
 </body></html>

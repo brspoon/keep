@@ -38,9 +38,15 @@
   .admin-ui .page-heading h2 { font-size:24px; }
   .admin-ui .admin-nav { gap:18px; margin-bottom:18px; }
   .admin-ui .admin-nav a { padding:9px 2px; font-size:13px; }
+}
+@media(max-width:900px) {
+  .admin-toolbar { flex-direction:column-reverse; gap:12px; }
+  .admin-toolbar .admin-list-search { width:100%; }
+  .admin-toolbar .admin-list-search .keep-search-control { max-width:none; }
+  .admin-ui .user-filter { flex:auto; width:100%; }
   .admin-toolbar-controls { width:100%; }
   .admin-toolbar-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-  .admin-ui .admin-toolbar-actions :is(.admin-sync-button,.admin-add-button) { width:100%; padding:10px 6px; font-size:14px; }
+  .admin-ui .admin-toolbar-actions :is(.admin-sync-button,.admin-add-button) { width:100%; padding:4px 6px; font-size:14px; white-space:normal; }
   .admin-toolbar-feedback { justify-content:flex-start; max-width:none; }
 }
 @media(prefers-reduced-motion:reduce) { .admin-ui .admin-nav a { transition:none; } }

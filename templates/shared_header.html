@@ -6,7 +6,7 @@
     <img src="/static/keep-icon.svg?v={{ app_version }}" alt="" width="64" height="64">
     <span><span class="app-name">Keep</span><span class="app-tagline">Keep what you love.</span></span>
   </a>
-  {% if not jellyfin %}{% include 'shared_browse_tabs.html' %}{% endif %}
+  {% include 'shared_browse_tabs.html' %}
   <div class="user-menu" id="account-menu">
     <button type="button" class="account-toggle" aria-label="Account menu{% if owner and review_sections %}, Admin needs review{% endif %}" aria-expanded="false" aria-controls="account-links"{% if owner and review_sections %} data-owner-review{% endif %}>
       <span class="user-avatar{% if not plex_user.thumb %} fallback{% endif %}">{% if plex_user.thumb %}<img src="{{ plex_user.thumb }}" alt="">{% else %}{{ plex_user.username[:1]|upper }}{% endif %}</span>
