@@ -27,7 +27,7 @@ class InstallRuntimePackageTests(unittest.TestCase):
         self.root = Path(directory) / 'packages'
         self.helpers, cohort = {}, []
         definitions = (
-            ('musl', ('musl',), '1.2.6-r3', 'MUSL_SECURITY.json'),
+            ('musl', ('musl',), '1.2.6-r5', 'MUSL_SECURITY.json'),
             ('certificates', ('ca-certificates-bundle',), '20261020-r0', 'CA_CERTIFICATES_SECURITY.json'),
             ('expat', ('expat', 'libexpat'), '2.11.0-r0', 'EXPAT_SECURITY.json'),
             ('zlib', ('zlib',), '1.4-r0', 'ZLIB_SECURITY.json'),
@@ -303,7 +303,7 @@ class InstallRuntimePackageTests(unittest.TestCase):
 
     def test_build_musl_requires_matching_development_package_and_fresh_verification(self):
         self.prepared()
-        development = self.root / 'musl/build/musl-dev-1.2.6-r3.apk'
+        development = self.root / 'musl/build/musl-dev-1.2.6-r5.apk'
         with patch.object(installer, 'arch', return_value='amd64'), \
                 patch.object(installer.musl, 'build_installation_inputs', return_value=[development]) as inputs, \
                 patch.object(installer.subprocess, 'run') as run:
@@ -312,7 +312,7 @@ class InstallRuntimePackageTests(unittest.TestCase):
         self.assertEqual(run.call_args_list, [
             call(['/sbin/apk', 'add', '--no-network', '--repositories-file', '/dev/null',
                   '--keys-dir', str(self.root / 'keys'), '--no-cache', '--upgrade',
-                  str(self.root / 'musl/musl-1.2.6-r3.apk'), str(development)], check=True),
+                  str(self.root / 'musl/musl-1.2.6-r5.apk'), str(development)], check=True),
             call(['/usr/bin/python3.14', '-B', str(Path(installer.__file__).with_name('alpine_musl_sources.py')),
                   '--architecture', 'amd64', '--manifest', str(self.root / 'musl/MUSL_SECURITY.json'),
                   '--verify-build', '--prepared-root', str(self.root / 'musl')], check=True),
@@ -325,7 +325,7 @@ class InstallRuntimePackageTests(unittest.TestCase):
                 patch.object(installer.subprocess, 'run') as run, self.assertRaisesRegex(ValueError, 'bad headers'):
             installer.install_build_musl(self.root)
         run.assert_not_called()
-        (self.root / 'musl/musl-1.2.6-r3.apk').write_bytes(b'changed loader')
+        (self.root / 'musl/musl-1.2.6-r5.apk').write_bytes(b'changed loader')
         with patch.object(installer, 'arch', return_value='amd64'), \
                 patch.object(installer.musl, 'build_installation_inputs') as inputs, \
                 patch.object(installer.subprocess, 'run') as run, self.assertRaises(ValueError):

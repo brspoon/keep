@@ -118,6 +118,8 @@ class AlpineMuslSourceTests(unittest.TestCase):
         for name in context_pins:
             body = self.patch_body if name == 'CVE-2026-107891.patch' else (
                 'ordinary complete pinned build context ' + name + '\n').encode()
+            if 'upstream_commit' in context_pins[name]:
+                body = ('>From ' + context_pins[name]['upstream_commit'] + ' test\n').encode() + body
             self.context_bodies[name] = body
             context_pins[name] = {**context_pins[name], 'sha256': hashlib.sha256(body).hexdigest(),
                                   'sha512': hashlib.sha512(body).hexdigest()}
@@ -136,10 +138,10 @@ class AlpineMuslSourceTests(unittest.TestCase):
         names = list(sources.CONTEXT_FILES)
         sums = [sources.SOURCE_SHA512 + '  musl-1.2.6.tar.gz']
         sums.extend(sources.CONTEXT_FILES[name]['sha512'] + '  ' + name for name in names)
-        return ('pkgname=musl\npkgver=1.2.6\npkgrel=3\nlicense="MIT"\n'
+        return ('pkgname=musl\npkgver=1.2.6\npkgrel=5\nlicense="MIT"\n'
                 'source="https://musl.libc.org/releases/musl-$pkgver.tar.gz\n\t'
                 + '\n\t'.join(names) + '\n\t"\n'
-                '# secfixes:\n#   1.2.6-r3:\n#     - CVE-2026-107891\n'
+                '# secfixes:\n#   1.2.6-r5:\n#     - OVE-20261229-0001\n#   1.2.6-r3:\n#     - CVE-2026-107891\n'
                 'sha512sums="\n' + '\n'.join(sums) + '\n"\n'
                 'build() { ./configure --prefix=/usr; make; }\ncheck() { make check; }\n').encode()
 
@@ -645,10 +647,11 @@ class AlpineMuslSourceTests(unittest.TestCase):
                 fetch.assert_not_called()
 
     def test_recipe_identity_source_patch_checksums_and_security_marker_are_exact(self):
-        for original, replacement in ((b'pkgrel=3', b'pkgrel=2'),
+        for original, replacement in ((b'pkgrel=5', b'pkgrel=2'),
                                       (b'license="MIT"', b'license="unknown"'),
                                       (sources.SOURCE_SHA512.encode(), b'0' * 128),
                                       (sources.PATCH_SHA512.encode(), b'0' * 128),
+                                      (b'#     - OVE-20261229-0001', b'#     - other'),
                                       (b'CVE-2026-107891', b'CVE-2026-other')):
             changed = self.recipe.replace(original, replacement)
             with self.subTest(original=original), self.assertRaises(ValueError):
@@ -694,6 +697,16 @@ class AlpineMuslSourceTests(unittest.TestCase):
                 self.package_spec = sources.reviewed_spec()
                 with tempfile.TemporaryDirectory() as root, self.assertRaisesRegex(ValueError, 'upstream.*identity|upstream.*commit'):
                     self.collect(root)
+
+    def test_r5_requires_the_interface_and_regex_followup_commits(self):
+        for name, commit in (
+                ('OVE-20261229-0001.patch', '6e87820d545c37b79797c41c988feeb9295715f1'),
+                ('CVE-2026-107891-2.patch', 'be9f02c865e902e41cf86d3e72451b33ef247ee3')):
+            entry = sources.CONTEXT_FILES[name]
+            self.assertEqual(entry['upstream_commit'], commit)
+            with self.subTest(name=name), patch.dict(entry, upstream_commit='0' * 40), \
+                    self.assertRaisesRegex(ValueError, 'upstream fix identity'):
+                sources.context_files(self.recipes)
 
     def rebind_source(self, body):
         self.bodies[sources.SOURCE_URL] = body

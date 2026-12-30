@@ -92,24 +92,23 @@ def regression_report(policy, arch):
 
 
 class ScoutExceptionPolicyTests(unittest.TestCase):
-    def test_current_joint_review_preserves_the_previously_reviewed_scopes(self):
+    def test_musl_upgrade_retires_only_the_old_scout_exception(self):
         policy = json.loads((ROOT / 'docs/image-exceptions.json').read_text())
         python_findings = ('CVE-2025-15367', 'CVE-2026-103995', 'CVE-2026-116566', 'CVE-2026-147483')
         self.assertEqual(set(policy['exceptions']), set(python_findings) | {'CVE-2026-107784'})
         self.assertNotIn('CVE-2026-124249', policy['grype_backport_reviews'])
         self.assertEqual(policy['grype_component_reviews'], {})
-        self.assertEqual(set(policy['scout_exceptions']), {FINDING_ID})
+        self.assertEqual(policy['scout_exceptions'], {})
         self.assertEqual(policy['scout_component_reviews'], {})
         rules = [*policy['exceptions'].values(), *policy['grype_component_reviews'].values(),
                  *policy['grype_backport_reviews'].values(), *policy['scout_exceptions'].values(),
                  *policy['scout_component_reviews'].values()]
         sqlite = [rule for rule in rules if rule.get('component') == 'sqlite']
         original = [rule for rule in rules if rule not in sqlite]
-        self.assertEqual(len(original), 10)
+        self.assertEqual(len(original), 9)
         self.assertEqual(len(sqlite), 5)
         self.assertEqual({rule['review']['reviewed_on'] for rule in original}, {'2026-12-21'})
         self.assertEqual({rule['review']['reviewed_on'] for rule in sqlite}, {'2026-12-27'})
-        self.assertEqual(policy['scout_exceptions'][FINDING_ID]['severity'], 'HIGH')
         self.assertTrue(all(rule['review']['deadline'] == '2027-01-06' for rule in rules))
         matches = [{'vulnerability': {'id': finding, 'severity': {'CVE-2025-15367': 'Medium', 'CVE-2026-103995': 'Low', 'CVE-2026-116566': 'Medium', 'CVE-2026-147483': 'Medium'}[finding]},
                     'artifact': {'name': 'python-3.14', 'type': 'apk', 'version': '3.14.11-r0'}}
@@ -122,10 +121,10 @@ class ScoutExceptionPolicyTests(unittest.TestCase):
                 result = self.assess(copy.deepcopy(original), arch=arch, day=day,
                                      policy=policy, matches=matches)
                 with self.subTest(arch=arch, day=day):
-                    self.assertEqual(len(result['blocked']) + len(result['scout_blocked']),
-                                     5 if expired else 0)
+                    self.assertEqual(len(result['blocked']), 4 if expired else 0)
+                    self.assertEqual(len(result['scout_blocked']), 1)
                     self.assertEqual(len(result['accepted_fixed']), 0 if expired else 4)
-                    self.assertEqual(len(result['scout_accepted_false_positive']), 0 if expired else 1)
+                    self.assertFalse(result['scout_accepted_false_positive'])
                     self.assertEqual(original, scout_report(arch))
             clean = self.assess({'runs': [{'results': []}]}, arch=arch,
                                 day=datetime.date(2026, 11, 12), policy=policy, matches=[])

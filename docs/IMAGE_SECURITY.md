@@ -1,5 +1,18 @@
 # Image security
 
+## Alpine 3.24 musl update
+
+The runtime and build headers use the signed `1.2.6-r5` packages for amd64
+and arm64. The [Alpine recipe](https://github.com/alpinelinux/aports/blob/440576dfec0247bbf8648a7403ee55780f5d821d/main/musl/APKBUILD)
+includes the fix for `OVE-20261229-0001` and both patches for
+`CVE-2026-107891`. The [stable security database](https://secdb.alpinelinux.org/v3.24/main.json)
+records `1.2.6-r5` for the new advisory. The [edge database](https://secdb.alpinelinux.org/edge/main.json)
+records `1.2.6-r9` for that branch.
+
+The previous Scout exception covered only the earlier regex finding on r3.
+It has been removed. Any Scout finding blocks publication, including one
+with a different package threshold. Keep the complete reports for review.
+
 ## Keep 2.37.0
 
 Keep applies five upstream FTS5 changes to the official SQLite 3.55.0
@@ -55,7 +68,7 @@ Earlier reviews below describe the packages and decisions at the time.
 
 Keep runs as UID 10001 on a digest-pinned Docker Hardened Python base. The
 runtime uses Docker's signed Python `3.14.11-r0`, OpenSSL `3.5.10-r2` and CA
-bundle `20261020-r0`, along with Alpine musl `1.2.6-r3` and zlib `1.4-r0`.
+bundle `20261020-r0`, along with Alpine musl `1.2.6-r5` and zlib `1.4-r0`.
 The Expat and SQLite builds use signed Alpine inputs `2.11.0-r0` and
 `3.55.0-r0`. The build verifies packages offline and removes installation tools.
 

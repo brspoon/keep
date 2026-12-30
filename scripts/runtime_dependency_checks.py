@@ -63,7 +63,7 @@ PYTHON_TLS_PROBES = {'wrap_bio_requires_hostname': True,
                      'sni_context_switch_handshake': True,
                      'tls_memory_bio_handshake': True,
                      'distrusted_spki_rejection': True}
-MUSL_PACKAGE_VERSION = '1.2.6-r3'
+MUSL_PACKAGE_VERSION = '1.2.6-r5'
 MUSL_PROBES = dict.fromkeys((
     'regex_compile_match', 'regex_no_match', 'regex_invalid_rejected',
     'regex_length_limit', 'sqlite_transaction', 'thread_local_storage',
@@ -650,7 +650,7 @@ def exercise_musl_compatibility():
 
 def exercise_musl_regex():
     """Call the proven fixed default libc with benign expressions only."""
-    # Exact signed musl-dev 1.2.6-r3 regex.h SHA256:
+    # Exact signed musl-dev 1.2.6-r5 regex.h SHA256:
     # 4acf94cf0e0f14b2eb50accac93fee886fcc4f821a9b7bb5347a5d035a027ad3.
     # bits/alltypes.h defines regoff_t as _Addr, signed long on both LP64 arches.
     class Regex(ctypes.Structure):
