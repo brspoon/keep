@@ -16,7 +16,7 @@
   </fieldset>
   <p class="plex-only">Sign in with the Plex account that owns your server. This account becomes Keep’s owner.</p>
   <div class="jellyfin-only">
-    <p>Use a Jellyfin administrator account. This preview checks your connection without changing ownership.</p>
+    <p>Use a Jellyfin administrator account. This account becomes Keep’s owner when you finish setup.</p>
     <label for="jellyfin-url">Jellyfin server address</label>
     <input id="jellyfin-url" name="jellyfin_url" inputmode="url" autocapitalize="none" spellcheck="false"
            autocomplete="off" maxlength="2048" value="{{ jellyfin_url }}" placeholder="http://jellyfin:8096" aria-describedby="server-hint">
@@ -32,15 +32,14 @@
   <img src="/static/service-icons/jellyfin.svg?v={{ app_version }}" alt="" width="38" height="38">
   <h2>{{ server.name }}</h2>
   <small>{{ jellyfin_url }}</small>
-  <a class="setup-return" href="/setup">
+  {% if not returning %}<a class="setup-return" href="/setup">
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M3 7h17l-4-4M21 17H4l4 4"/>
     </svg>
     Change server
-  </a>
+  </a>{% endif %}
 </div>
-{% if mode == 'jellyfin' %}
 {% macro challenge(action) %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="flow" value="{{ key }}">
@@ -98,18 +97,4 @@
     <button type="submit">Sign in with Jellyfin</button>
   </form>
 </div>
-{% else %}
-<h3 class="verified-title">Administrator verified</h3>
-<p>Verified <strong>{{ result.name }}</strong>{% if result.libraries %} with access to {{ result.libraries|length }} {{ 'library' if result.libraries|length == 1 else 'libraries' }}{% endif %}.</p>
-{% if result.libraries %}
-<ul class="verified-libraries">
-  {% for library in result.libraries %}
-  <li><span>{{ library.name }}</span><small>{{ 'Movies' if library.type == 'movies' else 'TV shows' }}</small></li>
-  {% endfor %}
-</ul>
-{% else %}
-<p>No movie or TV libraries are visible to this account.</p>
-{% endif %}
-<p class="verification-note">The test session has ended. Keep hasn’t saved a connection, assigned an owner or changed your media.</p>
-{% endif %}
 {% endif %}

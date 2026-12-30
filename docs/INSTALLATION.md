@@ -1,9 +1,9 @@
 # Installation and configuration
 
 > **Development preview.** The 3.0.0-beta.1 installer and image are unpublished.
-> Fresh setup can verify a Jellyfin administrator and list movie and TV libraries.
-> The check signs out without saving an owner. Full setup still requires Plex
-> and Maintainerr. For an existing installation, use the [current stable release](https://github.com/brspoon/keep/releases/latest).
+> Pair Plex or Jellyfin with Maintainerr on a fresh installation. Jellyfin
+> supports owner setup, sign-in and a read-only connection summary. Browsing
+> and Keep actions still require Plex. For an existing installation, use the [current stable release](https://github.com/brspoon/keep/releases/latest).
 
 ## Requirements
 
@@ -16,7 +16,7 @@ you complete ownership and service configuration in your browser.
 | Python 3.9 or newer | [Linux](https://docs.python.org/3/using/unix.html), [macOS](https://www.python.org/downloads/macos/), or [Windows](https://www.python.org/downloads/windows/). |
 | curl on Linux/macOS | [curl downloads](https://curl.se/download.html). macOS already includes curl. |
 | PowerShell 5.1 or newer on Windows | Windows PowerShell 5.1 is sufficient, or [install PowerShell 7](https://learn.microsoft.com/en-us/powershell/scripting/install/install-powershell-on-windows). |
-| Plex and Maintainerr | [Plex Media Server](https://www.plex.tv/media-server-downloads/) and [Maintainerr installation](https://docs.maintainerr.info/installation/). Both services must already be running. |
+| Media server and Maintainerr | Connect [Maintainerr](https://docs.maintainerr.info/installation/) to [Plex Media Server](https://www.plex.tv/media-server-downloads/) or [Jellyfin](https://jellyfin.org/downloads/server/) before starting Keep. |
 
 Start Docker before running the installer. Windows requires Docker Desktop
 running Linux containers; run the installer directly in PowerShell, without a
@@ -25,7 +25,7 @@ WSL terminal. Python must be available as `py -3` or `python` on Windows, or
 worker run inside Docker with their dependencies included.
 
 Your account must be able to run Docker, and the computer needs internet access
-to download Keep. Plex and Maintainerr must already be running and reachable
+to download Keep. Your media server and Maintainerr must be reachable
 from both Keep containers. They are not included. Docker Desktop provides the
 Docker and Compose tools on Windows and macOS; on Linux you can use Docker Engine
 with the Compose v2 plugin.
@@ -67,28 +67,28 @@ both to become healthy. It then prints a setup address such as
 
 ### Finish setup in your browser
 
-1. Open the printed `/setup` address on a computer or phone on the same network. On **Establish ownership**, enter the setup code printed by the installer and select **Continue with Plex**.
-2. Sign in with the Plex account that owns your server. Select the server on **Choose your Plex server**, then select **Verify and save selected server**. Keep verifies and saves the connection, then returns you to **Set up Keep**.
-3. Select **Configure services and collections** to open **Admin → Connections**. Enter Maintainerr's address, select **Save Maintainerr**, then **Test Maintainerr**. Choose at least one collection from the successful test and select **Save collection selection**.
-4. Select **Return to Setup** to review the setup checklist. It explains any missing configuration, and **Verify services and finish setup** stays disabled until the required settings are saved. Once available, select it to verify Plex's identity and server access, retrieve Maintainerr's collections, and check that every selected collection still exists. If email is enabled, Keep also checks the SMTP connection and configured authentication without sending an email.
-5. When **Setup verified** appears, select **Open Keep**.
+1. Open the printed `/setup` address on a computer or phone on the same network. Choose one media server and enter the setup code printed by the installer.
+2. Verify the account that will own Keep.
+   - **Plex** — Sign in as the server owner. Choose the server that Maintainerr uses and select **Verify and continue**.
+   - **Jellyfin** — Enter the server address, including any base path. Approve the Quick Connect code from a signed-in Jellyfin administrator account or choose **Password**. Keep saves a Jellyfin device access token in its database. It never saves your Jellyfin password.
+3. On **Connect Maintainerr**, enter the address Keep can reach and select **Find collections**. Keep checks that Maintainerr reports the same server type and server ID. If either check fails, verify the address and Maintainerr's media server connection.
+4. Choose at least one collection. Jellyfin setup lists movie and show collections in libraries the administrator can access. If none appear, check the libraries and collections in Maintainerr. Setup only reads from Maintainerr.
+5. Select **Verify and finish setup**. Keep rechecks the server and your selection. If email is enabled, Keep tests the SMTP connection and configured authentication without sending an email.
+6. On **Setup verified**, select **Open Keep**. In this preview, Jellyfin opens a read-only summary. The same administrator can sign back in with Quick Connect or a password.
 
-Radarr, Sonarr, Seerr, Tautulli and all notification services are optional. The
-[Maintainerr webhook](#maintainerr-webhook-for-notifications) supplies new Leaving
-events for either notification channel. The checklist requires a saved Plex address, server
-identity, and credential; a Maintainerr address; and at least one selected
-collection. If email is enabled, save the SMTP host and sender address. Having
-those settings enables the button; the final verification still tests the live
-services and any configured SMTP authentication before recording completion.
-Saving or testing connections alone does not complete setup. **Return to Setup**
-appears only for the owner while setup is unfinished. After completion, `/setup`
-opens Connections instead, and later connection changes or service outages do
-not restart setup.
+Radarr, Sonarr, Seerr, Tautulli and all notification services are optional.
+See the [Maintainerr webhook](#maintainerr-webhook-for-notifications) for Leaving notifications.
 
-The setup code and Plex authorization each expire after ten minutes. If the
-code expires before you claim ownership, rerun the installation command to get
-a new code. After ownership is claimed, open `/setup` to resume saved progress;
-the installer does not replace the owner or reset your configuration.
+The installer code expires after ten minutes. Rerun the installer for a fresh
+code if it expires before ownership is saved. Jellyfin saves the owner and
+selected collections together when verification succeeds. Use **Change server**
+to cancel a pending Jellyfin pairing and disconnect its temporary session.
+
+Plex saves ownership at sign-in. Open `/setup` to resume an unfinished setup.
+For advanced settings, use **Setup checklist and advanced settings** and
+**Configure services and collections**. After saving changes in Connections,
+select **Return to Setup** and complete the verification. Existing Plex
+installations keep their provider and settings.
 
 Keep the installation's `.env` private: it contains deployment secrets. The data
 volume also holds account and service credentials. [Back up both](PORTABLE_BACKUP.md) before

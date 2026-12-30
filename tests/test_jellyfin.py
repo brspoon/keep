@@ -1,5 +1,6 @@
 """Isolated first-run checks. No Jellyfin, Plex or optional service is contacted."""
 import json
+import os
 import re
 import tempfile
 import unittest
@@ -28,7 +29,7 @@ def reply(payload, status=200):
     return result
 
 
-class JellyfinSetupTests(unittest.TestCase):
+class JellyfinFixture(unittest.TestCase):
     def setUp(self):
         root = tempfile.TemporaryDirectory()
         self.addCleanup(root.cleanup)
@@ -41,7 +42,7 @@ class JellyfinSetupTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             session['csrf_token'] = 'csrf'
         self.server = dict(Id=SERVER, ProductName='Jellyfin Server', ServerName='Home Cinema', StartupWizardCompleted=True)
-        self.me = dict(Id=ADMIN, ServerId=SERVER, Name='Morgan', Policy=dict(IsAdministrator=True, IsDisabled=False))
+        self.me = dict(Id=ADMIN, ServerId=SERVER, Name='Morgan', Policy=dict(IsAdministrator=True, IsDisabled=False, EnableAllFolders=True))
         self.responses = {
             '/System/Info/Public': self.server,
             '/QuickConnect/Initiate': dict(Secret=SECRET, Code='032189'),
@@ -49,8 +50,8 @@ class JellyfinSetupTests(unittest.TestCase):
             '/Users/AuthenticateWithQuickConnect': dict(AccessToken=TOKEN, User=dict(Id=ADMIN), ServerId=SERVER),
             '/Users/AuthenticateByName': dict(AccessToken=TOKEN, User=dict(Id=ADMIN), ServerId=SERVER),
             '/Users/Me': self.me,
-            '/UserViews': dict(Items=[dict(Name='Movies', CollectionType='movies'),
-                                      dict(Name='Shows', CollectionType='tvshows'),
+            '/Library/MediaFolders': dict(Items=[dict(Id='1' * 32, Name='Movies', CollectionType='movies'),
+                                      dict(Id='2' * 32, Name='Shows', CollectionType='tvshows'),
                                       dict(Name='Music collection', CollectionType='music')]),
             '/Sessions/Logout': reply({}, 204),
         }
@@ -63,9 +64,9 @@ class JellyfinSetupTests(unittest.TestCase):
         self.assertFalse(kwargs['allow_redirects'])
         self.assertTrue(kwargs['stream'])
         self.assertIn('DeviceId=', kwargs['headers']['Authorization'])
-        self.assertEqual(TOKEN in str(kwargs), path in ('/Users/Me', '/UserViews', '/Sessions/Logout'))
+        self.assertEqual(TOKEN in str(kwargs), path in ('/Users/Me', '/Library/MediaFolders', '/Sessions/Logout'))
         self.assertEqual(method, 'GET' if path in ('/System/Info/Public', '/QuickConnect/Connect',
-                                                     '/Users/Me', '/UserViews') else 'POST')
+                                                     '/Users/Me', '/Library/MediaFolders') else 'POST')
         if path == '/Users/AuthenticateByName':
             self.assertEqual(kwargs['json'], {'Username': 'Morgan', 'Pw': PASSWORD})
         if path == '/Users/AuthenticateWithQuickConnect':
@@ -100,6 +101,8 @@ class JellyfinSetupTests(unittest.TestCase):
             self.assertNotIn(value, visible)
         self.assertFalse(self.store.owner())
 
+
+class JellyfinSetupTests(JellyfinFixture):
     def test_quick_connect_bound_to_server_and_device_and_used_once(self):
         start = self.start()
         self.assert_private(start)
@@ -117,7 +120,8 @@ class JellyfinSetupTests(unittest.TestCase):
         self.assertIn(b'Morgan', result.data)
         self.assertIn(b'Shows', result.data)
         self.assertNotIn(b'Music collection', result.data)
-        self.assertEqual(self.paths[-1], '/Sessions/Logout')
+        self.assertIn(b'Connect Maintainerr', result.data)
+        self.assertEqual(self.paths[-1], '/Library/MediaFolders')
         self.assertEqual(len({c.kwargs['headers']['Authorization'].split(', Token=')[0]
                               for c in self.http.call_args_list}), 1)
         self.assertEqual(self.finish().status_code, 400)
@@ -143,6 +147,8 @@ class JellyfinSetupTests(unittest.TestCase):
         result = self.finish('password')
         self.assert_private(result)
         self.assertIn(b'Administrator verified', result.data)
+        self.assertIn(b'Connect Maintainerr', result.data)
+        self.client.get('/setup')
         self.assertEqual(self.paths[-1], '/Sessions/Logout')
         self.assertNotIn(PASSWORD, Path(self.store.path).read_bytes().decode('latin1'))
 
@@ -195,12 +201,12 @@ class JellyfinSetupTests(unittest.TestCase):
                 self.assertEqual(result.status_code, 400)
                 self.assert_private(result)
                 self.assertEqual(self.paths[-1], '/Sessions/Logout')
-                self.assertNotIn('/UserViews', self.paths)
+                self.assertNotIn('/Library/MediaFolders', self.paths)
 
     def test_bad_responses_and_failed_logout_are_visible_and_redacted(self):
         for payload in (reply({}, 302), requests.Timeout(SECRET), {'Items': [None]}, {'data': 'x' * 1048577}):
             self.start()
-            self.responses['/UserViews'] = payload
+            self.responses['/Library/MediaFolders'] = payload
             result = self.finish()
             self.assertEqual(result.status_code, 400)
             self.assert_private(result)
@@ -254,6 +260,258 @@ class JellyfinSetupTests(unittest.TestCase):
 
     def test_server_and_library_names_are_escaped(self):
         self.server['ServerName'] = '<b>Server</b>'
-        self.responses['/UserViews']['Items'][0]['Name'] = '<i>Movies</i>'
+        self.responses['/Library/MediaFolders']['Items'][0]['Name'] = '<i>Movies</i>'
         self.assertIn(b'&lt;b&gt;Server&lt;/b&gt;', self.start().data)
         self.assertIn(b'&lt;i&gt;Movies&lt;/i&gt;', self.finish().data)
+
+
+class PairingTests(JellyfinFixture):
+    address = 'http://maintainerr.test:6246/base'
+
+    def setUp(self):
+        super().setUp()
+        self.enterContext(patch.dict(os.environ, {}, clear=True))
+        self.enterContext(patch.multiple(keep, KEEP_DB_PATH=self.store.path, PLEX_OWNER_ID='',
+                                        connection_settings=None, onboarding=None, PLEX_CLIENT_IDENTIFIER='test',
+                                        PLEX_SERVER_URL='', PLEX_ADMIN_TOKEN='', PLEX_MACHINE_IDENTIFIER='',
+                                        COLLECTIONS={}, EMAIL_ENABLED='false'))
+        with patch.object(keep.api_v1, "ApiV1"):
+            keep.initialize_application_schema()
+        self.store = keep.onboarding
+        self.rows = [
+            dict(id=1, title='Leaving soon', mediaServerType='jellyfin', type='movie', libraryId='1' * 32),
+            dict(id=2, title='Shows to review', mediaServerType='jellyfin', type='show', libraryId='2' * 32),
+        ]
+        self.api = {'/api/media-server/type': {'type': 'jellyfin'}, '/api/media-server': {'machineId': SERVER},
+                    '/api/collections': self.rows}
+        self.probe = self.enterContext(patch('service_discovery.read_service', side_effect=self.maintainerr))
+
+    def maintainerr(self, url, *, deadline):
+        self.assertTrue(url.startswith(self.address + '/api/'))
+        self.assertGreater(deadline, 0)
+        return json.dumps(self.api[url[len(self.address):]]).encode()
+
+    @staticmethod
+    def field(page, name):
+        return re.search(fr'name="{name}" value="([^"]+)"', page.get_data(as_text=True))[1]
+
+    def pair(self, page, action='discover', **changes):
+        params = dict(action=action, csrf_token=self.field(page, 'csrf_token'), flow=self.field(page, 'flow'))
+        if action == 'discover':
+            params['maintainerr_url'] = self.address + '/'
+        return self.client.post('/setup/maintainerr', data={**params, **changes})
+
+    def verified(self, method='check'):
+        self.start()
+        return self.finish(method)
+
+    def test_setup_persists_verified_identity_and_selection_and_supports_sign_in(self):
+        page = self.verified()
+        self.assertIn(b'Connect Maintainerr', page.data)
+        choices = self.pair(page)
+        self.assert_private(choices)
+        self.assertIn(b'Choose collections', choices.data)
+        completed = self.pair(choices, 'finish', collection='2', maintainerr_url='http://wrong.test/')
+        self.assertIn(b'Setup verified', completed.data)
+        self.assertIn(b'Shows to review', completed.data)
+        self.assertNotIn(b'Leaving soon', completed.data)
+        self.assertNotIn(b'Plex', completed.data)
+        self.assertEqual(self.store.owner(), 'jellyfin:' + ADMIN)
+        self.assertFalse(self.store.pending())
+        self.assertFalse(self.store.valid_code(self.code))
+        self.assertEqual(keep.get_collections(), {2: 'Shows to review'})
+        self.assertEqual(keep.connection_settings.get('MAINTAINERR_URL'), self.address)
+        self.assertEqual(self.probe.call_count, 6)
+        with self.store.db(write=False) as db:
+            self.assertEqual(db.execute('SELECT auth_type FROM user_profiles').fetchall(), [('jellyfin',)])
+            self.assertFalse(db.execute('SELECT 1 FROM plex_flows').fetchone())
+        with self.client.session_transaction() as session:
+            for secret in (TOKEN, PASSWORD, SECRET, self.code):
+                self.assertNotIn(secret, str(dict(session)) + completed.text)
+        self.assertEqual(self.pair(choices, 'finish', collection='1').status_code, 403)
+        self.assertEqual(self.client.post('/settings/connections/plex/connect').status_code, 403)
+        self.assertEqual(self.client.get('/api/media').status_code, 403)
+        self.assertEqual(self.client.get('/health').status_code, 200)
+        self.assertIn('Connected services', self.client.get('/').text)
+        self.client.get('/logout')
+        self.assertEqual(self.client.get('/').location, '/login')
+        login = self.client.get('/login')
+        self.assertIn('Sign in with Jellyfin', login.text)
+        self.assertNotIn('Plex', login.text)
+        csrf = self.field(login, 'csrf_token')
+        challenge = self.client.post('/login/jellyfin', data={'csrf_token': csrf})
+        self.assertNotIn('Change server', challenge.text)
+        self.key = self.field(challenge, 'flow')
+        self.assertEqual(self.finish('password', csrf_token=csrf).location, '/')
+        self.assertIn('Connected services', self.client.get('/').text)
+        self.api['/api/media-server/type']['type'] = 'plex'
+        self.assertIn('instance connected to Jellyfin', self.client.get('/').text)
+        self.api['/api/media-server/type']['type'] = 'jellyfin'
+        self.rows[1]['title'] = 'Replaced'
+        self.assertIn('changed or is unavailable', self.client.get('/').text)
+        self.me['Policy']['IsAdministrator'] = False
+        self.assertEqual(self.client.get('/').status_code, 403)
+        self.assertEqual(self.client.get('/').location, '/login')
+
+    def test_expired_pairing_is_unusable_and_worker_closes_the_device_once(self):
+        page = self.verified()
+        with patch.object(keep, '_background_maintenance_once'):
+            keep.background_maintenance_once({})
+            self.assertNotIn('/Sessions/Logout', self.paths)
+            with self.store.db() as db:
+                db.execute("UPDATE plex_flows SET expires=expires-605 WHERE purpose='pair-jellyfin'")
+            self.assertEqual(self.pair(page).status_code, 302)
+            self.assertNotIn('/Sessions/Logout', self.paths)
+            keep.background_maintenance_once({})
+            keep.background_maintenance_once({})
+        self.assertEqual(self.paths.count('/Sessions/Logout'), 1)
+        self.assertFalse(self.store.owner())
+        self.probe.assert_not_called()
+
+    def test_worker_never_sends_expired_device_token_to_a_replacement_server(self):
+        self.verified()
+        with self.store.db() as db:
+            db.execute("UPDATE plex_flows SET expires=expires-605 WHERE purpose='pair-jellyfin'")
+        self.server['Id'] = 'e' * 32
+        with patch.object(keep, '_background_maintenance_once'), self.assertLogs(keep.app.logger, 'WARNING'):
+            keep.background_maintenance_once({})
+        self.assertNotIn('/Sessions/Logout', self.paths)
+        self.assertIsNone(self.store.expired_jellyfin_pairing())
+
+    def test_another_administrator_cannot_replace_the_owner_on_sign_in(self):
+        self.pair(self.pair(self.verified()), 'finish', collection='1')
+        saved = self.store.jellyfin_connection()
+        self.client.get('/logout')
+        csrf = self.field(self.client.get('/login'), 'csrf_token')
+        challenge = self.client.post('/login/jellyfin', data={'csrf_token': csrf})
+        self.key = self.field(challenge, 'flow')
+        self.me['Id'] = self.responses['/Users/AuthenticateByName']['User']['Id'] = '7' * 32
+        self.assertEqual(self.finish('password', csrf_token=csrf).status_code, 403)
+        self.assertEqual(self.client.get('/').location, '/login')
+        self.assertEqual(self.store.jellyfin_connection(), saved)
+        self.assertEqual(self.paths[-1], '/Sessions/Logout')
+
+    def test_configured_email_is_checked_before_commit_and_can_be_retried(self):
+        keep.connection_settings.save(dict(EMAIL_ENABLED='true', SMTP_HOST='smtp.test',
+                                            SMTP_FROM='sender@example.test'))
+        choices = self.pair(self.verified())
+        with patch.object(keep, 'test_smtp_connection', side_effect=[OSError(SECRET), None]) as smtp:
+            failed = self.pair(choices, 'finish', collection='1')
+            self.assertIn('Check the configured email service', failed.text)
+            self.assert_private(failed)
+            self.assertFalse(keep.get_collections())
+            done = self.pair(failed, 'finish', collection='1')
+            self.assertIn('SMTP verified', done.text)
+            self.assertEqual(smtp.call_count, 2)
+
+    def test_provider_and_machine_mismatch_do_not_offer_collections(self):
+        page = self.verified('password')
+        self.api['/api/media-server/type']['type'] = 'plex'
+        wrong = self.pair(page)
+        self.assertIn(b'instance connected to Jellyfin', wrong.data)
+        self.assertEqual(self.probe.call_count, 1)
+        self.api['/api/media-server/type']['type'] = 'jellyfin'
+        self.api['/api/media-server']['machineId'] = 'f' * 32
+        other = self.pair(wrong)
+        self.assertIn(b'different media server', other.data)
+        self.assertNotIn(b'Leaving soon', other.data)
+        self.assert_private(other)
+        self.assertFalse(keep.connection_settings.get('MAINTAINERR_URL'))
+        self.assertNotIn(PASSWORD.encode(), Path(self.store.path).read_bytes())
+
+    def test_invalid_address_wrong_csrf_stale_form_and_expired_bootstrap(self):
+        page = self.verified()
+        self.assertEqual(self.pair(page, csrf_token='wrong').status_code, 403)
+        invalid = self.pair(page, maintainerr_url='https://account:password@example.test/')
+        self.assertEqual(invalid.status_code, 400)
+        self.assertEqual(self.pair(page).status_code, 302)
+        self.store.issue()
+        self.assertEqual(self.pair(invalid).status_code, 400)
+        self.probe.assert_not_called()
+        self.assertFalse(self.store.owner())
+
+    def test_unsupported_types_and_unauthorized_libraries_are_excluded(self):
+        self.me['Policy'].update(EnableAllFolders=False, EnabledFolders=['1' * 32])
+        self.rows += [dict(self.rows[0], id=3, mediaServerType='plex'),
+                      dict(self.rows[0], id=4, type='season'),
+                      dict(self.rows[0], id=5, libraryId='f' * 32),
+                      dict(self.rows[0], id=6, type='show')]
+        choices = self.pair(self.verified())
+        self.assertEqual(choices.text.count('name="collection"'), 1)
+        for selection in ([], ['1', '1'], ['2'], ['4'], ['6']):
+            choices = self.pair(choices, 'finish', collection=selection)
+            self.assertEqual(choices.status_code, 400)
+            self.assertFalse(self.store.owner())
+        self.assertEqual(self.pair(choices, 'finish', collection='1').status_code, 200)
+
+    def test_refuses_changed_membership_and_stale_identity_at_finish(self):
+        choices = self.pair(self.verified())
+        self.rows[0]['title'] = 'Replacement'
+        changed = self.pair(choices, 'finish', collection='1')
+        self.assertIn(b'collections changed', changed.data)
+        self.assertIn(b'0 selected', changed.data)
+        self.assert_private(changed)
+        self.api['/api/media-server']['machineId'] = 'e' * 32
+        changed = self.pair(changed, 'finish', collection='2')
+        self.assertIn(b'different media server', changed.data)
+        self.me['Policy']['IsAdministrator'] = False
+        revoked = self.pair(changed, 'finish', collection='2')
+        self.assertIn(b'active Jellyfin administrator', revoked.data)
+        self.assertFalse(self.store.owner())
+        self.assertEqual(keep.get_collections(), {})
+
+    def test_no_collections_and_offline_are_recoverable(self):
+        page = self.verified()
+        self.api['/api/collections'] = []
+        empty = self.pair(page)
+        self.assertIn(b'No compatible collections', empty.data)
+        with patch('service_discovery.read_service', side_effect=requests.Timeout(SECRET)):
+            failed = self.pair(empty)
+        self.assert_private(failed)
+        self.assertIn('couldn’t verify Maintainerr', failed.text)
+        self.api['/api/collections'] = self.rows
+        choices = self.pair(failed)
+        edit = self.pair(choices, 'edit')
+        self.assertIn(self.address, edit.text)
+        self.assertIn(b'Setup verified', self.pair(self.pair(edit), 'finish', collection='1').data)
+
+    def test_atomic_claim_rolls_back_if_configuration_write_fails(self):
+        choices = self.pair(self.verified())
+        with self.store.db() as db:
+            db.execute("""CREATE TRIGGER reject_save BEFORE INSERT ON connection_settings
+                          BEGIN SELECT RAISE(ABORT,'synthetic failure'); END""")
+        result = self.pair(choices, 'finish', collection='2')
+        self.assert_private(result)
+        self.assertTrue(self.store.valid_code(self.code))
+        self.assertFalse(self.store.jellyfin_connection())
+        with self.store.db() as db:
+            self.assertIsNone(db.execute('SELECT 1 FROM user_profiles').fetchone())
+            db.execute('DROP TRIGGER reject_save')
+        self.assertIn(b'Setup verified', self.pair(result, 'finish', collection='1').data)
+
+    def test_plex_uses_the_same_picker_without_jellyfin_or_optional_services(self):
+        self.store.claim(keep.bootstrap_digest(self.code), '12345')
+        user = dict(id='12345', username='Morgan', email='', thumb='')
+        keep.remember_plex_user(user, access_verified=True)
+        with self.client.session_transaction() as session:
+            session['plex_user'] = user
+        keep.connection_settings.save(dict(PLEX_SERVER_URL='https://plex.test',
+            PLEX_MACHINE_IDENTIFIER='machine', PLEX_ADMIN_TOKEN='private'), plex_override=True)
+        page = self.client.get('/setup')
+        self.assertIn(b'Connect Maintainerr', page.data)
+        self.assertNotIn(b'Jellyfin', page.data)
+        wrong = self.pair(page)
+        self.assertIn('instance connected to Plex', wrong.text)
+        self.api['/api/media-server/type']['type'] = 'plex'
+        self.api['/api/media-server']['machineId'] = 'machine'
+        self.rows[0].update(mediaServerType='plex', libraryId='1')
+        choices = self.pair(wrong)
+        self.assertNotIn('Shows to review', choices.text)
+        with patch.object(keep, 'test_plex') as probe:
+            result = self.pair(choices, 'finish', collection='1')
+        probe.assert_called_once_with('https://plex.test', 'private', 'machine')
+        self.assertIn('Setup verified', result.text)
+        self.assertFalse(self.store.pending())
+        self.assertEqual(self.store.owner(), '12345')
+        self.assertEqual(keep.get_collections(), {1: 'Leaving soon'})
+        self.http.assert_not_called()

@@ -38,8 +38,9 @@ def _read_response(response, deadline):
     return bytes(data)
 
 
-def discover_collections(base_url):
-    rows = json.loads(read_service(base_url + '/api/collections'))
+def _collection_rows(base_url, *, deadline=None):
+    url = base_url + '/api/collections'
+    rows = json.loads(read_service(url, deadline=deadline) if deadline else read_service(url))
     if not isinstance(rows, list) or len(rows) > 200:
         raise ValueError('Unexpected collection response')
     result = {}
@@ -51,8 +52,63 @@ def discover_collections(base_url):
             raise ValueError('Unexpected collection identity')
         if cid in result:
             raise ValueError('Duplicate collection identity')
-        result[cid] = title
+        result[cid] = row
     return result
+
+
+class PairingError(ValueError):
+    """A safe setup message, independent of the upstream response body."""
+
+
+def paired_collections(base_url, provider, machine_id, libraries=None):
+    """Only offer collections for this server. A collection's mediaServerId is not its server ID."""
+    deadline = time.monotonic() + 15
+    def read(path):
+        return json.loads(read_service(base_url + path, deadline=deadline))
+
+    try:
+        kind = read('/api/media-server/type')
+        if not isinstance(kind, dict) or kind.get('type') != provider:
+            name = 'Jellyfin' if provider == 'jellyfin' else 'Plex'
+            raise PairingError(f'Choose the Maintainerr instance connected to {name}.')
+        status = read('/api/media-server')
+        identity = status.get('machineId') if isinstance(status, dict) else None
+        if provider == 'jellyfin':
+            identity = _jellyfin_id(identity)
+        if not machine_id or identity != machine_id:
+            raise PairingError('Maintainerr is connected to a different media server. Check the address and try again.')
+        rows = _collection_rows(base_url, deadline=deadline)
+        result = {}
+        for cid, row in rows.items():
+            if row.get('mediaServerType') != provider:
+                continue
+            library, media = row.get('libraryId'), row.get('type')
+            label = ''
+            if provider == 'jellyfin':
+                if media not in ('movie', 'show'):
+                    continue
+                try:
+                    library = _jellyfin_id(library)
+                except JellyfinVerificationError:
+                    continue
+                folder = (libraries or {}).get(library)
+                if not folder or folder['type'] != {'movie': 'movies', 'show': 'tvshows'}[media]:
+                    continue
+                label = folder['name']
+            result[str(cid)] = {'title': row['title'], 'library': library, 'label': label, 'type': media}
+        if not result:
+            raise PairingError('No compatible collections found. Create a movie or TV show collection in Maintainerr, then try again.')
+        return result
+    except PairingError:
+        raise
+    except (requests.RequestException, OSError, ValueError, RecursionError, JellyfinVerificationError):
+        raise PairingError('Keep couldn’t verify Maintainerr. Check its address, media server connection and availability.') from None
+
+
+def discover_collections(base_url, *, plex_id=None):
+    if plex_id is not None:
+        return {int(cid): row['title'] for cid, row in paired_collections(base_url, 'plex', plex_id).items()}
+    return {cid: row['title'] for cid, row in _collection_rows(base_url).items()}
 
 
 def test_plex(base_url, token, machine_id):
@@ -118,12 +174,12 @@ def _jellyfin_key(value):
 
 
 class JellyfinClient:
-    """Verify Jellyfin administrator access for one short-lived setup challenge."""
+    """Authenticate a Jellyfin administrator and verify the same identity on reuse."""
 
     def __init__(self, url, version, device_id=None):
         self.url = jellyfin_url(url)
         self.device = device_id or secrets.token_hex(16)
-        self.authorization = (f'MediaBrowser Client="Keep", Device="Keep setup", '
+        self.authorization = (f'MediaBrowser Client="Keep", Device="Keep", '
                               f'DeviceId="{self.device}", Version="{version}"')
 
     def _request(self, method, path, *, token=None, **kwargs):
@@ -186,24 +242,45 @@ class JellyfinClient:
             if _jellyfin_id(result.get('ServerId')) != server_id or not isinstance(result.get('User'), dict):
                 raise JellyfinUnavailable()
             user_id = _jellyfin_id(result['User'].get('Id'))
-            me = self._request('GET', '/Users/Me', token=token)
-            if _jellyfin_id(me.get('Id')) != user_id or _jellyfin_id(me.get('ServerId')) != server_id:
+            return self.admin(server_id, user_id, token)
+        except JellyfinVerificationError:
+            self.logout(token)
+            raise
+
+    def logout(self, token):
+        try:
+            self._request('POST', '/Sessions/Logout', token=token)
+        except JellyfinVerificationError:
+            raise JellyfinVerificationError('Keep couldn’t sign out. Revoke this Keep session in Jellyfin’s Devices list.') from None
+
+    def admin(self, server_id, user_id, token):
+        me = self._request('GET', '/Users/Me', token=token)
+        if _jellyfin_id(me.get('Id')) != user_id or _jellyfin_id(me.get('ServerId')) != server_id:
+            raise JellyfinUnavailable()
+        policy = me.get('Policy')
+        if (not isinstance(policy, dict) or policy.get('IsDisabled') is not False
+                or policy.get('IsAdministrator') is not True):
+            raise JellyfinVerificationError('Only an active Jellyfin administrator can set up Keep. Try another account.')
+
+        # Maintainerr uses media folder IDs. UserViews can group multiple physical libraries.
+        items = self._request('GET', '/Library/MediaFolders', token=token).get('Items')
+        if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
+            raise JellyfinUnavailable()
+        allowed = policy.get('EnabledFolders')
+        restricted = policy.get('EnableAllFolders') is not True
+        if restricted and not isinstance(allowed, list):
+            raise JellyfinUnavailable()
+        ids = {_jellyfin_id(value) for value in allowed} if restricted else None
+        libraries = {}
+        for item in items:
+            if item.get('CollectionType') not in ('movies', 'tvshows'):
+                continue
+            key = _jellyfin_id(item.get('Id'))
+            if ids is not None and key not in ids:
+                continue
+            if key in libraries:
                 raise JellyfinUnavailable()
-            policy = me.get('Policy')
-            if (not isinstance(policy, dict) or policy.get('IsDisabled') is not False
-                    or policy.get('IsAdministrator') is not True):
-                raise JellyfinVerificationError('Only an active Jellyfin administrator can set up Keep. Try another account.')
-            views = self._request('GET', '/UserViews', token=token, params={'includeExternalContent': 'false'})
-            items = views.get('Items')
-            if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
-                raise JellyfinUnavailable()
-            # This is a display summary only. Library membership never grants title access.
-            libraries = [{'name': _jellyfin_text(item.get('Name')), 'type': item['CollectionType']}
-                         for item in items if item.get('CollectionType') in ('movies', 'tvshows')]
-            return {'name': _jellyfin_text(me.get('Name')), 'libraries': libraries}
-        finally:
-            # Verification does not enroll this device or retain an administrator credential.
-            try:
-                self._request('POST', '/Sessions/Logout', token=token)
-            except JellyfinVerificationError:
-                raise JellyfinVerificationError('Keep couldn’t close the test session. Revoke “Keep setup” in Jellyfin’s Devices list.') from None
+            libraries[key] = {'name': _jellyfin_text(item.get('Name')), 'type': item['CollectionType']}
+        if not libraries:
+            raise JellyfinVerificationError('Give this administrator access to a movie or TV show library, then try again.')
+        return {'name': _jellyfin_text(me.get('Name')), 'id': user_id, 'libraries': libraries, 'token': token}

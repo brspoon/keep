@@ -1,5 +1,17 @@
 // A native submit checks approval again and exchanges the secret on the server.
 (() => {
+  const picker = document.getElementById('collection-picker');
+  if (picker) {
+    const update = () => {
+      const count = picker.querySelectorAll('input[name="collection"]:checked').length;
+      document.getElementById('selection-count').textContent = count + ' selected';
+      picker.querySelector('button').disabled = count === 0;
+    };
+    picker.addEventListener('change', update);
+    window.addEventListener('pageshow', update);
+    update();
+    return;
+  }
   const address = document.getElementById('jellyfin-url');
   if (address) {
     const syncAddress = () => {

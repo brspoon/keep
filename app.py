@@ -12,7 +12,7 @@ from onboarding import Onboarding, digest as bootstrap_digest
 from deployment_transport import cookie_policy, validate_origin
 from connection_settings import (ConnectionSettings, CONNECTION_FIELDS, EMAIL_FIELDS, SECRETS, PLEX_FIELDS,
                                  SERVICE_URL_PORTS, split_service_url, service_url_from_form,
-                                 connection_open_services)
+                                 connection_open_services, validate as validate_setting)
 import media_services
 import leaving_forecast
 import plex_watch_history
@@ -37,7 +37,7 @@ import plex_defaults_email
 MASKED_CONNECTION_FIELDS = tuple(name for name in SECRETS if name != 'PUSHOVER_APP_TOKEN') + ("PLEX_MACHINE_IDENTIFIER",)
 from contextvars import ContextVar
 from service_discovery import (JellyfinClient, JellyfinVerificationError, QuickConnectUnavailable,
-                               discover_collections, test_plex)
+                               discover_collections, paired_collections, PairingError, test_plex)
 import smtplib
 import os
 os.umask(0o077)
@@ -121,7 +121,7 @@ def security_headers(response):
             and request.args.get('v') == APP_VERSION
             and request.path.endswith(('.css', '.js', '.svg', '.png'))):
         response.headers['Cache-Control'] = 'private, max-age=31536000, immutable'
-    if request.path.startswith(('/settings/connections', '/setup', '/auth/plex')):
+    if request.path.startswith(('/settings/connections', '/setup', '/auth/plex', '/login')) or getattr(g, 'jellyfin_setup', False):
         response.headers['Cache-Control'] = 'no-store'
     return response
 
@@ -1641,6 +1641,20 @@ def plex_user_has_server_access(auth_token):
 
 @app.before_request
 def require_keep_auth():
+    if request.endpoint in ('static', 'health'):
+        return None
+    installed_owner = owner_id()
+    if installed_owner.startswith('jellyfin:'):
+        # This milestone exposes setup and its owner summary only. Never run
+        # a Jellyfin installation through Plex access checks, APIs or mutations.
+        g.jellyfin_setup = True
+        if request.endpoint in ('login', 'logout', 'jellyfin_login', 'verify_jellyfin_setup'):
+            return None
+        if request.endpoint in ('home', 'setup') and request.method == 'GET' and request.path in ('/', '/setup'):
+            if session.get('jellyfin_owner') != installed_owner:
+                return redirect('/login')
+            return jellyfin_overview()
+        return 'This feature is unavailable during Jellyfin setup.', 403
     if request.path == '/api/v1' or request.path.startswith('/api/v1/'):
         return None  # The supported API independently authenticates Bearer keys.
     public_paths = {
@@ -1654,13 +1668,13 @@ def require_keep_auth():
         "/api/webhooks/maintainerr",
     }
 
-    if request.path in ("/setup", "/setup/jellyfin") and not owner_id():
+    if request.path in ("/setup", "/setup/jellyfin", "/setup/maintainerr") and not installed_owner:
         return None
     if (request.path in public_paths or request.path.startswith("/auth/local/setup/")
             or request.path.startswith("/static/")):
         return None
 
-    if not owner_id():
+    if not installed_owner:
         return redirect("/setup")
     user = session.get("plex_user")
     if not user:
@@ -1691,6 +1705,10 @@ def require_keep_auth():
 
 @app.route("/login")
 def login():
+    if getattr(g, 'jellyfin_setup', False):
+        if session.get('jellyfin_owner') == owner_id():
+            return redirect('/')
+        return jellyfin_login_page()
     if not owner_id():
         return redirect("/setup")
     if session.get("plex_user"):
@@ -5751,16 +5769,67 @@ def setup_start(message='', provider='plex', url=''):
                            provider=provider, jellyfin_url=url, csrf_token=get_csrf_token())
 
 
+def jellyfin_login_page(message=''):
+    return render_template('setup.html', mode='jellyfin_login', server=onboarding.jellyfin_connection()['server'],
+                           message=message, csrf_token=get_csrf_token())
+
+
+@app.post('/login/jellyfin')
+def jellyfin_login():
+    if not getattr(g, 'jellyfin_setup', False):
+        return redirect('/login')
+    denied = require_form_csrf() or persistent_rate_limit('jellyfin-login', 10, 60)
+    if denied:
+        return denied
+    return start_jellyfin_setup(None)
+
+
+def jellyfin_overview():
+    connection = onboarding.jellyfin_connection()
+    with closing(attribution_db()) as db:
+        active = db.execute("""SELECT 1 FROM user_profiles WHERE plex_id=?
+            AND auth_type='jellyfin' AND status='active'""", (session['jellyfin_owner'],)).fetchone()
+    if not active:
+        session.clear()
+        return redirect('/login')
+    try:
+        refresh_jellyfin(connection)
+    except JellyfinVerificationError as exc:
+        session.clear()
+        return jellyfin_login_page(str(exc)), 403
+    message = ''
+    selected = get_collections()
+    try:
+        current = paired_collections(connection_value('MAINTAINERR_URL'), 'jellyfin',
+                                     connection['server']['id'], connection['admin']['libraries'])
+        if not selected or any(current.get(str(cid), {}).get('title') != title for cid, title in selected.items()):
+            message = 'A selected collection has changed or is unavailable. Check Maintainerr.'
+    except PairingError as exc:
+        message = str(exc)
+    return render_template('setup.html', mode='overview', provider='jellyfin', server=connection['server'],
+                           account=connection['admin']['name'], collections=selected, message=message,
+                           maintainerr_url=connection_value('MAINTAINERR_URL'))
+
+
 def start_jellyfin_setup(code):
-    url = request.form.get('jellyfin_url', '').strip()
+    saved = onboarding.jellyfin_connection() if code is None else None
+    url = saved['url'] if saved else request.form.get('jellyfin_url', '').strip()
     binding = session.setdefault('jellyfin_binding', secrets.token_urlsafe(32))
     try:
         client = JellyfinClient(url, APP_VERSION)
         server = client.identify()
+        if saved and server['id'] != saved['server']['id']:
+            raise JellyfinVerificationError('Jellyfin server identity changed. Check the connection.')
     except JellyfinVerificationError as error:
+        if saved:
+            return jellyfin_login_page(str(error)), 400
         return setup_start(str(error), 'jellyfin'), 400
 
-    data = dict(url=client.url, device=client.device, server=server, bootstrap=bootstrap_digest(code))
+    data = dict(url=client.url, device=client.device, server=server)
+    if saved:
+        data['owner'] = owner_id()
+    else:
+        data['bootstrap'] = bootstrap_digest(code)
     message = ''
     try:
         data.update(client.initiate())
@@ -5773,7 +5842,7 @@ def start_jellyfin_setup(code):
 def jellyfin_challenge(key, data, message=''):
     return render_template('setup.html', mode='jellyfin', csrf_token=get_csrf_token(),
                            key=key, server=data['server'], jellyfin_url=data['url'],
-                           code=data.get('code'), message=message)
+                           code=data.get('code'), message=message, returning='owner' in data)
 
 
 @app.post('/setup/jellyfin')
@@ -5781,7 +5850,8 @@ def verify_jellyfin_setup():
     error = require_form_csrf()
     if error:
         return error
-    if owner_id():
+    returning = getattr(g, 'jellyfin_setup', False)
+    if owner_id() and not returning:
         return redirect('/login')
     action = request.form.get('action')
     if action not in ('poll', 'check', 'password'):
@@ -5794,7 +5864,10 @@ def verify_jellyfin_setup():
     key = request.form.get('flow', '')
     binding = session.get('jellyfin_binding', '')
     flow = onboarding.take_flow(key, binding, consume=False)
-    if not flow or flow[0] != 'jellyfin-setup' or not onboarding.valid_digest(flow[1]['bootstrap']):
+    if returning:
+        if not flow or flow[0] != 'jellyfin-setup' or flow[1].get('owner') != owner_id():
+            return jellyfin_login_page('This sign-in expired. Please try again.'), 400
+    elif not flow or flow[0] != 'jellyfin-setup' or not onboarding.valid_digest(flow[1].get('bootstrap', '')):
         return setup_start('This setup session expired. Enter a current setup code.', 'jellyfin'), 400
     data = flow[1]
     client = JellyfinClient(data['url'], APP_VERSION, data['device'])
@@ -5811,23 +5884,203 @@ def verify_jellyfin_setup():
         else:
             credentials = {name: request.form.get(name, '') for name in ('username', 'password')}
         # Only the first submission may exchange this challenge. Ignore posted server details.
-        if not onboarding.take_flow(key, binding) or not onboarding.valid_digest(data['bootstrap']):
+        if not onboarding.take_flow(key, binding) or (not returning and not onboarding.valid_digest(data['bootstrap'])):
+            if returning:
+                return jellyfin_login_page('Please sign in again.'), 400
             return setup_start('This setup session ended. Start again.', 'jellyfin'), 400
         result = client.verify_admin(data['server']['id'], **credentials)
     except JellyfinVerificationError as exc:
         if polling:
             return '', 409
-        if isinstance(exc, QuickConnectUnavailable) and onboarding.valid_digest(data['bootstrap']):
+        if isinstance(exc, QuickConnectUnavailable) and (returning or onboarding.valid_digest(data['bootstrap'])):
             # Let the operator use a password without repeating the installer code.
             data.pop('code', None)
             data.pop('secret', None)
             retry = onboarding.put_flow(binding, 'jellyfin-setup', data)
             return jellyfin_challenge(retry, data, str(exc)), 400
+        if returning:
+            return jellyfin_login_page(str(exc)), 400
         return setup_start(str(exc), 'jellyfin', data['url']), 400
+    if returning:
+        previous = onboarding.renew_jellyfin(data, result)
+        if previous is None:
+            try:
+                client.logout(result['token'])
+            except JellyfinVerificationError as exc:
+                return jellyfin_login_page(str(exc)), 400
+            return jellyfin_login_page('Sign in with the Jellyfin account that set up Keep.'), 403
+        if previous['admin']['token'] != result['token']:
+            end_jellyfin_session(previous)
+        session.clear()
+        session['jellyfin_owner'] = owner_id()
+        return redirect('/')
     if not onboarding.valid_digest(data['bootstrap']):
+        try:
+            client.logout(result['token'])
+        except JellyfinVerificationError as exc:
+            return setup_start(str(exc), 'jellyfin'), 400
         return setup_start('This setup session ended. Start again.', 'jellyfin'), 400
-    return render_template('setup.html', mode='jellyfin_verified', server=data['server'],
-                           result=result, jellyfin_url=data['url'])
+    data.pop('secret', None)
+    data.pop('code', None)
+    data['admin'] = result
+    return show_pairing('jellyfin', data)
+
+
+def refresh_jellyfin(data):
+    client = JellyfinClient(data['url'], APP_VERSION, data['device'])
+    if client.identify()['id'] != data['server']['id']:
+        raise JellyfinVerificationError('The Jellyfin server changed. Start again and check its address.')
+    admin = data['admin']
+    data['admin'] = client.admin(data['server']['id'], admin['id'], admin['token'])
+
+
+def end_jellyfin_session(data):
+    try:
+        client = JellyfinClient(data['url'], APP_VERSION, data['device'])
+        if client.identify()['id'] != data['server']['id']:
+            app.logger.warning('Jellyfin server changed. Check for old Keep sessions in Jellyfin Devices.')
+            return
+        client.logout(data['admin']['token'])
+    except JellyfinVerificationError:
+        app.logger.warning('Could not close a previous Keep session. Review Jellyfin Devices.')
+
+
+def cancel_jellyfin_pairing():
+    key = session.pop('pending_jellyfin', '')
+    if key:
+        pending = onboarding.take_flow(key, session.get('jellyfin_binding', ''))
+        if pending and pending[0] == 'pair-jellyfin':
+            end_jellyfin_session(pending[1])
+
+
+def plex_pairing():
+    return dict(owner=owner_id(), url=connection_value('PLEX_SERVER_URL'),
+                server={'name': session.get('setup_plex_name') or 'Plex Media Server',
+                        'id': connection_value('PLEX_MACHINE_IDENTIFIER')},
+                fingerprint=connection_settings.connection_fingerprint('plex', connection_value))
+
+
+def show_pairing(provider, data, *, message='', selected=(), missing=None):
+    binding = session.setdefault('jellyfin_binding' if provider == 'jellyfin' else 'pair_binding', secrets.token_urlsafe(32))
+    key = onboarding.put_flow(binding, 'pair-' + provider, data)
+    if provider == 'jellyfin':
+        session['pending_jellyfin'] = key
+    admin = data.get('admin', {})
+    return render_template('setup.html', mode='collections' if data.get('choices') else 'pair',
+        key=key, csrf_token=get_csrf_token(), provider=provider, server=data['server'],
+        account=admin.get('name') or (session.get('plex_user') or {}).get('username'),
+        libraries=list(admin.get('libraries', {}).values()),
+        maintainerr_url=data.get('address', connection_value('MAINTAINERR_URL')),
+        address_managed='MAINTAINERR_URL' in os.environ,
+        choices=data.get('choices', {}), selected=selected, message=message,
+        missing_configuration=missing, plex_configured=True, plex_url=data['url'],
+        collections=get_collections() if provider == 'plex' else {}, email=email_enabled())
+
+
+def setup_selection(choices):
+    selected = request.form.getlist('collection')
+    if not selected:
+        raise PairingError('Select at least one collection to finish setup.')
+    if len(set(selected)) != len(selected) or any(key not in choices for key in selected):
+        raise PairingError('Choose collections from this list.')
+    return selected
+
+
+def save_pairing(provider, data, selected):
+    values = {'MAINTAINERR_URL': data['address'],
+              'KEEP_COLLECTIONS': validate_setting('KEEP_COLLECTIONS', json.dumps(selected))}
+    for key in list(values):
+        if key in os.environ and values.pop(key) != connection_value(key):
+            raise PairingError('This selection differs from the server’s managed configuration. Check the installation settings.')
+    if email_enabled():
+        try:
+            test_smtp_connection()
+        except (ValueError, OSError, smtplib.SMTPException):
+            raise PairingError('Check the configured email service before finishing setup.') from None
+
+    def guard(db):
+        if provider == 'plex':
+            if (not current_owner_session() or
+                    connection_settings.connection_fingerprint('plex', connection_settings.get) != data['fingerprint']):
+                raise PairingError('The Plex connection changed. Return to setup to verify it again.')
+        onboarding.finish_pairing(db, provider, data)
+
+    connection_settings.save(values, guard=guard)
+
+
+@app.post('/setup/maintainerr')
+def pair_maintainerr():
+    denied = require_form_csrf() or persistent_rate_limit('pair-maintainerr', 15, 60)
+    if denied:
+        return denied
+    provider = 'plex' if owner_id() else 'jellyfin'
+    if provider == 'plex' and (not current_owner_session() or not onboarding.pending()):
+        return redirect('/setup')
+    key = request.form.get('flow', '')
+    flow = onboarding.take_flow(key, session.get('jellyfin_binding' if provider == 'jellyfin' else 'pair_binding', ''))
+    if not flow or flow[0] != 'pair-' + provider:
+        return redirect('/setup')
+    data = flow[1]
+    if provider == 'jellyfin':
+        if not onboarding.valid_digest(data['bootstrap']):
+            end_jellyfin_session(data)
+            return setup_start('This setup code expired. Enter a current code.', provider), 400
+    elif data['owner'] != owner_id() or data['fingerprint'] != plex_pairing()['fingerprint']:
+        return redirect('/setup')
+    action = request.form.get('action')
+    selected = []
+    try:
+        if action == 'edit':
+            data.pop('choices', None)
+            return show_pairing(provider, data)
+        if action == 'discover':
+            address = (connection_value('MAINTAINERR_URL') if 'MAINTAINERR_URL' in os.environ
+                       else request.form.get('maintainerr_url', ''))
+            try:
+                address = validate_setting('MAINTAINERR_URL', address)
+                if not address:
+                    raise ValueError
+            except ValueError:
+                raise PairingError('Enter a valid HTTP or HTTPS address without credentials or a query.') from None
+            data['address'] = address
+            data.pop('choices', None)
+        elif action == 'finish' and data.get('choices'):
+            selected = setup_selection(data['choices'])
+            if provider == 'jellyfin':
+                refresh_jellyfin(data)
+            else:
+                test_plex(data['url'], connection_value('PLEX_ADMIN_TOKEN'), data['server']['id'])
+        else:
+            raise PairingError('Check the Maintainerr address before selecting collections.')
+
+        choices = paired_collections(data['address'], provider, data['server']['id'],
+                                     data.get('admin', {}).get('libraries'))
+        if action == 'discover':
+            data['choices'] = choices
+            return show_pairing(provider, data, selected={str(cid) for cid in get_collections()}
+                                if 'KEEP_COLLECTIONS' in os.environ else ())
+        if any(data['choices'][cid] != choices.get(cid) for cid in selected):
+            selected = [cid for cid in selected if data['choices'][cid] == choices.get(cid)]
+            data['choices'] = choices
+            raise PairingError('The available collections changed. Review your selections and try again.')
+        titles = {cid: choices[cid]['title'] for cid in selected}
+        save_pairing(provider, data, titles)
+    except (PairingError, JellyfinVerificationError) as exc:
+        return show_pairing(provider, data, message=str(exc), selected=selected), 400
+    except (ValueError, requests.RequestException, ET.ParseError, OSError, sqlite3.Error):
+        return show_pairing(provider, data, message='Setup could not be saved. Check your connections and try again.',
+                            selected=selected), 400
+    if provider == 'jellyfin':
+        session.clear()
+        session['jellyfin_owner'] = 'jellyfin:' + data['admin']['id']
+    else:
+        session.pop('setup_plex_name', None)
+        _settings_snapshot.set(connection_settings.snapshot())
+        queue_mapping_checks(('radarr', 'sonarr'))
+    return render_template('setup.html', mode='complete', provider=provider, server=data['server'],
+                           account=data.get('admin', {}).get('name'), collections=titles,
+                           plex_url=data['url'], plex_configured=True,
+                           maintainerr_url=data['address'], email=email_enabled())
 
 
 @app.route('/setup', methods=['GET', 'POST'])
@@ -5847,7 +6100,8 @@ def setup():
                 if missing_configuration:
                     raise ValueError('Required setup settings are missing')
                 test_plex(connection_value('PLEX_SERVER_URL'), connection_value('PLEX_ADMIN_TOKEN'), connection_value('PLEX_MACHINE_IDENTIFIER'))
-                collections = discover_collections(connection_value('MAINTAINERR_URL'))
+                collections = discover_collections(connection_value('MAINTAINERR_URL'),
+                                                   plex_id=connection_value('PLEX_MACHINE_IDENTIFIER'))
                 if not get_collections() or any(cid not in collections for cid in get_collections()):
                     raise ValueError('Select current collections')
                 if email_enabled():
@@ -5862,6 +6116,9 @@ def setup():
             except (ValueError, requests.RequestException, ET.ParseError, smtplib.SMTPException, OSError):
                 message = ('Review the setup checklist and save the missing settings before finishing.' if missing_configuration else
                            'Verification failed. Check your services and selected Maintainerr collections before finishing.')
+        if request.method == 'GET' and all(connection_value(name) for name in PLEX_FIELDS) and (
+                not connection_value('MAINTAINERR_URL') or not get_collections()):
+            return show_pairing('plex', plex_pairing(), missing=missing_configuration)
         return render_template('setup.html', mode='summary', csrf_token=get_csrf_token(),
                                message=message, missing_configuration=missing_configuration,
                                collections=get_collections(), email=email_enabled(),
@@ -5869,6 +6126,7 @@ def setup():
                                plex_url=connection_value('PLEX_SERVER_URL'),
                                maintainerr_url=connection_value('MAINTAINERR_URL'))
     if request.method == 'GET':
+        cancel_jellyfin_pairing()
         session.pop('jellyfin_binding', None)
         return setup_start()
     error = require_form_csrf() or persistent_rate_limit('bootstrap', 5, 60)
@@ -5880,6 +6138,7 @@ def setup():
     code = request.form.get('bootstrap_code', '')
     if not onboarding.valid_code(code):
         return setup_start('That setup code is invalid or expired. Generate a new code locally.', provider)
+    cancel_jellyfin_pairing()
     if provider == 'jellyfin':
         return start_jellyfin_setup(code)
     session.pop('jellyfin_binding', None)
@@ -5924,6 +6183,8 @@ def select_plex():
                                       'PLEX_ADMIN_TOKEN': server['token']}, plex_override=True)
             _settings_snapshot.set(connection_settings.snapshot())
             connection_settings.record_check('plex', connection_settings.connection_fingerprint('plex', connection_value), True)
+            if onboarding.pending():
+                session['setup_plex_name'] = server['name'][:128]
             session.pop('plex_selection', None)
             session.pop('plex_selection_binding', None)
             log_activity('configuration-updated', 'Owner connected a verified Plex server')
@@ -5931,6 +6192,7 @@ def select_plex():
         return 'Keep could not verify this server over TLS. Check server secure connections and runtime network access, then reconnect or use advanced manual settings.', 400
     # Pass only display-safe fields to the template.
     return render_template('setup.html', mode='selection', csrf_token=get_csrf_token(),
+                           pending=onboarding.pending(),
                            servers=[{'id': str(index), 'name': server['name']} for index, server in enumerate(servers)])
 
 
@@ -7805,6 +8067,11 @@ def _background_maintenance_once(state):
 
 
 def background_maintenance_once(state):
+    expired = onboarding.expired_jellyfin_pairing()
+    if expired:
+        end_jellyfin_session(expired)
+    if owner_id().startswith('jellyfin:'):
+        return
     # Each pass installs its own settings. Don't leak that snapshot into a
     # later discovery or other work on the same thread, even after a failure.
     token = _settings_snapshot.set(None)
@@ -8498,6 +8765,8 @@ def queue_seerr_availability():
 
 
 def seerr_worker_once():
+    if owner_id().startswith('jellyfin:'):
+        return
     try:
         settings = connection_settings.snapshot()
         getter = lambda key: settings.get(key, '')
@@ -8596,6 +8865,8 @@ def digest_worker():
 
 
 def connection_monitor_once():
+    if owner_id().startswith('jellyfin:'):
+        return
     try:
         settings = connection_settings.snapshot()
         getter = lambda key: settings.get(key, globals().get(key, ''))

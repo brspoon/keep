@@ -1,0 +1,75 @@
+{% set jellyfin = provider == 'jellyfin' %}
+{% set service = 'Jellyfin' if jellyfin else 'Plex' %}
+{% set done = mode in ('complete', 'overview') %}
+{% macro fields() %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="flow" value="{{ key }}">
+{% endmacro %}
+{% macro logo() %}
+  {% if jellyfin %}<img src="/static/service-icons/jellyfin.svg?v={{ app_version }}" width="36" height="36" alt="Jellyfin">
+  {% else %}<img class="plex-mark" src="/static/service-icons/plex.svg?v={{ app_version }}" width="68" height="36" alt="Plex">{% endif %}
+{% endmacro %}
+{% if done %}
+  <div class="connection-title">
+    <svg class="verified-mark" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="21" fill="var(--positive-surface)"/><path d="m13 22 6 6 12-13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div><h2>{{ 'Connected services' if mode == 'overview' else 'Setup verified' }}</h2>
+    <small>{{ account or (plex_user.username if plex_user else 'Administrator') }} · Keep owner</small></div>
+  </div>
+  <div class="service-receipt">{{ logo() }}<div><strong>{{ server.name if server else 'Plex Media Server' }}</strong><small>{{ service }} connected</small></div></div>
+  <div class="service-receipt"><img src="/static/service-icons/maintainerr.svg?v={{ app_version }}" width="36" height="36" alt=""><div><strong>Maintainerr</strong><small>{{ maintainerr_url }}</small></div></div>
+  <h3>{{ collections|length }} {{ 'collection' if collections|length == 1 else 'collections' }} selected</h3>
+  <ul class="verified-libraries">{% for title in collections.values() %}<li>{{ title }}</li>{% endfor %}</ul>
+  {% if email %}<small>SMTP verified. No email was sent.</small>{% endif %}
+  {% if mode == 'overview' %}
+    <p class="verification-note">This beta supports Jellyfin setup. Browsing and Keep actions are still in development.</p>
+    <a class="setup-link" href="/logout">Sign out</a>
+  {% else %}
+    <a class="setup-link primary" href="/">Open Keep</a>
+  {% endif %}
+{% else %}
+  <div class="connection-title connected">
+    {{ logo() }}
+    <div><h2>{{ server.name }}</h2><small class="connected-label"><span class="verification-detail">{{ 'Administrator verified' if jellyfin else 'Server verified' }}</span><span class="compact-verified" aria-hidden="true">Verified</span>{% if account %} · {{ account }}{% endif %}</small></div>
+    {% if mode == 'pair' %}
+      {% if jellyfin %}<a class="setup-return" href="/setup">Change server</a>
+      {% else %}<form method="post" action="/settings/connections/plex/connect" class="edit-address"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="setup-return" type="submit">Change server</button></form>{% endif %}
+    {% endif %}
+  </div>
+  {% if mode == 'pair' %}
+    <div class="pair-heading"><img src="/static/service-icons/maintainerr.svg?v={{ app_version }}" width="34" height="34" alt=""><h2>Connect Maintainerr</h2></div>
+    <p>Enter the address of the Maintainerr instance that uses this {{ service }} server.</p>
+    <form method="post" action="/setup/maintainerr" class="find-collections">
+      {{ fields() }}<input type="hidden" name="action" value="discover">
+      <label for="maintainerr-url">Maintainerr address</label>
+      <input id="maintainerr-url" name="maintainerr_url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" value="{{ maintainerr_url }}" placeholder="http://maintainerr:6246" maxlength="2048" required{% if address_managed %} readonly{% endif %}>
+      <small>{{ 'Managed by your installation.' if address_managed else 'Include the port and any base path Keep needs.' }}</small>
+      <button type="submit">Find collections</button>
+    </form>
+    {% if libraries %}
+      <details class="advanced-setup folder-list"><summary>{{ libraries|length }} {{ 'library' if libraries|length == 1 else 'libraries' }} available</summary>
+        <ul class="verified-libraries">{% for library in libraries %}<li>{{ library.name }} <small>{{ 'Movies' if library.type == 'movies' else 'TV shows' }}</small></li>{% endfor %}</ul>
+      </details>
+    {% endif %}
+    {% if not jellyfin and missing_configuration %}
+      <details class="advanced-setup"><summary>Setup checklist and advanced settings</summary>{% include 'setup_checklist.html' %}</details>
+    {% endif %}
+  {% else %}
+    <div class="pair-heading with-address">
+      <img src="/static/service-icons/maintainerr.svg?v={{ app_version }}" width="34" height="34" alt="">
+      <h2>Choose collections</h2>
+      <small>{{ maintainerr_url }}</small>
+      <form method="post" action="/setup/maintainerr" class="edit-address">{{ fields() }}<button type="submit" class="setup-return" name="action" value="edit" aria-label="Change Maintainerr address">Change</button></form>
+    </div>
+    <p>Choose at least one collection. Its titles will appear in Leaving when they qualify.</p>
+    <form method="post" action="/setup/maintainerr" class="picker" id="collection-picker">
+      {{ fields() }}<input type="hidden" name="action" value="finish">
+      <fieldset class="setup-options"><legend class="visually-hidden">Maintainerr collections</legend>
+        {% for id, choice in choices.items() %}
+          <label><input type="checkbox" name="collection" value="{{ id }}"{% if id in selected %} checked{% endif %}><span>{{ choice.title }}{% if choice.label %}<small>{{ choice.label }}</small>{% endif %}</span></label>
+        {% endfor %}
+      </fieldset>
+      <small id="selection-count" role="status">{{ selected|length }} selected</small>
+      <button type="submit" aria-describedby="selection-count">Verify and finish setup</button>
+    </form>
+  {% endif %}
+{% endif %}

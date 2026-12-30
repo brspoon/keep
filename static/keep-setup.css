@@ -161,3 +161,70 @@ html[data-appearance="light"] .server-options .plex-logo { background: #191a1e; 
 .server-setup .setup-notice, .server-setup .setup-error { padding: 14px 16px; font-size: 14px; border-radius: var(--radius-control); }
 .server-setup .setup-notice { color: var(--accent-ink); background: var(--accent-soft); }
 .server-setup .setup-error { color: var(--negative); background: var(--negative-surface); }
+
+/* The two providers share server selection, Maintainerr and completion. */
+.server-setup .connection-title, .server-setup .pair-heading, .service-receipt {
+  display: flex; align-items: center; gap: 14px; overflow-wrap: anywhere;
+}
+.connection-title img, .verified-mark, .pair-heading img, .service-receipt img { flex: none; }
+.connection-title > div, .service-receipt > div { min-width: 0; flex: 1; }
+.server-setup .connection-title small, .server-setup .pair-heading small, .server-setup .service-receipt small { margin-top: 3px; }
+.server-setup .connected-label, .verified-mark { color: var(--positive); }
+.plex-mark { padding: 5px 7px; background: #17181d; border: 1px solid #373a44; border-radius: 9px; }
+.server-setup .pair-heading { margin-top: 20px; padding-top: 22px; border-top: 1px solid var(--border); gap: 11px; }
+.server-setup .pair-heading.with-address {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 0;
+  grid-template-areas: "icon heading edit" "icon address edit";
+}
+.with-address img { grid-area: icon; }
+.with-address h2 { grid-area: heading; }
+.with-address small { grid-area: address; }
+.with-address .edit-address { grid-area: edit; }
+.server-setup .find-collections, .server-setup .edit-address, .server-setup .picker { margin: 0; }
+.server-setup .setup-options { display: grid; gap: 9px; border: 0; padding: 0; margin: 0; }
+.setup-options label {
+  display: flex; align-items: center; gap: 13px; min-height: 60px; padding: 13px 16px; cursor: pointer;
+  border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-2);
+}
+.setup-options label:hover { border-color: var(--border-hover); }
+.setup-options label:has(:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.setup-options label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.server-setup .setup-options input { width: 20px; height: 20px; min-height: 0; flex: none; margin: 0; accent-color: var(--control-accent); }
+.setup-options span { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 16px; line-height: 1.4; font-weight: 600; }
+.setup-options svg { color: var(--muted); }
+.setup-options label:has(:checked) svg { color: var(--accent-ink); }
+.server-setup .setup-options small { font-weight: 400; margin: 2px 0 0; }
+.server-setup #selection-count { margin: 10px 0 -8px; text-align: right; }
+.server-setup .connection-title .setup-return, .server-setup form.edit-address button.setup-return {
+  display: inline-flex; justify-content: center; align-items: center; color: var(--text); min-height: var(--target-size);
+  font-size: 14px; text-decoration: none; font-weight: 600; border: 1px solid var(--border-hover);
+  background: var(--surface-2); border-radius: var(--radius-control); padding: 8px 12px; margin: 0; width: auto;
+}
+.server-setup .connection-title .setup-return:hover, .server-setup form.edit-address button.setup-return:hover { border-color: var(--accent); }
+.server-setup summary { color: var(--muted); font-size: 14px; font-weight: 500; cursor: pointer; padding: 12px 0; }
+.server-setup summary:hover { color: var(--text); }
+.compact-verified { display: none; }
+.advanced-setup { margin: 12px 0 -10px; }
+.server-setup .setup-links { display: flex; gap: 14px; justify-content: space-between; flex-wrap: wrap; font-size: 14px; }
+.setup-links a { color: var(--accent-ink); text-underline-offset: 3px; }
+.service-receipt { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--border); }
+.server-setup .verified-libraries { max-height: 35vh; overflow: auto; }
+.server-setup .setup-link { width: 100%; font-size: 16px; min-height: 48px; margin-top: 12px; }
+.server-setup .setup-link.primary { background: var(--accent); color: var(--on-accent); }
+.server-setup .picker button:disabled { opacity: .55; cursor: default; }
+@media(max-width:480px) {
+  .server-setup .connection-title, .server-setup .pair-heading { gap: 9px; }
+  .server-setup .connection-title h2, .server-setup .pair-heading h2 { font-size: 17px; }
+  .server-setup .connection-title .setup-return, .server-setup form.edit-address button.setup-return { padding: 8px; font-size: 13px; }
+  .server-setup .connected { flex-wrap: wrap; }
+  .connected .verification-detail { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .connected .compact-verified { display: inline; }
+  .server-setup .connected .edit-address { margin-left: auto; }
+  .server-setup .pair-heading { margin-top: 16px; padding-top: 16px; }
+  .server-setup .pair-heading.with-address { grid-template-areas: "icon heading edit" "address address address"; }
+  .server-setup .connected > div { min-width: 118px; }
+  .server-setup .connected img { width: 30px; height: 30px; }
+  .server-setup .connected .plex-mark { width: 54px; height: 33px; }
+  .server-setup .connected .setup-return { margin-left: auto; }
+  .server-setup .setup-options label { padding: 11px 13px; }
+}

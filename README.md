@@ -60,7 +60,7 @@ Install these prerequisites on the computer where Keep will run:
 - **Python 3.9 or newer:** follow the official instructions for [Linux](https://docs.python.org/3/using/unix.html), [macOS](https://www.python.org/downloads/macos/), or [Windows](https://www.python.org/downloads/windows/). Python runs the installer; Keep itself runs inside Docker.
 - **Linux / macOS:** [curl](https://curl.se/download.html) to download the installer. macOS already includes it; see [missing prerequisite help](docs/INSTALLATION.md#missing-prerequisites) if your shell cannot find it.
 - **Windows:** [PowerShell 5.1 or newer](https://learn.microsoft.com/en-us/powershell/scripting/install/install-powershell-on-windows). Windows PowerShell 5.1 is sufficient; PowerShell 7 also works.
-- **Your media services:** [Plex Media Server](https://www.plex.tv/media-server-downloads/) and [Maintainerr](https://docs.maintainerr.info/installation/) must already be running and reachable from Keep. They are installed separately.
+- **Your media services:** Run [Maintainerr](https://docs.maintainerr.info/installation/) with either [Plex Media Server](https://www.plex.tv/media-server-downloads/) or [Jellyfin](https://jellyfin.org/downloads/server/). Keep needs to reach both services. Jellyfin support is limited to the development preview described below.
 
 Your account must be able to run Docker, and the computer needs internet access to download Keep. The installer checks prerequisites and stops with repair guidance if something is missing; it does not install those tools for you.
 
@@ -69,9 +69,9 @@ Keep starts on your local network. You do not need Git, a domain, or a reverse p
 ## Install
 
 > **Development preview.** The 3.0.0-beta.1 installer and image are unpublished.
-> Fresh setup can verify a Jellyfin administrator and list movie and TV libraries.
-> The check signs out without saving an owner. Full setup still requires Plex
-> and Maintainerr. For an existing installation, use the [current stable release](https://github.com/brspoon/keep/releases/latest).
+> Pair Plex or Jellyfin with Maintainerr on a fresh installation. Jellyfin
+> supports owner setup, sign-in and a read-only connection summary. Browsing
+> and Keep actions still require Plex. For an existing installation, use the [current stable release](https://github.com/brspoon/keep/releases/latest).
 
 After installing the prerequisites, run one command for your system on the computer where Keep will live. Then finish setup in your browser.
 
@@ -89,9 +89,10 @@ irm https://raw.githubusercontent.com/brspoon/keep/3.0.0-beta.1/install.ps1 | ie
 
 The installer downloads the release files into a `keep` folder in your home directory, creates private configuration and secrets, pulls the prebuilt image, and starts the web app and background worker. Once both services are healthy, it prints a local setup address and a temporary owner setup code.
 
-1. Open the printed `/setup` address on your phone or computer on the same network. Enter the code printed by the installer, sign in with the Plex account that owns your server, and select that server.
-2. On **Set up Keep**, select **Configure services and collections** to open **Admin → Connections**. Save and test Maintainerr, then choose and save at least one collection Keep should track.
-3. Select **Return to Setup** and review the checklist. **Verify services and finish setup** becomes available once the required configuration is saved; the checklist explains anything still missing. Select it to verify Plex and the selected Maintainerr collections, plus SMTP if you enabled email. Select **Open Keep** after verification succeeds.
+1. Open the printed `/setup` address on your phone or computer on the same network. Choose your media server and enter the setup code.
+2. For Plex, sign in as the server owner and select your server. For Jellyfin, enter the server address and sign in as an administrator using Quick Connect or a password.
+3. On **Connect Maintainerr**, enter the address of the instance connected to that server. Select **Find collections** and choose at least one collection.
+4. Select **Verify and finish setup**, then **Open Keep**.
 
 Radarr, Sonarr, Seerr, Tautulli and all notification services are optional. See the [installation guide](docs/INSTALLATION.md) to choose a port or address, use an HTTPS proxy, or troubleshoot setup. Keep the installation's `.env` file and data volume private, and back them up before upgrading.
 

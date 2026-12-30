@@ -77,7 +77,7 @@ test('only the Jellyfin choice requires and submits the server address', () => {
   const provider = {value: 'plex'};
   let change;
   const address = {form: {elements: {provider}, addEventListener: (_, cb) => { change = cb; }}};
-  vm.runInNewContext(code, {window: {addEventListener() {}}, document: {getElementById: () => address}});
+  vm.runInNewContext(code, {window: {addEventListener() {}}, document: {getElementById: id => id === 'jellyfin-url' ? address : null}});
   assert.equal(address.disabled, true);
   provider.value = 'jellyfin';
   change();
@@ -116,4 +116,26 @@ test('denied clipboard access leaves the exact code selected without claiming su
     assert.equal(page.display.parentElement.dataset.copy, 'manual');
     assert.deepEqual(page.calls, []);
   }
+});
+
+test('collection selection enables verification and reflects restored form state', () => {
+  let count = 0;
+  const events = {}, status = {}, button = {};
+  const picker = {
+    addEventListener(name, fn) { events[name] = fn; },
+    querySelectorAll: () => ({length: count}),
+    querySelector: () => button,
+  };
+  vm.runInNewContext(code, {
+    window: {addEventListener(name, fn) { events[name] = fn; }},
+    document: {getElementById: id => id === 'collection-picker' ? picker : status},
+  });
+  assert.equal(button.disabled, true);
+  count = 2;
+  events.change();
+  assert.equal(button.disabled, false);
+  assert.equal(status.textContent, '2 selected');
+  count = 0;
+  events.pageshow();
+  assert.equal(button.disabled, true);
 });

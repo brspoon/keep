@@ -98,44 +98,116 @@ class Onboarding:
         if not re.fullmatch(r'[1-9][0-9]*', verified_owner):
             raise ValueError('Invalid verified Plex identity')
         with self.db(authority=True) as db:
-            if db.execute('SELECT 1 FROM installation').fetchone():
-                raise ValueError('Ownership is already established')
-            if db.execute("SELECT 1 FROM sqlite_master WHERE name='user_profiles'").fetchone():
-                if db.execute('SELECT 1 FROM user_profiles LIMIT 1').fetchone():
-                    raise ValueError('Existing profiles require owner recovery')
-            changed = db.execute('DELETE FROM bootstrap WHERE digest=? AND expires>?', (code_digest, time.time())).rowcount
-            if changed != 1:
-                raise ValueError('Bootstrap code expired or already used')
+            self._consume_setup_code(db, code_digest)
             db.execute('INSERT INTO installation VALUES (1, ?, 0)', (verified_owner,))
+
+    @staticmethod
+    def _consume_setup_code(db, code_digest):
+        if db.execute('SELECT 1 FROM installation').fetchone():
+            raise ValueError('Ownership is already established')
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='user_profiles'").fetchone():
+            if db.execute('SELECT 1 FROM user_profiles LIMIT 1').fetchone():
+                raise ValueError('Existing profiles require owner recovery')
+        changed = db.execute('DELETE FROM bootstrap WHERE digest=? AND expires>?', (code_digest, time.time())).rowcount
+        if changed != 1:
+            raise ValueError('Bootstrap code expired or already used')
+
+    def jellyfin_connection(self):
+        with self.db(write=False) as db:
+            row = db.execute("""SELECT value FROM installation_metadata
+                WHERE name='jellyfin_connection'""").fetchone()
+            return json.loads(row[0]) if row else None
+
+    def renew_jellyfin(self, data, admin):
+        """Allow the same owner to replace a revoked device credential on sign-in."""
+        owner = 'jellyfin:' + admin['id']
+        with self.db(authority=True) as db:
+            row = db.execute("""SELECT m.value FROM installation_metadata m
+                JOIN installation i ON i.id=1 AND i.complete=1
+                JOIN user_profiles u ON u.plex_id=i.owner
+                WHERE m.name='jellyfin_connection' AND i.owner=? AND u.status='active'
+                  AND u.auth_type='jellyfin'""", (owner,)).fetchone()
+            if not row:
+                return None
+            saved = json.loads(row[0])
+            if (saved['server']['id'] != data['server']['id'] or saved['url'] != data['url']
+                    or saved['admin']['id'] != admin['id']):
+                return None
+            updated = dict(saved, device=data['device'], admin=admin, server=data['server'])
+            db.execute("UPDATE installation_metadata SET value=? WHERE name='jellyfin_connection'",
+                       (json.dumps(updated),))
+            db.execute('UPDATE user_profiles SET plex_username=? WHERE plex_id=?', (admin['name'], owner))
+            return saved
+
+    def finish_pairing(self, db, provider, data):
+        """Guard the settings write inside the same transaction as ownership."""
+        helper_retirement.check_retired_helper_state(root=helper_retirement.FIXED_ROOT)
+        if provider == 'plex':
+            changed = db.execute('UPDATE installation SET complete=1 WHERE id=1 AND owner=? AND complete=0',
+                                 (data['owner'],)).rowcount
+            if changed != 1:
+                raise ValueError('Plex setup is no longer pending')
+            return
+        if provider != 'jellyfin':
+            raise ValueError('Unknown provider')
+        self._consume_setup_code(db, data['bootstrap'])
+        admin = data['admin']
+        owner = 'jellyfin:' + admin['id']
+        connection = {key: data[key] for key in ('server', 'url', 'device', 'admin')}
+        db.execute('INSERT INTO installation_metadata VALUES (?, ?)',
+                   ('jellyfin_connection', json.dumps(connection)))
+        db.execute("""INSERT INTO user_profiles (plex_id, plex_username, auth_type)
+                      VALUES (?, ?, 'jellyfin')""", (owner, admin['name']))
+        db.execute('INSERT INTO installation VALUES (1, ?, 1)', (owner,))
 
     def put_flow(self, binding, purpose, payload):
         key = secrets.token_urlsafe(32)
         with self.db() as db:
-            db.execute('DELETE FROM plex_flows WHERE expires<=?', (time.time(),))
-            db.execute('DELETE FROM plex_flows WHERE binding=?', (digest(binding),))
+            # An abandoned pairing owns a temporary remote session. Invalidate
+            # it immediately but let the worker log it out off the request path.
+            db.execute("UPDATE plex_flows SET expires=min(expires, ?) WHERE binding=? AND purpose='pair-jellyfin'",
+                       (time.time(), digest(binding)))
+            db.execute("DELETE FROM plex_flows WHERE binding=? AND purpose!='pair-jellyfin'", (digest(binding),))
             db.execute('INSERT INTO plex_flows VALUES (?, ?, ?, ?, ?)',
                        (digest(key), digest(binding), purpose, json.dumps(payload), time.time() + TTL))
         return key
 
     def take_flow(self, key, binding, *, consume=True):
         with self.db() as db:
-            db.execute('DELETE FROM plex_flows WHERE expires<=?', (time.time(),))
-            row = db.execute('SELECT purpose, payload FROM plex_flows WHERE digest=? AND binding=?', (digest(key), digest(binding))).fetchone()
+            row = db.execute('SELECT purpose, payload FROM plex_flows WHERE digest=? AND binding=? AND expires>?',
+                             (digest(key), digest(binding), time.time())).fetchone()
             if row and consume:
                 db.execute('DELETE FROM plex_flows WHERE digest=?', (digest(key),))
             return (row[0], json.loads(row[1])) if row else None
+
+    def expired_jellyfin_pairing(self):
+        """Claim at most one abandoned device per worker pass. Release the DB before logout."""
+        now = time.time()
+        with self.db(write=False) as db:
+            row = db.execute("""SELECT digest FROM plex_flows WHERE purpose='pair-jellyfin'
+                                AND expires<=? ORDER BY expires LIMIT 1""", (now,)).fetchone()
+        if not row:
+            return None
+        with self.db() as db:
+            expired = db.execute("SELECT payload FROM plex_flows WHERE digest=? AND expires<=?", (row[0], now)).fetchone()
+            if expired:
+                db.execute('DELETE FROM plex_flows WHERE digest=?', row)
+                return json.loads(expired[0])
 
     def cleanup(self):
         # Most requests have nothing to purge. Avoid queuing behind writers
         # just to visit a page or fetch an image.
         now = time.time()
+        # Bound local retention even if the background worker is stopped.
+        stale = "expires<=? AND (purpose!='pair-jellyfin' OR expires<=?)"
+        cutoff = (now, now - TTL)
         with self.db(write=False) as db:
-            if not db.execute("""SELECT 1 FROM plex_flows WHERE expires<=?
+            if not db.execute(f"""SELECT 1 FROM plex_flows WHERE {stale}
                                  UNION ALL SELECT 1 FROM bootstrap WHERE expires<=?
-                                 LIMIT 1""", (now, now)).fetchone():
+                                 LIMIT 1""", (*cutoff, now)).fetchone():
                 return
         with self.db() as db:
-            db.execute('DELETE FROM plex_flows WHERE expires<=?', (now,))
+            db.execute(f"DELETE FROM plex_flows WHERE {stale}", cutoff)
             db.execute('DELETE FROM bootstrap WHERE expires<=?', (now,))
 
     def finish(self):
