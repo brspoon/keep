@@ -33,7 +33,6 @@
     </div>
     <p class="general-help" id="keep-duration-range">1–365 days. Default: 30 days.</p>
     <p class="general-help" id="keep-duration-effect">New Keeps and extensions use this duration. Saving leaves existing expiration dates and extension availability unchanged.</p>
-    {% if not jellyfin %}
     <div class="plex-default-options watch-release">
       <div>
         <label class="plex-default-choice" for="watch-release">
@@ -43,35 +42,10 @@
         <p class="general-help plex-choice-help" id="watch-release-help">Applies to existing and new temporary Keeps. Only new plays by the person who kept the title count. Protection ends early only if the title no longer meets the collection’s rules.</p>
       </div>
     </div>
-    {% endif %}
     <button class="general-save save-button" type="submit">Save changes</button>
   </form>
 </section>
-{% if jellyfin %}
-<section class="general-panel plex-defaults-panel" aria-labelledby="jellyfin-defaults-heading">
-  <h2 id="jellyfin-defaults-heading">Jellyfin users</h2>
-  <p>Choose defaults for new Jellyfin users, scoped to their verified shared libraries.</p>
-  <form method="post" action="/settings/general" class="general-form plex-defaults-form" data-save-key="jellyfin-user-defaults">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <input type="hidden" name="action" value="defaults">
-    <input type="hidden" name="revision" value="{{ revision }}">
-    <div class="plex-default-options">
-      <div>
-        <label class="plex-default-choice"><input type="checkbox" name="follow" value="1"{% if directory.follow %} checked{% endif %}>
-          <span>Follow Jellyfin library access</span></label>
-        <p class="general-help plex-choice-help">When off, new users start with no libraries until you select them in Users.</p>
-      </div>
-      <div>
-        <label class="plex-default-choice"><input type="checkbox" name="indefinite" value="1"{% if directory.indefinite %} checked{% endif %}>
-          <span>Allow indefinite Keeps</span></label>
-        <p class="general-help plex-choice-help">New users can protect titles without an expiration date.</p>
-      </div>
-    </div>
-    <p class="general-help">Existing owner choices and user opt-outs are preserved.</p>
-    <button class="general-save save-button" type="submit">Save changes</button>
-  </form>
-</section>
-{% else %}{% include 'plex_defaults_general.html' %}{% endif %}
+{% include 'user_defaults_general.html' %}
 
 </div>
 </main>

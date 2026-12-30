@@ -2,7 +2,7 @@
 
 > **Development preview.** The 3.0.0-beta.1 installer and image are unpublished.
 > Pair Plex or Jellyfin with Maintainerr on a fresh installation. Jellyfin
-> supports owner setup, sign-in and a read-only connection summary. Browsing
+> supports setup, sign-in, user discovery and library permissions. Browsing
 > and Keep actions still require Plex. For an existing installation, use the [current stable release](https://github.com/brspoon/keep/releases/latest).
 
 ## Requirements
@@ -99,12 +99,24 @@ Jellyfin users** in **Admin → Users** to check again. Changes here affect Keep
 only. Keep matches accounts by server and user ID, so renaming a user preserves
 their settings.
 
-Under **General**, choose whether newly discovered users automatically follow
-Jellyfin library access and whether they can keep titles indefinitely. Under
-**Users**, choose a smaller set of libraries for an individual or disable their
-Keep sign-in. Only verified movie and TV libraries shared with both the owner
-and the user are available. Keep pauses access if it cannot verify the directory.
-Accounts with time, rating or tag restrictions are held for now.
+New users automatically follow the movie and TV libraries shared with both
+them and the owner. Under **Users**, you can limit an individual's libraries,
+allow indefinite Keeps or disable sign-in. Keep pauses access if it cannot
+verify the directory. Accounts with time, rating or tag restrictions are held
+for now.
+
+Under **General**, choose the email default for new users and, with Radarr
+or Sonarr configured, the Manage Library default. Changing these settings
+preserves existing permissions and opt-outs. This preview records the defaults
+for new Jellyfin users. Title notifications and Manage Library actions for
+those accounts are still in development. Keep never treats a Jellyfin username
+as an email address.
+
+Under **General → Keep duration**, automatic release after watching starts
+off. It applies to temporary Keeps only. Keep checks Jellyfin playback activity
+for the person who kept the title and asks Maintainerr to evaluate the rules.
+If the activity, access or rule result cannot be verified, protection stays
+in place until the scheduled expiration.
 
 Use **Add local user** for someone without a Jellyfin account. Choose
 libraries explicitly. Share their private setup link directly or use configured

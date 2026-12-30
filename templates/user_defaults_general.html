@@ -1,0 +1,30 @@
+{% set provider = 'Jellyfin' if jellyfin else 'Plex' %}
+{% set key = provider|lower %}
+<section class="general-panel plex-defaults-panel" aria-labelledby="{{ key }}-defaults-heading">
+  <h2 id="{{ key }}-defaults-heading">{{ provider }} users</h2>
+  <p>Choose defaults for new {{ provider }} users, scoped to their verified shared libraries.</p>
+  {% if defaults_error and not error %}<div class="general-feedback is-error" id="plex-defaults-error" role="alert">{{ defaults_error }}</div>{% endif %}
+  <form method="post" action="/settings/general" class="general-form plex-defaults-form" data-save-key="{{ key }}-user-defaults">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" value="{{ 'defaults' if jellyfin else 'plex-defaults' }}">
+    {% if jellyfin %}<input type="hidden" name="revision" value="{{ revision }}">{% endif %}
+    <div class="plex-default-options">
+      <div>
+        <label class="plex-default-choice" for="{{ key }}-default-email">
+          <input type="checkbox" id="{{ key }}-default-email" name="email_enabled" value="1" aria-describedby="{{ key }}-default-email-help"{% if user_defaults.email_enabled %} checked{% endif %}>
+          <span>Automatically enable email notifications</span>
+        </label>
+        <p class="general-help plex-choice-help" id="{{ key }}-default-email-help">Send updates only for titles in the user's {{ provider }} libraries. Users can turn email off.</p>
+      </div>
+      {% if library_available %}<div>
+        <label class="plex-default-choice" for="{{ key }}-default-library">
+          <input type="checkbox" id="{{ key }}-default-library" name="library_enabled" value="1" aria-describedby="{{ key }}-default-library-help"{% if user_defaults.library_enabled %} checked{% endif %}>
+          <span>Automatically enable Manage Library</span>
+        </label>
+        <p class="general-help plex-choice-help" id="{{ key }}-default-library-help">Allow deletion only of movies and TV seasons requested exclusively by the user, within their {{ provider }} libraries. Kept titles stay protected.</p>
+      </div>{% endif %}
+    </div>
+    <p class="general-help">Existing owner choices and user opt-outs are preserved.</p>
+    <button class="general-save save-button" type="submit">Save changes</button>
+  </form>
+</section>

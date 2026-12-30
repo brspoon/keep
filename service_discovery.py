@@ -253,7 +253,8 @@ class JellyfinClient:
                     if response.status_code != 200:
                         raise JellyfinUnavailable()
                     result = json.loads(_read_response(response, deadline))
-                    if not isinstance(result, list if path == '/Users' else dict):
+                    sequence = path == '/Users' or path.endswith('/Ancestors')
+                    if not isinstance(result, list if sequence else dict):
                         raise JellyfinUnavailable()
                     return result
         except (requests.RequestException, ValueError, RecursionError, OSError):
@@ -341,6 +342,52 @@ class JellyfinClient:
             return dict(account, state='active', folders=folders, blocked=excluded)
         except JellyfinUnavailable:
             return account
+
+    def watched_item(self, server, token, user, key, library, show):
+        """Require the holder's own item and the configured physical library."""
+        params = dict(userId=user, enableUserData=True, enableImages=False, recursive=True)
+        response = self._request('GET', '/Items', token=token,
+                                 params=dict(params, ids=key, parentId=library))
+        rows = response.get('Items')
+        if not isinstance(rows, list) or len(rows) != 1:
+            return None
+        title = rows[0]
+        if (not isinstance(title, dict) or _jellyfin_id(title.get('Id')) != key
+                or _jellyfin_id(title.get('ServerId')) != server
+                or title.get('Type') != ('Series' if show else 'Movie')):
+            return None
+        parents = self._request('GET', f'/Items/{key}/Ancestors', token=token, params=dict(userId=user))
+        folders = [_jellyfin_id(row.get('Id')) for row in parents if row.get('Type') == 'CollectionFolder'
+                   and _jellyfin_id(row.get('ServerId')) == server]
+        if folders != [library]:
+            return None
+        item = title
+        if show:
+            response = self._request('GET', '/Items', token=token, params=dict(
+                params, parentId=key, includeItemTypes='Episode', isPlayed=True,
+                sortBy='DatePlayed', sortOrder='Descending', limit=1))
+            episodes = response.get('Items')
+            if not isinstance(episodes, list) or len(episodes) != 1:
+                return None
+            item = episodes[0]
+            if (not isinstance(item, dict) or item.get('Type') != 'Episode'
+                    or _jellyfin_id(item.get('ServerId')) != server
+                    or _jellyfin_id(item.get('SeriesId')) != key):
+                return None
+        return _jellyfin_text(title.get('Name')), _jellyfin_id(item.get('Id')), item.get('UserData')
+
+    def playback_events(self, token, user, item, since, now):
+        """Read a bounded window. Only exact user and item IDs can establish a play."""
+        response = self._request('GET', '/System/ActivityLog/Entries', token=token,
+                                 params=dict(minDate=since.isoformat(), maxDate=now.isoformat(),
+                                             itemId=item, hasUserId=True, limit=100))
+        rows = response.get('Items')
+        if not isinstance(rows, list) or len(rows) > 100:
+            raise JellyfinUnavailable()
+        for row in rows:
+            if (row.get('Type') in ('VideoPlayback', 'VideoPlaybackStopped') and row.get('ItemId')
+                    and _jellyfin_id(row['ItemId']) == item and _jellyfin_id(row.get('UserId')) == user):
+                yield row['Type'], row.get('Date')
 
     def users(self, server_id, admin):
         users = {}

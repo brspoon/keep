@@ -2,7 +2,9 @@
 import hashlib
 import json
 import time
+from datetime import datetime, timedelta, timezone
 
+import plex_user_defaults
 from service_discovery import JellyfinClient, JellyfinVerificationError, jellyfin_folders
 
 REFRESH = 600
@@ -14,16 +16,17 @@ def init_schema(db):
     db.execute("""CREATE TABLE IF NOT EXISTS jellyfin_directory (
         server TEXT PRIMARY KEY, attempted REAL NOT NULL DEFAULT 0,
         verified REAL NOT NULL DEFAULT 0, users TEXT NOT NULL DEFAULT '{}',
-        libraries TEXT NOT NULL DEFAULT '{}', follow INTEGER NOT NULL DEFAULT 1,
-        indefinite INTEGER NOT NULL DEFAULT 0)""")
+        libraries TEXT NOT NULL DEFAULT '{}')""")
 
 
 def read(db, server):
-    row = db.execute('SELECT * FROM jellyfin_directory WHERE server=?', (server,)).fetchone()
+    # Earlier development databases may still have unused follow/indefinite columns.
+    row = db.execute('''SELECT server, attempted, verified, users, libraries
+                        FROM jellyfin_directory WHERE server=?''', (server,)).fetchone()
     if not row:
         return dict(server=server, verified=0, attempted=0, fresh=False, users={}, libraries={},
-                    follow=True, indefinite=False)
-    data = dict(row)
+                    defaults=plex_user_defaults.settings(db))
+    data = dict(row, defaults=plex_user_defaults.settings(db))
     data['fresh'] = (data['attempted'] == data['verified'] and 0 <= time.time() - data['verified'] < MAX_AGE)
     for key in ('libraries', 'users'):
         data[key] = json.loads(data[key])
@@ -75,15 +78,24 @@ def sync(db, connection, version, *, scheduled=False, verified=None):
         db.execute('INSERT OR IGNORE INTO jellyfin_directory(server) VALUES (?)', (server,))
         db.execute("""UPDATE jellyfin_directory SET attempted=?, verified=0 WHERE server=?""", (started, server))
         if users is not None:
+            watermark = plex_user_defaults.queue_watermark(db)
+            new_members = []
             for uid, user in users.items():
-                # A rename is the only profile edit discovery may make to existing users.
-                db.execute("""INSERT INTO user_profiles
-                    (plex_id,plex_username,auth_type,local_sections,can_keep_indefinitely)
-                    VALUES (?,?,'jellyfin',?,?)
-                    ON CONFLICT(plex_id) DO UPDATE SET plex_username=excluded.plex_username
-                    WHERE user_profiles.auth_type='jellyfin'
-                      AND user_profiles.plex_username<>excluded.plex_username""",
-                           (uid, user['name'], None if current['follow'] else '[]', current['indefinite']))
+                # NULL local_sections follows verified shares, regardless of the
+                # email and management defaults. Elevated permissions start off.
+                created = db.execute("""INSERT INTO user_profiles
+                    (plex_id, plex_username, auth_type, local_sections, email_watermark)
+                    VALUES (?, ?, 'jellyfin', NULL, ?) ON CONFLICT(plex_id) DO NOTHING""",
+                    (uid, user['name'], watermark)).rowcount
+                if created:
+                    if uid != owner and user['state'] == 'active':
+                        new_members.append(uid)
+                else:
+                    db.execute("""UPDATE user_profiles SET plex_username=? WHERE plex_id=?
+                                  AND auth_type='jellyfin' AND plex_username<>?""",
+                               (user['name'], uid, user['name']))
+            if new_members:
+                plex_user_defaults.enroll_new_jellyfin_users(db, new_members, owner)
             for uid, before in current['users'].items():
                 if uid != owner and before['state'] == 'active' and users.get(uid, {}).get('state') != 'active':
                     db.execute("""UPDATE user_profiles SET session_version=session_version+1
@@ -133,7 +145,7 @@ def revision(directory, account=None):
                        account['status'], account['follow'], sorted(account['selected']),
                        account['indefinite'], account['remove'], account['display'], account['full_name']])
     else:
-        fields.extend([bool(directory['follow']), bool(directory['indefinite'])])
+        fields.append(directory['defaults'])
     return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()
 
 
@@ -150,3 +162,52 @@ def save(db, directory, account, form):
                   can_remove_any=? WHERE plex_id=?""",
                (None if follow else json.dumps(sorted(selected)), form.get('can_keep_indefinitely') == '1',
                 form.get('can_remove_any') == '1', account['uid']))
+
+
+def holder_access(db, connection, uid, library):
+    """Require both current server access and any narrower Keep grant."""
+    if not connection_current(db, connection):
+        return False
+    directory = read(db, connection['server']['id'])
+    profile = db.execute("SELECT * FROM user_profiles WHERE plex_id=? AND auth_type='jellyfin'", (uid,)).fetchone()
+    owner = 'jellyfin:' + connection['admin']['id']
+    return bool(profile and library in view(profile, directory, owner)['effective'])
+
+
+def _play_time(value):
+    if not isinstance(value, str):
+        raise JellyfinVerificationError('Unknown playback time.')
+    stamp = datetime.fromisoformat(value.replace('Z', '+00:00'))
+    if stamp.tzinfo is None:
+        raise JellyfinVerificationError('Missing playback time zone.')
+    return stamp.astimezone(timezone.utc)
+
+
+def holder_playback(connection, version, uid, library, key, show, cutoff, now, deadline):
+    """A watched flag alone can be a manual mark. Require matching native activity."""
+    admin, server = connection['admin'], connection['server']['id']
+    client = JellyfinClient(connection['url'], version, connection['device'])
+    user = uid.removeprefix('jellyfin:')
+    result = client.watched_item(server, admin['token'], user, key, library, show)
+    if not result or time.monotonic() >= deadline:
+        return None, {}
+    title, item, data = result
+    if (not isinstance(data, dict) or data.get('Played') is not True
+            or type(data.get('PlayCount')) is not int or data['PlayCount'] < 1
+            or type(data.get('PlaybackPositionTicks')) is not int or data['PlaybackPositionTicks'] != 0):
+        return None, {}
+    watched = _play_time(data.get('LastPlayedDate'))
+    if not cutoff < watched <= now:
+        return None, {}
+    starts, stops = [], []
+    for kind, date in client.playback_events(admin['token'], user, item, cutoff, now):
+        stamp = _play_time(date)
+        if cutoff < stamp <= now:
+            (starts if kind == 'VideoPlayback' else stops).append(stamp)
+    # Jellyfin can record the play date at start or update it on completion.
+    # Require both endpoints after opt-in, with no newer unfinished playback.
+    if not starts or not stops or max(stops) <= max(starts):
+        return None, {}
+    if min(abs(max(starts) - watched), abs(max(stops) - watched)) > timedelta(seconds=5):
+        return None, {}
+    return {'title': title}, {'jellyfin': watched}

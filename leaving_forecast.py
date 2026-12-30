@@ -236,9 +236,12 @@ def thresholds_for(groups, settings):
 
 # Maintainerr Plex property IDs, scoped to movie or whole-show rules.
 PLEX_COUNTS = {'plex_views', 'plex_episodes', 'plex_plays', 'plex_marked', 'plex_watched'}
+JELLYFIN_COUNTS = {'jf_views', 'jf_episodes', 'jf_watched'}
+WATCH_COUNTS = PLEX_COUNTS | JELLYFIN_COUNTS
+WATCH_FLAGS = {'plex_watched', 'jf_watched'}
 
 
-def parse_group(group):
+def parse_group(group, *, jellyfin=False):
     """Support the currently configured OR-of-AND rule shape, not arbitrary DSL."""
     if group.get('dataType') not in ('movie', 'show'):
         raise ForecastUnavailable('Unsupported Maintainerr media type')
@@ -250,6 +253,15 @@ def parse_group(group):
                  (0, 43): 'plex_watched', (0, 45): 'plex_marked'}
     movies = {(1, 0), (4, 3), (0, 5), (0, 43)}
     shows = {(2, 0), (4, 6), (0, 15), (0, 16), (0, 17), (0, 45)}
+    if jellyfin:
+        # Maintainerr's Jellyfin application is 6. Never interpret another
+        # provider's property IDs as Jellyfin plays or consult Tautulli.
+        constants = {(6, 0): 'jf_added', (6, 5): 'jf_views', (6, 7): 'jf_last',
+                     (6, 15): 'jf_episodes', (6, 16): 'jf_episode_added',
+                     (6, 17): 'jf_views', (6, 42): 'jf_watched',
+                     (1, 0): 'arr_added', (2, 0): 'arr_added'}
+        movies = {(1, 0), (6, 5), (6, 42)}
+        shows = {(2, 0), (6, 15), (6, 16), (6, 17)}
     sections = {}
     rows = group.get('rules')
     if not isinstance(rows, list) or not rows or len(rows) > 30:
@@ -269,11 +281,11 @@ def parse_group(group):
                 raise ForecastUnavailable('Invalid rule identifiers')
             action = int(rule['action'])
             custom = rule['customVal']
-            expected_type = '3' if field == 'plex_watched' else '0'
+            expected_type = '3' if field in WATCH_FLAGS else '0'
             if rule.get('lastVal') is not None or str(custom.get('ruleTypeId', expected_type)) != expected_type:
                 raise ForecastUnavailable('Unsupported Maintainerr operand')
             raw_value = custom['value']
-            if field == 'plex_watched' and isinstance(raw_value, bool):
+            if field in WATCH_FLAGS and isinstance(raw_value, bool):
                 raw_value = int(raw_value)
             if not str(raw_value).isdigit():
                 raise ForecastUnavailable('Invalid comparison')
@@ -283,9 +295,9 @@ def parse_group(group):
             raise ForecastUnavailable('Unsupported Maintainerr condition') from None
         if source in (movies if group['dataType'] == 'show' else shows):
             raise ForecastUnavailable('Rule source does not match media type')
-        if field in PLEX_COUNTS:
-            if action != 2 or (field == 'plex_watched' and value > 1):
-                raise ForecastUnavailable('Unsupported Plex count comparison')
+        if field in WATCH_COUNTS:
+            if action != 2 or (field in WATCH_FLAGS and value > 1):
+                raise ForecastUnavailable('Unsupported play count comparison')
         elif field == 'views':
             if (action, value) != (2, 0):
                 raise ForecastUnavailable('Unsupported Tautulli comparison')
@@ -439,7 +451,7 @@ def release_rules(settings):
     return groups
 
 
-def release_group(groups, collection_id):
+def release_group(groups, collection_id, *, jellyfin_library=None):
     """Only an unambiguous whole-title rule set can authorize removing protection."""
     matches = [g for g in groups if str(g.get('collectionId')) == str(collection_id)]
     if len(matches) != 1:
@@ -447,20 +459,26 @@ def release_group(groups, collection_id):
     raw, = matches
     if (raw.get('isActive') is not True or raw.get('useRules') is not True or
             type(raw.get('id')) is not int or raw['id'] <= 0 or
-            raw.get('collectionId') != collection_id or not _positive_identifier(raw.get('libraryId'))):
+            raw.get('collectionId') != collection_id):
+        return None
+    if jellyfin_library is not None:
+        if (not jellyfin_library or raw.get('libraryId') != jellyfin_library
+                or raw.get('mediaServerType', 'jellyfin') != 'jellyfin'):
+            return None
+    elif not _positive_identifier(raw.get('libraryId')):
         return None
     try:
-        group = parse_group(raw)
+        group = parse_group(raw, jellyfin=jellyfin_library is not None)
     except ForecastUnavailable:
         return None
     if len({r['id'] for r in raw['rules']}) != len(raw['rules']):
         return None
     # Manual marks and arbitrary count comparisons do not establish a play.
     conditions = [condition for section in group['sections'] for condition in section]
-    if any(field == 'plex_marked' or (field in PLEX_COUNTS and value != 0)
+    if any(field == 'plex_marked' or (field in WATCH_COUNTS and value != 0)
            for field, value in conditions):
         return None
-    if not fields(group) & (PLEX_COUNTS | {'plex_last', 'views', 'last_viewed'}):
+    if not fields(group) & (WATCH_COUNTS | {'plex_last', 'jf_last', 'views', 'last_viewed'}):
         return None
     if needs_tautulli(group) and 'tautulliWatchedPercentOverride' not in (raw.get('collection') or {}):
         return None
@@ -515,8 +533,10 @@ def release_verdict(group, key, stats, plays, now):
                     (i and check.get('operator') != 'AND')):
                 return False
             source = 'tautulli' if field in ('views', 'last_viewed') else 'plex'
-            if field in PLEX_COUNTS or field == 'views':
-                valid = type(actual) is bool if field == 'plex_watched' else type(actual) is int and actual >= 0
+            if field.startswith('jf_'):
+                source = 'jellyfin'
+            if field in WATCH_COUNTS or field == 'views':
+                valid = type(actual) is bool if field in WATCH_FLAGS else type(actual) is int and actual >= 0
                 if (check.get('action') != 'equals' or target != 0 or
                         not valid or (actual == 0) != passed):
                     return False
@@ -527,7 +547,7 @@ def release_verdict(group, key, stats, plays, now):
                 if (check.get('action') != 'before' or not date or not boundary or date > now or
                         abs((now - boundary).total_seconds() - value) > 60 or (date < boundary) != passed):
                     return False
-                if field in ('plex_last', 'last_viewed') and not passed:
+                if field in ('plex_last', 'jf_last', 'last_viewed') and not passed:
                     play = plays.get(source)
                     if not play or not boundary < play <= date:
                         return False

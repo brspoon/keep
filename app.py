@@ -441,7 +441,7 @@ def remember_plex_user(user, *, access_verified=False, from_keep=False):
         """, (str(user["id"]), user.get("username") or "", user.get("email") or "",
               int(access_verified), int(access_verified), int(access_verified), int(expired)))
         if profile is None and access_verified and owner_id() and str(user['id']) != owner_id():
-            db.execute('UPDATE user_profiles SET email_watermark=? WHERE plex_id=?',(queue_watermark(db),uid))
+            db.execute('UPDATE user_profiles SET email_watermark=? WHERE plex_id=?',(plex_user_defaults.queue_watermark(db),uid))
             plex_user_defaults.enroll_new_users(db, [str(user['id'])], owner_id())
     if profile is None and access_verified and owner_id() and str(user['id']) != owner_id():
         try:
@@ -700,7 +700,7 @@ def sync_plex_user_access():
                     db.execute("UPDATE user_profiles SET email='' WHERE plex_id=?",(user_id,))
                 elif email:
                     retire_email(db,email)
-                db.execute('UPDATE user_profiles SET email_watermark=? WHERE plex_id=?',(queue_watermark(db),user_id))
+                db.execute('UPDATE user_profiles SET email_watermark=? WHERE plex_id=?',(plex_user_defaults.queue_watermark(db),user_id))
                 imported.append(username)
                 new_ids.append(user_id)
                 updated.add(user_id)
@@ -2246,11 +2246,6 @@ def email_watermark(address):
     with closing(attribution_db()) as db:
         profile = email_account(db,address)
         return profile['email_watermark'] if profile else 2**63-1
-
-
-def queue_watermark(db):
-    row = db.execute("SELECT seq FROM sqlite_sequence WHERE name='notification_queue'").fetchone()
-    return row[0] if row else 0
 
 
 def send_email(to_addresses, subject, html_body, text_body):
@@ -4180,7 +4175,7 @@ def title_forecast(details, source, item_id, collection_id=None, arr_data=None, 
                     expiry = forecast.parse_date(schedule['expires_at'])
                     if expiry:
                         result['expires_at'] = expiry
-                        result['watch_release'] = bool(schedule['release_since']) and schedule['auth_type'] == 'plex'
+                        result['watch_release'] = bool(schedule['release_since']) and schedule['auth_type'] in ('plex', 'jellyfin')
                         result['days'] = max(0, math.ceil((expiry - datetime.now(timezone.utc)).total_seconds() / 86400))
                 else:
                     result['days'] = '∞'
@@ -5653,6 +5648,32 @@ def settings_page():
     return redirect(url_for("settings_general"))
 
 
+def save_user_defaults(db, form, provider):
+    choices = {name: form.getlist(name) for name in ('email_enabled', 'library_enabled')}
+    if any(values not in ([], ['1']) for values in choices.values()):
+        raise ValueError(f'Choose whether each {provider} default is enabled.')
+    # A missing checkbox only means off when the control is available.
+    library = (bool(choices['library_enabled']) if management_configured()
+               else plex_user_defaults.settings(db)['library_enabled'])
+    plex_user_defaults.save_settings(db, bool(choices['email_enabled']), library)
+
+
+def save_keep_duration(db, form):
+    """Use the same opt-in boundary for either media server."""
+    value = form.get('keep_duration_days', '').strip()
+    choice = form.getlist('watch_release')
+    if not re.fullmatch(r'[0-9]{1,3}', value) or not 1 <= int(value) <= 365:
+        raise ValueError('Enter a whole number between 1 and 365 days.')
+    if choice not in ([], ['1']):
+        raise ValueError('Choose whether to release temporary Keeps after watching.')
+    days = int(value)
+    db.execute("""UPDATE general_settings SET keep_duration_days=?,
+        watch_release_since=CASE WHEN ? THEN COALESCE(watch_release_since, ?) END
+        WHERE id=1""", (days, bool(choice), datetime.now(timezone.utc).isoformat()))
+    return (f"Set temporary Keep duration to {days} {'day' if days == 1 else 'days'}"
+            f" (release after watching {'on' if choice else 'off'})")
+
+
 @app.route('/settings/general', methods=['GET', 'POST'])
 def settings_general():
     if getattr(g, 'jellyfin_setup', False):
@@ -5669,13 +5690,8 @@ def settings_general():
         action = request.form.get('action', 'duration')
         if action == 'plex-defaults':
             try:
-                choices = {name: request.form.getlist(name) for name in ('email_enabled', 'library_enabled')}
-                if any(values not in ([], ['1']) for values in choices.values()):
-                    raise ValueError('Choose whether each Plex default is enabled.')
                 with closing(attribution_db()) as db, db:
-                    plex_user_defaults.save_settings(db,
-                        bool(choices['email_enabled']), bool(choices['library_enabled']) if management_configured()
-                        else plex_user_defaults.settings(db)['library_enabled'])
+                    save_user_defaults(db, request.form, 'Plex')
                 log_activity('configuration-updated', 'Updated defaults for new Plex users')
                 session['general_notice'] = 'Plex user defaults saved.'
                 return redirect(url_for('settings_general'))
@@ -5683,33 +5699,24 @@ def settings_general():
                 plex_error = str(failure)
         elif action == 'duration':
             value = request.form.get('keep_duration_days', '').strip()
-            release_choice = request.form.getlist('watch_release')
-            if release_choice not in ([], ['1']):
-                error = 'Choose whether to release temporary Keeps after watching.'
-            if not re.fullmatch(r'[0-9]{1,3}', value) or not 1 <= int(value) <= 365:
-                error = 'Enter a whole number between 1 and 365 days.'
+            try:
+                with closing(attribution_db()) as db, db:
+                    db.execute('BEGIN IMMEDIATE')
+                    description = save_keep_duration(db, request.form)
+            except ValueError as failure:
+                error = str(failure)
+            else:
+                log_activity('configuration-updated', description)
+                session['general_notice'] = 'Keep duration saved.'
+                return redirect(url_for('settings_general'))
         else:
             plex_error = 'Choose a valid General settings action.'
-        if action == 'duration' and not error:
-            days = int(value)
-            with closing(attribution_db()) as db, db:
-                db.execute('BEGIN IMMEDIATE')
-                # A continuous opt-in keeps its original playback boundary.
-                db.execute('''UPDATE general_settings SET keep_duration_days=?,
-                    watch_release_since=CASE WHEN ? THEN COALESCE(watch_release_since, ?) END
-                    WHERE id=1''', (days, bool(release_choice), datetime.now(timezone.utc).isoformat()))
-            g.keep_duration_days = days
-            log_activity('configuration-updated',
-                         f"Set temporary Keep duration to {days} {'day' if days == 1 else 'days'}"
-                         f" (release after watching {'on' if release_choice else 'off'})")
-            session['general_notice'] = 'Keep duration saved.'
-            return redirect(url_for('settings_general'))
     with closing(attribution_db()) as db:
         defaults = plex_user_defaults.settings(db)
     response = app.make_response((render_template('general.html', duration_value=value,
-        release_checked=bool(release_choice) if error else bool(g.get('watch_release_since')),
-        error=error, plex_defaults_error=plex_error, notice=session.pop('general_notice', None),
-        library_available=management_configured(), plex_defaults=defaults), 400 if error or plex_error else 200))
+        release_checked=bool(request.form.getlist('watch_release')) if error else bool(g.get('watch_release_since')),
+        error=error, defaults_error=plex_error, notice=session.pop('general_notice', None),
+        library_available=management_configured(), user_defaults=defaults), 400 if error or plex_error else 200))
     response.headers['Cache-Control'] = 'no-store'
     return response
 
@@ -5926,6 +5933,7 @@ def jellyfin_browse(message=''):
 
 def jellyfin_admin(connection, verified, owner, general):
     section = 'general' if general else 'users'
+    duration_form = general and request.method == 'POST' and 'action' not in request.form
     server = connection['server']['id']
     status, message = 200, session.pop('jellyfin_notice', '')
     with closing(attribution_db()) as db:
@@ -5946,12 +5954,19 @@ def jellyfin_admin(connection, verified, owner, general):
                     if (not directory['fresh'] or directory['libraries'] != verified['libraries']
                             or not jellyfin_users.connection_current(db, connection)):
                         raise ValueError('Library access changed. Refresh and try again.')
-                    link, message = edit_jellyfin_users(db, owner, directory, general)
+                    if duration_form:
+                        description = save_keep_duration(db, request.form)
+                        link, message = None, 'Keep duration saved.'
+                    else:
+                        link, message = edit_jellyfin_users(db, owner, directory, general)
             except sqlite3.IntegrityError:
                 message, status = 'That email address is already in use.', 400
             except ValueError as exc:
                 message, status = str(exc), 400
             else:
+                if duration_form:
+                    log_activity('configuration-updated', description,
+                                 actor=dict(id=owner, username=verified['name']))
                 if link:
                     try:
                         token = issue_local_setup(link, reset=request.endpoint == 'update_user_access')
@@ -5963,7 +5978,12 @@ def jellyfin_admin(connection, verified, owner, general):
                 session['jellyfin_notice'] = message
                 return redirect('/settings/' + section)
         if general:
-            return render_template('general.html', duration_value=temporary_keep_days(), directory=directory,
+            days = temporary_keep_days()
+            retry = status == 400 and duration_form
+            return render_template('general.html',
+                                   duration_value=request.form.get('keep_duration_days', '').strip() if retry else days,
+                                   release_checked=bool(request.form.getlist('watch_release') if retry else g.watch_release_since),
+                                   library_available=management_configured(), user_defaults=directory['defaults'],
                                    csrf_token=get_csrf_token(), revision=jellyfin_users.revision(directory),
                                    notice=message if status == 200 else '', error=message if status != 200 else ''), status
         profiles = db.execute("""SELECT plex_id, auth_type, status, plex_username, full_name, display_name,
@@ -6026,21 +6046,14 @@ def edit_jellyfin_users(db, owner, directory, general):
             raise ValueError('Choose a valid action.')
         if action == 'invite':
             action = 'reset'
-    if general and action is None:
-        value = form.get('keep_duration_days', '').strip()
-        if not re.fullmatch(r'[0-9]{1,3}', value) or not 1 <= int(value) <= 365:
-            raise ValueError('Enter a whole number between 1 and 365 days.')
-        db.execute('UPDATE general_settings SET keep_duration_days=? WHERE id=1', (int(value),))
-        return None, 'Keep duration saved.'
     if general or action == 'invite':
         if form.get('revision') != jellyfin_users.revision(directory):
             raise ValueError('Settings changed. Review the latest selections and try again.')
         if general:
-            if action != 'defaults':
+            if form.getlist('action') != ['defaults'] or 'follow' in form or 'indefinite' in form:
                 raise ValueError('Choose a valid action.')
-            db.execute('UPDATE jellyfin_directory SET follow=?, indefinite=? WHERE server=?',
-                       (form.get('follow') == '1', form.get('indefinite') == '1', directory['server']))
-            return None, 'Defaults saved for newly discovered users.'
+            save_user_defaults(db, form, 'Jellyfin')
+            return None, 'Jellyfin user defaults saved.'
         name = ' '.join(form.get('full_name', '').split())
         address = form.get('email', '').strip().lower()
         if not name or len(name) > 120 or not valid_email_address(address):
@@ -7856,7 +7869,7 @@ def create_local_user():
                      **permissions))
             if not db.execute('SELECT 1 FROM user_profiles WHERE lower(email)=lower(?) AND plex_id<>?',(email_address,local_id)).fetchone():
                 retire_email(db,email_address)
-            db.execute('UPDATE user_profiles SET email_watermark=? WHERE plex_id=?',(queue_watermark(db),local_id))
+            db.execute('UPDATE user_profiles SET email_watermark=? WHERE plex_id=?',(plex_user_defaults.queue_watermark(db),local_id))
             save_local_requester(db, store, local_id)
             allowed = check_local_save(db, local_id, libraries, permissions['can_delete_media'],
                                        permissions['can_delete_any'], email_address)
@@ -8435,7 +8448,13 @@ def background_maintenance_once(state):
         onboarding.cleanup()
         try:
             with closing(attribution_db()) as db:
-                jellyfin_users.sync(db, onboarding.jellyfin_connection(), APP_VERSION, scheduled=True)
+                directory = jellyfin_users.sync(db, onboarding.jellyfin_connection(), APP_VERSION, scheduled=True)
+                enabled = db.execute('SELECT watch_release_since FROM general_settings WHERE id=1').fetchone()[0]
+            if directory['fresh'] and enabled:
+                run_maintenance_job(job_store(), 'keep-expiry',
+                    lambda: release_watched_keeps(datetime.now(timezone.utc)),
+                    result_fn=lambda result: ('failed', 'Some Keeps will be retried') if result[1]
+                        else ('success', f"Released {result[0]} Keeps"))
         except JellyfinVerificationError:
             app.logger.warning('Jellyfin discovery deferred. Check the owner connection.')
         return
@@ -8892,7 +8911,7 @@ def queue_expired_keep(db, targets, cid, label, row, exclusion, now):
 _watch_cursor = ('', '')
 
 
-def _watch_candidates(db, now, *, target=None):
+def _watch_candidates(db, now, *, target=None, jellyfin=False):
     query = """
         SELECT s.*, a.user_id, a.kept_at, u.email, u.plex_id, u.auth_type, u.plex_access,
                u.plex_checked_at, u.session_version, g.watch_release_since
@@ -8900,36 +8919,60 @@ def _watch_candidates(db, now, *, target=None):
         JOIN keep_attribution a USING(collection_id, media_id)
         JOIN user_profiles u ON u.plex_id=a.user_id
         WHERE g.id=1 AND g.watch_release_since IS NOT NULL AND s.expires_at > ?
-          AND u.auth_type='plex' AND u.status='active' AND u.plex_access='active'
+          AND u.auth_type=? AND u.status='active'
           AND u.account_review='' AND COALESCE(u.plex_conflict, '')=''
         """
-    params = (db_timestamp(now),)
+    params = (db_timestamp(now), 'jellyfin' if jellyfin else 'plex')
     if target:
         query += " AND s.collection_id=? AND s.media_id=?"
         params += target
     return [dict(row) for row in db.execute(query + " ORDER BY s.collection_id, s.media_id", params)
-            if plex_account_access_active(row)]
+            if jellyfin or (row['plex_access'] == 'active' and plex_account_access_active(row))]
 
 
-def _release_after_watch(row, now, config, admin_id, groups, label, deadline):
+def _jellyfin_collections(config, directory):
+    if not directory['fresh']:
+        raise JellyfinVerificationError('Unverified Jellyfin directory.')
+    return paired_collections(config['MAINTAINERR_URL'], 'jellyfin', directory['server'], directory['libraries'])
+
+
+def _release_after_watch(row, now, config, admin_id, groups, label, deadline, *, collections=None):
     key, uid = row['media_id'], row['user_id']
     cid = int(row['collection_id'])
-    if not all(re.fullmatch('[1-9][0-9]*', v) for v in (key, uid, row['collection_id'])):
+    connection = config.get('jellyfin')
+    library = None
+    if connection:
+        collection = collections.get(str(cid))
+        if (not collection or collection['title'] != label
+                or not re.fullmatch(r'[0-9a-f]{32}', key)
+                or not re.fullmatch(r'jellyfin:[0-9a-f]{32}', uid)):
+            return False
+        library = collection['library']
+        with closing(attribution_db()) as db:
+            if not jellyfin_users.holder_access(db, connection, uid, library):
+                return False
+    elif not all(re.fullmatch('[1-9][0-9]*', v) for v in (key, uid, row['collection_id'])):
         return False
     dates = [leaving_forecast.parse_date(row[name]) for name in
              ('created_at', 'kept_at', 'watch_release_since', 'expires_at')]
     if not all(dates) or not max(dates[:3]) < now < dates[3]:
         return False
-    rules = leaving_forecast.release_group(groups, cid)
+    rules = leaving_forecast.release_group(groups, cid, jellyfin_library=library)
     if not rules:
         return False
     raw, group = rules
-    media, plays = plex_watch_history.holder_playback(
-        config.get, group, key, uid, admin_id, max(dates[:3]), now, deadline)
+    if connection:
+        if raw['dataType'] != collection['type']:
+            return False
+        media, plays = jellyfin_users.holder_playback(
+            connection, APP_VERSION, uid, library, key, raw['dataType'] == 'show', max(dates[:3]), now, deadline)
+    else:
+        media, plays = plex_watch_history.holder_playback(
+            config.get, group, key, uid, admin_id, max(dates[:3]), now, deadline)
     if not plays or time.monotonic() >= deadline:
         return False
     exclusion_id = leaving_forecast.scoped_exclusion(config.get, raw, key)
-    if not exclusion_id or not title_access(uid, fresh=True, only_id=key).allows(key):
+    if not exclusion_id or (not connection and not title_access(uid, fresh=True, only_id=key).allows(key)):
         return False
     if not leaving_forecast.confirm_release(config.get, raw, group, key, plays, now):
         return False
@@ -8945,8 +8988,13 @@ def _release_after_watch(row, now, config, admin_id, groups, label, deadline):
     # remote decision inputs and the local holder, deadline and opt-in.
     if time.monotonic() >= deadline:
         return False
+    if connection:
+        with closing(attribution_db()) as db:
+            directory = jellyfin_users.sync(db, connection, APP_VERSION)
+        if _jellyfin_collections(config, directory).get(str(cid)) != collection:
+            return False
     current = leaving_forecast.release_rules(config.get)
-    if (leaving_forecast.release_group(current, cid) != rules or
+    if (leaving_forecast.release_group(current, cid, jellyfin_library=library) != rules or
             leaving_forecast.scoped_exclusion(config.get, raw, key) != exclusion_id):
         return False
     target = (str(cid), key)
@@ -8955,8 +9003,9 @@ def _release_after_watch(row, now, config, admin_id, groups, label, deadline):
         # Only reserve the SQLite writer for local work, never for the HTTP call.
         with db:
             db.execute('BEGIN IMMEDIATE')
-            if (_watch_candidates(db, now, target=target) != [row] or
-                    _watch_configuration() != config or get_collections().get(cid) != label or
+            if (_watch_candidates(db, now, target=target, jellyfin=bool(connection)) != [row] or
+                    (connection and not jellyfin_users.holder_access(db, connection, uid, library)) or
+                    _watch_configuration(jellyfin=bool(connection)) != config or get_collections().get(cid) != label or
                     time.monotonic() >= deadline):
                 return False
         # Delete just this verified scoped row. A media-wide removal would
@@ -8986,7 +9035,11 @@ def _release_after_watch(row, now, config, admin_id, groups, label, deadline):
     return True
 
 
-def _watch_configuration():
+def _watch_configuration(*, jellyfin=False):
+    if jellyfin:
+        return dict(jellyfin=onboarding.jellyfin_connection(),
+                    MAINTAINERR_URL=connection_value('MAINTAINERR_URL'),
+                    KEEP_COLLECTIONS=connection_value('KEEP_COLLECTIONS'))
     return {**_plex_sync_connection(fresh=True), **{
         name: connection_settings.get(name, globals().get(name, ''))
         for name in ('MAINTAINERR_URL', 'KEEP_COLLECTIONS', 'TAUTULLI_URL', 'TAUTULLI_API_KEY')}}
@@ -8995,21 +9048,28 @@ def _watch_configuration():
 def release_watched_keeps(now):
     """Bound optional work per maintenance pass. Expiration always runs first."""
     global _watch_cursor
+    jellyfin = owner_id().startswith('jellyfin:')
     with closing(attribution_db()) as db:
-        rows = _watch_candidates(db, now)
+        rows = _watch_candidates(db, now, jellyfin=jellyfin)
     selected = {str(cid): name for cid, name in get_collections().items()}
     rows = [row for row in rows if row['collection_id'] in selected]
     if not rows:
         return 0, 0
     deadline = time.monotonic() + 20
     errors = (ValueError, TypeError, KeyError, AttributeError, OverflowError, OSError,
-              ET.ParseError, requests.RequestException, KeepMutationBusy)
+              ET.ParseError, requests.RequestException, KeepMutationBusy, JellyfinVerificationError)
+    admin_id = collections = None
     try:
-        config = _watch_configuration()
-        _verified_plex_reader(config, deadline)
-        admin_id = (get_plex_user(config['PLEX_ADMIN_TOKEN']) or {}).get('id')
-        if not admin_id:
-            return 0, 1
+        config = _watch_configuration(jellyfin=jellyfin)
+        if jellyfin:
+            with closing(attribution_db()) as db:
+                directory = jellyfin_users.sync(db, config['jellyfin'], APP_VERSION)
+            collections = _jellyfin_collections(config, directory)
+        else:
+            _verified_plex_reader(config, deadline)
+            admin_id = (get_plex_user(config['PLEX_ADMIN_TOKEN']) or {}).get('id')
+            if not admin_id:
+                return 0, 1
         groups = leaving_forecast.release_rules(config.get)
     except errors:
         return 0, 1
@@ -9025,7 +9085,7 @@ def release_watched_keeps(now):
         _watch_cursor = position(row)
         try:
             label = selected[row['collection_id']]
-            if _release_after_watch(row, now, config, admin_id, groups, label, deadline):
+            if _release_after_watch(row, now, config, admin_id, groups, label, deadline, collections=collections):
                 released += 1
         except errors:
             failed += 1

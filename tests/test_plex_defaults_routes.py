@@ -152,6 +152,20 @@ class PlexDefaultsRouteTests(TestCase):
         network.assert_not_called()
         sync.assert_not_called()
 
+    def test_general_only_offers_manage_library_when_a_manager_is_configured(self):
+        for service in ('', 'RADARR', 'SONARR'):
+            config = {name + suffix: '' for name in ('RADARR', 'SONARR') for suffix in ('_URL', '_API_KEY')}
+            if service:
+                config[service + '_URL'] = 'http://offline.test'
+                config[service + '_API_KEY'] = 'test'
+            with self.subTest(service=service), patch.dict(keep.os.environ, config), \
+                    patch.object(keep.requests.Session, 'request', side_effect=AssertionError):
+                page = self.client.get('/settings/general')
+                self.assertEqual(page.status_code, 200)
+                self.assertIn('Automatically enable email notifications', page.text)
+                self.assertEqual('Automatically enable Manage Library' in page.text, bool(service))
+                self.assertNotIn('name="follow"', page.text)
+
     def test_defaults_saves_preserve_manual_permissions_auto_modes_and_email_optouts(self):
         test_keep.set_keep_duration_days(45)
         self.enroll('8')

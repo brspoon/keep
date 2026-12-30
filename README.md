@@ -70,7 +70,7 @@ Keep starts on your local network. You do not need Git, a domain, or a reverse p
 
 > **Development preview.** The 3.0.0-beta.1 installer and image are unpublished.
 > Pair Plex or Jellyfin with Maintainerr on a fresh installation. Jellyfin
-> supports owner setup, sign-in and a read-only connection summary. Browsing
+> supports setup, sign-in, user discovery and library permissions. Browsing
 > and Keep actions still require Plex. For an existing installation, use the [current stable release](https://github.com/brspoon/keep/releases/latest).
 
 After installing the prerequisites, run one command for your system on the computer where Keep will live. Then finish setup in your browser.

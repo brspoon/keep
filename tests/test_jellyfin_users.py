@@ -132,19 +132,70 @@ class DirectoryTests(unittest.TestCase):
 
     def test_shared_admin_controls_and_keep_duration(self):
         page = self.owner.get('/settings/users')
-        for control in ('class="app-header"', 'class="admin-toolbar"', 'class="user-card"',
+        self.assertNotIn('Access checked every 10 minutes.', page.text)
+        self.assertNotIn('Sync unavailable.', page.text)
+        for control in ('class="app-header"', 'class="admin-toolbar" data-users', 'class="user-card"',
+                        'data-phone-picker',
                         'data-user-toggle', 'data-save-key="user-' + UID + '"', 'id="local-draft"',
                         'data-follow-jellyfin', 'id="unsaved-dialog"'):
             self.assertIn(control, page.text)
         general = self.owner.get('/settings/general')
         self.assertIn('data-save-key="general-settings"', general.text)
-        self.assertNotIn('name="watch_release"', general.text)
+        self.assertIn('data-save-key="jellyfin-user-defaults"', general.text)
+        self.assertIn('Automatically enable email notifications', general.text)
+        self.assertIn('name="email_enabled"', general.text)
+        self.assertNotIn('name="library_enabled"', general.text)
+        self.assertNotIn('Plex', general.text)
+        self.assertNotIn('Follow Jellyfin library access', general.text)
+        self.assertNotIn('Allow indefinite Keeps', general.text)
+        self.assertNotIn('name="follow"', general.text)
+        self.assertNotIn('name="indefinite"', general.text)
+        self.assertIn('name="watch_release"', general.text)
         data = dict(csrf_token=self.t.field(general, 'csrf_token'), keep_duration_days='45')
         self.assertEqual(self.owner.post('/settings/general', data=data).status_code, 302)
         self.assertEqual(keep.temporary_keep_days(), 45)
         data['keep_duration_days'] = '366'
         self.assertEqual(self.owner.post('/settings/general', data=data).status_code, 400)
         self.assertEqual(keep.temporary_keep_days(), 45)
+
+    def test_owner_can_change_watch_release_with_or_without_optional_services(self):
+        def read_since():
+            with closing(keep.attribution_db()) as db:
+                return db.execute("SELECT watch_release_since FROM general_settings WHERE id=1").fetchone()[0]
+
+        page = self.owner.get('/settings/general')
+        self.assertIn('Automatically release temporary Keeps after watching', page.text)
+        self.assertNotRegex(page.text, r'name="watch_release"[^>]* checked')
+        self.assertIsNone(read_since())
+        fields = dict(keep_duration_days='24', watch_release='1')
+        post = lambda: self.owner.post('/settings/general', data=fields)
+        self.assertEqual(post().status_code, 403)
+        fields['csrf_token'] = self.t.field(page, 'csrf_token')
+        guest, _ = self.auth()
+        self.assertEqual(guest.post('/settings/general', data=fields).status_code, 403)
+        self.assertIsNone(read_since())
+        self.assertEqual(post().status_code, 302)
+        first = read_since()
+        self.assertTrue(first)
+        self.assertRegex(self.owner.get('/settings/general').text, r'name="watch_release"[^>]* checked')
+        with patch.dict(keep.os.environ, RADARR_URL='http://offline.test', RADARR_API_KEY='example'):
+            fields['keep_duration_days'] = '45'
+            self.assertEqual(post().status_code, 302)
+            self.assertEqual(keep.temporary_keep_days(), 45)
+            self.assertEqual(self.owner.post('/settings/general', data=self.form('defaults')).status_code, 302)
+            self.assertEqual(read_since(), first)
+        fields['keep_duration_days'] = '30'
+        for value in ('true', '0', ['1','1']):
+            fields['watch_release'] = value
+            self.assertEqual(post().status_code, 400)
+            self.assertEqual(read_since(), first)
+            self.assertEqual(keep.temporary_keep_days(), 45)
+        del fields['watch_release']
+        self.assertEqual(post().status_code, 302)
+        self.assertIsNone(read_since())
+        fields['watch_release'] = '1'
+        self.assertEqual(post().status_code, 302)
+        self.assertGreater(read_since(), first)
 
     def access(self, guest):
         with guest:
@@ -178,6 +229,7 @@ class DirectoryTests(unittest.TestCase):
                 markup = keep.render_template('title_details_status.html', details={},
                                               title_status=dict(state='leaving', days=4))
                 self.assertIn(f'from {server}.', markup)
+                self.assertNotIn('Watching alone', markup)
 
     def test_guest_and_second_admin_never_get_owner_permissions(self):
         for quick in (True, False):
@@ -196,6 +248,11 @@ class DirectoryTests(unittest.TestCase):
 
     def test_changed_policy_and_removed_user_revoke_access(self):
         guest, _ = self.auth()
+        self.assertTrue(self.access(guest)['follow'])
+        self.assertEqual(self.access(guest)['effective'], [MOVIES])
+        self.member['Policy']['EnabledFolders'] = [MOVIES, SHOWS]
+        self.worker()
+        self.assertCountEqual(self.access(guest)['effective'], [MOVIES, SHOWS])
         self.member['Policy']['EnabledFolders'] = [SHOWS]
         self.worker()
         self.assertEqual(self.access(guest)['effective'], [SHOWS])
@@ -258,7 +315,9 @@ class DirectoryTests(unittest.TestCase):
             self.worker()
             self.assertFalse(self.read()['fresh'])
             self.assertNotIn(MOVIES, self.access(guest)['effective'])
-            self.assertEqual(self.owner.get('/settings/users').status_code, 503)
+            offline = self.owner.get('/settings/users')
+            self.assertEqual(offline.status_code, 503)
+            self.assertIn('Sync unavailable.', offline.text)
             self.assertEqual(self.profile()['plex_username'], 'Avery')
         self.t.responses['/Users'] = self.people
         self.worker()
@@ -269,16 +328,25 @@ class DirectoryTests(unittest.TestCase):
         self.assertFalse(self.read()['fresh'])
         self.assertEqual(self.owner.get('/settings/users').status_code, 403)
 
+    def modes(self, uid):
+        with closing(keep.attribution_db()) as db:
+            return keep.plex_user_defaults.user_modes(db, uid)
+
     def test_defaults_only_apply_once_and_admin_is_protected(self):
         self.worker()
-        self.assertEqual(self.owner.post('/settings/general', data=self.form('defaults', indefinite='1')).status_code, 302)
+        self.assertEqual(self.modes(OWNER), dict(email='unset', library='unset'))
+        self.assertEqual(self.modes(UID), dict(email='auto', library='auto'))
+        # No manager configured. The hidden management setting must survive an email change.
+        self.assertEqual(self.owner.post('/settings/general', data=self.form('defaults')).status_code, 302)
         self.people.append(person('Sam', '4'*32, EnableAllFolders=True))
         self.assertEqual(self.submit(self.form('sync')).status_code, 302)
-        self.assertIsNone(self.profile()['local_sections'])
-        self.assertEqual(self.profile()['can_keep_indefinitely'], 0)
+        self.assertEqual(self.modes(UID), dict(email='auto', library='auto'))
         new = self.profile('jellyfin:' + '4'*32)
-        self.assertEqual(new['local_sections'], '[]')
-        self.assertEqual(new['can_keep_indefinitely'], 1)
+        self.assertEqual(self.modes(new['plex_id']), dict(email='unset', library='auto'))
+        self.assertIsNone(new['local_sections'])
+        self.assertCountEqual(users.view(new, self.read(), OWNER)['effective'], [MOVIES, SHOWS])
+        for field in ('can_keep_indefinitely', 'can_remove_any', 'can_delete_media', 'can_delete_any'):
+            self.assertEqual(new[field], 0)
         self.assertEqual(self.submit(self.form('disable', OWNER)).status_code, 400)
         self.assertEqual(self.profile(OWNER)['status'], 'active')
         self.assertEqual(self.submit(dict(action='sync')).status_code, 403)
@@ -286,6 +354,74 @@ class DirectoryTests(unittest.TestCase):
         self.t.me['Policy']['IsAdministrator'] = False
         self.assertEqual(self.submit(form).status_code, 403)
         self.assertEqual(self.profile()['status'], 'active')
+
+    def test_sign_in_enrolls_new_member_once_and_keeps_existing_email_boundary(self):
+        queue = "INSERT INTO notification_queue(collection_id,media_id,kind,received_at) VALUES (1,'42','test',1)"
+        self.sql(queue)
+        self.member['Name'] = 'not-an-address@example.test'
+        guest, _ = self.auth()
+        self.assertTrue(self.access(guest))
+        self.assertEqual(self.modes(UID), dict(email='auto', library='auto'))
+        self.assertFalse(self.profile()['email'])
+        self.assertEqual(self.profile()['email_watermark'], 1)
+        self.sql(queue)
+        self.people.append(person('Sam', '4'*32))
+        self.worker()
+        self.assertEqual(self.profile()['email_watermark'], 1)
+        self.assertEqual(self.profile('jellyfin:' + '4'*32)['email_watermark'], 2)
+
+    def test_manager_and_email_enrollment_are_independent_of_verified_visibility(self):
+        for service in ('RADARR', 'SONARR'):
+            with self.subTest(service=service), patch.dict(keep.os.environ, {
+                    service + '_URL': 'http://offline.test', service + '_API_KEY': 'example'}):
+                page = self.owner.get('/settings/general')
+                self.assertEqual(page.status_code, 200)
+                self.assertIn("within their Jellyfin libraries", page.text)
+                self.assertIn('Automatically enable Manage Library', page.text)
+                self.assertRegex(page.text, r'name="library_enabled"[^>]* checked')
+                self.assertRegex(page.text, r'name="email_enabled"[^>]* checked')
+        with patch.dict(keep.os.environ, RADARR_URL='http://offline.test', RADARR_API_KEY='example'):
+            form = self.form('defaults', email_enabled='1')
+            self.assertEqual(self.owner.post('/settings/general', data=form).status_code, 302)
+            self.assertEqual(self.read()['defaults'], dict(email_enabled=True, library_enabled=False))
+            self.assertEqual(self.owner.post('/settings/general', data=form).status_code, 400)
+            self.people.append(person('Sam', '4'*32))
+            self.worker()
+            self.assertEqual(self.modes('jellyfin:' + '4'*32), dict(email='auto', library='unset'))
+            self.assertEqual(self.owner.post('/settings/general', data=self.form('defaults')).status_code, 302)
+            self.people.append(person('Taylor', '5'*32))
+            self.worker()
+            uid = 'jellyfin:' + '5'*32
+            self.assertEqual(self.modes(uid), dict(email='unset', library='unset'))
+            self.assertEqual(users.view(self.profile(uid), self.read(), OWNER)['effective'], [MOVIES])
+            self.people[-1]['Policy']['EnabledFolders'] = [SHOWS]
+            self.worker()
+            self.assertEqual(users.view(self.profile(uid), self.read(), OWNER)['effective'], [SHOWS])
+        # Without a manager, ignore forged values for the hidden setting.
+        response = self.owner.post('/settings/general', data=self.form('defaults', email_enabled='1', library_enabled='1'))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.read()['defaults'], dict(email_enabled=True, library_enabled=False))
+
+    def test_defaults_preserve_overrides_and_reject_invalid_or_outdated_forms(self):
+        self.worker()
+        for fields in ({'email_enabled': 'true'}, {'library_enabled': ['1','1']},
+                       {'follow': '1'}, {'indefinite': '1'}, {'revision': 'old'}):
+            with self.subTest(fields=fields):
+                form = self.form('defaults', **fields)
+                self.assertEqual(self.owner.post('/settings/general', data=form).status_code, 400)
+        self.assertEqual(self.read()['defaults'], dict(email_enabled=True, library_enabled=True))
+        with closing(keep.attribution_db()) as db, db:
+            keep.plex_user_defaults.email_override(db, '', user_id=UID)
+            keep.plex_user_defaults.manual_library_override(db, UID)
+        self.assertEqual(self.submit(self.form('save', library_key=MOVIES, can_keep_indefinitely='1')).status_code, 302)
+        self.people += [person('Disabled', '5'*32, IsDisabled=True), person('Restricted', '6'*32, MaxParentalRating=1)]
+        self.worker()
+        self.assertEqual(self.modes(UID), dict(email='manual', library='manual'))
+        self.assertEqual(self.profile()['can_keep_indefinitely'], 1)
+        self.assertEqual(json.loads(self.profile()['local_sections']), [MOVIES])
+        for uid in ('5'*32, '6'*32):
+            self.assertEqual(self.modes('jellyfin:' + uid), dict(email='unset', library='unset'))
+        self.assertFalse(keep.granted_library_keys({'id': UID}))
 
     def test_cannot_grant_more_than_current_verified_libraries(self):
         self.member['Policy']['EnableAllFolders'] = True
