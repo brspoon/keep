@@ -1,0 +1,32 @@
+{
+  "amd64": {
+    "pkgname": "sqlite-libs",
+    "pkgver": "3.55.0-r1",
+    "origin": "sqlite",
+    "arch": "x86_64",
+    "commit": "e36b4644865da1757126fdcbaed294cf9bc1b747",
+    "license": "blessing",
+    "url": "https://dl-cdn.alpinelinux.org/alpine/edge/main/x86_64/sqlite-libs-3.55.0-r1.apk",
+    "datahash": "850f68682a938104858b566537532426aadbcb35abd943a4cad6908c2e49e897",
+    "apk_sha256": "f779ff6e3ce601a0a774c91500027fa02040f48ce9e2cc38de9f5881fa8d1548",
+    "pkginfo_sha256": "0a77ca71812f160cc55bb2700f20fddce915c64347043e5ab585f87f7be90c85",
+    "signature_verified": true,
+    "signing_key_sha256": "207e4696d3c05f7cb05966aee557307151f1f00217af4143c1bcaf33b8df733f",
+    "library_sha256": "b66eb82365757123cbb723cd5d9d929b856a7552a3e630347fd58b862a15dde7"
+  },
+  "arm64": {
+    "pkgname": "sqlite-libs",
+    "pkgver": "3.55.0-r1",
+    "origin": "sqlite",
+    "arch": "aarch64",
+    "commit": "e36b4644865da1757126fdcbaed294cf9bc1b747",
+    "license": "blessing",
+    "url": "https://dl-cdn.alpinelinux.org/alpine/edge/main/aarch64/sqlite-libs-3.55.0-r1.apk",
+    "datahash": "aca87d0525b0339c0c20c8d205bb35ab4b9d5dd8f7baeea64e814e84795cef8d",
+    "apk_sha256": "3b100e4254783125436b4490837215af43132ed20ee6b0f218c18a93f6e4a3b0",
+    "pkginfo_sha256": "b26c655febf490a8df5dc0649c2bc604d9632f7f24bab9a79761be702795e7dc",
+    "signature_verified": true,
+    "signing_key_sha256": "d11f6b21c61b4274e182eb888883a8ba8acdbf820dcc7a6d82a7d9fc2fd2836d",
+    "library_sha256": "a8d034fce8fe21463102e5ae77684dee34df5c7f68e6792b8d42457a8c6eda3b"
+  }
+}
