@@ -30,14 +30,23 @@ architecture-qualified package URL, severity, range and fixed version. Keep
 the full reports and the unfiltered Docker Hub counts. Changed findings need
 a new review. An older package cannot use either review.
 
-## Keep 2.37.0
+## SQLite FTS5 backports
 
-Keep applies five upstream FTS5 changes to the official SQLite 3.55.0
+Keep applies 16 upstream FTS5 changes to the official SQLite 3.55.0
 amalgamation. The [patch manifest](../scripts/sqlite_security_patches.json)
 records each Git and Fossil revision and the exact source edits, including
 the follow-up for CVE-2026-154740. The [build lock](sqlite-build.json)
 pins the patched source and separate amd64 and arm64 library hashes.
 The original Alpine package signature covers the input package only.
+
+The first five changes address the five reviewed scanner findings. The next
+11 protect against invalid position lists, out-of-order terms, truncated
+document sizes and stale cursors. They also guard against recursive content
+tables and nested index writes, validate schema-derived queries and pass
+typed table pointers to the vocabulary module. This includes the
+[cursor follow-up](https://github.com/sqlite/sqlite/commit/ba0c2b9d4a8f3a74f72b5b6ba05bfc3b711740ed)
+to an earlier backport. An empty `advisories` list identifies a source fix
+that grants no scanner exception.
 
 Grype still sees the installed `sqlite-libs` 3.55.0-r0 package record.
 The [review](image-exceptions.json) covers CVE-2026-152923 and
@@ -45,10 +54,14 @@ CVE-2026-154739 through CVE-2026-154742. It expires at the end of
 January 13, 2027 UTC. It requires the exact per-platform matches from
 [validation 377](https://github.com/brspoon/keep/actions/runs/52146857847),
 the corresponding commits, image identity and qualified replacement
-library. Native checks verify the loaded library and exercise FTS5 search
-and index integrity. Scanner reports remain unmodified.
+library. Native checks verify the loaded library and exercise FTS5 prefix
+and phrase searches, vocabulary counts across rollback, ranking after
+an index merge and index integrity. Scanner reports remain unmodified.
 
-Recheck SQLite releases and signed Alpine packages before renewal.
+Before renewal, compare upstream FTS5 changes since the pinned release with
+the manifest, including fixes without advisory IDs and follow-up changes.
+Report outstanding fixes and their applicability before requesting a build.
+Recheck SQLite releases and signed Alpine packages.
 Remove the patches once the chosen source includes all fixes, then
 requalify both architectures and retire the reviews as the scans clear.
 

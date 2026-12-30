@@ -19,7 +19,8 @@ COLLATE_COUNT = 256
 MAXIMUM_SECONDS = 12
 MAXIMUM_OUTPUT_BYTES = 4096
 PROBES = ('collate_depth_raw', 'collate_depth_quoted', 'collate_view_reparse',
-          'collation_controls', 'transaction_rollback', 'wal', 'backup_integrity', 'fts5_controls')
+          'collation_controls', 'transaction_rollback', 'wal', 'backup_integrity',
+          'fts5_controls', 'fts5_vocabulary', 'fts5_ranked_search')
 
 
 def require(condition, message):
@@ -133,6 +134,32 @@ def exercise_fts5():
         database.execute("INSERT INTO titles(titles) VALUES ('integrity-check')")
         require(database.execute(query, ('"blue moon"',)).fetchall() == [('Blue Moon',)],
                 'SQLite FTS5 phrase search failed')
+
+        # Reuse the vocabulary query across committed, pending and rolled-back
+        # writes. Reading the vocabulary flushes pending index entries.
+        database.execute("CREATE VIRTUAL TABLE words USING fts5vocab(titles, 'row')")
+        database.commit()
+        vocabulary = "SELECT doc, cnt FROM words WHERE term='blue'"
+        require(database.execute(vocabulary).fetchall() == [(2, 2)],
+                'SQLite FTS5 vocabulary counts differ')
+        database.execute("INSERT INTO titles VALUES ('Blue Blue Sky')")
+        require(database.execute(vocabulary).fetchall() == [(3, 4)],
+                'SQLite FTS5 vocabulary missed pending changes')
+        database.rollback()
+        require(database.execute(vocabulary).fetchall() == [(2, 2)],
+                'SQLite FTS5 vocabulary retained rolled-back changes')
+
+        # Ranking reads document sizes. Check the sorted cursor after an index
+        # merge without relying on a particular floating-point score.
+        database.execute("INSERT INTO titles VALUES ('Moon Moon')")
+        database.execute("INSERT INTO titles(titles) VALUES ('optimize')")
+        ranked = database.execute(
+            "SELECT title, rank FROM titles WHERE titles MATCH 'moon' ORDER BY rank"
+        ).fetchall()
+        require([title for title, score in ranked] == ['Moon Moon', 'Blue Moon']
+                and ranked[0][1] < ranked[1][1] < 0,
+                'SQLite FTS5 ranked search failed')
+        database.execute("INSERT INTO titles(titles) VALUES ('integrity-check')")
 
 
 def _exercise():

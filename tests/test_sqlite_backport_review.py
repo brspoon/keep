@@ -37,6 +37,27 @@ def match(number, native):
 
 
 class SQLiteReviewTests(unittest.TestCase):
+    def test_upstream_hardening_does_not_expand_scanner_reviews(self):
+        patch = json.loads((ROOT / build.PATCH_PATH).read_bytes())
+        changes = patch['patches']
+        commits = [change['commit'] for change in changes]
+        self.assertEqual(len(commits), len(set(commits)))
+        self.assertEqual(len({change['fossil_commit'] for change in changes}), len(commits))
+        for change in changes:
+            self.assertTrue(change['edits'])
+            for edit in change['edits']:
+                self.assertTrue(edit['path'].startswith('ext/fts5/'))
+        policy = review_image.reviewed_policy(ROOT)['grype_backport_reviews']
+        mapped = {finding: [change['commit'] for change in changes if finding in change['advisories']]
+                  for finding in {item for change in changes for item in change['advisories']}}
+        self.assertEqual(mapped, {finding: rule['commits'] for finding, rule in policy.items()
+                                  if rule['component'] == 'sqlite'})
+        for index, change in enumerate(changes):
+            if not change['advisories']:
+                remaining = changes[:index] + changes[index + 1:]
+                with self.subTest(commit=change['commit']), self.assertRaisesRegex(ValueError, 'metadata'):
+                    build.apply_backports(b'', {**patch, 'patches': remaining})
+
     def test_backports_require_exact_package_and_native_evidence(self):
         for arch, native in [('amd64', 'x86_64'), ('arm64', 'aarch64')]:
             policy = review_image.reviewed_policy(ROOT)
