@@ -200,6 +200,41 @@ every distributed version, independently of container tag cleanup or support
 status. CI log expiry is not a source-retention policy. See
 [source distribution](SOURCE_DISTRIBUTION.md).
 
+## Branches and merge methods
+
+`main` tracks stable releases. `brspoon/develop` tracks the next release.
+Keep both branches protected and require current, passing checks on every
+pull request. Choose the merge method by the history the PR carries.
+
+| Change | Target | GitHub merge method |
+| --- | --- | --- |
+| A feature or fix on a short-lived development branch | `brspoon/develop` | Squash and merge |
+| A production fix on a short-lived branch from `main` | `main` | Squash and merge |
+| A stable release from tested development work | `main` | Create a merge commit |
+| A stable fix or completed release returning to development | `brspoon/develop` | Create a merge commit |
+
+For a release, start from the tested development commit. For a sync, start
+from the verified `main` commit. Use a temporary branch for release edits
+or conflict resolution. If the target has advanced, merge its latest tip
+into that temporary branch, review the result and rerun checks. Preserve
+active preview versions and work in progress when bringing back a hotfix.
+Keep the merge commit method even when a temporary branch carries the PR.
+Squashing or rebasing would lose the link between the two histories.
+
+After a stable release or hotfix, bring `main` back into development by PR
+if its tip is missing. Verify the result from freshly fetched branches.
+
+```sh
+git fetch origin main brspoon/develop
+git rev-list --left-right --count origin/main...origin/brspoon/develop
+git diff --stat origin/main origin/brspoon/develop
+```
+
+The first count must be zero after synchronization. The second may include
+the sync commit itself. With no pending development work, the direct diff
+must be empty. Otherwise review every remaining change against the expected
+development work. Never reset or force-push a protected branch to clear a count.
+
 ## Public previews
 
 Use pull requests into the protected `brspoon/develop` branch for the next
@@ -244,11 +279,13 @@ This report never deletes tags. Review the complete manifest graph before
 any cleanup. Keep the stable rollback inventory separate.
 
 For the final release, change to the numeric version, review the development
-changes in a pull request to `main`, and follow the stable process below.
+changes in a pull request to `main`, create a merge commit and follow the
+stable process below using the resulting `main` SHA.
 After verifying publication, run `sync` on `main` with its full released SHA
 and `confirmation=sync-preview` to point an existing preview at the same
 digest. This skips rebuilding and refuses to replace a newer preview with
-an older maintenance release. Reconcile the two branches by pull request
+an older maintenance release. This operation only updates the registry.
+Follow [the branch sync procedure](#branches-and-merge-methods) separately
 and retain the protected development branch for the next cycle.
 
 ## Publishing a validated main commit
