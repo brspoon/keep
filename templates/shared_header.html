@@ -20,7 +20,7 @@
     </div>
   </div>
 </header>
-{% if not jellyfin %}<script>{% include 'shared_header_counts.js' %}</script>{% endif %}
+<script>{% include 'shared_header_counts.js' %}</script>
 {% if request.path.startswith('/settings/') or request.path == '/help' %}
 <button id="back-to-top" class="back-to-top" type="button" aria-label="Back to top" title="Back to top" disabled><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 11 6-6 6 6M12 5v14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 {% endif %}

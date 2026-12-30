@@ -6,8 +6,10 @@
     if (!scope || !leaving || !kept) return;
 
     const key = 'keep.headerCounts';
+    const liveOnly = scope === 'live';
     const valid = counts => [counts?.leaving, counts?.kept].every(n => Number.isSafeInteger(n) && n >= 0);
     function remember(counts) {
+        if (liveOnly) return;
         try {
             sessionStorage.setItem(key, JSON.stringify({scope, at: Date.now(), leaving: counts.leaving, kept: counts.kept}));
         } catch { /* Storage may be disabled. */ }
@@ -35,7 +37,7 @@
     let request;
     async function load() {
         try {
-            const cached = JSON.parse(sessionStorage.getItem(key));
+            const cached = liveOnly ? null : JSON.parse(sessionStorage.getItem(key));
             if (cached?.scope === scope && valid(cached) && Date.now() - cached.at < 30000) {
                 show(cached);
                 return;

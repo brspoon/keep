@@ -28,13 +28,13 @@ def read_service(url, headers=None, *, deadline=None):
         return _read_response(response, deadline)
 
 
-def _read_response(response, deadline):
+def _read_response(response, deadline, limit=1024 * 1024):
     data = bytearray()
     for chunk in response.iter_content(16384):
         if time.monotonic() > deadline:
             raise ValueError('Service response exceeded time limit')
         data.extend(chunk)
-        if len(data) > 1024 * 1024:
+        if len(data) > limit:
             raise ValueError('Service response exceeded limit')
     return bytes(data)
 
@@ -61,7 +61,7 @@ class PairingError(ValueError):
     """A safe setup message, independent of the upstream response body."""
 
 
-def paired_collections(base_url, provider, machine_id, libraries=None):
+def paired_collections(base_url, provider, machine_id, libraries=None, *, include_schedule=False):
     """Only offer collections for this server. A collection's mediaServerId is not its server ID."""
     deadline = time.monotonic() + 15
     def read(path):
@@ -103,6 +103,9 @@ def paired_collections(base_url, provider, machine_id, libraries=None):
                 if folder and folder['type'] == library_type:
                     label = folder['name']
             result[str(cid)] = {'title': row['title'], 'library': library, 'label': label, 'type': media}
+            if include_schedule:
+                days = row.get('deleteAfterDays')
+                result[str(cid)]['days'] = days if type(days) is int and 0 <= days <= 36500 else None
         if not result:
             raise PairingError('No compatible collections found. Create a movie or TV show collection in Maintainerr, then try again.')
         return result
@@ -232,11 +235,11 @@ class JellyfinClient:
         self.authorization = (f'MediaBrowser Client="Keep", Device="Keep", '
                               f'DeviceId="{self.device}", Version="{version}"')
 
-    def _request(self, method, path, *, token=None, **kwargs):
+    def _request(self, method, path, *, token=None, poster=False, **kwargs):
         auth = self.authorization
         if token:
             auth += f', Token="{_jellyfin_key(token)}"'
-        headers = {'Authorization': auth, 'Accept': 'application/json'}
+        headers = {'Authorization': auth, 'Accept': 'image/jpeg' if poster else 'application/json'}
         # Don't inherit netrc credentials, cookies or proxies for operator-entered addresses.
         deadline = time.monotonic() + 10
         try:
@@ -252,6 +255,13 @@ class JellyfinClient:
                         return
                     if response.status_code != 200:
                         raise JellyfinUnavailable()
+                    if poster:
+                        if response.headers.get('Content-Type', '').split(';')[0].lower() != 'image/jpeg':
+                            raise JellyfinUnavailable()
+                        data = _read_response(response, deadline, limit=4 * 1024 * 1024)
+                        if not data.startswith(b'\xff\xd8\xff'):
+                            raise JellyfinUnavailable()
+                        return data
                     result = json.loads(_read_response(response, deadline))
                     sequence = path == '/Users' or path.endswith('/Ancestors')
                     if not isinstance(result, list if sequence else dict):
@@ -343,6 +353,19 @@ class JellyfinClient:
         except JellyfinUnavailable:
             return account
 
+    def user_folders(self, server, admin, user):
+        profile = self._request('GET', '/Users/' + _jellyfin_id(user), token=admin['token'])
+        account = self._account(server, profile)
+        if account['id'] != 'jellyfin:' + user or account['state'] != 'active':
+            raise JellyfinUnavailable()
+        return jellyfin_folders(account, admin['libraries'])
+
+    def in_library(self, server, token, user, key, library):
+        parents = self._request('GET', f'/Items/{key}/Ancestors', token=token, params=dict(userId=user))
+        if any(not isinstance(row, dict) or _jellyfin_id(row.get('ServerId')) != server for row in parents):
+            return False
+        return [_jellyfin_id(row.get('Id')) for row in parents if row.get('Type') == 'CollectionFolder'] == [library]
+
     def watched_item(self, server, token, user, key, library, show):
         """Require the holder's own item and the configured physical library."""
         params = dict(userId=user, enableUserData=True, enableImages=False, recursive=True)
@@ -356,10 +379,7 @@ class JellyfinClient:
                 or _jellyfin_id(title.get('ServerId')) != server
                 or title.get('Type') != ('Series' if show else 'Movie')):
             return None
-        parents = self._request('GET', f'/Items/{key}/Ancestors', token=token, params=dict(userId=user))
-        folders = [_jellyfin_id(row.get('Id')) for row in parents if row.get('Type') == 'CollectionFolder'
-                   and _jellyfin_id(row.get('ServerId')) == server]
-        if folders != [library]:
+        if not self.in_library(server, token, user, key, library):
             return None
         item = title
         if show:

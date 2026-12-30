@@ -34,6 +34,7 @@ import helper_retirement
 import plex_library_access
 import plex_user_defaults
 import jellyfin_users
+import jellyfin_titles
 import plex_defaults_email
 MASKED_CONNECTION_FIELDS = tuple(name for name in SECRETS if name != 'PUSHOVER_APP_TOKEN') + ("PLEX_MACHINE_IDENTIFIER",)
 from contextvars import ContextVar
@@ -135,7 +136,9 @@ def release_context():
         context.update(theme_mode=getattr(g, 'keep_theme_mode', 'system'), jellyfin=True,
                        owner=bool(session.get('jellyfin_owner')), plex_user=getattr(g, 'header_user', None))
         if context['plex_user']:
-            context.update(capabilities={'delete_media': False, 'keep_indefinitely': False},
+            viewer = getattr(g, 'jellyfin_account', {})
+            context.update(count_scope='live', capabilities={'delete_media': False,
+                                         'keep_indefinitely': context['owner'] or viewer.get('indefinite', False)},
                            csrf_token=get_csrf_token(), keep_duration_days=temporary_keep_days())
         return context
     # Detail fragments have no navigation, admin badges or Preferences menu.
@@ -2733,12 +2736,13 @@ def browse_lists(*, migrate=False, kept_only=False):
     return visible_collections(leaving, kept)
 
 
-def build_review_collections(leaving=None):
+def build_review_collections(leaving=None, *, schedules=None):
     collections = []
     if leaving is None:
         leaving, = visible_collections(collection_items(get_collection_media))
     for collection_id, collection_name in get_collections().items():
-        delete_after_days = get_collection_delete_after_days(collection_id) if leaving[collection_id] else None
+        delete_after_days = (schedules.get(collection_id) if schedules is not None else
+                             get_collection_delete_after_days(collection_id) if leaving[collection_id] else None)
 
         items = sorted(leaving[collection_id],
                        key=lambda item: (((item.get("mediaData") or {}).get("title") or "Untitled").casefold(),
@@ -2761,7 +2765,7 @@ def build_review_collections(leaving=None):
     return collections
 
 
-def build_kept_collections(kept=None):
+def build_kept_collections(kept=None, *, viewer=None):
     collections = []
     keep_days = temporary_keep_days()
     if kept is None:
@@ -2776,9 +2780,9 @@ def build_kept_collections(kept=None):
                      for row in db.execute("SELECT * FROM keep_schedules")}
 
     names = get_keeper_names() if keepers else {}
-    viewer_id = str((session.get("plex_user") or {}).get("id") or "")
-    manage_any = can_remove_any_keep()
-    indefinite_allowed = can_keep_indefinitely()
+    viewer_id = viewer['uid'] if viewer else str((session.get("plex_user") or {}).get("id") or "")
+    manage_any = (viewer['owner'] or viewer['remove']) if viewer else can_remove_any_keep()
+    indefinite_allowed = (viewer['owner'] or viewer['indefinite']) if viewer else can_keep_indefinitely()
     for keeper in keepers.values():
         keeper["display_name"] = names.get(keeper["user_id"], keeper["username"])
 
@@ -2790,7 +2794,8 @@ def build_kept_collections(kept=None):
 
         for item in kept_items:
             key = (str(collection_id), str(item.get("mediaServerId")))
-            item["image_path"] = url_for('kept_artwork', media_server_id=str(item.get("mediaServerId")))
+            if not viewer:
+                item["image_path"] = url_for('kept_artwork', media_server_id=str(item.get("mediaServerId")))
             item["keeper"] = keepers.get(key)
             item["kept_by_viewer"] = bool(
                 item["keeper"] and item["keeper"]["user_id"] == viewer_id
@@ -2798,10 +2803,12 @@ def build_kept_collections(kept=None):
             item["can_remove"] = manage_any or bool(
                 item["kept_by_viewer"]
             )
+            if viewer and not item.get('ruleGroupId'):
+                item["can_remove"] = False
             schedule = schedules.get(key)
             expires_at = schedule["expires_at"] if schedule else None
             item["keep_is_temporary"] = bool(expires_at)
-            item["can_manage"] = bool((manage_any or item["kept_by_viewer"]) and
+            item["can_manage"] = bool(item["can_remove"] and
                                       (expires_at or indefinite_allowed or manage_any))
             if expires_at:
                 expiry = datetime.strptime(expires_at, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
@@ -3598,7 +3605,7 @@ def browse_template():
                     <h2>
                         {% if is_kept_view %}
                             {{ collection.name
-                                | replace(" Leaving Plex Soon", " Kept") }}
+                                | replace(" Leaving Jellyfin Soon" if jellyfin else " Leaving Plex Soon", " Kept") }}
                         {% else %}
                             {{ collection.name }}
                         {% endif %}
@@ -3615,7 +3622,7 @@ def browse_template():
                              data-kind="{{ 'Series' if item.mediaData.type in ('show', 'series', 'tv') else 'Movie' if item.mediaData.type == 'movie' else '' }}"
                              data-year="{{ item.mediaData.year or '' }}"{% if is_kept_view %} data-kept-by-viewer="{{ 'true' if item.kept_by_viewer else 'false' }}"{% endif %}>
                         <div class="poster-wrap{% if not item.image_path %} poster-unavailable{% endif %}">
-                            <button class="title-details-trigger" type="button" data-details-url="{{ url_for('get_title_details', source='kept' if is_kept_view else 'leaving', item_id=item.mediaServerId, collection=collection.id) }}" aria-label="Details for {{ item.mediaData.title }}" aria-haspopup="dialog"></button>
+                            <button class="title-details-trigger" type="button" data-details-url="{{ item.details_path or url_for('get_title_details', source='kept' if is_kept_view else 'leaving', item_id=item.mediaServerId, collection=collection.id) }}" aria-label="Details for {{ item.mediaData.title }}" aria-haspopup="dialog"></button>
                             <span class="poster-placeholder" aria-hidden="true"><span>Artwork unavailable</span></span>
                             {% if item.image_path %}
                             <img
@@ -3651,7 +3658,7 @@ def browse_template():
                         </div>
 
                         <div class="card-body">
-                            <div class="title"><button class="title-details-name" type="button" data-details-url="{{ url_for('get_title_details', source='kept' if is_kept_view else 'leaving', item_id=item.mediaServerId, collection=collection.id) }}" aria-haspopup="dialog">{{ item.mediaData.title }}</button></div>
+                            <div class="title"><button class="title-details-name" type="button" data-details-url="{{ item.details_path or url_for('get_title_details', source='kept' if is_kept_view else 'leaving', item_id=item.mediaServerId, collection=collection.id) }}" aria-haspopup="dialog">{{ item.mediaData.title }}</button></div>
                             <div class="year">{{ item.mediaData.year or "" }}</div>
 
                             {% if is_kept_view %}
@@ -3660,7 +3667,7 @@ def browse_template():
                             </div>
                             {% if item.can_manage %}
                             <div class="keep-policy-actions">
-                                <button type="button" class="keep-manage-button"
+                                <button type="button" class="keep-manage-button"{% if jellyfin %} disabled title="Read-only preview"{% endif %}
                                         data-media-id="{{ item.mediaServerId }}"
                                         data-collection-id="{{ collection.id }}"
                                         data-is-temporary="{{ 'true' if item.keep_is_temporary else 'false' }}"
@@ -3676,7 +3683,7 @@ def browse_template():
                             {% endif %}
                             {% if item.can_remove %}
                             <button
-                                class="keep-button remove-kept-button"
+                                class="keep-button remove-kept-button"{% if jellyfin %} disabled title="Read-only preview"{% endif %}
                                 data-exclusion-id="{{ item.id }}"
                                 data-media-id="{{ item.mediaServerId }}"
                                 data-collection-id="{{ collection.id }}"
@@ -3686,7 +3693,7 @@ def browse_template():
                             {% endif %}
                             {% else %}
                             <button
-                                class="keep-button new-keep-button"
+                                class="keep-button new-keep-button"{% if jellyfin %} disabled title="Read-only preview"{% endif %}
                                 data-media-id="{{ item.mediaServerId }}"
                                 data-collection-id="{{ collection.id }}"
                                 {% if not capabilities.keep_indefinitely %}data-direct-temporary="true"{% endif %}
@@ -4139,6 +4146,25 @@ def apply_leaving_estimate(result, settings, rule, plex_id, kind, threshold, arr
     result['forecast'] = leaving_forecast.estimate(rule, values)
 
 
+def kept_title_status(collection_id, row, result):
+    with closing(attribution_db()) as db:
+        schedule = db.execute('''SELECT s.expires_at,
+            (SELECT watch_release_since FROM general_settings WHERE id=1) AS release_since,
+            u.auth_type FROM keep_schedules s
+            LEFT JOIN keep_attribution a USING(collection_id, media_id)
+            LEFT JOIN user_profiles u ON u.plex_id=a.user_id
+            WHERE s.collection_id=? AND s.media_id=?''',
+            (str(collection_id), str(row.get('mediaServerId')))).fetchone()
+    if schedule and schedule['expires_at']:
+        expiry = leaving_forecast.parse_date(schedule['expires_at'])
+        if expiry:
+            result['expires_at'] = expiry
+            result['watch_release'] = bool(schedule['release_since']) and schedule['auth_type'] in ('plex', 'jellyfin')
+            result['days'] = max(0, math.ceil((expiry - datetime.now(timezone.utc)).total_seconds() / 86400))
+    else:
+        result['days'] = '∞'
+
+
 def title_forecast(details, source, item_id, collection_id=None, arr_data=None, membership_row=None):
     """All optional display data is recomputed for the authorized title request."""
     import leaving_forecast as forecast
@@ -4163,22 +4189,7 @@ def title_forecast(details, source, item_id, collection_id=None, arr_data=None, 
                 if row.get('addDate'):
                     result['days'] = calculate_days_left(row['addDate'], get_collection_delete_after_days(collection_id))
             else:
-                with closing(attribution_db()) as db:
-                    schedule = db.execute('''SELECT s.expires_at,
-                        (SELECT watch_release_since FROM general_settings WHERE id=1) AS release_since,
-                        u.auth_type FROM keep_schedules s
-                        LEFT JOIN keep_attribution a USING(collection_id, media_id)
-                        LEFT JOIN user_profiles u ON u.plex_id=a.user_id
-                        WHERE s.collection_id=? AND s.media_id=?''',
-                        (str(collection_id), str(row.get('mediaServerId')))).fetchone()
-                if schedule and schedule['expires_at']:
-                    expiry = forecast.parse_date(schedule['expires_at'])
-                    if expiry:
-                        result['expires_at'] = expiry
-                        result['watch_release'] = bool(schedule['release_since']) and schedule['auth_type'] in ('plex', 'jellyfin')
-                        result['days'] = max(0, math.ceil((expiry - datetime.now(timezone.utc)).total_seconds() / 86400))
-                else:
-                    result['days'] = '∞'
+                kept_title_status(collection_id, row, result)
         elif source in ('leaving', 'kept'):
             result['state'] = source
     except (ValueError, requests.RequestException):
@@ -5859,7 +5870,8 @@ def jellyfin_request(owner):
     home = endpoint in ('home', 'kept', 'setup') and request.method in ('GET', 'HEAD')
     edits = ('create_local_user', 'save_user_settings', 'update_user_access')
     admin = endpoint in ('settings_page', 'settings_users', 'sync_jellyfin_users', 'settings_general') or endpoint in edits
-    if not home and not admin:
+    browse = home or endpoint in ('media_counts', 'browse_storage', 'jellyfin_artwork', 'jellyfin_details')
+    if not browse and not admin:
         return 'This feature is unavailable during Jellyfin setup.', 403
     if endpoint == 'setup':
         return redirect('/')
@@ -5867,7 +5879,7 @@ def jellyfin_request(owner):
     if session.get('jellyfin_owner') != owner:
         if admin:
             return 'Only the Keep owner can manage users.', 403
-        return jellyfin_member_browse(owner, connection['server']['id'])
+        return jellyfin_member_browse(owner, connection)
     if request.method == 'POST':
         denied = require_form_csrf()
         if denied:
@@ -5889,8 +5901,10 @@ def jellyfin_request(owner):
         session.clear()
         return jellyfin_login_page(str(exc)), 403
     g.header_user = dict(username=verified['admin']['name'], thumb='')
-    if home:
-        return jellyfin_browse(jellyfin_collection_error(verified))
+    if browse:
+        g.jellyfin_account = dict(uid=owner, owner=True, local=False, name=verified['admin']['name'],
+                                  effective=list(verified['admin']['libraries']), version=profile['session_version'])
+        return jellyfin_browse(connection, verified)
     if endpoint == 'settings_page':
         return redirect('/settings/general')
     if endpoint in edits:
@@ -5900,7 +5914,8 @@ def jellyfin_request(owner):
     return None
 
 
-def jellyfin_member_browse(owner, server):
+def jellyfin_member_browse(owner, connection):
+    server = connection['server']['id']
     member = session.get('jellyfin_member')
     login = member or session.get('plex_user') or {}
     with closing(attribution_db()) as db:
@@ -5919,16 +5934,129 @@ def jellyfin_member_browse(owner, server):
     g.header_user = dict(username=account['name'], thumb='')
     g.jellyfin_account = account
     if not directory['fresh']:
-        return jellyfin_browse('Keep couldn’t verify library access. Try again after the next sync.')
+        return jellyfin_unavailable('Keep couldn’t verify library access. Try again after the next sync.')
     if not account['effective']:
-        return jellyfin_browse('No libraries are shared with you. Ask the Keep owner to check your access.')
-    return jellyfin_browse()
+        return jellyfin_unavailable('No libraries are shared with you. Ask the Keep owner to check your access.')
+    verified = dict(connection)
+    try:
+        refresh_jellyfin(verified)
+    except JellyfinVerificationError:
+        return jellyfin_unavailable()
+    return jellyfin_browse(connection, verified)
 
 
-def jellyfin_browse(message=''):
-    # Reuse Keep's views. Until title-level access is wired up, don't show a
-    # misleading all-clear, infer counts, or run Plex migrations for Jellyfin.
-    return render_browse([], '', '', unavailable=message or 'Jellyfin titles aren’t available in this build yet.')
+def jellyfin_unavailable(message='Keep couldn’t verify which titles are available. Please try again.'):
+    if request.endpoint in ('home', 'kept'):
+        return render_browse([], '', '', unavailable=message)
+    return jsonify(error='Titles temporarily unavailable.'), 503
+
+
+def jellyfin_viewer_current(connection, viewer):
+    with closing(attribution_db()) as db:
+        if not jellyfin_users.connection_current(db, connection):
+            return False
+        profile = db.execute('SELECT * FROM user_profiles WHERE plex_id=?', (viewer['uid'],)).fetchone()
+        if not profile or profile['status'] != 'active' or viewer['version'] != profile['session_version']:
+            return False
+        if viewer['owner']:
+            return viewer['uid'] == 'jellyfin:' + connection['admin']['id']
+        directory = jellyfin_users.read(db, connection['server']['id'])
+        return viewer == jellyfin_users.view(profile, directory, 'jellyfin:' + connection['admin']['id'])
+
+
+def jellyfin_browse(connection, verified):
+    viewer = g.jellyfin_account
+    try:
+        catalog = jellyfin_titles.Catalog(verified, APP_VERSION, connection_value('MAINTAINERR_URL'),
+                                          get_collections(), viewer)
+        if request.endpoint in ('jellyfin_artwork', 'jellyfin_details'):
+            g.jellyfin_catalog = catalog
+            g.jellyfin_connection = connection
+            return None
+        sizes = request.endpoint == 'browse_storage'
+        view = request.view_args.get('view') if sizes else None
+        if sizes and view not in ('leaving', 'kept'):
+            return '', 404
+        leaving, kept, schedules = {}, {}, {}
+        for cid in get_collections():
+            if cid not in catalog.collections:
+                leaving[cid], kept[cid] = [], []
+                continue
+            schedules[cid] = catalog.collections[cid]['days']
+            leaving[cid], kept[cid] = catalog.rows(cid, fields='MediaSources' if sizes else '')
+        if not jellyfin_viewer_current(connection, viewer):
+            return jellyfin_unavailable()
+        totals = dict(leaving=sum(map(len, leaving.values())), kept=sum(map(len, kept.values())))
+        if sizes:
+            rows = kept if view == 'kept' else leaving
+            values = {}
+            for group in rows.values():
+                for item in group:
+                    sources = item['native'].get('MediaSources')
+                    if (item['mediaData']['type'] == 'movie' and isinstance(sources, list) and len(sources) == 1
+                            and isinstance(sources[0], dict) and type(sources[0].get('Size')) is int
+                            and sources[0]['Size'] > 0):
+                        values[item['mediaServerId']] = sources[0]['Size']
+            response = jsonify(sizes=values)
+        elif request.endpoint == 'media_counts':
+            response = jsonify(totals)
+        else:
+            source = 'kept' if request.endpoint == 'kept' else 'leaving'
+            for cid, rows in (kept if source == 'kept' else leaving).items():
+                for row in rows:
+                    params = dict(source=source, item_id=row['mediaServerId'], collection=cid)
+                    row['image_path'] = url_for('jellyfin_artwork', **params)
+                    row['details_path'] = url_for('jellyfin_details', **params)
+            groups = (build_kept_collections(kept, viewer=viewer) if source == 'kept'
+                      else build_review_collections(leaving, schedules=schedules))
+            response = app.make_response(render_browse([group for group in groups if group['items']],
+                                                       totals['leaving'], totals['kept']))
+        response.headers['Cache-Control'] = 'private, no-store'
+        return response
+    except PairingError as exc:
+        return jellyfin_unavailable(str(exc)) if viewer['owner'] else jellyfin_unavailable()
+    except (JellyfinVerificationError, ValueError, requests.RequestException, OSError, RecursionError):
+        return jellyfin_unavailable()
+
+
+@app.get('/api/title-details/<source>/jellyfin/<item_id>', endpoint='jellyfin_details')
+@app.get('/<source>/artwork/jellyfin/<item_id>', endpoint='jellyfin_artwork')
+def jellyfin_title(source, item_id):
+    import title_details
+    catalog = getattr(g, 'jellyfin_catalog', None)
+    cid = request.args.get('collection', type=int)
+    if not catalog or not cid or not re.fullmatch('[a-f0-9]{32}', item_id):
+        return '', 404
+    artwork = request.endpoint == 'jellyfin_artwork'
+    try:
+        item = catalog.item(cid, source, item_id, details=not artwork)
+        if not item:
+            return '', 404
+        if artwork:
+            response = app.response_class(catalog.poster(item_id), mimetype='image/jpeg')
+            response.headers['X-Content-Type-Options'] = 'nosniff'
+        else:
+            details = title_details.normalize(item['mediaData'])
+            if details['kind'] == 'tv' and request.args.get('view') != 'status':
+                try:
+                    details['seasons'] = catalog.seasons(item_id)
+                except JellyfinVerificationError:
+                    # Season information is optional. Never infer missing seasons.
+                    details['seasons'] = []
+            status = dict(state=source)
+            if source == 'leaving':
+                status['days'] = calculate_days_left(item['addDate'], catalog.collections[cid]['days'])
+            else:
+                kept_title_status(cid, item, status)
+            template = 'title_details_status.html' if request.args.get('view') == 'status' else 'title_details.html'
+            response = app.make_response(render_template(template, details=details, title_status=status,
+                                                         status_pending=False, show_requests=False, read_only=True))
+        if not jellyfin_viewer_current(g.jellyfin_connection, g.jellyfin_account):
+            return '', 404
+        response.headers['Cache-Control'] = 'private, no-store'
+        return response
+    except (JellyfinVerificationError, ValueError, requests.RequestException, OSError, RecursionError):
+        return jellyfin_unavailable()
 
 
 def jellyfin_admin(connection, verified, owner, general):
@@ -6088,19 +6216,6 @@ def edit_jellyfin_users(db, owner, directory, general):
     if action == 'reset' and account['local'] and profile['status'] != 'disabled':
         return uid, ''
     raise ValueError('Choose a valid action.')
-
-
-def jellyfin_collection_error(connection):
-    message = ''
-    selected = get_collections()
-    try:
-        current = paired_collections(connection_value('MAINTAINERR_URL'), 'jellyfin',
-                                     connection['server']['id'], connection['admin']['libraries'])
-        if not selected or any(current.get(str(cid), {}).get('title') != title for cid, title in selected.items()):
-            message = 'A selected collection has changed or is unavailable. Check Maintainerr.'
-    except PairingError as exc:
-        message = str(exc)
-    return message
 
 
 def start_jellyfin_setup(code):

@@ -287,6 +287,9 @@ class PairingTests(JellyfinFixture):
         ]
         self.api = {'/api/media-server/type': {'type': 'jellyfin'}, '/api/media-server': {'machineId': SERVER},
                     '/api/collections': self.rows}
+        for cid in (1, 2):
+            for kind in ('media', 'exclusions'):
+                self.api[f'/api/collections/{kind}/{cid}/content/1?size=100'] = dict(totalSize=0, items=[])
         self.probe = self.enterContext(patch('service_discovery.read_service', side_effect=self.maintainerr))
 
     def maintainerr(self, url, *, deadline):
