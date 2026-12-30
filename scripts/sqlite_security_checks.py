@@ -21,7 +21,8 @@ MAXIMUM_OUTPUT_BYTES = 4096
 PROBES = ('collate_depth_raw', 'collate_depth_quoted', 'collate_view_reparse',
           'collation_controls', 'transaction_rollback', 'wal', 'backup_integrity',
           'fts5_controls', 'fts5_vocabulary', 'fts5_ranked_search',
-          'file_locking', 'storage_integrity', 'wide_sort', 'virtual_tables')
+          'file_locking', 'storage_integrity', 'wide_sort', 'virtual_tables', 'wal_exit',
+          'query_results')
 
 
 def require(condition, message):
@@ -233,6 +234,46 @@ def exercise_storage(directory):
         require(rows == [(i,) * 132 for i in (3, 2, 1)], 'SQLite wide row sort failed')
 
 
+def exercise_wal_exit(directory):
+    """A page updated by another connection must survive a switch out of WAL."""
+    import sqlite3
+    path = Path(directory) / 'journal.sqlite3'
+    with closing(sqlite3.connect(path)) as reader:
+        require(reader.execute('PRAGMA journal_mode=WAL').fetchone() == ('wal',),
+                'SQLite did not enter WAL mode')
+        reader.executescript("CREATE TABLE titles(id INTEGER PRIMARY KEY, value TEXT);"
+                             "INSERT INTO titles VALUES(1, 'old');")
+        reader.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchall()
+        query = 'SELECT value FROM titles WHERE id=1'
+        require(reader.execute(query).fetchall() == [('old',)], 'SQLite cache warmup failed')
+        with closing(sqlite3.connect(path)) as writer:
+            writer.execute("UPDATE titles SET value='new' WHERE id=1")
+            writer.commit()
+        require(reader.execute('PRAGMA journal_mode=DELETE').fetchone() == ('delete',)
+                and reader.execute(query).fetchall() == [('new',)],
+                'SQLite returned stale data after leaving WAL mode')
+
+
+def exercise_query_results():
+    """Check index plans where filtering or sorting changes the selected rows."""
+    import sqlite3
+    with closing(sqlite3.connect(':memory:')) as db:
+        db.executescript("""
+            CREATE TABLE titles(name TEXT COLLATE NOCASE, watched INTEGER);
+            INSERT INTO titles VALUES('abc',0), ('Abc',1), ('ABC',1), ('xyz',0);
+            CREATE INDEX by_title ON titles(name, watched);
+        """)
+        require(db.execute("SELECT count(DISTINCT name) FILTER (WHERE watched) FROM titles")
+                .fetchall() == [(1,)], 'SQLite filtered title count differs')
+        require(db.execute("SELECT name FROM titles WHERE name IN ('abc','x') "
+                           "ORDER BY name COLLATE BINARY LIMIT 1").fetchall() == [('ABC',)],
+                'SQLite used the wrong sort collation')
+        require(db.execute("SELECT name FROM titles WHERE (name, watched) IN "
+                           "(SELECT name, watched FROM titles EXCEPT VALUES('abc',1)) "
+                           "ORDER BY name").fetchall() == [('abc',), ('xyz',)],
+                'SQLite compound title selection differs')
+
+
 def exercise_virtual_tables():
     import sqlite3
     with closing(sqlite3.connect(':memory:')) as db:
@@ -256,11 +297,13 @@ def _exercise():
     exercise_collate_depth()
     exercise_fts5()
     exercise_virtual_tables()
+    exercise_query_results()
     with tempfile.TemporaryDirectory(prefix='keep-sqlite-probes-') as directory:
         exercise_view_reparse(directory)
         exercise_database_controls(directory)
         exercise_file_locking(directory)
         exercise_storage(directory)
+        exercise_wal_exit(directory)
     return expected_report()
 
 

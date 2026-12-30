@@ -2,7 +2,7 @@
 
 ## 2.40.3 — 2026-12-30
 
-- Update SQLite to fix a file locking issue that could affect the web app and background worker when they share a database. The update also includes security and recovery fixes. No configuration changes are needed.
+- Update SQLite to fix a file locking issue that could affect the web app and background worker when they share a database. The image also includes SQLite recovery fixes and two OpenSSL security fixes. No configuration changes are needed.
 
 ## 2.40.2 — 2026-12-29
 

@@ -234,8 +234,6 @@ def check_runtime(inventory, lock, os_lock, arch, *, root=ROOT, vendor_openssl=N
             if expected.get(name, (None, None))[1] != 'openssl':
                 raise ValueError('OpenSSL vendor package is outside the reviewed source map')
             expected[name] = (APK_VERSION, 'openssl', vendor_openssl['package_build_commit'], 'Apache-2.0')
-        if 'openssl_replacement' in inventory:
-            raise ValueError('Vendor OpenSSL runtime still declares the local overlay')
     actual = {}
     for row in inventory['os_packages']:
         if row['name'] in actual:
@@ -251,7 +249,7 @@ def check_runtime(inventory, lock, os_lock, arch, *, root=ROOT, vendor_openssl=N
     if any(row['origin'] == 'sqlite' for row in os_lock['origins']):
         from collect_package_sources import verify_sqlite_replacement
         verify_sqlite_replacement(inventory, arch, root=root)
-    if vendor_openssl is None and any(row['origin'] == 'openssl' for row in os_lock['origins']):
+    if any(row['origin'] == 'openssl' for row in os_lock['origins']):
         from collect_package_sources import verify_openssl_replacement
         verify_openssl_replacement(inventory, arch, root=root)
     check_native_wheels(inventory, lock, arch)
@@ -277,7 +275,7 @@ def check_runtime_notices(root, inventory, os_lock, arch, *, vendor_openssl=None
     if 'sqlite_replacement' in inventory:
         expected['sqlite-overlay'] = '3.55.0'
     if 'openssl_replacement' in inventory:
-        expected['openssl-overlay'] = '3.5.9'
+        expected['openssl-overlay'] = '3.5.10'
     if vendor_openssl is not None:
         expected['openssl-vendor'] = vendor_openssl['package_version']
     installed = {row['path']: row for row in inventory.get('notices', [])}

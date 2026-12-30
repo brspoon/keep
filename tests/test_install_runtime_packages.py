@@ -72,6 +72,29 @@ class InstallRuntimePackageTests(unittest.TestCase):
         self.cohort = tuple(cohort)
         self.stack.enter_context(patch.object(installer, 'COHORT', self.cohort))
 
+    def test_openssl_inputs_require_the_reviewed_key_and_packages(self):
+        from scripts import dhi_openssl_packages
+        vendor = self.root / 'openssl-vendor'
+        self.prepared()
+        (vendor / 'keys').mkdir(parents=True)
+        helper = self.helpers['python']
+        key = vendor / 'keys' / helper.KEY_NAME
+        key.write_bytes(self.keys['python'])
+        apk = vendor / 'libcrypto3.apk'
+        apk.write_bytes(b'signed fixture')
+        hashes = {apk.name: hashlib.sha256(apk.read_bytes()).hexdigest()}
+        with patch.object(installer, 'python', helper), patch.dict(installer.os.environ, KEEP_VENDOR_OPENSSL='1'), \
+                patch.object(dhi_openssl_packages, 'package_files', return_value=hashes):
+            self.assertEqual(installer.openssl_inputs(self.root, 'amd64'), [apk])
+            for path in (key, apk):
+                value = path.read_bytes()
+                path.write_bytes(value + b'changed')
+                with self.assertRaises(ValueError):
+                    installer.openssl_inputs(self.root, 'amd64')
+                path.write_bytes(value)
+            with patch.dict(installer.os.environ, KEEP_VENDOR_OPENSSL='0'), self.assertRaises(ValueError):
+                installer.openssl_inputs(self.root, 'amd64')
+
     def write_helper(self, name, architecture, output):
         output.mkdir(parents=True)
         (output / 'keys').mkdir()
@@ -237,14 +260,16 @@ class InstallRuntimePackageTests(unittest.TestCase):
 
     def test_successful_final_install_uses_exact_offline_command_then_fresh_interpreter(self):
         self.prepared()
-        with patch.object(installer, 'arch', return_value='amd64'), \
+        extra = self.root / 'openssl-vendor/libssl3.apk'
+        with patch.object(installer, 'openssl_inputs', return_value=[extra]), \
+                patch.object(installer, 'arch', return_value='amd64'), \
                 patch.object(installer.subprocess, 'run') as run:
             installer.install(self.root)
         tool = Path(installer.__file__).parent
         self.assertEqual(run.call_args_list, [
             call(['/sbin/apk', 'add', '--no-network', '--repositories-file', '/dev/null',
                   '--keys-dir', str(self.root / 'keys'), '--no-cache', '--upgrade',
-                  *(str(path) for path in self.expected_packages())], check=True),
+                  *(str(path) for path in self.expected_packages()), str(extra)], check=True),
             call(['/usr/bin/python3.14', '-B', str(tool / 'dhi_python_packages.py'),
                   '--verify-installed', '--architecture', 'amd64', '--manifest',
                   str(self.root / 'python/PYTHON_SECURITY.json')], check=True),
@@ -270,6 +295,7 @@ class InstallRuntimePackageTests(unittest.TestCase):
 
     def test_failure_at_each_native_step_prevents_all_later_steps(self):
         self.prepared()
+        self.stack.enter_context(patch.object(installer, 'openssl_inputs', return_value=[]))
         for failing_step in range(10):
             def fail(command, *, check):
                 if run.call_count == failing_step + 1:
@@ -282,6 +308,7 @@ class InstallRuntimePackageTests(unittest.TestCase):
 
     def test_cli_install_always_verifies_patches_and_cleans(self):
         packages = self.expected_packages()
+        self.stack.enter_context(patch.object(installer, 'openssl_inputs', return_value=[]))
         with patch.object(sys, 'argv', ['installer.py', '--install']), \
                 patch.object(installer, 'arch', return_value='arm64'), \
                 patch.object(installer, 'installation_inputs', return_value=packages), \

@@ -143,9 +143,9 @@ def grype_backport_deadlines(policy):
             names = {row['package'] for row in rows}
             if names != packages[component] or len(names) != len(rows):
                 raise ValueError('Invalid Grype backport package set')
-        if component == 'sqlite' and (not rule.get('commits') or any(
+        if component in {'sqlite', 'openssl'} and (not rule.get('commits') or any(
                 not re.fullmatch('[a-f0-9]{40}', value) for value in rule['commits'])):
-            raise ValueError('Missing exact SQLite backport commits')
+            raise ValueError('Missing exact backport commits for ' + component)
         files = rule.get('python_files', {})
         if bool(files) != (component == 'python') or any(
                 not re.fullmatch('[a-f0-9]{64}', value) for value in files.values()):
@@ -195,7 +195,8 @@ def grype_backport_proof(rule, finding, inventory, arch, root):
         replacement = verify_openssl_replacement(inventory, arch, root=root)
         lock = json.loads((root / 'scripts/openssl_security_patches.json').read_bytes())
         commits = [row['commit'] for row in lock['patches'] if row['cve'] == finding]
-        return bool(commits) and all(commit in replacement['build_lock']['commits'] for commit in commits)
+        return (bool(commits) and commits == rule['commits']
+                and all(commit in replacement['build_lock']['commits'] for commit in commits))
     proof = inventory.get('python_backports')
     if not isinstance(proof, dict) or not isinstance(proof.get('files'), dict):
         return False
@@ -404,6 +405,9 @@ def assess(report, scout, evidence, policy, arch, today=None, *, inventory=None,
             elif (backport['component'] == 'sqlite'
                   and vulnerability.get('fix') != {'state': '', 'versions': []}):
                 entry['reason'] = 'sqlite_fix_metadata_changed'
+            elif (backport['component'] == 'openssl'
+                  and vulnerability.get('fix') != {'state': 'unknown', 'versions': []}):
+                entry['reason'] = 'openssl_fix_metadata_changed'
             elif policy.get('require_zero_findings', False):
                 entry['reason'] = 'finding_not_permitted'
             elif today < datetime.date.fromisoformat(backport['review']['reviewed_on']):

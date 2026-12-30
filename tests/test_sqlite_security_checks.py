@@ -46,6 +46,20 @@ class SQLiteSecurityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             checks.exercise_storage(directory)
 
+    def test_journal_change_sees_updates_from_another_connection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            checks.exercise_wal_exit(directory)
+        report = checks.expected_report()
+        self.assertTrue(report.pop('wal_exit'))
+        with self.assertRaises(ValueError):
+            checks.validate_report(report)
+
+    def test_indexed_queries_are_required_in_native_reports(self):
+        report = checks.expected_report()
+        self.assertTrue(report.pop('query_results'))
+        with self.assertRaises(ValueError):
+            checks.validate_report(report)
+
     def test_shipped_virtual_table_controls(self):
         checks.exercise_virtual_tables()
 

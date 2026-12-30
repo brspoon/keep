@@ -65,51 +65,73 @@
   "identity": "keep-openssl-3.5.10-december-backports-v1",
   "native": {
     "amd64": {
-      "abi": {},
-      "compiler_sha256": null,
+      "abi": {
+        "libcrypto.so.3": {
+          "export_count": 5811,
+          "exports_sha256": "20c9e9c8f06fa91a2292611adfe8b2c2be6ad36a6a42cc0b1600c41635555f5f",
+          "version_definitions_sha256": "a3b7a2e9433b7ef23a346dee12459d1c3b37720e51de7c91b62156b777c6d10c"
+        },
+        "libssl.so.3": {
+          "export_count": 608,
+          "exports_sha256": "8daf97b2faf223134f0046ad81583a08b3f94c327a0e4e265cb8c570759dc9c2",
+          "version_definitions_sha256": "0b266193bf3369c721a795b4a828defb8b27a6ba501ae3026fb33735816ce7cf"
+        }
+      },
+      "compiler_sha256": "cd314c5e8159e9984b63685b98a04797b4f77af3c1f771c27f240d3491a4f89c",
       "files": {
-        "usr/bin/openssl": null,
-        "usr/lib/engines-3/afalg.so": null,
-        "usr/lib/engines-3/capi.so": null,
-        "usr/lib/engines-3/loader_attic.so": null,
-        "usr/lib/engines-3/padlock.so": null,
-        "usr/lib/libcrypto.so.3": null,
-        "usr/lib/libssl.so.3": null,
-        "usr/lib/ossl-modules/legacy.so": null
+        "usr/bin/openssl": "a9652baf967a626639c4b230f8ee9676be253ec4de4c4310fcd56eea1ef52115",
+        "usr/lib/engines-3/afalg.so": "f89ff3d80781678f1223b7c7afac3a014783fb9b1c2b6d39b0c9bc9cec174360",
+        "usr/lib/engines-3/capi.so": "21b01c3c5f53f80536c7bd72d62016a57131e0526eeecd77ebb935ab84cfaf15",
+        "usr/lib/engines-3/loader_attic.so": "c2f64d30b5143faf5bfc374ee7ec99396809f923bc84002a358b8582788be741",
+        "usr/lib/engines-3/padlock.so": "061ac4520b6035a2e76b975d2fe6dd3cae0b862ee4c43486ab9f272b5584f114",
+        "usr/lib/libcrypto.so.3": "df573a17f1a7e54347ebef069efaf00f66b61b34c303cc29d07a9dc1c5c555ee",
+        "usr/lib/libssl.so.3": "d313c0fe01149ebdaa981eaf606a769cca94b81874ff1da838428cf7df9476f5",
+        "usr/lib/ossl-modules/legacy.so": "e85f908b6b887ed4b8ced63e192013ae4354c5b64435cf7d04f81d9ccdc83491"
       },
       "vendor_files": {
-        "usr/bin/openssl": null,
-        "usr/lib/engines-3/afalg.so": null,
-        "usr/lib/engines-3/capi.so": null,
-        "usr/lib/engines-3/loader_attic.so": null,
-        "usr/lib/engines-3/padlock.so": null,
-        "usr/lib/libcrypto.so.3": null,
-        "usr/lib/libssl.so.3": null,
-        "usr/lib/ossl-modules/legacy.so": null
+        "usr/bin/openssl": "89c5611b1035bf93d5c067c0159063ca2acc2b178eaf0b4faa783340ff047b19",
+        "usr/lib/engines-3/afalg.so": "f3b8865f4f7f1ab258bf9abcf1175918a540a630d3dc9f854fcd8f228a4354c3",
+        "usr/lib/engines-3/capi.so": "93b14a7bf1318b36d02e052eef76e68f25380b2fc5f6fb6e64062509b0d49e77",
+        "usr/lib/engines-3/loader_attic.so": "6ae87f7f3359fa4368711cc41bc1d80d847da76fc1bc737c9b3af416da542c2c",
+        "usr/lib/engines-3/padlock.so": "095c613b1916233046770ec1faf0edd4ff316d641c9ed3e235acc8e1d754ac97",
+        "usr/lib/libcrypto.so.3": "b296f607ff913c3f9cd5978e118460a4f5fc1692468e968633bda1d05759b3d5",
+        "usr/lib/libssl.so.3": "6e6a00b51686355fa3620b7b2df1ff2218884447a736de844d75b1819b5d8e23",
+        "usr/lib/ossl-modules/legacy.so": "c75d5f3a733af7564f2dd7b35f62e94fc31c2caf9ddf84a45bf6562c96c82ae0"
       }
     },
     "arm64": {
-      "abi": {},
-      "compiler_sha256": null,
+      "abi": {
+        "libcrypto.so.3": {
+          "export_count": 5808,
+          "exports_sha256": "06305e4958466a885466ea2dc925e78337f49b6e12ed596f740e7b671f28517a",
+          "version_definitions_sha256": "4589a5c516eb88485317a88bf5be23b9b0ea77415d0a113fc6764c25acf1ef0d"
+        },
+        "libssl.so.3": {
+          "export_count": 608,
+          "exports_sha256": "8daf97b2faf223134f0046ad81583a08b3f94c327a0e4e265cb8c570759dc9c2",
+          "version_definitions_sha256": "410a760c51e66ca89d869b445bf5879cc268cc760050fb5249c554ba40e0849f"
+        }
+      },
+      "compiler_sha256": "b006211469e77f67bb5ba4c72f94242ae69f6d989d8e13e73113a6fdeca715db",
       "files": {
-        "usr/bin/openssl": null,
-        "usr/lib/engines-3/afalg.so": null,
-        "usr/lib/engines-3/capi.so": null,
-        "usr/lib/engines-3/loader_attic.so": null,
-        "usr/lib/engines-3/padlock.so": null,
-        "usr/lib/libcrypto.so.3": null,
-        "usr/lib/libssl.so.3": null,
-        "usr/lib/ossl-modules/legacy.so": null
+        "usr/bin/openssl": "c9672dd5bfb327403ab0fc988d75423a6f53ec2eb6f8372785252e875c40ec23",
+        "usr/lib/engines-3/afalg.so": "793423de3363ce77eebd6eb80e69209b70738c8216c0625cc96223ddd0c65abb",
+        "usr/lib/engines-3/capi.so": "36a045b795d5427759570f0e361fcfd12b3088ee3a9e7d639d531827852f8571",
+        "usr/lib/engines-3/loader_attic.so": "b51fe98f7716f8332b8edb3bc9ef71be45b67efc7a0081f5863f58b4b968e3c7",
+        "usr/lib/engines-3/padlock.so": "c007ba8e8451aeccb0d19262532e97ca6ddc7e12db32d721318d7ccd9be9b520",
+        "usr/lib/libcrypto.so.3": "b04c2b17dfa5f1ca139489d662e8fe248cf4b439cfb5c62e1b8e1c34a9db6f12",
+        "usr/lib/libssl.so.3": "d76e1f4d99fd9e7d6051c4aa1a2184fd762ff1c4b13ee27d26cac473f25d4fb5",
+        "usr/lib/ossl-modules/legacy.so": "11c9d7c68a801ea6e5836c27bf1b3d758e6367a8e4f9a82b05655a15ee465a07"
       },
       "vendor_files": {
-        "usr/bin/openssl": null,
-        "usr/lib/engines-3/afalg.so": null,
-        "usr/lib/engines-3/capi.so": null,
-        "usr/lib/engines-3/loader_attic.so": null,
-        "usr/lib/engines-3/padlock.so": null,
-        "usr/lib/libcrypto.so.3": null,
-        "usr/lib/libssl.so.3": null,
-        "usr/lib/ossl-modules/legacy.so": null
+        "usr/bin/openssl": "a9ac0d53c4b5e78e4ee796770a2a38581c1dbef19c23df2c299590f65a8c288c",
+        "usr/lib/engines-3/afalg.so": "423b271aa07e49f7e6fb40f12c3fe0b73649153fcc67f38fde99ac54bac5ecd9",
+        "usr/lib/engines-3/capi.so": "d0ad89cb4bf324e3c9d1433462a55078211c78cce5b9df5e2fc2bdbd4ee23033",
+        "usr/lib/engines-3/loader_attic.so": "1f07a6b574a9b0d9a25fdc04aaf10c329ed1d0464faab9b75204f6e8fa2f4ab9",
+        "usr/lib/engines-3/padlock.so": "2fece9a814a67b3976d2f7eca0e742ed18e50dc6fd352b172f884d1b9b7569db",
+        "usr/lib/libcrypto.so.3": "5d824f4b4ce2289a459e1c6d9f9e8f44aadfdc9379ee3d54f23c4503c9aea652",
+        "usr/lib/libssl.so.3": "3f3037df05f350630360acecfd1b2dabd51cf1cbd312d8439e26e205404138f1",
+        "usr/lib/ossl-modules/legacy.so": "4f0883954fa3e101030823248b96e1cd753ea71c86efdfae47c21713165a55f2"
       }
     }
   },

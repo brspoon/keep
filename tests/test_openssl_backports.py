@@ -101,7 +101,7 @@ class OpenSSLBackportTests(unittest.TestCase):
 
     def test_archive_paths_and_links_are_rejected(self):
         for name, kind in (('../outside', tarfile.REGTYPE),
-                           ('openssl-3.5.9/link', tarfile.SYMTYPE)):
+                           ('openssl-3.5.10/link', tarfile.SYMTYPE)):
             body = io.BytesIO()
             with tarfile.open(fileobj=body, mode='w:gz') as archive:
                 member = tarfile.TarInfo(name)

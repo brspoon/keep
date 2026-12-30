@@ -51,7 +51,7 @@ RUN --mount=from=package-manager,source=/sbin/apk,target=/sbin/apk \
     ["python", "-B", "/opt/scripts/openssl_build_tools.py", "--install"]
 
 COPY scripts/dhi_openssl_packages.py /opt/runtime-build-tools/
-RUN ["python", "-B", "-c", "import os, platform, sys; sys.path.insert(0, '/opt/runtime-build-tools'); from dhi_openssl_packages import prepare_packages; prepare_packages({'x86_64': 'amd64', 'aarch64': 'arm64'}[platform.machine()], '/opt/runtime-packages/openssl-vendor')"]
+RUN ["python", "-B", "-c", "import platform, sys; sys.path.insert(0, '/opt/runtime-build-tools'); from dhi_openssl_packages import prepare_packages; prepare_packages({'x86_64': 'amd64', 'aarch64': 'arm64'}[platform.machine()], '/opt/runtime-packages/openssl-vendor')"]
 
 # OpenSSL package baseline for the ABI and file comparisons in both native builds.
 FROM dhi.io/python:3.14-alpine3.24@sha256:b945ad65f9dcea58d20d119a7a7d650517cb9d27ad26031ac5a6d3ceeaa972f7 AS openssl-vendor
@@ -66,9 +66,8 @@ RUN --mount=from=openssl-vendor,source=/usr,target=/opt/openssl-vendor-usr \
     ["python", "-B", "/opt/scripts/build_patched_openssl.py", "--preparation", "--output", "/opt/openssl-preparation"]
 
 FROM openssl-build-inputs AS dependencies
-ARG KEEP_VENDOR_OPENSSL=1
 RUN --mount=from=openssl-vendor,source=/usr,target=/opt/openssl-vendor-usr \
-    ["python", "-B", "-c", "import os, subprocess; os.environ['KEEP_VENDOR_OPENSSL'] != '1' and subprocess.run(['python', '-B', '/opt/scripts/build_patched_openssl.py', '--output', '/opt/runtime-packages/openssl-patched'], check=True)"]
+    ["python", "-B", "/opt/scripts/build_patched_openssl.py", "--output", "/opt/runtime-packages/openssl-patched"]
 RUN ["python", "-B", "/opt/scripts/build_patched_expat.py", "--output", "/opt/runtime-packages/expat-patched"]
 RUN ["python", "-B", "/opt/scripts/build_patched_sqlite.py", "--output", "/opt/runtime-packages/sqlite-patched"]
 # Keep the original cp314 compiler environment with matching updated libc headers;
@@ -120,9 +119,8 @@ RUN --mount=from=package-manager,source=/sbin/apk,target=/sbin/apk \
     --mount=from=socket-builder,source=/opt/scripts,target=/opt/scripts \
     --mount=from=socket-builder,source=/opt/docs,target=/opt/docs \
     ["python", "-B", "/opt/runtime-build-tools/install_runtime_packages.py", "--install"]
-RUN --mount=from=dependencies,source=/opt/runtime-packages,target=/opt/runtime-packages \
-    --mount=from=dependencies,source=/opt/docs,target=/opt/docs \
-    ["python", "-B", "-c", "import os, shutil; os.environ['KEEP_VENDOR_OPENSSL'] != '1' and (shutil.copyfile('/opt/runtime-packages/openssl-patched/OPENSSL_SECURITY.json', '/app/OPENSSL_SECURITY.json'), shutil.copyfile('/opt/docs/openssl-build.json', '/app/OPENSSL_BUILD.json'))"]
+COPY --from=dependencies /opt/runtime-packages/openssl-patched/OPENSSL_SECURITY.json /app/OPENSSL_SECURITY.json
+COPY --from=dependencies /opt/docs/openssl-build.json /app/OPENSSL_BUILD.json
 COPY --from=socket-builder /opt/runtime-packages/socket-patched/SOCKET_SECURITY.json /app/SOCKET_SECURITY.json
 COPY --from=socket-builder /opt/runtime-packages/socket-patched/PYTHON_SOCKET_BUILD.json /app/PYTHON_SOCKET_BUILD.json
 COPY --from=socket-builder /opt/runtime-packages/socket-patched/pyconfig.h /app/PYTHON_SOCKET_PYCONFIG.h

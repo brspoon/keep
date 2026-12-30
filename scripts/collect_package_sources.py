@@ -1293,13 +1293,16 @@ def collect_vendor_openssl(architecture, destination, runtime_inventory, depende
 
     validate_report(dependencies, architecture, root=root)
     lock = json.loads((root / 'docs/openssl-vendor-source-candidate.json').read_bytes())
+    replacement = verify_openssl_replacement(runtime_inventory, architecture, root=root)
+    if dependencies['openssl_build_manifest'] != replacement['manifest']:
+        raise ValueError('Loaded OpenSSL libraries differ from the runtime inventory')
     verify_runtime_binding({
-        'openssl_receipt': dependencies['openssl_build_manifest'],
+        'openssl_receipt': replacement['manifest'],
         'runtime_version': dependencies['versions']['openssl'],
         'mapped_hashes_verified': True,
         'openssl_packages': [row for row in runtime_inventory['os_packages']
                              if row['origin'] == 'openssl'],
-    }, architecture, lock)
+    }, architecture, lock, replacement_root=root)
     destination.parent.mkdir(parents=True, exist_ok=True)
     return check(architecture, lock, output=destination)
 
