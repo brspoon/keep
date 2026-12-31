@@ -3576,7 +3576,9 @@ def browse_template():
     <main class="page" id="main-content" tabindex="-1">
         <div class="browse-controls"{% if not collections %} hidden{% endif %}>
         {% from 'shared_category_nav.html' import category_nav %}
-        {{ category_nav(collections, 'collection') }}
+        {% set leaving_suffix = " Leaving Jellyfin Soon" if jellyfin else " Leaving Plex Soon" %}
+        {% set shortcuts = category_nav(collections, 'collection', leaving_suffix) %}
+        {% if not is_kept_view %}{{ shortcuts }}{% endif %}
 
         <div class="media-search" role="search">
             {% if is_kept_view %}
@@ -3595,6 +3597,7 @@ def browse_template():
             </div>
             <div id="search-status" class="search-status" aria-live="polite"></div>
         </div>
+        {% if is_kept_view %}{{ shortcuts }}{% endif %}
         </div>
         {% with empty_id='search-empty', empty_hidden=true, empty_title='Nothing made the cut',
                 empty_description='Try a different title or year.' %}
@@ -3616,8 +3619,7 @@ def browse_template():
                 <div class="section-header">
                     <h2>
                         {% if is_kept_view %}
-                            {{ collection.name
-                                | replace(" Leaving Jellyfin Soon" if jellyfin else " Leaving Plex Soon", " Kept") }}
+                            {{ collection.name | replace(leaving_suffix, " Kept") }}
                         {% else %}
                             {{ collection.name }}
                         {% endif %}

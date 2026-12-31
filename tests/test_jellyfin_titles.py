@@ -85,6 +85,16 @@ class TitleTests(unittest.TestCase):
         response._content = JPEG
         return response
 
+    def test_collection_shortcuts_use_the_same_short_names_on_leaving_and_kept(self):
+        title = 'Kids Movies Leaving Jellyfin Soon'
+        self.t.rows[0]['title'] = title
+        with patch.object(keep, 'get_collections', return_value={1: title}):
+            for path, heading in (('/', title), ('/kept', 'Kids Movies Kept')):
+                with self.subTest(path=path):
+                    page = self.owner.get(path).text
+                    self.assertIn('<a href="#collection-1">Kids Movies</a>', page)
+                    self.assertRegex(page, rf'<h2>\s*{heading}\s*</h2>')
+
     def test_owner_member_and_full_length_ids_use_the_shared_views(self):
         for client, uid in ((self.owner, setup.ADMIN), (self.member, accounts.MEMBER)):
             self.calls.clear()

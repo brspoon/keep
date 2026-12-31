@@ -163,9 +163,26 @@ async function check(browser, width, height, theme, motion) {
     await page.waitForSelector('#faq-criteria details');
     assert.equal(await page.locator('.loading-criteria').count(),0);
 
-    // A delayed scroll-to-top after load used to undo history restoration.
+    // The Kept controls stay in place when filters hide or restore collection shortcuts.
     await page.goto(origin + '/kept');
+    const filters = async () => Promise.all(['[data-keep-scope="all"]', '[data-keep-scope="mine"]',
+      '#media-search'].map(selector => rect(page, selector)));
+    const initial = await filters();
+    assert.ok(await page.locator('.section-nav').isVisible());
+    await page.locator('[data-keep-scope="mine"]').click();
+    assert.ok(await page.locator('#browse-empty').isVisible());
+    assert.ok(await page.locator('.section-nav').isHidden());
+    assert.deepEqual(await filters(), initial);
+    await page.locator('[data-keep-scope="all"]').click();
+    assert.deepEqual(await filters(), initial);
+    await page.locator('#media-search').fill('Movies');
+    assert.ok(await page.locator('.section-nav').isHidden());
+    assert.deepEqual(await filters(), initial);
     await page.locator('#media-search').fill('2026');
+    assert.ok(await page.locator('.section-nav').isVisible());
+    assert.deepEqual(await filters(), initial);
+
+    // A delayed scroll-to-top after load used to undo history restoration.
     const saved = await page.evaluate(() => {
       window.scrollTo({top:560, behavior:'instant'});
       return window.scrollY;
