@@ -1,0 +1,35 @@
+<div class="preference-address">
+  <div class="preference-email-heading">
+    <h3>Email{% if email %}<span class="address-verified"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.5"/><path d="m5 8 2 2 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Verified</span>{% endif %}</h3>
+    {% if email %}<p>{{ email }}</p>{% endif %}
+    {% if address_updated %}<p role="status" tabindex="-1" data-address-focus>Email verified.{% if not enabled %} Turn on notifications below to receive updates.{% endif %}</p>{% endif %}
+    {% if pending_address %}
+    <p>Enter the 8-digit code sent to <strong>{{ pending_address }}</strong>. It expires in 10 minutes.</p>
+    {% elif not email %}<p>Verify your address, then choose which notifications to receive.</p>{% endif %}
+  </div>
+  {% if address_error %}<p class="address-error" role="alert" id="{{ prefix }}address-error">{{ address_error }}</p>{% endif %}
+  {% if pending_address %}
+  <div>
+    <label for="{{ prefix }}verification-code">Verification code</label>
+    <div class="address-row">
+      <input id="{{ prefix }}verification-code" name="verification_code" form="{{ prefix }}verify-address" type="text" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" placeholder="8-digit code" data-address-focus{% if address_error %} aria-describedby="{{ prefix }}address-error"{% endif %}>
+      <button type="submit" form="{{ prefix }}verify-address">Verify email</button>
+    </div>
+    <div class="address-links">
+      <button type="submit" form="{{ prefix }}resend-address">Resend code</button>
+      <button type="submit" form="{{ prefix }}cancel-address">Start over</button>
+    </div>
+  </div>
+  {% else %}
+  {% if email %}<details class="address-edit"{% if address_error %} open{% endif %}><summary>Change address</summary>{% endif %}
+  <div>
+    <label for="{{ prefix }}notification-address">{{ 'New email address' if email else 'Email address' }}</label>
+    <div class="address-row">
+      <input type="email" id="{{ prefix }}notification-address" form="{{ prefix }}send-address" name="notification_address" autocomplete="email" maxlength="254" required placeholder="you@example.com"{% if address_error %} value="{{ request.form.get('notification_address', '') }}" aria-describedby="{{ prefix }}address-error"{% endif %} data-address-focus>
+      <button type="submit" form="{{ prefix }}send-address">Send code</button>
+    </div>
+    {% if email %}<p>Your current address stays active until you verify the new one. Your notification choices will carry over.</p>{% endif %}
+  </div>
+  {% if email %}</details>{% endif %}
+  {% endif %}
+</div>

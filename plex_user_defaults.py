@@ -201,7 +201,8 @@ def enroll_new_jellyfin_users(db, user_ids, owner_id):
     """Only verified new members from the current server's directory transaction."""
     if not owner_id.startswith('jellyfin:') or _owner(db) != owner_id:
         raise ValueError('Jellyfin defaults owner differs from the installation')
-    options = settings(db)
+    # Jellyfin has no provider email. Members verify and opt in through Preferences.
+    options = dict(settings(db), email_enabled=False)
     for uid in user_ids:
         if uid == owner_id or not re.fullmatch(r'jellyfin:[0-9a-f]{32}', uid):
             continue
@@ -210,7 +211,7 @@ def enroll_new_jellyfin_users(db, user_ids, owner_id):
             _enroll_profile(db, profile, options)
 
 
-def enroll_new_users(db, user_ids, owner_id):
+def enroll_new_users(db, user_ids, owner_id, *, email_available=True):
     """The caller supplies only IDs inserted by its verified discovery/login transaction."""
     owner_id = str(owner_id)
     if not _ID.fullmatch(owner_id):
@@ -221,6 +222,8 @@ def enroll_new_users(db, user_ids, owner_id):
             raise ValueError('Plex defaults owner differs from the installation')
         db.execute('UPDATE plex_user_default_settings SET owner_id=? WHERE id=1', (owner_id,))
         options, profiles = settings(db), _profiles(db)
+        if not email_available:
+            options['email_enabled'] = False
         for user_id in sorted({str(value) for value in user_ids}):
             profile = profiles.get(user_id)
             if (not _ID.fullmatch(user_id) or user_id == owner_id or not profile or profile.get('auth_type') != 'plex'

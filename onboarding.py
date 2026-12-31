@@ -259,6 +259,73 @@ def _revision(value):
     return digest(json.dumps(value, sort_keys=True))
 
 
+class NotificationEmailVerification:
+    """One short-lived notification address challenge per signed-in browser."""
+    purpose = 'verify-notification-email'
+
+    def __init__(self, secret, browser, user_id, version, server, previous, generation):
+        self.key = secret.encode()
+        self.account = digest(self.purpose + ':' + user_id)
+        self.binding = digest(json.dumps([self.account, browser, version, server, previous, generation]))
+        self.generation = generation
+
+    def _proof(self, address, nonce, code):
+        message = json.dumps([self.binding, address, nonce, code]).encode()
+        return hmac.digest(self.key, message, 'sha256').hex()
+
+    def _row(self, db):
+        return db.execute('SELECT digest,payload FROM plex_flows WHERE binding=? AND purpose=? AND expires>?',
+                          (self.binding, self.purpose, time.time())).fetchone()
+
+    def pending(self, db):
+        row = self._row(db)
+        return json.loads(row[1])['address'] if row else ''
+
+    def cancel(self, db):
+        db.execute('DELETE FROM plex_flows WHERE binding=? AND purpose=?', (self.binding, self.purpose))
+
+    def reserve(self, db, address):
+        # Throttle across sessions and recipients. Never hold the writer lock during SMTP.
+        now = time.time()
+        purpose = self.purpose + '-cooldown'
+        target = hmac.digest(self.key, (purpose + address).encode(), 'sha256').hex()
+        if db.execute('SELECT 1 FROM plex_flows WHERE purpose=? AND binding IN (?,?) AND expires>?',
+                      (purpose, self.account, target, now)).fetchone():
+            raise ValueError('Wait a minute before requesting another code.')
+        nonce = secrets.token_hex(16)
+        for key in (self.account, target):
+            db.execute('INSERT OR REPLACE INTO plex_flows VALUES (?,?,?,?,?)',
+                       (digest(purpose + key), key, purpose, nonce, now + 60))
+        return nonce
+
+    def issue(self, db, address, nonce, code):
+        row = db.execute('SELECT payload FROM plex_flows WHERE binding=? AND purpose=? AND expires>?',
+                         (self.account, self.purpose + '-cooldown', time.time())).fetchone()
+        if not row or row[0] != nonce:
+            raise ValueError('This request is out of date. Request a new code.')
+        self.cancel(db)
+        data = dict(address=address, nonce=nonce, attempts=0)
+        db.execute('INSERT INTO plex_flows VALUES (?,?,?,?,?)', (self._proof(address, nonce, code),
+                   self.binding, self.purpose, json.dumps(data), time.time() + TTL))
+
+    def verify(self, db, code):
+        # Invalid attempts must commit too. Return the error outside the transaction.
+        row = self._row(db)
+        if not row:
+            return '', 'This code is no longer active. Request a new code.'
+        proof, data = row[0], json.loads(row[1])
+        if re.fullmatch(r'[0-9]{8}', code) and hmac.compare_digest(
+                proof, self._proof(data['address'], data['nonce'], code)):
+            self.cancel(db)
+            return data['address'], ''
+        data['attempts'] += 1
+        if data['attempts'] >= 5:
+            self.cancel(db)
+            return '', 'Too many incorrect attempts. Request a new code.'
+        db.execute('UPDATE plex_flows SET payload=? WHERE digest=?', (json.dumps(data), proof))
+        return '', 'That code didn’t match. Check the latest email and try again.'
+
+
 class JellyfinRecovery:
     """Keep a single verified destination. Pending changes never replace the active one."""
 

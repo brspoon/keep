@@ -25,6 +25,8 @@ class JellyfinReleaseTests(unittest.TestCase):
         t.responses['/Users'] = [t.me, self.member]
         t.http.side_effect = self.request
         self.assertEqual(t.pair(t.pair(t.verified()), 'finish', collection='1').status_code, 200)
+        # General no longer needs a user directory when there are no defaults.
+        self.assertEqual(keep.sync_jellyfin_access(), 2)
         page = t.client.get('/settings/general')
         self.fields = dict(csrf_token=t.field(page, 'csrf_token'), keep_duration_days='30')
         self.assertEqual(t.client.post('/settings/general', data=dict(self.fields, watch_release='1')).status_code, 302)

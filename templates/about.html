@@ -21,6 +21,8 @@
 <div class="page-heading"><h2>About</h2><p class="subtitle">Check your version of Keep and see what’s new.</p></div>
 {% include 'shared_admin_tabs.html' %}
 {% set busy = about_snapshot.check_state in ('queued', 'running') %}
+{% set retrying = about_snapshot.check_state == 'retrying' %}
+{% set pending_label = {'queued':'Queued', 'running':'Checking', 'retrying':'Retrying'}.get(about_snapshot.check_state, '') %}
 {% set feedback = error or notice or (about_snapshot.message if about_snapshot.status in ('failed', 'rate_limited') else '') %}
 {% set feedback_error = error or (not notice and about_snapshot.status in ('failed', 'rate_limited')) %}
 {% set feedback_status = 'error' if feedback_error else 'neutral' if notice or busy or about_snapshot.status != 'success' or about_snapshot.stale else 'ok' %}
@@ -32,19 +34,19 @@
   <div class="about-section-heading"><h2 id="about-version-title">Version</h2>
     {% if owner %}<form id="about-check-form" method="post" action="/settings/about/check" aria-busy="{{ 'true' if busy else 'false' }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button class="about-button" type="submit" id="about-check" aria-describedby="about-check-reason" {% if busy or not about_snapshot.can_check or not about_snapshot.worker_available %}disabled{% endif %}>{{ 'Queued' if about_snapshot.check_state == 'queued' else 'Checking…' if about_snapshot.check_state == 'running' else 'Check for updates' }}</button>
+      <button class="about-button" type="submit" id="about-check" aria-describedby="about-check-reason" {% if pending_label or not about_snapshot.can_check or not about_snapshot.worker_available %}disabled{% endif %}>{{ 'Checking…' if about_snapshot.check_state == 'running' else pending_label or 'Check for updates' }}</button>
     </form>{% endif %}
   </div>
   <dl class="about-version-details">
     <div><dt>Installed</dt><dd><strong id="about-installed">{{ about_snapshot.installed_version }}</strong><span id="about-comparison" class="about-badge status-badge" data-comparison="{{ comparison }}" data-status="{{ 'ok' if comparison == 'up_to_date' else 'warn' if comparison == 'update_available' else 'neutral' }}" {% if not comparison_label %}hidden{% endif %}>{{ comparison_label }}</span></dd></div>
     <div><dt>Latest stable</dt><dd><strong id="about-latest">{{ about_snapshot.latest_version or 'Not checked' }}</strong><span id="about-latest-stale" class="about-badge status-badge" data-status="neutral" {% if not about_snapshot.stale or not about_snapshot.latest_version %}hidden{% endif %}>Last known</span></dd></div>
-    {% set check_label = 'Queued' if about_snapshot.check_state == 'queued' else 'Checking' if busy else {'failed':'Failed', 'rate_limited':'Rate limited'}.get(about_snapshot.status, '') %}
+    {% set check_label = pending_label or {'failed':'Failed', 'rate_limited':'Rate limited'}.get(about_snapshot.status, '') %}
     <div><dt>Last check</dt><dd>
       <strong id="about-last-check">{% if about_snapshot.last_attempt_at %}{{ local_time(about_snapshot.last_attempt_at, 'compact') }}{% else %}Not checked{% endif %}</strong>
-      <span id="about-check-state" class="about-badge status-badge" data-status="{{ 'neutral' if busy else {'failed':'error', 'rate_limited':'warn'}.get(about_snapshot.status, 'neutral') }}" {% if not check_label %}hidden{% endif %}>{{ check_label }}</span>
+      <span id="about-check-state" class="about-badge status-badge" data-status="{{ 'warn' if retrying else 'neutral' if busy else {'failed':'error', 'rate_limited':'warn'}.get(about_snapshot.status, 'neutral') }}" {% if not check_label %}hidden{% endif %}>{{ check_label }}</span>
     </dd></div>
   </dl>
-  <p id="about-check-reason" class="about-check-reason" {% if not about_snapshot.reason or (busy and about_snapshot.worker_available) %}hidden{% endif %}>{{ about_snapshot.reason or '' }}</p>
+  <p id="about-check-reason" class="about-check-reason" {% if not about_snapshot.reason or (busy and about_snapshot.worker_available) %}hidden{% endif %}>{% if retrying and about_snapshot.next_attempt_at %}Next retry {{ local_time(about_snapshot.next_attempt_at, 'stamp') }}{% else %}{{ about_snapshot.reason or '' }}{% endif %}</p>
   <button id="about-refresh" class="about-button secondary" type="button" hidden>Refresh status</button>
 </section>
 <section class="about-panel" aria-labelledby="about-releases-title">

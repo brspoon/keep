@@ -34,7 +34,7 @@
   const form = byId('about-check-form'), check = byId('about-check'), retry = byId('about-refresh');
   const statuses = new Set(['never', 'success', 'failed', 'rate_limited']);
   const comparisons = new Set(['unknown', 'update_available', 'up_to_date', 'ahead']);
-  const states = new Set(['idle', 'queued', 'running']);
+  const states = new Set(['idle', 'queued', 'running', 'retrying']);
   const versionPattern = /^(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})$/;
   const validVersion = value => typeof value === 'string' && versionPattern.exec(value)?.[0] === value;
   // Only the installed build can be a preview, as in installed_release on the server.
@@ -60,7 +60,9 @@
   let releasesSignature = '';
   const controllers = new Set();
   const busy = () => snapshot.check_state !== 'idle';
-  const awaitingCheck = () => busy() || uncertain || snapshot.version_refresh_pending && snapshot.worker_available;
+  const retrying = () => snapshot.check_state === 'retrying';
+  const pendingLabel = () => ({queued:'Queued', running:'Checking', retrying:'Retrying'})[snapshot.check_state];
+  const awaitingCheck = () => uncertain || !retrying() && (busy() || snapshot.version_refresh_pending && snapshot.worker_available);
   const failed = () => ['failed', 'rate_limited'].includes(snapshot.status);
   const newFailure = previous => failed() && ['status', 'last_attempt_at', 'error_code'].some(key => snapshot[key] !== previous[key]);
   const notify = (message, error = false, tone = !busy() && snapshot.status === 'success' && !snapshot.stale ? 'ok' : 'neutral') => {
@@ -79,8 +81,8 @@
   };
   const controls = () => {
     check.disabled = pending || uncertain || unauthorized || busy() || !snapshot.can_check || !snapshot.worker_available;
-    text(check, pending ? 'Queuing…' : snapshot.check_state === 'queued' ? 'Queued' : snapshot.check_state === 'running' ? 'Checking…' : 'Check for updates');
-    form.setAttribute('aria-busy', String(pending || busy()));
+    text(check, pending ? 'Queuing…' : snapshot.check_state === 'running' ? 'Checking…' : pendingLabel() || 'Check for updates');
+    form.setAttribute('aria-busy', String(pending || busy() && !retrying()));
     if (retry) {
       retry.hidden = !recovery && snapshot.worker_available || unauthorized;
       retry.disabled = pending || refreshing;
@@ -150,15 +152,20 @@
     formatTime(byId('about-last-check'), snapshot.last_attempt_at);
     const check = byId('about-check-state');
     if (check) {
-      const label = snapshot.check_state === 'queued' ? 'Queued' : busy() ? 'Checking'
-        : ({failed:'Failed', rate_limited:'Rate limited'})[snapshot.status] || '';
+      const label = pendingLabel() || ({failed:'Failed', rate_limited:'Rate limited'})[snapshot.status] || '';
       text(check, label);
       check.hidden = !label;
-      check.setAttribute('data-status', busy() ? 'neutral' : snapshot.status === 'failed' ? 'error'
+      check.setAttribute('data-status', retrying() ? 'warn' : busy() ? 'neutral' : snapshot.status === 'failed' ? 'error'
         : snapshot.status === 'rate_limited' ? 'warn' : 'neutral');
     }
     const reason = byId('about-check-reason'); text(reason, snapshot.reason);
-    if (reason) reason.hidden = !snapshot.reason || busy() && snapshot.worker_available;
+    if (reason) {
+      if (retrying() && snapshot.next_attempt_at) {
+        const next = window.KeepTime.format(snapshot.next_attempt_at);
+        if (next) text(reason, 'Next retry ' + next);
+      }
+      reason.hidden = !reason.textContent || busy() && !retrying() && snapshot.worker_available;
+    }
     renderReleases(); controls();
   };
   const adopt = body => {
@@ -198,7 +205,13 @@
       timer = setTimeout(() => void refreshStatus(), Math.min(2000, deadline - Date.now()));
     } else {
       deadline = 0;
-      if (!recovery && !snapshot.can_check && snapshot.worker_available && snapshot.retry_after_seconds > 0)
+      if (!recovery && retrying() && snapshot.worker_available) {
+        // A retry can be hours away. Wait for the scheduled attempt, then allow
+        // the worker time to pick it up without spinning on an overdue timestamp.
+        const wait = Date.parse(snapshot.next_attempt_at) - Date.now();
+        const delay = wait > 0 ? Math.min(wait + 1000, 86400000) : 30000;
+        timer = setTimeout(() => void refreshStatus(), delay);
+      } else if (!recovery && !snapshot.can_check && snapshot.worker_available && snapshot.retry_after_seconds > 0)
         timer = setTimeout(() => void refreshStatus(), snapshot.retry_after_seconds * 1000 + 100);
     }
   };
@@ -218,7 +231,8 @@
       adopt(body);
       if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Could not refresh release information.');
       uncertain = false; recovery = false;
-      if (newFailure(previous) || (wasBusy && !awaitingCheck()) || manual) notify(snapshot.message, failed());
+      if (newFailure(previous) || (wasBusy && !awaitingCheck()) ||
+          (previous.check_state === 'retrying' && !busy()) || manual) notify(snapshot.message, failed());
     } catch (error) {
       if (stopped || version !== mutationVersion) return;
       if (error.unauthorized) { unauthorized = true; recovery = false; notify(error.message, true); }

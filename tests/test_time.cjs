@@ -52,3 +52,48 @@ test('activity shows the date and precise local time while relative labels retai
   assert.equal(relative['aria-label'], '1 hr ago, ' + exact);
   assert.equal(relative.dateTime, dateTime);
 });
+
+test('Leaving estimates use the local calendar across midnight, the cutoff and both DST changes', () => {
+  const prior = process.env.TZ;
+  try {
+    process.env.TZ = 'America/Chicago';
+    let now = '2026-12-30T21:00:00Z';
+    class Clock extends Date { constructor(...args) { super(...(args.length ? args : [now])); } }
+    const window = {};
+    const time = {dateTime:'2026-12-31T20:22:47Z', dataset:{localTime:'forecast'},
+      setAttribute(key, value) { this[key] = value; }};
+    const document = {querySelectorAll:() => [time]};
+    vm.runInNewContext(script, {window, document, Date:Clock, Intl});
+    assert.equal(time.textContent, 'tomorrow');
+    assert.match(time['aria-label'], /tomorrow, .*2:22:47 PM CST/);
+    for (const [instant, label] of [['2026-12-31T05:59:59Z','tomorrow'],
+      ['2026-12-31T06:00:00Z','later today'], ['2026-12-31T20:22:46Z','later today'],
+      ['2026-12-31T20:22:47Z','now'], ['2027-01-01T00:00:00Z','now']]) {
+      now = instant;
+      window.KeepTime.localize(document);
+      assert.equal(time.textContent, label);
+    }
+    for (const style of ['forecast','forecast-date']) {
+      time.dataset.localTime = style;
+      now = '2026-11-01T05:01:00Z';
+      time.dateTime = '2026-11-02T05:55:00Z'; // Same 25-hour day.
+      window.KeepTime.localize(document);
+      assert.equal(time.textContent, 'later today');
+      time.dateTime = '2026-11-02T06:02:00Z';
+      window.KeepTime.localize(document);
+      assert.equal(time.textContent, 'tomorrow');
+      now = '2026-03-08T05:50:00Z';
+      time.dateTime = '2026-03-09T05:05:00Z'; // Two dates ahead in under 24 h.
+      window.KeepTime.localize(document);
+      assert.equal(time.textContent, style === 'forecast' ? 'in 2 days' : 'on March 9, 2026');
+    }
+    time.dataset.localTime = 'forecast';
+    time.dataset.longLabel = 'in about 1 year';
+    time.dateTime = '2027-03-09T05:05:00Z';
+    window.KeepTime.localize(document);
+    assert.equal(time.textContent, time.dataset.longLabel);
+  } finally {
+    if (prior === undefined) delete process.env.TZ;
+    else process.env.TZ = prior;
+  }
+});

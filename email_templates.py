@@ -99,10 +99,11 @@ def date_label(value):
         return ''
 
 
-def digest_email(items, keep_url):
+def digest_email(items, keep_url, *, jellyfin=False):
+    provider = 'Jellyfin' if jellyfin else 'Plex'
     count = len(items)
     subject = f"Keep: {count} {'title needs' if count == 1 else 'titles need'} your attention"
-    intro = 'These titles are scheduled to leave Plex. Keep your favorites before their deadlines.'
+    intro = f'These titles are scheduled to leave {provider}. Keep your favorites before their deadlines.'
     categories = list(dict.fromkeys(item['collection'] for item in items))
     days = [item['days'] for item in items if item.get('days') is not None]
     earliest = min(days) if days else None
@@ -144,11 +145,11 @@ def digest_email(items, keep_url):
                       for label, value in [('Titles', count), ('Collections', len(categories)), ('Earliest deadline', earliest_label)])
     content = f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0" {style('surface')}><tr><td class="mail-hero" style="padding:26px">
 <div {style('accent', 'font-size:11px;line-height:18px;letter-spacing:1px;font-weight:700;text-transform:uppercase;')}>Action needed</div>
-<h1 {style('text', 'margin:8px 0;font-size:26px;line-height:34px;')}>{count} {'title is' if count == 1 else 'titles are'} leaving Plex</h1>
+<h1 {style('text', 'margin:8px 0;font-size:26px;line-height:34px;')}>{count} {'title is' if count == 1 else 'titles are'} leaving {provider}</h1>
 <p {style('muted', 'margin:0;font-size:14px;line-height:22px;')}>{intro}</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:20px"><tr>{summary}</tr></table>
 </td></tr></table>{''.join(sections)}
 <p style="margin:22px 0 0">{action(keep_url, 'Review titles in Keep')}</p>
-<p {style('muted', 'margin:18px 0 0;font-size:12px;line-height:18px;')}>Opening Keep lets you protect a title before it leaves Plex. Manage email notifications in Preferences.</p>'''
+<p {style('muted', 'margin:18px 0 0;font-size:12px;line-height:18px;')}>Opening Keep lets you protect a title before it leaves {provider}. Manage email notifications in Preferences.</p>'''
     plain.append(f'Review and keep your favorites: {keep_url}')
-    return subject, layout(subject, content, f'{count} titles scheduled to leave Plex. Earliest deadline: {earliest_label}.'), '\n'.join(plain)
+    return subject, layout(subject, content, f'{count} titles scheduled to leave {provider}. Earliest deadline: {earliest_label}.'), '\n'.join(plain)

@@ -105,12 +105,18 @@ allow indefinite Keeps or disable sign-in. Keep pauses access if it cannot
 verify the directory. Accounts with time, rating or tag restrictions are held
 for now.
 
-Under **General**, choose the email default for new users and, with Radarr
-or Sonarr configured, the Manage Library default. Changing these settings
-preserves existing permissions and opt-outs. This preview records the defaults
-for new Jellyfin users. Title notifications and Manage Library actions for
-those accounts are still in development. Keep never treats a Jellyfin username
-as an email address.
+Jellyfin sign-in works without an email address. Keep never treats a Jellyfin
+username as an email address. When the owner enables and configures email in
+**Admin → Notifications**, Jellyfin users with eligible collections can add
+an address in **Preferences**. Select **Send code** and enter the 8-digit code
+within 10 minutes. Choose **Verify email**, turn on **Receive email notifications**,
+select events and collections, then save. The notification address is separate
+from the owner’s recovery method. Local Keep accounts use their existing address.
+
+With Radarr or Sonarr configured, **Admin → General** offers a Manage Library
+default for new users. Changing it preserves existing permissions. Only Plex
+installations with email delivery configured and enabled offer automatic email
+enrollment for new users.
 
 Under **General → Keep duration**, automatic release after watching starts
 off. It applies to temporary Keeps only. Keep checks Jellyfin playback activity

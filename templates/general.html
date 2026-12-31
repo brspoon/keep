@@ -16,9 +16,11 @@
 <a class="skip-link" href="#main-content">Skip to content</a>
 {% include 'shared_header.html' %}
 <main class="page" id="main-content" tabindex="-1">
-<div class="page-heading"><h2>General</h2><p class="subtitle">Set the duration of temporary Keeps and defaults for new {{ 'Jellyfin' if jellyfin else 'Plex' }} users.</p></div>
+{% set has_defaults = email_default_available or library_available %}
+<div class="page-heading"><h2>General</h2><p class="subtitle">Set the duration of temporary Keeps{% if has_defaults %} and defaults for new {{ 'Jellyfin' if jellyfin else 'Plex' }} users{% endif %}.</p></div>
 {% include 'shared_admin_tabs.html' %}
 {% if error %}<p class="general-feedback is-error" id="general-error" role="alert">{{ error }}</p>
+{% elif defaults_error and not has_defaults %}<p class="general-feedback is-error" role="alert">{{ defaults_error }}</p>
 {% elif notice %}<p id="settings-saved-notice" hidden>{{ notice }}</p>{% endif %}
 <div class="settings-panels">
 <section class="general-panel" aria-labelledby="keep-duration-heading">
@@ -45,7 +47,7 @@
     <button class="general-save save-button" type="submit">Save changes</button>
   </form>
 </section>
-{% include 'user_defaults_general.html' %}
+{% if has_defaults %}{% include 'user_defaults_general.html' %}{% endif %}
 
 </div>
 </main>

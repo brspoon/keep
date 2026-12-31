@@ -59,7 +59,7 @@
           <div class="faq-questions">
             <details class="faq-question" id="faq-leaving-work"><summary>How does Leaving work?</summary><div class="faq-answer"><p>Titles are checked on your server’s configured schedule. A title may qualify under its library’s rules, then appear in Leaving. It is not removed from {{ server_name }} just because it qualifies. Once it appears in Leaving, its day badge shows when removal could happen. An active Keep protects it.</p><a href="/">Go to Leaving <span aria-hidden="true">↗</span></a></div></details>
             <details class="faq-question" id="faq-why-leaving"><summary>Why is a title here?</summary><div class="faq-answer"><p>Each bullet below is one way a movie or show can qualify for Leaving. If a bullet says “and,” all its parts must be true. “Added” refers to the date in the library or service the rule checks. For the newest episode, Keep uses season and episode order, even if an older episode was added later.</p><div id="faq-criteria" class="faq-criteria" role="status" aria-live="polite">Loading current Leaving rules…</div></div></details>
-            <details class="faq-question" id="faq-leaving-estimates"><summary>What does a Leaving estimate mean?</summary><div class="faq-answer"><p>Title Details shows the earliest date a title may qualify if nothing changes. It can appear in Leaving after the next scheduled check. A rule based only on dates needs no watch history. If a rule depends on watch history and Keep can’t verify it, the estimate may be unavailable.</p></div></details>
+            <details class="faq-question" id="faq-leaving-estimates"><summary>What does a Leaving estimate mean?</summary><div class="faq-answer"><p>Title Details shows when a title may first qualify if nothing changes. “Later today” and “tomorrow” use your local calendar. “Now” means the estimated time has arrived. It can appear in Leaving after the next scheduled check. A rule based only on dates needs no watch history. If a rule depends on watch history and Keep can’t verify it, the estimate may be unavailable.</p></div></details>
             <details class="faq-question" id="faq-day-badges"><summary>What do the day badges mean?</summary><div class="faq-answer"><p>On Leaving, the number shows days before possible removal from {{ server_name }}. On Kept, it shows days until the Keep expires. ∞ means the Keep does not expire.</p></div></details>
             <details class="faq-question" id="faq-watch-threshold"><summary>How much do I need to watch?</summary><div class="faq-answer">
               {% if jellyfin %}
@@ -141,7 +141,10 @@
             {% endif %}
             {% if email_configured %}
             <details class="faq-question" id="faq-email-preferences"><summary>Can I choose which emails arrive?</summary><div class="faq-answer">
-              <p>Email appears in Preferences when your account has an email address and access to at least one eligible collection. Turn on Receive email notifications, then choose Events and Collections.</p>
+              {% if jellyfin %}
+              <p>Jellyfin sign-in doesn’t require email. If you have access to a selected collection, open Preferences and add your notification address. Choose Send code, then enter the 8-digit code within 10 minutes and select Verify email. Local Keep accounts use their existing email address.</p>
+              <p>Adding your first address leaves notifications off{% if owner %} and doesn’t change your account recovery method{% endif %}. Turn on Receive email notifications, choose Events and Collections, then save your preferences.</p>
+              {% else %}<p>Email appears in Preferences when your account has an email address and access to at least one eligible collection. Turn on Receive email notifications, then choose Events and Collections.</p>{% endif %}
               <p>Select <strong>Leaving summaries</strong>, <strong>Seven-day reminders</strong> or both. For your own temporary Keeps, choose <strong>3-day Keep reminders</strong> for advance notice or <strong>My Keeps expired</strong> for an email after they expire automatically.</p>
               <a href="/preferences">Go to Preferences <span aria-hidden="true">↗</span></a>
             </div></details>
@@ -227,12 +230,12 @@
               <li><strong>Radarr</strong> provides movies and movie libraries for Manage Library.</li>
               <li><strong>Sonarr</strong> provides shows and seasons for Manage Library.</li>
               <li><strong>Seerr</strong> provides request history and helps Keep identify who requested a title. It also helps limit deletion access for users without broader permission.</li>
-{% if not jellyfin %}              <li><strong>Tautulli</strong> adds playback history to the Never watched filter and supplies watched percentages for rules that use Tautulli. Plex rules can provide Leaving estimates without it.</li>{% endif %}
+{% if not jellyfin %}              <li><strong>Tautulli</strong> adds playback history to the Never watched filter and supplies watched percentages for rules that use Tautulli. For a Tautulli last-watched rule, Keep counts from the end of the last qualifying play. Plex rules can provide Leaving estimates without it.</li>{% endif %}
             </ul><a href="/settings/connections">Go to Connections <span aria-hidden="true">↗</span></a></div></details>
             <details class="faq-question"><summary>Do I need every connection?</summary><div class="faq-answer"><p>{{ server_name }} and Maintainerr are needed for Keep’s core browsing and protection. The others enable the features above. Manage Library needs Radarr for movies or Sonarr for shows; request history and requester-based deletion access also need Seerr.</p></div></details>
             <details class="faq-question"><summary>What is the difference between Save and Test?</summary><div class="faq-answer"><p>Save stores settings for future use.{% if jellyfin %} When you change the Jellyfin address, Keep asks you to sign in before saving it.{% endif %} Test checks the saved settings and records the result. A passed test shows what worked when you ran it. Connection tests do not change your media.</p></div></details>
             <details class="faq-question" id="faq-job-retries"><summary>Why does a job say Queued or Retrying?</summary><div class="faq-answer">
-              <p>When you choose <strong>Run now</strong>, the job stays <strong>Queued</strong> until the background worker starts it. <strong>Retrying</strong> means the last attempt failed. Keep will try again automatically. Check <strong>Next run</strong> for the countdown.</p>
+              <p>When you choose <strong>Run now</strong>, the job stays <strong>Queued</strong> until the background worker starts it. <strong>Retrying</strong> means the last attempt failed. Keep will try again automatically. Check <strong>Next run</strong> for the countdown. For an update check you requested, <strong>About</strong> also shows when Keep will retry.</p>
               <p>If the worker is unavailable, check that it’s running and can access Keep’s data. Queued requests survive a restart.</p>
               {% if jellyfin %}<p>Jellyfin account access runs every 5 or 10 minutes. Refreshing the directory in Users also resets that countdown.</p>{% endif %}
               <a href="/settings/jobs">Go to Jobs <span aria-hidden="true">↗</span></a>
@@ -255,7 +258,12 @@
             </div></details>
             {% endif %}
             <details class="faq-question"><summary>Why link Seerr accounts?</summary><div class="faq-answer"><p>Keep discovers users with access to your {{ server_name }} server and matches them to Seerr by their exact {{ server_name }} ID, even before their first Keep sign-in. {% if jellyfin %}Choose Sync Jellyfin users in Admin → Users to refresh the user list.{% else %}Sync Plex users in Admin → Users to queue a check. Choose a Seerr account for each local Keep user so their request history can be identified.{% endif %} Linking an account does not grant deletion permission by itself.</p></div></details>
-            <details class="faq-question"><summary>How do I configure {{ server_name }} user defaults?</summary><div class="faq-answer"><p>In Admin → General → {{ server_name }} users, choose whether new users automatically receive email notifications. Delivery requires email setup in Admin → Notifications.{% if library_available %} You can also enable Manage Library by default.{% endif %} Changes apply to new users. Keep respects existing permissions and opt-outs.</p><a href="/settings/general">Go to General <span aria-hidden="true">↗</span></a></div></details>
+            {% if library_available or (email_configured and not jellyfin) %}
+            <details class="faq-question"><summary>How do I configure {{ server_name }} user defaults?</summary><div class="faq-answer">
+              <p>In Admin → General → {{ server_name }} users, choose whether to automatically enable {% if email_configured and not jellyfin %}email notifications{% if library_available %} and {% endif %}{% endif %}{% if library_available %}Manage Library{% endif %} for new users. Keep respects existing permissions and opt-outs.</p>
+              <a href="/settings/general">Go to General <span aria-hidden="true">↗</span></a>
+            </div></details>
+            {% endif %}
             <details class="faq-question"><summary>What is recorded in Activity?</summary><div class="faq-answer"><p>Review account changes, library actions and notification deliveries. Search by name, action, title or recipient. Select multiple categories to see entries from any of them. All activity clears the categories and keeps your search.</p><a href="/settings/activity">Go to Activity <span aria-hidden="true">↗</span></a></div></details>
           </div>
         </section>

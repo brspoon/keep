@@ -85,6 +85,10 @@ class SharedPagesTests(unittest.TestCase):
                 self.assertIn('With email off,', owner)
                 self.assertIn('verify another method before turning email off', owner)
                 self.assertEqual('faq-email-setup' in owner, not enabled)
+                for page in (owner, member):
+                    self.assertEqual('Jellyfin sign-in doesn’t require email' in page, enabled)
+                    self.assertEqual('select Verify email' in page, enabled)
+                self.assertNotIn('How do I configure Jellyfin user defaults?', owner)
                 for topic in ('faq-email-test', 'faq-email-recipients', 'enter your recovery address',
                               'email with encrypted SMTP'):
                     self.assertEqual(topic in owner, enabled, topic)

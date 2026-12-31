@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import json
+import re
 import time
 
 import requests
@@ -107,6 +108,23 @@ class Catalog:
             return {key: row for key, row in result.items() if belongs(key)}
         with ThreadPoolExecutor(max_workers=4) as pool:
             return {key: result[key] for key, allowed in zip(result, pool.map(belongs, result)) if allowed}
+
+    def visible_email_items(self, items):
+        # Expired titles can already be absent from Maintainerr. Verify Jellyfin
+        # membership and identity directly, including the user's current grants.
+        visible = {}
+        for cid in {item.get('collection_id') for item in items if item.get('collection_id') in self.collections}:
+            keys = {row['media_id'] for row in items if row.get('collection_id') == cid
+                    and isinstance(row.get('media_id'), str) and re.fullmatch(r'[0-9a-f]{32}', row['media_id'])}
+            for key, raw in self._native(self.collections[cid], sorted(keys), '').items():
+                visible[cid, key] = raw
+        result = []
+        for item in items:
+            raw = visible.get((item.get('collection_id'), item.get('media_id')))
+            if (raw and item.get('title') == _jellyfin_text(raw.get('Name'))
+                    and (item.get('year') is None or item['year'] == raw.get('ProductionYear'))):
+                result.append(item)
+        return result
 
     def rows(self, cid, *, target=None, fields=''):
         collection = self.collections[cid]

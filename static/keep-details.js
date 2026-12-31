@@ -1,7 +1,7 @@
 /* One title dialog shared by every browsing view. */
 (() => {
   let dialog, content, opener, controller, generation = 0;
-  let nextAction = null;
+  let nextAction = null, forecastTimer;
 
   function addKeepAction(card, pending = false) {
     // Only delegate to the control rendered for this viewer and collection.
@@ -50,6 +50,7 @@
       // close events are queued. Ignore a prior close after a rapid reopen.
       if (dialog.open) return;
       generation++; controller?.abort();
+      if (forecastTimer) clearTimeout(forecastTimer);
       document.documentElement.classList.remove('title-details-open');
       const action = nextAction;
       nextAction = null;
@@ -68,6 +69,19 @@
     if (!response.ok || response.redirected) throw Error('Unavailable');
     return response.text();
   }
+  function localizeDetails(host) {
+    if (forecastTimer) clearTimeout(forecastTimer);
+    window.KeepTime?.localize(host);
+    const estimate = host.querySelector('time[data-local-time^="forecast"]');
+    if (!estimate) return;
+    const now = new Date(), eligible = new Date(estimate.dateTime);
+    const condition = host.querySelector('[data-forecast-condition]');
+    if (condition) condition.hidden = eligible <= now;
+    if (eligible > now) {
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      forecastTimer = setTimeout(() => localizeDetails(host), Math.min(midnight, eligible) - now + 25);
+    }
+  }
   async function loadStatus(host, token, signal, retryControl) {
     host.setAttribute('aria-busy', 'true');
     const pending = host.querySelector('[role="status"]');
@@ -77,7 +91,7 @@
       if (token !== generation || !dialog.open) return;
       const restoreFocus = retryControl && document.activeElement === retryControl;
       host.innerHTML = html;
-      window.KeepTime?.localize(host);
+      localizeDetails(host);
       host.setAttribute('aria-busy', 'false');
       if (restoreFocus) { host.tabIndex = -1; host.focus({preventScroll:true}); }
     } catch (error) {
@@ -134,7 +148,7 @@
       if (token !== generation || !dialog.open) return;
       const restoreHeadingFocus = document.activeElement === heading;
       content.innerHTML = html;
-      window.KeepTime?.localize(content);
+      localizeDetails(content);
       if (image) content.prepend(image);
       addKeepAction(card);
       if (restoreHeadingFocus) content.querySelector('h2')?.focus({preventScroll:true});

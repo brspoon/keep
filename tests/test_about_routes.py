@@ -15,6 +15,46 @@ import test_keep
 keep = test_keep.keep
 
 
+def check_owner_retry(test, client, csrf, *, limited=False):
+    # A previous failure alone must not turn a fresh manual request into a retry.
+    jobs = keep.job_store()
+    jobs.run('release-check', lambda: {'status': 'failed'}, result_fn=keep.release_updates.job_result)
+    def submit():
+        return client.post('/settings/about/check', data={'csrf_token': csrf}, headers={'Accept': 'application/json'})
+    def state():
+        return client.get('/settings/about/status').json['snapshot']
+    def release_row():
+        return next(row for row in client.get('/settings/jobs?format=json').json['jobs']
+                    if row['id'] == 'release-check')
+    test.assertEqual(submit().json['snapshot']['check_state'], 'queued')
+    test.assertEqual(release_row()['label'], 'Queued')
+    token = jobs.pending()['release-check']
+    error = keep.release_updates.ReleaseCheckError('rate_limited', time.time() + 3600) if limited else (
+        keep.release_updates.ReleaseCheckError('github_unavailable'))
+    def attempt():
+        test.assertEqual(state()['check_state'], 'running')
+        return keep.release_store().check(force=True)
+    with patch.object(keep.release_updates, '_fetch', side_effect=error):
+        jobs.run('release-check', attempt, result_fn=keep.release_updates.job_result)
+    record = state()
+    test.assertEqual(record['status'], 'rate_limited' if limited else 'failed')
+    test.assertEqual(record['check_state'], 'retrying')
+    test.assertIn('rate limited' if limited else 'retry automatically', record['message'])
+    test.assertFalse(record['can_check'])
+    row = release_row()
+    test.assertEqual(row['label'], 'Retrying')
+    test.assertTrue(record['next_attempt_at'])
+    test.assertEqual(row['next_run'], record['next_attempt_at'])
+    page = client.get('/settings/about').text
+    test.assertIn('disabled>Retrying</button>', page)
+    test.assertIn('Next retry <time', page)
+    duplicate = submit()
+    test.assertEqual(duplicate.status_code, 202)
+    test.assertIn('retry', duplicate.json['message'])
+    test.assertEqual(jobs.pending()['release-check'], token)
+    test.assertFalse(jobs.requested('release-check', first_attempt=True))
+
+
 class AboutRoutesTests(TestCase):
     def setUp(self):
         test_keep.KeepTests.setUp(self)
@@ -79,6 +119,13 @@ class AboutRoutesTests(TestCase):
         get.assert_not_called();post.assert_not_called()
         with closing(keep.attribution_db()) as db:
             self.assertEqual('\n'.join(db.iterdump()),before)
+
+    def test_owner_sees_same_retry_on_jobs_and_about(self):
+        check_owner_retry(self, self.client, 'test-csrf')
+        self.heartbeat.unlink()
+        snapshot = self.client.get('/settings/about/status').json['snapshot']
+        self.assertEqual(snapshot['check_state'], 'queued')
+        self.assertIn('worker is unavailable', snapshot['reason'])
 
     def test_manual_check_is_durable_and_deduplicated_without_running_in_http(self):
         with patch.object(keep.release_updates.Store, 'check') as check:
@@ -185,6 +232,7 @@ class AboutRoutesTests(TestCase):
             ('success', True, 'queued', 'Queued', 'neutral'),
             ('success', True, 'running', 'Checking', 'neutral'),
             ('failed', True, 'idle', 'Failed', 'error'),
+            ('failed', True, 'retrying', 'Retrying', 'warn'),
             ('rate_limited', True, 'idle', 'Rate limited', 'warn'),
             ('never', True, 'idle', '', 'neutral'),
         ):

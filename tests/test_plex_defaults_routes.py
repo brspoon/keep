@@ -35,7 +35,8 @@ class PlexDefaultsRouteTests(TestCase):
         test_keep.KeepTests.setUp(self)
         token = keep._settings_snapshot.set(None)
         self.addCleanup(keep._settings_snapshot.reset, token)
-        environment = patch.dict(keep.os.environ, PLEX_ADMIN_TOKEN='synthetic-plex-admin', RADARR_URL='http://radarr', RADARR_API_KEY='test')
+        environment = patch.dict(keep.os.environ, EMAIL_ENABLED='true', SMTP_HOST='mail.test',
+            SMTP_FROM='keep@example.test', PLEX_ADMIN_TOKEN='synthetic-plex-admin', RADARR_URL='http://radarr', RADARR_API_KEY='test')
         environment.start()
         self.addCleanup(environment.stop)
         self.scope = keep.plex_defaults_scope()
@@ -151,6 +152,24 @@ class PlexDefaultsRouteTests(TestCase):
         self.assertEqual(self.protected(), before)
         network.assert_not_called()
         sync.assert_not_called()
+
+    def test_hidden_email_neither_enrolls_new_users_nor_overwrites_the_owner_default(self):
+        for missing in ({'EMAIL_ENABLED':'false'}, {'SMTP_HOST':''}, {'SMTP_FROM':''}):
+            with self.subTest(missing=missing), patch.dict(keep.os.environ, missing):
+                page = self.client.get('/settings/general')
+                self.assertNotIn('name="email_enabled"', page.text)
+                self.assertIn('name="library_enabled"', page.text)
+                self.assertEqual(self.form('/settings/general', action='plex-defaults', library_enabled='1').status_code, 302)
+                with closing(keep.attribution_db()) as db:
+                    self.assertTrue(keep.plex_user_defaults.settings(db)['email_enabled'])
+                with patch.dict(keep.os.environ, RADARR_API_KEY='', SONARR_API_KEY=''):
+                    self.assertNotIn('plex-user-defaults', self.client.get('/settings/general').text)
+                    self.assertNotIn('configure Plex user defaults', self.client.get('/help').text)
+        with patch.dict(keep.os.environ, EMAIL_ENABLED='false'):
+            keep.remember_plex_user(dict(id=10, username='Alex', email='new@example.test'), access_verified=True)
+            self.assertEqual(self.modes('10'), dict(email='unset', library='auto'))
+        self.assertNotIn('notification_address', self.client.get('/preferences').text)
+        self.assertEqual(self.form('/preferences', action='send-address', notification_address='x@example.test').status_code, 403)
 
     def test_general_only_offers_manage_library_when_a_manager_is_configured(self):
         for service in ('', 'RADARR', 'SONARR'):

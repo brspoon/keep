@@ -264,3 +264,31 @@ test('queue acknowledgements remain neutral if the worker has already returned t
   const f=fixture({toast:true});await f.queue(baseline());
   assert.equal(f.toasts.at(-1).message,'Update check queued.');assert.equal(f.toasts.at(-1).tone,'neutral');
 });
+
+test('an automatic retry waits for the scheduled attempt and clears the failure on success', async () => {
+  const f = fixture({snapshot:baseline({check_state:'queued', can_check:false})});
+  await f.poll(baseline({check_state:'retrying', status:'rate_limited', can_check:false,
+    reason:'Keep will retry automatically.', next_attempt_at:'2026-10-11T13:00:00Z',
+    retry_after_seconds:60, message:'GitHub release checks are temporarily rate limited.'}));
+  assert.equal(f.ids['about-check'].textContent, 'Retrying');
+  assert.equal(f.ids['about-check'].disabled, true);
+  assert.equal(f.ids['about-check-state'].textContent, 'Retrying');
+  assert.equal(f.ids['about-check-state'].getAttribute('data-status'), 'warn');
+  assert.equal(f.ids['about-check-form'].getAttribute('aria-busy'), 'false');
+  assert.equal(f.ids['about-check-reason'].hidden, false);
+  assert.match(f.ids['about-check-reason'].textContent, /^Next retry .+2026/);
+  assert.equal(f.ids['about-feedback'].hidden, false);
+  await f.ids['about-check-form'].fire('submit');
+  await f.advance(3598000);
+  assert.equal(f.calls.length, 1);
+  await f.advance(1000);
+  assert.equal(f.calls.length, 2);
+  assert.equal(f.calls[1].url, '/settings/about/status');
+  f.respond(1, 200, {snapshot:baseline()});
+  await settle();
+  assert.equal(f.ids['about-check'].disabled, false);
+  assert.equal(f.ids['about-check-state'].hidden, true);
+  assert.equal(f.ids['about-check-reason'].hidden, true);
+  assert.doesNotMatch(f.ids['about-feedback'].textContent, /rate limited/);
+  assert.equal(f.timers.size, 0);
+});

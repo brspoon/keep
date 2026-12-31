@@ -8,3 +8,15 @@
     {{ label or (value if value is calendar_date else fallback) }}
   {%- endif -%}
 {%- endmacro %}
+
+{# Only the browser knows whether a future instant falls on the viewer's current date. #}
+{% macro forecast_time(estimate, date_only=false) -%}
+  {%- set instant = estimate.eligible_at|ui_instant -%}
+  {%- set long_label = estimate.time_label if not date_only and estimate.days >= 60 else '' -%}
+  {%- if instant -%}
+    {%- set utc = instant.strftime('%Y-%m-%d %H:%M:%S UTC') -%}
+    <time datetime="{{ instant.isoformat() }}" data-local-time="{{ 'forecast-date' if date_only else 'forecast' }}" title="{{ utc }}"{% if long_label %} data-long-label="{{ long_label }}"{% endif %}>{{ 'now' if estimate.days == 0 else long_label or 'on ' ~ utc }}</time>
+  {%- else -%}
+    {{ long_label or 'at an unknown time' }}
+  {%- endif -%}
+{%- endmacro %}

@@ -93,7 +93,7 @@ def sync(db, connection, version, *, scheduled=False, verified=None):
             new_members = []
             for uid, user in users.items():
                 # NULL local_sections follows verified shares, regardless of the
-                # email and management defaults. Elevated permissions start off.
+                # management default. Elevated permissions start off.
                 created = db.execute("""INSERT INTO user_profiles
                     (plex_id, plex_username, auth_type, local_sections, email_watermark)
                     VALUES (?, ?, 'jellyfin', NULL, ?) ON CONFLICT(plex_id) DO NOTHING""",

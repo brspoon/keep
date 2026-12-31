@@ -61,15 +61,22 @@ def tautulli_thresholds(settings):
     return values
 
 
-def watched_history(settings, plex_id, kind, threshold):
+def watched_history(settings, plex_id, kind, threshold, *, last_viewed=False, override=None):
     """Return complete qualifying history, or fail rather than call it unwatched."""
     if not str(plex_id).isdigit():
         raise ForecastUnavailable('Missing Plex media ID')
     scope = 'grandparent_rating_key' if kind == 'tv' else 'rating_key'
+    # Maintainerr's lastViewedAt uses the server's grouping and watched
+    # status. Only a collection override selects a percentage comparison.
+    query = {scope: plex_id}
+    if not last_viewed:
+        query['grouping'] = 1
+    use_status = last_viewed and override is None
+    key = 'watched_status' if use_status else 'percent_complete'
+    minimum, maximum = (1, 1) if use_status else (threshold, 100)
     rows = []
     for start in range(0, 5000, 100):
-        data = tautulli_api(settings, 'get_history', **{scope: plex_id},
-                            start=start, length=100, grouping=1)
+        data = tautulli_api(settings, 'get_history', **query, start=start, length=100)
         if not isinstance(data, dict) or not isinstance(data.get('data'), list):
             raise ForecastUnavailable('Incomplete Tautulli history')
         page = data['data']
@@ -78,18 +85,45 @@ def watched_history(settings, plex_id, kind, threshold):
         for row in page:
             if not isinstance(row, dict) or str(row.get(scope)) != str(plex_id):
                 raise ForecastUnavailable('Unexpected Tautulli history item')
+            value = row.get(key)
             try:
-                percent = float(row['percent_complete'])
-            except (KeyError, TypeError, ValueError):
-                raise ForecastUnavailable('Playback percentage unavailable') from None
-            if percent >= threshold:
+                number = float(value)
+            except (TypeError, ValueError, OverflowError):
+                raise ForecastUnavailable('Playback evidence unavailable') from None
+            if isinstance(value, bool) or not 0 <= number <= maximum:
+                raise ForecastUnavailable('Invalid playback evidence')
+            if number >= minimum:
                 rows.append(row)
         total = data.get('recordsFiltered')
         if type(total) is int and start + len(page) >= total:
             return rows
         if len(page) < 100:
+            if type(total) is int:
+                raise ForecastUnavailable('Incomplete Tautulli history page')
             return rows
     raise ForecastUnavailable('Tautulli history exceeds lookup limit')
+
+
+def latest_watch(rows, *, require_stop):
+    """History order and session dates can disagree with a grouped play's end."""
+    now = datetime.now(timezone.utc).timestamp()
+    latest, viewer, percent = 0, None, None
+    for row in rows:
+        stopped = row.get('stopped')
+        if isinstance(stopped, str) and stopped.isascii() and stopped.isdigit():
+            stopped = int(stopped)
+        if type(stopped) not in (int, float) or not 0 < stopped <= now:
+            if require_stop:
+                raise ForecastUnavailable('Playback stop unavailable')
+            return None, None, None  # The count alone is still usable.
+        if stopped > latest:
+            latest = stopped
+            viewer = str(row.get('friendly_name') or row.get('user') or 'A viewer')[:80]
+            try:
+                percent = float(row.get('percent_complete'))
+            except (TypeError, ValueError, OverflowError):
+                percent = None
+    return parse_date(latest) if latest else None, viewer, percent
 
 
 def read_rules(settings, collection_ids, *, jellyfin=False):

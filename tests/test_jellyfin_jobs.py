@@ -31,6 +31,10 @@ class JellyfinJobsTests(unittest.TestCase):
         return self.owner.post(f'/settings/jobs/{name}/{action}', headers={'Accept': 'application/json'},
                                data={'csrf_token': self.csrf, **data})
 
+    def test_owner_sees_rate_limited_retry_on_jobs_and_about(self):
+        from test_about_routes import check_owner_retry
+        check_owner_retry(self, self.owner, self.csrf, limited=True)
+
     def test_minimal_owner_view_and_direct_requests(self):
         rows = self.rows()
         self.assertEqual(set(rows), {'jellyfin-access-sync', 'probe-jellyfin', 'probe-maintainerr',

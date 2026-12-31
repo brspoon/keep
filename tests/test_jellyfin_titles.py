@@ -419,6 +419,9 @@ class TitleTests(unittest.TestCase):
             status = self.owner.get(path + '&view=status')
             self.assertIn('Last viewed in Jellyfin', status.text)
             self.assertIn('Based on current rules', status.text)
+            self.assertIn('data-local-time="forecast-date"', status.text)
+            self.assertIn((now + timedelta(days=6)).isoformat(), status.text)
+            self.assertNotIn('Tautulli', status.text)
             for malformed in (None, [], dict(code=1, result=[dict(mediaServerId=KEPT, sectionResults=[None])])):
                 compare.return_value = setup.reply(malformed)
                 self.assertIn('Kept indefinitely', self.owner.get(path).text)

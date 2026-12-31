@@ -707,7 +707,7 @@ class Store:
                 if not available:
                     row['action_reason'] = 'Waiting for the worker to reconnect.'
                 elif pending[row['id']][1] and row['last_attempt_status'] == 'failed':
-                    row.update(label='Retrying', action_reason='Keep will retry automatically.')
+                    row.update(label='Retrying', retrying=True, action_reason='Keep will retry automatically.')
             if row['id'] == 'release-check' and not queued and not running and not releases['can_check']:
                 row.update(can_run=False, action_reason='GitHub release checks are temporarily rate limited.'
                            if releases['status'] == 'rate_limited' else 'Wait briefly before checking again.')

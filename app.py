@@ -8,7 +8,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from itertools import islice
 from urllib.parse import urlencode, urlsplit
-from onboarding import Onboarding, JellyfinRecovery, RecoveryError, DeliveryError, digest as bootstrap_digest
+from onboarding import NotificationEmailVerification, Onboarding, JellyfinRecovery, RecoveryError, DeliveryError, digest as bootstrap_digest
 from deployment_transport import cookie_policy, validate_origin
 from connection_settings import (ConnectionSettings, CONNECTION_FIELDS, EMAIL_FIELDS, SECRETS, PLEX_FIELDS,
                                  SERVICE_URL_PORTS, split_service_url, service_url_from_form,
@@ -471,7 +471,7 @@ def remember_plex_user(user, *, access_verified=False, from_keep=False):
               int(access_verified), int(access_verified), int(access_verified), int(expired)))
         if profile is None and access_verified and owner_id() and str(user['id']) != owner_id():
             db.execute('UPDATE user_profiles SET email_watermark=? WHERE plex_id=?',(plex_user_defaults.queue_watermark(db),uid))
-            plex_user_defaults.enroll_new_users(db, [str(user['id'])], owner_id())
+            plex_user_defaults.enroll_new_users(db, [str(user['id'])], owner_id(), email_available=email_delivery_configured())
     if profile is None and access_verified and owner_id() and str(user['id']) != owner_id():
         try:
             job_store().request_run('plex-access-sync')
@@ -758,7 +758,7 @@ def sync_plex_user_access():
                 changes.append((user['display_name'] or user['plex_username'] or user['plex_id'], next_access))
                 updated.add(user['plex_id'])
         current_scope = plex_defaults_scope()
-        plex_user_defaults.enroll_new_users(db, new_ids, owner_id())
+        plex_user_defaults.enroll_new_users(db, new_ids, owner_id(), email_available=email_delivery_configured())
         plex_user_defaults.reconcile(db,
             proof=proof if proof_scope == current_scope else None,
             scope=current_scope, owner_id=owner_id(), new_user_ids=new_ids)
@@ -2254,12 +2254,58 @@ def reconcile_accounts(db):
         refresh_email_choices(db,profile)
 
 
+def delivery_scope(db, profile):
+    """Candidate topics only. Recheck the actual Jellyfin item before each send."""
+    if not profile or not owner_id().startswith('jellyfin:') or profile['plex_id'] == owner_id():
+        return email_scope(db, profile)
+    connection = onboarding.active_jellyfin(db)
+    if not connection or profile['auth_type'] not in ('jellyfin', 'local'):
+        return None
+    directory = jellyfin_users.read(db, connection['server']['id'])
+    viewer = jellyfin_users.view(profile, directory, owner_id())
+    if not directory['fresh'] or not viewer['effective']:
+        return None
+    return set(recipient_collection_ids()).intersection(json.loads(profile['email_scope'] or '[]'))
+
+
+def jellyfin_mail_catalog(uid):
+    """Rebuild the authenticated viewer without relying on an open browser."""
+    with closing(attribution_db()) as db:
+        connection = onboarding.active_jellyfin(db)
+        profile = db.execute("SELECT * FROM user_profiles WHERE plex_id=? AND status='active'", (uid,)).fetchone()
+        if not connection or not profile or profile['auth_type'] not in ('jellyfin', 'local'):
+            raise JellyfinVerificationError('Account unavailable')
+        directory = jellyfin_users.read(db, connection['server']['id'])
+    verified = dict(connection)
+    refresh_jellyfin(verified)
+    viewer = (jellyfin_owner_view(profile, verified) if uid == owner_id()
+              else jellyfin_users.view(profile, directory, owner_id()))
+    if not viewer['effective'] or not jellyfin_viewer_current(connection, viewer):
+        raise JellyfinVerificationError('Account access changed')
+    catalog = jellyfin_titles.Catalog(verified, APP_VERSION, connection_value('MAINTAINERR_URL'),
+                                      get_collections(), viewer)
+    return connection, viewer, catalog
+
+
+def filter_jellyfin_email_items(profile, items):
+    if not items:
+        return []
+    try:
+        connection, viewer, catalog = jellyfin_mail_catalog(profile['plex_id'])
+        visible = catalog.visible_email_items(items)
+        if viewer['version'] == profile['session_version'] and jellyfin_viewer_current(connection, viewer):
+            return visible
+    except (JellyfinVerificationError, ValueError, requests.RequestException, OSError):
+        pass
+    return []
+
+
 def get_recipient_delivery_preferences():
     with closing(attribution_db()) as db:
         result = {}
         for address, in db.execute('SELECT email FROM email_recipients WHERE enabled=1'):
             profile = email_account(db,address)
-            allowed = email_scope(db,profile)
+            allowed = delivery_scope(db, profile)
             if profile and (allowed or profile['plex_id']==owner_id()):
                 selected = {r[0] for r in db.execute('SELECT collection_id FROM recipient_subscriptions WHERE email=? AND enabled=1',(address,))}
                 result[address] = selected.intersection(allowed)
@@ -2306,13 +2352,15 @@ def plex_email_section_for_item(item, *, deadline=None, identity_cache=None):
 def filter_plex_email_items(target, items):
     with closing(attribution_db()) as db:
         profile = email_account(db,target.id)
-        allowed = email_scope(db,profile)
+        allowed = delivery_scope(db, profile)
         if not profile or not allowed:
             return []
         topics = {r[0] for r in db.execute("""SELECT collection_id FROM recipient_subscriptions
             JOIN email_recipients USING(email) WHERE email=? AND recipient_subscriptions.enabled=1
             AND email_recipients.enabled=1""",(target.id,))}
         filtered = [item for item in items if item.get('collection_id') in allowed & topics]
+        if owner_id().startswith('jellyfin:'):
+            return filter_jellyfin_email_items(profile, filtered)
         if profile['plex_id'] == owner_id():
             return filtered
         scope = plex_defaults_scope()
@@ -2333,7 +2381,7 @@ def plex_email_generation(address):
         if profile['plex_id'] == owner_id():
             return ''
         return 'account:' + hashlib.sha256(json.dumps([profile['plex_id'], profile['session_version'],
-            profile['local_sections'], sorted(email_scope(db,profile) or [])]).encode()).hexdigest()
+            profile['local_sections'], sorted(delivery_scope(db, profile) or [])]).encode()).hexdigest()
 
 
 def email_watermark(address):
@@ -4266,15 +4314,19 @@ def apply_leaving_estimate(result, settings, rule, plex_id, kind, threshold, arr
     values = {'arr_added': arr_data.get('added') if arr_data else None}
     if leaving_forecast.needs_tautulli(rule):
         override = rule['watch_override']
-        if threshold is None or (override is not None and int(override) != threshold):
+        if threshold is None or (override is not None and
+                                 (isinstance(override, bool) or float(override) != threshold)):
             raise leaving_forecast.ForecastUnavailable('Tautulli threshold unavailable or different')
-        history = leaving_forecast.watched_history(settings, plex_id, kind, threshold)
-        recent = max(history, key=lambda row: int(row.get('date') or 0), default=None)
-        if recent:
-            result['played'] = leaving_forecast.parse_date(recent.get('date'))
-            result['viewer'] = str(recent.get('friendly_name') or recent.get('user') or 'A viewer')[:80]
+        last_viewed = 'last_viewed' in fields
+        history = leaving_forecast.watched_history(settings, plex_id, kind, threshold,
+                                                   last_viewed=last_viewed, override=override)
+        played, viewer, percent = leaving_forecast.latest_watch(history, require_stop=last_viewed)
+        result.update(played=played, viewer=viewer)
+        # A credits marker can count a play below the configured percentage.
+        if played and (percent is None or not threshold <= percent <= 100):
+            result['threshold'] = None
         values['views'] = len({str(row.get('rating_key')) for row in history}) if kind == 'tv' else len(history)
-        values['last_viewed'] = result['played']
+        values['last_viewed'] = played
     if any(field.startswith('plex_') for field in fields):
         values.update(plex_watch_history.inputs(settings, plex_id, kind, fields, snapshot))
         result['plex_played'] = leaving_forecast.parse_date(values.get('plex_last'))
@@ -5611,13 +5663,82 @@ def perform_library_deletion():
         return jsonify(error="The media service could not complete this deletion. Some files may have been removed. Reload the library before trying again.", refreshRequired=True), 502
 
 
+def check_notification_address(db, address):
+    # Only accept a single mailbox. Never attach another account's subscriptions.
+    if (not valid_email_address(address) or not address.isascii() or not address.isprintable()
+            or not re.fullmatch(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+", address)
+            or any(not part or part.startswith('-') or part.endswith('-') for part in address.split('@')[1].split('.'))
+            or any(not part for part in address.split('@')[0].split('.'))):
+        raise ValueError('Enter a valid email address.')
+    for table in ('user_profiles', 'email_recipients', 'recipient_subscriptions', 'notification_email_events',
+                  'personal_email_choices', 'plex_defaults_email_links'):
+        if db.execute(f'SELECT 1 FROM {table} WHERE email=? COLLATE NOCASE', (address,)).fetchone():
+            raise ValueError('That address is unavailable. Choose a different email address.')
+
+
+def notification_address_action(action, flow, previous, eligible):
+    actor = notification_actor()
+    settings = notification_settings_store()
+
+    def check_current(db):
+        db.execute('BEGIN IMMEDIATE')
+        current, _ = settings.validate_actor(actor, db)
+        if (current['auth_type'] != 'jellyfin' or (current['email'] or '').strip().lower() != previous
+                or not jellyfin_users.connection_current(db, g.jellyfin_connection)
+                or email_scope(db, current) != eligible
+                or (previous and not email_account(db, previous))
+                or connection_settings.connection_fingerprint('email', connection_settings.snapshot().get) != flow.generation):
+            raise PermissionError
+
+    with closing(attribution_db()) as db, db:
+        check_current(db)
+        if action == 'cancel-address':
+            flow.cancel(db)
+            return ''
+        if action == 'verify-address':
+            address, error = flow.verify(db, request.form.get('verification_code', '').strip())
+            if error:
+                return error
+            check_notification_address(db, address)
+            if previous:
+                retire_email(db, previous, replacement=address)
+            # Enable a deliberate "Send me a test" without opting in to any events.
+            db.execute('INSERT OR IGNORE INTO email_recipients(email, enabled) VALUES (?,0)', (address,))
+            db.execute('UPDATE user_profiles SET email=?,email_scope=?,email_watermark=? WHERE plex_id=?',
+                       (address, json.dumps(sorted(eligible)), plex_user_defaults.queue_watermark(db), actor.user_id))
+            plex_user_defaults.email_override(db, '', user_id=actor.user_id)
+            return ''
+        address = (flow.pending(db) if action == 'resend-address'
+                   else request.form.get('notification_address', '').strip().lower())
+        check_notification_address(db, address)
+        nonce = flow.reserve(db, address)
+
+    code = f'{secrets.randbelow(100000000):08d}'
+    try:
+        sent = send_verification_mail(flow.generation, address, 'Verify your email for Keep notifications',
+            f'Enter {code} in Keep Preferences within 10 minutes to verify this email address. '
+            'If you didn’t request this code, you can ignore this email.')
+    except (OSError, ValueError, RuntimeError):
+        sent = False
+    if not sent:
+        return 'Keep couldn’t send the code. Check the address and try again in a minute.'
+    with closing(attribution_db()) as db, db:
+        check_current(db)
+        check_notification_address(db, address)
+        flow.issue(db, address, nonce, code)
+    return ''
+
+
 @app.route("/preferences", methods=["GET", "POST"])
 def email_preferences_page():
     profile = current_profile()
     user = current_user()
     email_address = (profile['email'] or '').strip().lower() if profile else ''
     available_collections = get_collections()
-    if getattr(g, 'jellyfin_setup', False) and email_address and email_enabled() and not is_owner():
+    mail_ready = email_delivery_configured()
+    jellyfin = getattr(g, 'jellyfin_setup', False)
+    native = jellyfin and profile and profile['auth_type'] == 'jellyfin'
+    if jellyfin and mail_ready and (native or email_address) and not is_owner():
         try:
             g.verified_email_collections = verified_collections(connection_value('MAINTAINERR_URL'),
                                                                 g.jellyfin_verified)
@@ -5625,10 +5746,16 @@ def email_preferences_page():
             g.verified_email_collections = None
     with closing(attribution_db()) as db:
         account = email_account(db,email_address)
-        eligible = email_scope(db,account)
+        eligible = email_scope(db, profile if native and not email_address else account)
     choices = {cid:name for cid,name in available_collections.items() if cid in (eligible or set())}
-    mail_ready = email_delivery_configured()
     show_email = bool(mail_ready and choices and account and account['plex_id']==str(user.get('id')))
+    flow = None
+    if native and choices and mail_ready and (not email_address or show_email):
+        flow = NotificationEmailVerification(app.secret_key, get_csrf_token(), profile['plex_id'],
+            profile['session_version'], g.jellyfin_connection['server']['id'], email_address,
+            connection_settings.connection_fingerprint('email', _settings_snapshot.get().get))
+    address_error = ''
+    address_updated = session.pop('notification_address_updated', False)
     theme = profile['theme_mode'] if profile else 'system'
     error = None
     test_feedback = None
@@ -5639,10 +5766,27 @@ def email_preferences_page():
         if csrf_error:
             return csrf_error
         action = request.form.get('action', 'email')
-        personal = notification_routes.handle_personal(action)
-        if personal['response'] is not None:
+        if action in ('send-address', 'resend-address', 'verify-address', 'cancel-address'):
+            if not flow or not current_account_session():
+                return 'Email verification is unavailable. Refresh Preferences and try again.', 403
+            if action in ('send-address', 'resend-address'):
+                limited = persistent_rate_limit('notification-address', 12, 3600)
+                if limited:
+                    return limited
+            saved = False
+            try:
+                address_error = notification_address_action(action, flow, email_address, eligible)
+            except ValueError as exc:
+                address_error = str(exc)
+            except (PermissionError, sqlite3.Error, OSError):
+                address_error = 'Your account or settings changed. Refresh Preferences and try again.'
+            if not address_error:
+                if action == 'verify-address':
+                    session['notification_address_updated'] = True
+                return redirect(url_for('email_preferences_page', fragment='1' if request.args.get('fragment') == '1' else None))
+        elif (personal := notification_routes.handle_personal(action))['response'] is not None:
             return personal['response']
-        if personal['handled']:
+        elif personal['handled']:
             error, test_feedback, saved = personal['error'], personal['test_feedback'], False
             if personal['saved']:
                 return redirect(url_for('email_preferences_page', saved='1', **({'fragment': '1'} if request.args.get('fragment') == '1' else {})))
@@ -5658,8 +5802,11 @@ def email_preferences_page():
                              if 'email_event_present' in request.form or 'email_event' in request.form else set(previous_events))
             if not show_email:
                 if any(key in request.form for key in ('receive_email','email_event','collection_id')):
-                    error = ('Email preferences are unavailable. Refresh Preferences and try again.' if email_address
-                             else 'Your Keep account does not have an email address. Ask the owner to add one.')
+                    if native:
+                        error = 'Verify your notification address in Preferences first.' if flow else 'Email preferences are unavailable.'
+                    else:
+                        error = ('Email preferences are unavailable. Refresh Preferences and try again.' if email_address
+                                 else 'Your Keep account does not have an email address. Ask the owner to add one.')
                 else:
                     mode = request.form.get('theme_mode',theme)
                     if mode in ('system','light','dark'):
@@ -5686,14 +5833,14 @@ def email_preferences_page():
                             if receive_email or 'collection_id' in request.form else previous_collections.intersection(choices))
             except ValueError:
                 selected = set()
-                error = 'Invalid collection preference.'
+                error = error or 'Invalid collection preference.'
             allowed_events = notifications.EVENTS if actor.owner else notifications.PERSONAL_EVENTS
             if requested_theme not in ('system', 'light', 'dark'):
                 error = 'Choose System, Light, or Dark appearance.'
             elif not chosen_events.issubset(allowed_events):
                 error = 'Choose events available to your account.'
             elif receive_email and not valid_email_address(email_address):
-                error = 'Your Keep account does not have an email address. Ask the owner to add one.'
+                error = error or 'Your Keep account does not have an email address. Ask the owner to add one.'
             elif receive_email and not chosen_events:
                 error = 'Select at least one event or turn off email notifications.'
             elif receive_email and chosen_events & notifications.PERSONAL_EVENTS and not selected:
@@ -5755,7 +5902,11 @@ def email_preferences_page():
 
     try:
         notification_context = notification_routes.preferences_context(email_address)
-        notification_context.update(show_email=show_email, email_unavailable=mail_ready and eligible is None)
+        with closing(attribution_db()) as db:
+            pending_address = flow.pending(db) if flow else ''
+        notification_context.update(show_email=show_email, email_unavailable=mail_ready and eligible is None,
+            address_available=bool(flow), pending_address=pending_address,
+            address_error=address_error, address_updated=address_updated)
     except PermissionError:
         return render_auth_page(title='Sign in again',
             message='Your account changed. Sign in again to continue.',
@@ -5830,9 +5981,12 @@ def save_user_defaults(db, form, provider):
     if any(values not in ([], ['1']) for values in choices.values()):
         raise ValueError(f'Choose whether each {provider} default is enabled.')
     # A missing checkbox only means off when the control is available.
-    library = (bool(choices['library_enabled']) if management_configured()
-               else plex_user_defaults.settings(db)['library_enabled'])
-    plex_user_defaults.save_settings(db, bool(choices['email_enabled']), library)
+    current = plex_user_defaults.settings(db)
+    if provider == 'Plex' and email_delivery_configured():
+        current['email_enabled'] = bool(choices['email_enabled'])
+    if management_configured():
+        current['library_enabled'] = bool(choices['library_enabled'])
+    plex_user_defaults.save_settings(db, **current)
 
 
 def save_keep_duration(db, form):
@@ -5859,6 +6013,8 @@ def settings_general():
     jellyfin = getattr(g, 'jellyfin_setup', False)
     provider = 'Jellyfin' if jellyfin else 'Plex'
     defaults_action = 'defaults' if jellyfin else 'plex-defaults'
+    library_available = management_configured()
+    email_default_available = not jellyfin and email_delivery_configured()
     revision = None
     error, defaults_error = '', ''
     value = temporary_keep_days()
@@ -5867,7 +6023,7 @@ def settings_general():
         if denied:
             return denied
         action = request.form.get('action', 'duration')
-        if action == defaults_action:
+        if action == defaults_action and (library_available or email_default_available):
             try:
                 with closing(attribution_db()) as db, db:
                     if jellyfin:
@@ -5902,7 +6058,7 @@ def settings_general():
             defaults_error = 'Choose a valid General settings action.'
     with closing(attribution_db()) as db:
         defaults = plex_user_defaults.settings(db)
-        if jellyfin:
+        if jellyfin and library_available:
             try:
                 revision = jellyfin_users.revision(refresh_directory(db))
             except JellyfinVerificationError as exc:
@@ -5910,7 +6066,8 @@ def settings_general():
     response = app.make_response((render_template('general.html', duration_value=value,
         release_checked=bool(request.form.getlist('watch_release')) if error else bool(g.get('watch_release_since')),
         error=error, defaults_error=defaults_error, notice=session.pop('general_notice', None),
-        library_available=management_configured(), user_defaults=defaults, revision=revision), 400 if error or defaults_error else 200))
+        library_available=library_available, email_default_available=email_default_available,
+        user_defaults=defaults, revision=revision), 400 if error or defaults_error else 200))
     response.headers['Cache-Control'] = 'no-store'
     return response
 
@@ -6021,8 +6178,8 @@ def recovery_settings(*, enrolling=False):
                             get_csrf_token(), enrolling=enrolling)
 
 
-def send_recovery_mail(generation, address, title, body):
-    # Use exactly the SMTP configuration that the owner verified.
+def send_verification_mail(generation, address, title, body):
+    # Use the same SMTP configuration that the challenge was bound to.
     snapshot = connection_settings.snapshot()
     if connection_settings.connection_fingerprint('email', snapshot.get) != generation:
         return False
@@ -6065,7 +6222,7 @@ def settings_account_recovery():
             session['notifications_notice'] = 'Recovery delivery turned off.'
         elif action == 'select':
             config = recovery.candidate(request.form.get('method'), request.form.get('email', '').strip())
-            recovery.send(config, send_recovery_mail)
+            recovery.send(config, send_verification_mail)
         elif action == 'verify':
             if not recovery.verify(request.form.get('code', '').strip()):
                 raise RecoveryError('Invalid or expired verification code. Check the code or request another.')
@@ -6107,7 +6264,7 @@ def recover_jellyfin():
     try:
         if sending:
             recovery = recovery_settings()
-            recovery.send(recovery.config, send_recovery_mail)
+            recovery.send(recovery.config, send_verification_mail)
             return redirect(url_for('recover_jellyfin'))
         # Neither code path contacts the proposed address before authorization.
         code = request.form.get('recovery_code', '').strip()
@@ -7578,13 +7735,17 @@ def about_snapshot():
     row = next((row for row in jobs['jobs'] if row['id'] == 'release-check'), None)
     queued = bool(row and row['queued'])
     running = bool(row and row['status'] == 'running')
+    retrying = queued and not running and row.get('retrying', False)
     available = jobs['worker']['available']
-    reason = ('A check is running.' if running else 'A check is already queued.' if queued else
+    if retrying and snapshot['status'] == 'failed':
+        snapshot['message'] = 'Keep couldn’t check for updates. It will retry automatically.'
+    reason = ('A check is running.' if running else
               'The background worker is unavailable.' if not available else
+              'Keep will retry automatically.' if retrying else 'A check is already queued.' if queued else
               'Release information will refresh for this version.' if snapshot['version_refresh_pending'] else
               'GitHub release checks are temporarily rate limited.' if not snapshot['can_check'] and snapshot['status'] == 'rate_limited' else
               'Wait briefly before checking again.' if not snapshot['can_check'] else '')
-    snapshot.update(check_state='running' if running else 'queued' if queued else 'idle',
+    snapshot.update(check_state='running' if running else 'retrying' if retrying else 'queued' if queued else 'idle',
                     can_check=bool(snapshot['can_check'] and available and not queued and not running),
                     reason=reason, worker_available=available)
     for release in snapshot['releases']:
@@ -7668,6 +7829,8 @@ def settings_about_check():
         return about_action_response('Your session changed. Refresh the page and try again.', 403)
     try:
         snapshot = about_snapshot()
+        if snapshot['check_state'] == 'retrying':
+            return about_action_response('Keep will retry the update check automatically.', 202, snapshot)
         if snapshot['check_state'] == 'queued':
             return about_action_response('An update check is already queued.', 202, snapshot)
         if not snapshot['can_check']:
@@ -9498,8 +9661,18 @@ def queue_due_reminders(now=None):
         if isinstance(retention, bool) or not isinstance(retention, (int, float)) or not math.isfinite(retention) or retention <= 0:
             raise ValueError("Reminder scan needs a valid collection retention")
         if cid in upcoming:
-            kept = {}
-            active = digest_collection_items(cid, kept=kept)
+            if owner_id().startswith('jellyfin:'):
+                connection, viewer, catalog = jellyfin_mail_catalog(owner_id())
+                if cid not in catalog.collections:
+                    continue
+                leaving, protected = catalog.rows(cid)
+                if not jellyfin_viewer_current(connection, viewer):
+                    raise JellyfinVerificationError('Account access changed')
+                active = {item['mediaServerId']: item for item in leaving}
+                kept = {item['mediaServerId']: item for item in protected}
+            else:
+                kept = {}
+                active = digest_collection_items(cid, kept=kept)
             for row, target, account in upcoming[cid]:
                 if row['media_id'] in kept:
                     item = keep_notification_item(cid, label, row, kept[row['media_id']])
@@ -9536,10 +9709,20 @@ def queue_due_reminders(now=None):
 
 def resolve_digest(events):
     resolved = {}
+    catalog = None
+    if events and owner_id().startswith('jellyfin:'):
+        connection, viewer, catalog = jellyfin_mail_catalog(owner_id())
     for cid in sorted({event["collection_id"] for event in events}):
         if cid not in get_collections():
             continue
-        current = digest_collection_items(cid)
+        if catalog is None:
+            current = digest_collection_items(cid)
+        elif cid in catalog.collections:
+            current = {item['mediaServerId']: item for item in catalog.rows(cid)[0]}
+            if not jellyfin_viewer_current(connection, viewer):
+                raise JellyfinVerificationError('Account access changed')
+        else:
+            continue
         retention = get_collection_delete_after_days(cid)
         for event in events:
             if event["collection_id"] != cid:
@@ -9557,7 +9740,7 @@ def resolve_digest(events):
             resolved[key] = {
                 "collection_id": cid,
                 "media_id": str(event['media_id']),
-                "collection": get_collections()[cid].replace(" Leaving Plex Soon", ""),
+                "collection": get_collections()[cid].replace(" Leaving Jellyfin Soon" if catalog else " Leaving Plex Soon", ""),
                 "title": media.get("title") or f"Plex item {event['media_id']}",
                 "year": media.get("year"),
                 "poster_url": item.get("image_path") or "",
@@ -9570,7 +9753,7 @@ def resolve_digest(events):
 
 
 def build_digest_email(items, keep_url):
-    return email_templates.digest_email(items, keep_url)
+    return email_templates.digest_email(items, keep_url, jellyfin=owner_id().startswith('jellyfin:'))
 
 
 def fresh_notification_call(callback, *args):

@@ -36,6 +36,8 @@ class HelpFaqTests(unittest.TestCase):
         self.assertIn('Connect / Reconnect Plex', html)
         self.assertIn('href="/settings/connections?open=plex#plex"', html)
         self.assertIn('Tautulli', html)
+        self.assertIn('end of the last qualifying play', html)
+        self.assertIn('use your local calendar', html)
         for text in ('Jellyfin', 'Quick Connect', 'Account recovery', 'account-recovery',
                      'Server moved?', 'recover?method=docker', 'faq-recovery-device'):
             self.assertNotIn(text, html)

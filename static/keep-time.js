@@ -23,13 +23,28 @@
     }
   }
 
+  // Compare the viewer's calendar dates. Local midnights can be 23 or 25 hours apart.
+  const calendarDay = date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
+  function forecastLabel(eligible, now, dateOnly, longLabel) {
+    if (eligible <= now) return 'now';
+    const days = calendarDay(eligible) - calendarDay(now);
+    if (!days) return 'later today';
+    if (days === 1) return 'tomorrow';
+    if (dateOnly) return 'on ' + format(eligible, 'date');
+    return days >= 60 && longLabel ? longLabel : 'in ' + days + ' days';
+  }
+
   function localize(root) {
     for (const time of root.querySelectorAll('time[data-local-time]')) {
       const exact = format(time.dateTime, 'exact');
       if (!exact) continue;
       const style = time.dataset.localTime;
       time.title = exact;
-      if (style === 'relative') {
+      if (style === 'forecast' || style === 'forecast-date') {
+        time.textContent = forecastLabel(new Date(time.dateTime), new Date(), style === 'forecast-date',
+          time.dataset.longLabel);
+        time.setAttribute('aria-label', time.textContent + ', ' + exact);
+      } else if (style === 'relative') {
         time.setAttribute('aria-label', time.textContent + ', ' + exact);
       } else if (style === 'activity') {
         const date = format(time.dateTime, 'day');

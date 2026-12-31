@@ -2,10 +2,19 @@
 {% set chosen_email_events = email_events|default(['MEDIA_ADDED_TO_COLLECTION', 'MEDIA_ABOUT_TO_BE_HANDLED']) %}
 {% set labels = event_labels|default({'MEDIA_ADDED_TO_COLLECTION': 'Leaving summaries', 'MEDIA_ABOUT_TO_BE_HANDLED': 'Seven-day reminders'}) %}
 {% macro selection_summary(count, total) -%}
-  {% if not total %}None available{% elif not count %}None selected{% elif count == total %}All {{ total }} selected{% else %}{{ count }} selected{% endif %}
+  {% if not total %}None available{% elif not count %}None selected{% elif count == total and total > 1 %}All {{ total }} selected{% else %}{{ count }} selected{% endif %}
 {%- endmacro %}
 {% if saved %}<div class="notice" role="status">Your preferences were saved.</div>{% endif %}
 {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+{% if address_available %}
+{# Keep verification separate from saving the appearance and subscription controls. #}
+{% for action in (['verify-address', 'resend-address', 'cancel-address'] if pending_address else ['send-address']) %}
+<form hidden id="{{ prefix }}{{ action }}" data-address-form method="post" action="/preferences">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="action" value="{{ action }}">
+</form>
+{% endfor %}
+{% endif %}
 <form class="notification-preferences" method="post" action="/preferences" data-save-key="preferences-email" data-notification-channel="email">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="action" value="email">
@@ -20,11 +29,12 @@
     </div>
     <p id="{{ prefix }}appearance-help" class="appearance-help">System follows your device setting.</p>
   </fieldset>
+  {% if address_available %}{% include 'preferences_address.html' %}{% endif %}
   {% if show_email %}
-  <div class="preference-email-heading">
+  {% if not address_available %}<div class="preference-email-heading">
     <h3>Email</h3>
     <p>{{ email or 'No email address available' }}</p>
-  </div>
+  </div>{% endif %}
   <label class="choice"><input id="{{ prefix }}receive-email" type="checkbox" name="receive_email" value="1" data-channel-toggle {% if enabled %}checked{% endif %}>Receive email notifications</label>
   <details class="preference-section" data-preference-section>
     <summary><span>Events</span><span class="preference-selection" data-selection-summary>{{ selection_summary(labels|select('in', chosen_email_events)|list|length, labels|length) }}</span><svg class="row-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>

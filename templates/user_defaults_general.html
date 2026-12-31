@@ -9,13 +9,13 @@
     <input type="hidden" name="action" value="{{ 'defaults' if jellyfin else 'plex-defaults' }}">
     {% if jellyfin %}<input type="hidden" name="revision" value="{{ revision }}">{% endif %}
     <div class="plex-default-options">
-      <div>
+      {% if email_default_available %}<div>
         <label class="plex-default-choice" for="{{ key }}-default-email">
           <input type="checkbox" id="{{ key }}-default-email" name="email_enabled" value="1" aria-describedby="{{ key }}-default-email-help"{% if user_defaults.email_enabled %} checked{% endif %}>
           <span>Automatically enable email notifications</span>
         </label>
         <p class="general-help plex-choice-help" id="{{ key }}-default-email-help">Send updates only for titles in the user's {{ provider }} libraries. Users can turn email off.</p>
-      </div>
+      </div>{% endif %}
       {% if library_available %}<div>
         <label class="plex-default-choice" for="{{ key }}-default-library">
           <input type="checkbox" id="{{ key }}-default-library" name="library_enabled" value="1" aria-describedby="{{ key }}-default-library-help"{% if user_defaults.library_enabled %} checked{% endif %}>
@@ -24,7 +24,7 @@
         <p class="general-help plex-choice-help" id="{{ key }}-default-library-help">Allow deletion only of movies and TV seasons requested exclusively by the user, within their {{ provider }} libraries. Kept titles stay protected.</p>
       </div>{% endif %}
     </div>
-    <p class="general-help">Existing owner choices and user opt-outs are preserved.</p>
+    <p class="general-help">Existing owner choices{% if email_default_available %} and user opt-outs{% endif %} are preserved.</p>
     <button class="general-save save-button" type="submit">Save changes</button>
   </form>
 </section>

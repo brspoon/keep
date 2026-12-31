@@ -248,9 +248,9 @@ class DirectoryTests(unittest.TestCase):
         self.assertRegex(member, r'Jellyfin access checked: <time [^>]*data-local-time="relative"')
         general = self.owner.get('/settings/general')
         self.assertIn('data-save-key="general-settings"', general.text)
-        self.assertIn('data-save-key="jellyfin-user-defaults"', general.text)
-        self.assertIn('Automatically enable email notifications', general.text)
-        self.assertIn('name="email_enabled"', general.text)
+        self.assertNotIn('data-save-key="jellyfin-user-defaults"', general.text)
+        self.assertNotIn('Automatically enable email notifications', general.text)
+        self.assertNotIn('name="email_enabled"', general.text)
         self.assertNotIn('name="library_enabled"', general.text)
         self.assertNotIn('Plex', general.text)
         self.assertNotIn('Follow Jellyfin library access', general.text)
@@ -446,12 +446,12 @@ class DirectoryTests(unittest.TestCase):
     def test_defaults_only_apply_once_and_admin_is_protected(self):
         self.worker()
         self.assertEqual(self.modes(OWNER), dict(email='unset', library='unset'))
-        self.assertEqual(self.modes(UID), dict(email='auto', library='auto'))
-        # No manager configured. The hidden management setting must survive an email change.
-        self.assertEqual(self.owner.post('/settings/general', data=self.form('defaults')).status_code, 302)
+        self.assertEqual(self.modes(UID), dict(email='unset', library='auto'))
+        # Without a manager there is no defaults form to submit.
+        self.assertEqual(self.owner.post('/settings/general', data=self.form('defaults')).status_code, 400)
         self.people.append(person('Sam', '4'*32, EnableAllFolders=True))
         self.assertEqual(self.submit(self.form('sync')).status_code, 302)
-        self.assertEqual(self.modes(UID), dict(email='auto', library='auto'))
+        self.assertEqual(self.modes(UID), dict(email='unset', library='auto'))
         new = self.profile('jellyfin:' + '4'*32)
         self.assertEqual(self.modes(new['plex_id']), dict(email='unset', library='auto'))
         self.assertIsNone(new['local_sections'])
@@ -472,7 +472,7 @@ class DirectoryTests(unittest.TestCase):
         self.member['Name'] = 'not-an-address@example.test'
         guest, _ = self.auth()
         self.assertTrue(self.access(guest))
-        self.assertEqual(self.modes(UID), dict(email='auto', library='auto'))
+        self.assertEqual(self.modes(UID), dict(email='unset', library='auto'))
         self.assertFalse(self.profile()['email'])
         self.assertEqual(self.profile()['email_watermark'], 1)
         self.sql(queue)
@@ -490,7 +490,7 @@ class DirectoryTests(unittest.TestCase):
                 self.assertIn("within their Jellyfin libraries", page.text)
                 self.assertIn('Automatically enable Manage Library', page.text)
                 self.assertRegex(page.text, r'name="library_enabled"[^>]* checked')
-                self.assertRegex(page.text, r'name="email_enabled"[^>]* checked')
+                self.assertNotIn('name="email_enabled"', page.text)
         with patch.dict(keep.os.environ, RADARR_URL='http://offline.test', RADARR_API_KEY='example'):
             form = self.form('defaults', email_enabled='1')
             self.assertEqual(self.owner.post('/settings/general', data=form).status_code, 302)
@@ -498,7 +498,7 @@ class DirectoryTests(unittest.TestCase):
             self.assertEqual(self.owner.post('/settings/general', data=form).status_code, 400)
             self.people.append(person('Sam', '4'*32))
             self.worker()
-            self.assertEqual(self.modes('jellyfin:' + '4'*32), dict(email='auto', library='unset'))
+            self.assertEqual(self.modes('jellyfin:' + '4'*32), dict(email='unset', library='unset'))
             self.assertEqual(self.owner.post('/settings/general', data=self.form('defaults')).status_code, 302)
             self.people.append(person('Taylor', '5'*32))
             self.worker()
@@ -510,17 +510,18 @@ class DirectoryTests(unittest.TestCase):
             self.assertEqual(users.view(self.profile(uid), self.read(), OWNER)['effective'], [SHOWS])
         # Without a manager, ignore forged values for the hidden setting.
         response = self.owner.post('/settings/general', data=self.form('defaults', email_enabled='1', library_enabled='1'))
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 400)
         self.assertEqual(self.read()['defaults'], dict(email_enabled=True, library_enabled=False))
 
     def test_defaults_preserve_overrides_and_reject_invalid_or_outdated_forms(self):
-        self.worker()
-        for fields in ({'email_enabled': 'true'}, {'library_enabled': ['1','1']},
-                       {'follow': '1'}, {'indefinite': '1'}, {'revision': 'old'}):
-            with self.subTest(fields=fields):
-                form = self.form('defaults', **fields)
-                self.assertEqual(self.owner.post('/settings/general', data=form).status_code, 400)
-        self.assertEqual(self.read()['defaults'], dict(email_enabled=True, library_enabled=True))
+        with patch.dict(keep.os.environ, RADARR_URL='http://offline.test', RADARR_API_KEY='example'):
+            self.worker()
+            for fields in ({'email_enabled': 'true'}, {'library_enabled': ['1','1']},
+                           {'follow': '1'}, {'indefinite': '1'}, {'revision': 'old'}):
+                with self.subTest(fields=fields):
+                    form = self.form('defaults', **fields)
+                    self.assertEqual(self.owner.post('/settings/general', data=form).status_code, 400)
+            self.assertEqual(self.read()['defaults'], dict(email_enabled=True, library_enabled=True))
         with closing(keep.attribution_db()) as db, db:
             keep.plex_user_defaults.email_override(db, '', user_id=UID)
             keep.plex_user_defaults.manual_library_override(db, UID)
