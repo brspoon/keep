@@ -232,6 +232,40 @@ test('Discard resets only the other dirty form and submits once with the origina
   assert.equal(f.window.keepHasUnsavedChanges(),false);
 });
 
+test('Save email keeps the named action available to the browser and blocks duplicate submissions',()=>{
+  const f=submissionFixture(),form=f.forms[0];
+  form.dataset.savedTest='true';
+  Object.assign(form.button,{name:'action',value:'save-email'});
+  f.edit(form,'email draft');
+  assert.equal(f.submit(form).defaultPrevented,false);
+  const {submitter}=f.submitted[0];
+  // The browser collects successful controls after all submit listeners finish.
+  assert.equal(submitter.disabled,false);
+  assert.equal(submitter.name,'action');
+  assert.equal(submitter.value,'save-email');
+  assert.equal(submitter.getAttribute('aria-disabled'),'true');
+  assert.equal(submitter.getAttribute('aria-busy'),'true');
+  assert.equal(f.submit(form).defaultPrevented,true);
+  assert.equal(f.submitted.length,1);
+  assert.equal(f.writes.length,1);
+  f.window.emit('pageshow',{persisted:true});
+  assert.equal(submitter.getAttribute('aria-disabled'),undefined);
+  assert.equal(submitter.getAttribute('aria-busy'),undefined);
+  assert.equal(submitter.textContent,'Save');
+});
+
+test('Test SMTP works with unchanged saved settings and skips save feedback',()=>{
+  const f=submissionFixture(),form=f.forms[0];
+  form.dataset.savedTest='true';
+  const probe={name:'action',value:'smtp',formNoValidate:true};
+  assert.equal(form.button.disabled,true);
+  assert.equal(f.submit(form,probe).defaultPrevented,false);
+  assert.equal(f.submitted[0].submitter,probe);
+  assert.equal(form.button.disabled,true);
+  assert.equal(form.button.textContent,'Save');
+  assert.equal(f.writes.length,0);
+});
+
 test('saved-setting confirmation cancellation retains dirty protection and never marks Saving',()=>{
   const f=submissionFixture(),current=f.forms[0];
   current.dataset.savedTest='true';current.button.value='smtp';

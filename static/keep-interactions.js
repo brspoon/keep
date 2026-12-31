@@ -159,6 +159,7 @@
     button.textContent = button.dataset.saveLabel;
     button.disabled = false;
     button.removeAttribute('aria-busy');
+    button.removeAttribute('aria-disabled');
     button.classList.remove('action-succeeded');
   };
   const initializeAdminUsers = () => {
@@ -238,7 +239,11 @@
       button.setAttribute('aria-live', 'polite');
       form.addEventListener('submit', event => {
         if (event.defaultPrevented) return;
-        if (button.disabled) { event.preventDefault(); return; }
+        // Other actions (such as Test SMTP) work even when Save is pristine.
+        if (button.getAttribute('aria-busy') === 'true' ||
+            (button.disabled && (!event.submitter || event.submitter === button))) {
+          event.preventDefault();
+        }
       });
       form.addEventListener('input', () => {
         if (button.classList.contains('action-succeeded')) reset(button);
@@ -285,14 +290,17 @@
   window.addEventListener('submit', event => {
     const form = event.target;
     const button = saveButtons.get(form);
-    if (!button || event.defaultPrevented) return;
+    if (!button || event.defaultPrevented || (event.submitter && event.submitter !== button)) return;
     // Store only a form identifier, never its field values or credentials.
     try {
       sessionStorage.setItem(storageKey, JSON.stringify({
         key: form.dataset.saveKey, path: location.pathname, at: Date.now(), scroll: scrollY
       }));
     } catch (_) { /* Native form submission still works without storage. */ }
-    button.disabled = true;
+    // Native form serialization runs after submit. Disabling a named button
+    // here would drop its action. The busy guard above blocks repeat saves.
+    if (button.name) button.setAttribute('aria-disabled', 'true');
+    else button.disabled = true;
     button.setAttribute('aria-busy', 'true');
     button.textContent = 'Saving…';
   });
