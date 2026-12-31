@@ -1,8 +1,12 @@
 """Build a viewer's title list from a paired Maintainerr and Jellyfin server."""
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 import json
 import time
 
+import requests
+
+import leaving_forecast
 import service_discovery
 from service_discovery import (JellyfinClient, JellyfinUnavailable, PairingError, _jellyfin_id,
                                _jellyfin_text, paired_collections)
@@ -121,18 +125,29 @@ class Catalog:
                 data = dict(type=collection['type'], title=_jellyfin_text(raw.get('Name')),
                             year=year if type(year) is int and 0 < year <= 9999 else None)
                 if fields:
+                    providers = raw.get('ProviderIds')
+                    if isinstance(providers, dict):
+                        for field, name in (('tmdbId', 'Tmdb'), ('tvdbId', 'Tvdb')):
+                            value = providers.get(name)
+                            if isinstance(value, str) and value.isascii() and value.isdigit():
+                                data[field] = value
                     ticks = raw.get('RunTimeTicks')
                     data.update(overview=raw.get('Overview') if isinstance(raw.get('Overview'), str) else None,
                                 genres=raw.get('Genres'), runtime=ticks / 600000000 if
                                 type(ticks) is int and 0 < ticks <= 864000000000 else None)
                 yield dict(id=row['id'], mediaServerId=key, mediaData=data, addDate=row.get('addDate'),
-                           native=raw, ruleGroupId=row.get('ruleGroupId'))
-        return list(visible(leaving)), list(visible(kept))
+                           native=raw, ruleGroupId=row.get('ruleGroupId'), parent=row.get('parent'),
+                           exclusionType=row.get('type'))
+        protected = list(visible(kept))
+        for item in protected:
+            item['binding'] = (str(cid), item['mediaServerId'], self.server, self.base,
+                               collection['library'], item['ruleGroupId'], item['id'])
+        return list(visible(leaving)), protected
 
     def item(self, cid, source, key, *, details=False):
         if cid not in self.collections or source not in ('leaving', 'kept') or _jellyfin_id(key) != key:
             return None
-        rows = self.rows(cid, target=key, fields='Overview,Genres' if details else '')
+        rows = self.rows(cid, target=key, fields='Overview,Genres,ProviderIds' if details else '')
         matches = rows[1] if source == 'kept' else rows[0]
         return matches[0] if matches else None
 
@@ -151,8 +166,129 @@ class Catalog:
             number = row.get('IndexNumber')
             if type(number) is int and number >= 0:
                 numbers.add(number)
-        return [dict(number=number) for number in sorted(numbers)]
+        return sorted(numbers)
 
     def poster(self, key):
         return self.client._request('GET', f'/Items/{key}/Images/Primary', token=self.admin['token'],
                                     params=dict(maxWidth=500, format='Jpg', quality=90), poster=True)
+
+    def group(self, cid):
+        """Manual collections can have inactive rules and still support scoped Keeps."""
+        groups = json.loads(service_discovery.read_service(self.base + '/api/rules', deadline=self.deadline))
+        if not isinstance(groups, list) or len(groups) > 200 or not all(isinstance(g, dict) for g in groups):
+            raise ValueError('Invalid rules')
+        matches = [g for g in groups if str(g.get('collectionId')) == str(cid)]
+        collection = self.collections[cid]
+        if len(matches) != 1:
+            raise ValueError('Ambiguous collection')
+        group, = matches
+        if (type(group.get('id')) is not int or group['id'] <= 0 or type(group['collectionId']) is not int
+                or group.get('dataType') != collection['type'] or group.get('libraryId') != collection['library']
+                or group.get('mediaServerType', 'jellyfin') != 'jellyfin'):
+            raise ValueError('Wrong collection scope')
+        return group
+
+    def exclusion(self, group, key):
+        """Return the exact scoped row or None. Ambiguous protection blocks writes."""
+        url = self.base + '/api/rules/exclusion?mediaServerId=' + key
+        rows = json.loads(service_discovery.read_service(url, deadline=self.deadline))
+        if not isinstance(rows, list):
+            raise ValueError('Invalid exclusion response')
+        match = None
+        for row in rows:
+            if (not isinstance(row, dict) or row.get('mediaServerId') != key
+                    or type(row.get('ruleGroupId')) is not int or row['ruleGroupId'] <= 0
+                    or type(row.get('id')) is not int or row['id'] <= 0):
+                raise ValueError('Unverified or global exclusion')
+            if row['ruleGroupId'] == group['id']:
+                if match or row.get('type') != group['dataType'] or row.get('parent') not in (None, key):
+                    raise ValueError('Ambiguous exclusion')
+                match = row['id']
+        return match
+
+    def binding(self, group, key, exclusion):
+        """An expiry or edit must never retarget a replacement exclusion."""
+        return (str(group['collectionId']), key, self.server, self.base, group['libraryId'], group['id'], exclusion)
+
+    def confirm_scope(self, group, item):
+        key = item['mediaServerId']
+        if (item['ruleGroupId'] != group['id'] or item['exclusionType'] != group['dataType']
+                or item['parent'] not in (None, key) or self.exclusion(group, key) != item['id']):
+            raise ValueError('Keep changed')
+        return self.binding(group, key, item['id'])
+
+    def protect(self, group, key):
+        cid = group['collectionId']
+        response = requests.post(self.base + '/api/rules/exclusion', timeout=10, allow_redirects=False,
+                                 json=dict(mediaId=key, collectionId=cid, action=0))
+        confirm_change(response)
+        exclusion = self.exclusion(group, key)
+        if not exclusion:
+            raise ValueError('Protection was not confirmed')
+        return self.binding(group, key, exclusion)
+
+    def remove_membership(self, group, key, exclusion):
+        # Remove only the Leaving membership. Never run rules or delete media.
+        cid = group['collectionId']
+        response = requests.delete(self.base + '/api/collections/media', params=dict(mediaId=key, collectionId=cid),
+                                   timeout=10, allow_redirects=False)
+        if (response.status_code not in (200, 204)
+                or any(k == key for k, _ in inventory(self.base, cid, 'media', self.deadline))
+                or self.exclusion(group, key) != exclusion):
+            raise ValueError('Membership change failed')
+
+    def release(self, group, key, exclusion):
+        response = requests.delete(f'{self.base}/api/rules/exclusion/{exclusion}',
+                                   timeout=(2, 4), allow_redirects=False)
+        confirm_change(response)
+        if self.exclusion(group, key) is not None:
+            raise ValueError('Protection still present')
+
+    def status(self, cid, key, result):
+        """Only display dates and counts supported by this collection's actual comparisons."""
+        raw = self.group(cid)
+        if raw.get('isActive') is not True or raw.get('useRules') is not True:
+            return
+        group = leaving_forecast.parse_group(raw, jellyfin=True)
+        stats = leaving_forecast.rule_test({'MAINTAINERR_URL': self.base}.get, raw, key)
+        values = leaving_forecast.jellyfin_values(group, key, stats, datetime.now(timezone.utc))
+        if values.get('jf_last'):
+            result['jellyfin_played'] = values['jf_last']
+        if result['state'] == 'kept':
+            result['forecast'] = leaving_forecast.estimate(group, values)
+
+
+def confirm_change(response):
+    if response.status_code not in (200, 201):
+        raise ValueError('Maintainerr change failed')
+    body = response.json()
+    if not isinstance(body, dict) or type(body.get('code')) is not int or body['code'] != 1:
+        raise ValueError('Maintainerr did not confirm the change')
+
+
+def init_schema(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS jellyfin_keep_bindings (
+        collection_id TEXT NOT NULL, media_id TEXT NOT NULL, server TEXT NOT NULL,
+        maintainerr TEXT NOT NULL, library TEXT NOT NULL, rule_group INTEGER NOT NULL,
+        exclusion INTEGER NOT NULL, PRIMARY KEY(collection_id, media_id))""")
+
+
+def saved_binding(db, cid, key):
+    row = db.execute("""SELECT collection_id, media_id, server, maintainerr, library, rule_group, exclusion
+                         FROM jellyfin_keep_bindings WHERE collection_id=? AND media_id=?""",
+                     (str(cid), key)).fetchone()
+    return tuple(row) if row else None
+
+
+def bind(db, binding):
+    if binding:
+        db.execute("""INSERT OR REPLACE INTO jellyfin_keep_bindings
+                      (collection_id, media_id, server, maintainerr, library, rule_group, exclusion)
+                      VALUES (?, ?, ?, ?, ?, ?, ?)""", binding)
+
+
+def forget(db, cid, key):
+    target = (str(cid), key)
+    db.execute('DELETE FROM jellyfin_keep_bindings WHERE collection_id=? AND media_id=?', target)
+    db.execute('DELETE FROM keep_schedules WHERE collection_id=? AND media_id=?', target)
+    db.execute('DELETE FROM keep_attribution WHERE collection_id=? AND media_id=?', target)

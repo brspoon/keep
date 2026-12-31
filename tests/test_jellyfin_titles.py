@@ -35,6 +35,12 @@ class TitleTests(unittest.TestCase):
         self.items, self.folders, self.calls = {}, {}, []
         self.add(MOVIE, 'North Shore')
         self.add(KEPT, 'Twilight Bay', kept=True)
+        self.group = dict(id=8, collectionId=1, dataType='movie', libraryId=accounts.MOVIES,
+                          isActive=False, useRules=False)
+        self.t.api['/api/rules'] = [self.group]
+        self.lookup = '/api/rules/exclusion?mediaServerId=' + MOVIE
+        self.t.api[self.lookup] = []
+        self.t.api['/api/rules/exclusion?mediaServerId=' + KEPT] = list(self.t.api[EXCLUSIONS]['items'])
         self.t.http.side_effect = self.respond
         self.enterContext(patch.object(keep, 'browse_lists', side_effect=AssertionError('Plex browse')))
         self.enterContext(patch.object(keep, 'title_access', side_effect=AssertionError('Plex access')))
@@ -92,11 +98,13 @@ class TitleTests(unittest.TestCase):
             self.assertEqual(client.get('/api/counts').json, dict(leaving=1, kept=1))
             self.assertEqual(client.get('/api/browse/storage/leaving').json, dict(sizes={MOVIE: 2048}))
             info = client.get(DETAIL + '&view=core')
-            for expected in ('North Shore', 'A quiet escape.', 'Drama', '1h 31m', '10 days', 'from Jellyfin'):
+            for expected in ('North Shore', 'A quiet escape.', 'Drama', '1h 31m', 'Checking Keep status', 'data-status-url'):
                 self.assertIn(expected, info.text)
             for unexpected in (setup.TOKEN, '/private/', 'from Plex', 'Request history', 'Watching alone'):
                 self.assertNotIn(unexpected, home.text + info.text)
-            self.assertIn('10 days', client.get(DETAIL + '&view=status').text)
+            status = client.get(DETAIL + '&view=status').text
+            self.assertIn('10 days', status)
+            self.assertIn('from Jellyfin. Choose Keep', status)
             image = client.get(ART)
             self.assertEqual((image.data, image.mimetype), (JPEG, 'image/jpeg'))
             for response in (home, info, image):
@@ -197,20 +205,222 @@ class TitleTests(unittest.TestCase):
         password = 'fictional test password'
         guest.post(path, data=dict(csrf_token=csrf, password=password, confirm_password=password))
         self.assertIn('North Shore', guest.get(DETAIL).text)
+        self.enable_changes()
+        self.assertEqual(self.action(guest, duration='indefinite').status_code, 403)
+        self.assertEqual(self.action(guest).status_code, 200)
+        self.assertIn('data-kept-by-viewer="true"', guest.get('/kept').text)
+        self.assertEqual(self.action(guest, 'remove-kept', row=75).status_code, 200)
+        self.assertEqual(self.writes, ['protect', 'membership', 'release'])
+        self.add(MOVIE, 'North Shore')
         self.directory.sql("UPDATE user_profiles SET local_sections=? WHERE auth_type='local'",
                            json.dumps([accounts.SHOWS]))
         self.assertEqual(guest.get(ART).status_code, 404)
         self.assertEqual(guest.get('/api/counts').json, dict(leaving=0, kept=0))
+        self.assertEqual(self.action(guest).status_code, 404)
 
-    def test_no_writes_in_the_read_only_checkpoint(self):
-        for client in (self.owner, self.member):
-            self.assertIn('class="keep-button new-keep-button" disabled', client.get('/').text)
-            with client.session_transaction() as session:
-                csrf = session['csrf_token']
-            for path in ('/api/keep', '/api/remove-kept', '/api/update-keep'):
-                result = client.post(path, headers={'X-CSRF-Token': csrf},
-                                     json=dict(collectionId=1, mediaId=MOVIE, exclusionId=2, duration='temporary'))
-                self.assertEqual(result.status_code, 403)
+    def action(self, client, path='keep', key=MOVIE, row=1, duration='temporary', **changes):
+        client.get('/')
+        with client.session_transaction() as session:
+            csrf = session['csrf_token']
+        payload = dict(collectionId=1, mediaId=key, duration=duration)
+        payload['exclusionId' if path == 'remove-kept' else 'membershipId'] = row
+        payload.update(changes)
+        return client.post('/api/' + path, headers={'X-CSRF-Token': csrf}, json=payload)
+
+    def enable_changes(self):
+        self.writes = []
+        def post(url, *, json, timeout, allow_redirects):
+            self.assertFalse(allow_redirects)
+            self.assertEqual(url, self.t.address + '/api/rules/exclusion')
+            self.assertEqual(json, dict(collectionId=1, mediaId=MOVIE, action=0))
+            self.writes.append('protect')
+            row = dict(id=75, ruleGroupId=8, type=self.t.rows[0]['type'], mediaServerId=MOVIE)
+            self.t.api[EXCLUSIONS]['items'].append(row)
+            self.t.api[EXCLUSIONS]['totalSize'] += 1
+            self.t.api[self.lookup] = [row]
+            return setup.reply(dict(code=1), 201)
+
+        def delete(url, *, timeout, allow_redirects, params=None):
+            self.assertFalse(allow_redirects)
+            if url == self.t.address + '/api/collections/media':
+                self.assertEqual(params, dict(mediaId=MOVIE, collectionId=1))
+                self.assertTrue(self.t.api[self.lookup])
+                self.writes.append('membership')
+                self.t.api[MEDIA].update(totalSize=0, items=[])
+            else:
+                self.assertEqual(url, self.t.address + '/api/rules/exclusion/75')
+                self.writes.append('release')
+                self.t.api[EXCLUSIONS]['items'].pop()
+                self.t.api[EXCLUSIONS]['totalSize'] -= 1
+                self.t.api[self.lookup] = []
+            return setup.reply(dict(code=1))
+        self.enterContext(patch('requests.post', side_effect=post))
+        self.enterContext(patch('requests.delete', side_effect=delete))
+
+    def schedule(self):
+        with closing(keep.attribution_db()) as db:
+            return db.execute('SELECT * FROM keep_schedules WHERE media_id=?', (MOVIE,)).fetchone()
+
+    def test_member_keep_extension_indefinite_and_removal(self):
+        self.enable_changes()
+        self.assertIn('data-direct-temporary="true"', self.member.get('/').text)
+        self.assertNotIn('Read-only preview', self.owner.get('/').text)
+        self.assertEqual(self.action(self.member, duration='indefinite').status_code, 403)
+        self.assertEqual(self.action(self.member).json['status'], 'protected')
+        self.assertEqual(self.writes, ['protect', 'membership'])
+        self.assertEqual(self.member.get('/api/counts').json, dict(leaving=0, kept=2))
+        self.assertIn('data-kept-by-viewer="true"', self.member.get('/kept').text)
+        expiry = self.schedule()['expires_at']
+        self.assertEqual(self.action(self.member, 'update-keep', row=75).status_code, 200)
+        self.assertGreater(self.schedule()['expires_at'], expiry)
+        self.assertEqual(self.action(self.member, 'update-keep', row=75).status_code, 409)
+        self.assertEqual(self.action(self.member, 'update-keep', row=75, duration='indefinite').status_code, 403)
+        self.assertEqual(self.action(self.owner, 'update-keep', row=75, duration='indefinite').status_code, 200)
+        self.assertIsNone(self.schedule()['expires_at'])
+        self.assertEqual(self.action(self.member, 'remove-kept', row=75).status_code, 200)
+        self.assertEqual(self.writes, ['protect', 'membership', 'release'])
+        self.assertIsNone(self.schedule())
+        with closing(keep.attribution_db()) as db:
+            self.assertIsNone(jellyfin_titles.saved_binding(db, 1, MOVIE))
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM keep_attribution').fetchone()[0], 0)
+
+    def test_series_without_removal_date_supports_a_temporary_keep(self):
+        self.t.rows[0].update(type='show', libraryId=accounts.SHOWS, deleteAfterDays=None)
+        self.group.update(dataType='show', libraryId=accounts.SHOWS)
+        self.items[MOVIE]['Type'] = 'Series'
+        self.folders[MOVIE] = accounts.SHOWS
+        self.seasons = []
+        self.enable_changes()
+        info = self.owner.get(DETAIL).text
+        self.assertIn('North Shore', info)
+        self.assertNotIn('until possible removal', info)
+        self.assertNotIn('Last viewed', info)
+        self.assertEqual(self.action(self.owner).status_code, 200)
+        self.assertIn('Keep expires in 30 days', self.owner.get(DETAIL.replace('leaving', 'kept')).text)
+        self.assertEqual(self.action(self.member, 'remove-kept', row=75).status_code, 404)
+        self.assertEqual(self.action(self.owner, 'remove-kept', row=75).status_code, 200)
+        self.assertEqual(self.writes, ['protect', 'membership', 'release'])
+
+    def test_missing_csrf_wrong_identity_and_stale_membership_cannot_write(self):
+        self.assertEqual(self.owner.post('/api/keep', json={}).status_code, 403)
+        for value in (True, 0, '1', None):
+            self.assertEqual(self.action(self.member, row=value).status_code, 400)
+        self.assertEqual(self.action(self.member, row=5).status_code, 404)
+        self.assertEqual(self.action(self.member, 'remove-kept', KEPT, 2).status_code, 403)
+        self.assertEqual(self.action(self.member, 'update-keep', KEPT, 2).status_code, 403)
+        self.t.api[self.lookup] = [dict(id=6, ruleGroupId=None, mediaServerId=MOVIE)]
+        self.assertEqual(self.action(self.owner).status_code, 502)
+        self.t.api[self.lookup] = []
+        self.group['libraryId'] = accounts.SHOWS
+        self.assertEqual(self.action(self.owner).status_code, 502)
+        self.group['libraryId'] = accounts.MOVIES
+        self.folders[MOVIE] = accounts.SHOWS
+        self.assertEqual(self.action(self.member).status_code, 404)
+        self.assertIsNone(self.schedule())
+
+    def test_unconfirmed_creation_preserves_membership(self):
+        for response in (setup.reply(dict(code=1), 302), setup.reply(dict(code=0)), setup.reply(dict(code=1))):
+            with patch('requests.post', return_value=response):
+                self.assertEqual(self.action(self.owner).status_code, 502)
+            self.assertIsNone(self.schedule())
+            self.assertEqual(self.t.api[MEDIA]['totalSize'], 1)
+
+    def test_membership_not_removed_preserves_confirmed_protection_and_schedule(self):
+        self.enable_changes()
+        with patch('requests.delete', return_value=setup.reply(dict(code=1))):
+            self.assertEqual(self.action(self.member).status_code, 502)
+        self.assertEqual(self.writes, ['protect'])
+        self.assertIsNotNone(self.schedule()['expires_at'])
+        self.assertEqual(self.member.get('/api/counts').json, dict(leaving=0, kept=2))
+        self.assertEqual(self.action(self.member).status_code, 404)
+
+    def test_access_lost_during_creation_never_removes_membership(self):
+        self.enable_changes()
+        with patch.object(keep, 'jellyfin_change_current', side_effect=[True, False]):
+            self.assertEqual(self.action(self.member).status_code, 403)
+        self.assertEqual(self.writes, ['protect'])
+        self.assertIsNone(self.schedule())
+        self.assertEqual(self.t.api[MEDIA]['totalSize'], 1)
+
+    def test_expiry_retries_offline_and_rejects_replacements(self):
+        self.enable_changes()
+        self.assertEqual(self.action(self.owner, duration='indefinite').status_code, 200)
+        self.assertIsNone(self.schedule()['expires_at'])
+        self.assertEqual(self.action(self.owner, 'update-keep', row=75).status_code, 200)
+        self.directory.sql("UPDATE keep_schedules SET expires_at='2020-01-01 00:00:00'")
+        now = datetime.now(timezone.utc)
+        row = self.t.api[self.lookup][0]
+        row['id'] = 999
+        self.assertNotIn('data-kept-by-viewer="true"', self.owner.get('/kept').text)
+        self.assertNotIn('Keep expires in', self.owner.get(DETAIL.replace('leaving', 'kept')).text)
+        self.assertEqual(self.action(self.owner, 'remove-kept', row=999).status_code, 409)
+        self.assertEqual(keep.expire_jellyfin_keeps(now), (0, 1))
+        row['id'] = 75
+        with patch('requests.delete', side_effect=requests.Timeout):
+            self.assertEqual(keep.expire_jellyfin_keeps(now), (0, 1))
+            self.assertEqual(self.action(self.owner, 'remove-kept', row=75).status_code, 502)
+        self.assertIsNotNone(self.schedule())
+        self.assertEqual(self.writes, ['protect', 'membership'])
+        with patch.object(keep, 'expiration_alert_targets', return_value={'fixture': True}), \
+             patch.object(keep, 'queue_expired_keep') as expired:
+            keep.background_maintenance_once({})
+            expired.assert_called_once()
+            self.assertEqual(expired.call_args.args[4]['user_id'], accounts.OWNER)
+        self.assertEqual(self.writes, ['protect', 'membership', 'release'])
+        self.assertIsNone(self.schedule())
+
+    def test_history_only_with_configured_service_and_native_provider_id(self):
+        self.items[MOVIE]['ProviderIds'] = {'Tmdb': '42'}
+        snapshot = dict(state='current', requests=[dict(id=5, user=7, kind='movie', tmdb=42, status=2)])
+        with patch.dict(keep.os.environ, SEERR_URL='http://requests.test', SEERR_API_KEY='sample'), \
+             patch.object(keep, 'title_request_history', return_value=(snapshot, {7: dict(display_name='Avery')})) as history:
+            self.assertIn('Requested by Avery', self.owner.get(DETAIL + '&view=core').text)
+            self.owner.get(DETAIL + '&view=status')
+            history.assert_called_once()
+            snapshot.update(state='unavailable', requests=[])
+            self.assertIn('Request history is currently unavailable', self.owner.get(DETAIL).text)
+
+    def test_jellyfin_worker_refreshes_only_configured_history_with_native_identity(self):
+        from test_seerr import snapshot
+        data = snapshot()
+        data['users'][0].update(plex_id='', jellyfin_id=accounts.UID)
+        self.items[MOVIE]['ProviderIds'] = {'Tmdb': '100'}
+        with patch.object(keep, 'process_seerr_availability', side_effect=AssertionError), \
+             patch.object(keep.seerr.Client, 'snapshot', return_value=data) as refresh:
+            keep.seerr_worker_once()
+            refresh.assert_not_called()
+            with patch.dict(keep.os.environ, SEERR_URL='http://requests.test', SEERR_API_KEY='sample'):
+                keep.seerr_worker_once()
+                refresh.assert_called_once()
+                self.assertIn('Requested by Avery', self.owner.get(DETAIL).text)
+
+    def test_live_rule_date_and_forecast_require_matching_evidence(self):
+        from test_leaving_forecast import rule
+        self.group.update(isActive=True, useRules=True, rules=[rule([6, 7], 5, 864000, 0, None, 1)])
+        now = datetime.now(timezone.utc)
+        check = dict(firstValue=(now - timedelta(days=4)).isoformat(), action='before',
+                     secondValue=(now - timedelta(days=10)).isoformat(), result=False)
+        stats = [dict(mediaServerId=KEPT, sectionResults=[dict(id=0, ruleResults=[check])])]
+        path = DETAIL.replace('leaving', 'kept').replace(MOVIE, KEPT)
+        with patch('requests.post', return_value=setup.reply(dict(code=1, result=stats))) as compare:
+            self.owner.get(path + '&view=core')
+            compare.assert_not_called()
+            status = self.owner.get(path + '&view=status')
+            self.assertIn('Last viewed in Jellyfin', status.text)
+            self.assertIn('Based on current rules', status.text)
+            for malformed in (None, [], dict(code=1, result=[dict(mediaServerId=KEPT, sectionResults=[None])])):
+                compare.return_value = setup.reply(malformed)
+                self.assertIn('Kept indefinitely', self.owner.get(path).text)
+            stamp = check['firstValue']
+            check['firstValue'] = True
+            compare.return_value = setup.reply(dict(code=1, result=stats))
+            self.assertNotIn('Last viewed in Jellyfin', self.owner.get(path).text)
+            check['firstValue'] = stamp
+            stats[0]['mediaServerId'] = MOVIE
+            compare.return_value = setup.reply(dict(code=1, result=stats))
+            self.assertNotIn('Last viewed in Jellyfin', self.owner.get(path).text)
+            compare.side_effect = requests.Timeout
+            self.assertIn('Kept indefinitely', self.owner.get(path).text)
 
     def test_invalid_poster_content_does_not_reach_the_browser(self):
         def invalid_image(method, url, **kwargs):

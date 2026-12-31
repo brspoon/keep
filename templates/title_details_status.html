@@ -10,6 +10,7 @@
   {%- endif -%}
 </strong>{% if title_status.watch_release %}. This Keep may end early if the person who kept it watches and the title no longer qualifies for Leaving.{% endif %}</p>
 {% endif %}
+{% if title_status.jellyfin_played %}<p class="details-played">Last viewed in Jellyfin: <strong>{{ local_time(title_status.jellyfin_played, 'date') }}</strong></p>{% endif %}
 {% if title_status.plex_played %}<p class="details-played">Last viewed in Plex: <strong>{{ local_time(title_status.plex_played, 'date') }}</strong></p>{% endif %}
 {% if title_status.played %}<p class="details-played">Last watch that counted: <strong>{{ local_time(title_status.played, 'date') }}</strong> · {{ title_status.viewer }}{% if title_status.threshold %} · At least {{ title_status.threshold }}% watched{% endif %}</p>{% endif %}
 {% if title_status.forecast and title_status.state not in ('leaving', 'kept') %}<p class="details-timeline"><strong>May qualify for Leaving {{ local_time(title_status.forecast.eligible_at, label=title_status.forecast.time_label) }}</strong>{% if title_status.forecast.days > 0 %} if nothing changes{% endif %}. It can appear in Leaving after the next scheduled rule check.</p>{% endif %}

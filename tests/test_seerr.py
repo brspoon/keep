@@ -48,6 +48,24 @@ class SeerrTests(unittest.TestCase):
         self.assertNotIn('SECRET', json.dumps(data))
         self.assertNotIn('private', json.dumps(data))
 
+    def test_jellyfin_matches_only_one_native_id_and_no_credentials(self):
+        account = dict(id=10, jellyfinUserId='12345678-1234-1234-1234-123456789abc',
+                       jellyfinAuthToken='PRIVATE', username='Avery')
+        client = seerr.Client(config)
+        with patch.object(client, 'test'), patch.object(client, 'pages', side_effect=[[account], [request()]]):
+            data = client.snapshot()
+        data['state'] = 'current'
+        self.assertNotIn('PRIVATE', json.dumps(data))
+        profile = dict(plex_id='jellyfin:12345678123412341234123456789abc',
+                       auth_type='jellyfin', plex_username='Avery')
+        identities = self.store.identities(config, data, [profile])
+        self.assertEqual(seerr.attribution(data, identities, 'movie', 100)['label'], 'Requested by Avery')
+        data['users'].append(dict(data['users'][0], id=11))
+        self.assertEqual(self.store.identities(config, data, [profile]), {})
+        data['users'].pop()
+        profile['plex_id'] = 'jellyfin:' + '1' * 32
+        self.assertEqual(self.store.identities(config, data, [profile]), {})
+
     def test_movie_series_and_season_attribution(self):
         data = self.refresh()
         identities = self.store.identities(config, data, self.profiles)

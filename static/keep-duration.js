@@ -40,6 +40,7 @@
       },
       body: JSON.stringify({
         mediaId: opener.dataset.mediaId,
+        ...(opener.dataset.membershipId ? {membershipId: Number(opener.dataset.membershipId)} : {}),
         collectionId: Number(opener.dataset.collectionId),
         duration
       })
@@ -249,6 +250,7 @@
             },
             body: JSON.stringify({
               mediaId: actionButton.dataset.mediaId,
+              ...(actionButton.dataset.membershipId ? {membershipId: Number(actionButton.dataset.membershipId)} : {}),
               collectionId: Number(actionButton.dataset.collectionId),
               duration
             })

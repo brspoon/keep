@@ -798,6 +798,9 @@ def persistent_rate_limit(action, limit, window_seconds):
 
 
 def activity_actor(user=None):
+    if user is None and has_request_context() and getattr(g, 'jellyfin_account', None):
+        viewer = g.jellyfin_account
+        user = dict(id=viewer['uid'], username=viewer['name'])
     if user is None:
         user = session.get("plex_user") if has_request_context() else {}
     user = user or {}
@@ -838,7 +841,7 @@ def queue_keep_action(activity_id, kind, collection_id, item, title, days=None):
             profile = db.execute("SELECT display_name, plex_username, auth_type FROM user_profiles WHERE plex_id=?",
                                  (actor_id,)).fetchone()
         actor = profile['display_name'] if profile else None
-        if not actor and profile and profile['auth_type'] == 'plex':
+        if not actor and profile and profile['auth_type'] in ('plex', 'jellyfin'):
             actor = profile['plex_username']
         label = ' '.join(str(title).split())[:160]
         year = (item.get('mediaData') or {}).get('year')
@@ -1355,10 +1358,11 @@ def temporary_keep_expiry(now=None, *, days=None):
     return db_timestamp(now + timedelta(days=days))
 
 
-def record_keeper(collection_id, media_id, user, duration="temporary", now=None, *, days=None):
+def record_keeper(collection_id, media_id, user, duration="temporary", now=None, *, days=None, binding=None):
     if duration not in {"temporary", "indefinite"}:
         raise ValueError("unsupported keep duration")
-    remember_plex_user(user, from_keep=True)
+    if binding is None:
+        remember_plex_user(user, from_keep=True)
     now = now or datetime.now(timezone.utc)
     with closing(attribution_db()) as db, db:
         db.execute("BEGIN IMMEDIATE")
@@ -1378,6 +1382,7 @@ def record_keeper(collection_id, media_id, user, duration="temporary", now=None,
                 expires_at=excluded.expires_at, extension_available_at=NULL
         """, (str(collection_id), str(media_id), db_timestamp(now),
               temporary_keep_expiry(now, days=days) if duration == "temporary" else None))
+        jellyfin_titles.bind(db, binding)
         return bool(attribution.rowcount)
 
 
@@ -2778,6 +2783,10 @@ def build_kept_collections(kept=None, *, viewer=None):
                    for row in db.execute("SELECT * FROM keep_attribution")}
         schedules = {(row["collection_id"], row["media_id"]): dict(row)
                      for row in db.execute("SELECT * FROM keep_schedules")}
+        if viewer:
+            bindings = {(row[0], row[1]): tuple(row) for row in db.execute(
+                """SELECT collection_id, media_id, server, maintainerr, library, rule_group, exclusion
+                   FROM jellyfin_keep_bindings""")}
 
     names = get_keeper_names() if keepers else {}
     viewer_id = viewer['uid'] if viewer else str((session.get("plex_user") or {}).get("id") or "")
@@ -2796,16 +2805,19 @@ def build_kept_collections(kept=None, *, viewer=None):
             key = (str(collection_id), str(item.get("mediaServerId")))
             if not viewer:
                 item["image_path"] = url_for('kept_artwork', media_server_id=str(item.get("mediaServerId")))
-            item["keeper"] = keepers.get(key)
+            replaced = viewer and key in bindings and bindings[key] != item.get('binding')
+            item["keeper"] = None if replaced else keepers.get(key)
             item["kept_by_viewer"] = bool(
                 item["keeper"] and item["keeper"]["user_id"] == viewer_id
             )
             item["can_remove"] = manage_any or bool(
                 item["kept_by_viewer"]
             )
-            if viewer and not item.get('ruleGroupId'):
+            if viewer and (replaced or type(item.get('ruleGroupId')) is not int or item['ruleGroupId'] <= 0
+                           or item.get('parent') not in (None, item['mediaServerId'])
+                           or item.get('exclusionType') != item['mediaData']['type']):
                 item["can_remove"] = False
-            schedule = schedules.get(key)
+            schedule = None if replaced else schedules.get(key)
             expires_at = schedule["expires_at"] if schedule else None
             item["keep_is_temporary"] = bool(expires_at)
             item["can_manage"] = bool(item["can_remove"] and
@@ -3667,7 +3679,8 @@ def browse_template():
                             </div>
                             {% if item.can_manage %}
                             <div class="keep-policy-actions">
-                                <button type="button" class="keep-manage-button"{% if jellyfin %} disabled title="Read-only preview"{% endif %}
+                                <button type="button" class="keep-manage-button"
+                                        {% if jellyfin %}data-membership-id="{{ item.id }}"{% endif %}
                                         data-media-id="{{ item.mediaServerId }}"
                                         data-collection-id="{{ collection.id }}"
                                         data-is-temporary="{{ 'true' if item.keep_is_temporary else 'false' }}"
@@ -3683,7 +3696,7 @@ def browse_template():
                             {% endif %}
                             {% if item.can_remove %}
                             <button
-                                class="keep-button remove-kept-button"{% if jellyfin %} disabled title="Read-only preview"{% endif %}
+                                class="keep-button remove-kept-button"
                                 data-exclusion-id="{{ item.id }}"
                                 data-media-id="{{ item.mediaServerId }}"
                                 data-collection-id="{{ collection.id }}"
@@ -3693,7 +3706,8 @@ def browse_template():
                             {% endif %}
                             {% else %}
                             <button
-                                class="keep-button new-keep-button"{% if jellyfin %} disabled title="Read-only preview"{% endif %}
+                                class="keep-button new-keep-button"
+                                {% if jellyfin %}data-membership-id="{{ item.id }}"{% endif %}
                                 data-media-id="{{ item.mediaServerId }}"
                                 data-collection-id="{{ collection.id }}"
                                 {% if not capabilities.keep_indefinitely %}data-direct-temporary="true"{% endif %}
@@ -3952,6 +3966,7 @@ def browse_template():
                         },
                         body: JSON.stringify({
                             exclusionId: Number(button.dataset.exclusionId),
+                            {% if jellyfin %}mediaId: button.dataset.mediaId,{% endif %}
                             collectionId: Number(button.dataset.collectionId)
                         })
                     });
@@ -4148,6 +4163,11 @@ def apply_leaving_estimate(result, settings, rule, plex_id, kind, threshold, arr
 
 def kept_title_status(collection_id, row, result):
     with closing(attribution_db()) as db:
+        if 'binding' in row:
+            saved = jellyfin_titles.saved_binding(db, collection_id, row['mediaServerId'])
+            if saved and saved != row['binding']:
+                result['days'] = '∞'
+                return
         schedule = db.execute('''SELECT s.expires_at,
             (SELECT watch_release_since FROM general_settings WHERE id=1) AS release_since,
             u.auth_type FROM keep_schedules s
@@ -4314,11 +4334,6 @@ def get_title_details(source, item_id):
                                                      keep_status=keep_status, title_status=status))
         response.headers['Cache-Control'] = 'private, no-store'
         return response
-    show_requests = connection_settings.configured('seerr', connection_value)
-    snapshot, identities = title_request_history() if show_requests else (None, {})
-    history = seerr.attribution(snapshot, identities, details['kind'], details['external_id']) if show_requests else None
-    if details['kind'] == 'tv':
-        details['seasons'] = title_details.season_rows(details, snapshot, identities, seerr.attribution)
     if view == 'core':
         # Basic details do not wait for cross-library Keep checks, rule queries,
         # playback history, Arr inventory, or Plex episode lookups.
@@ -4327,10 +4342,21 @@ def get_title_details(source, item_id):
     else:
         keep_status, status = title_details_status(details, source, item_id, collection_id,
                                                   arr_data, membership_row)
+    return render_title_details(details, source, item_id, collection_id, view, status, keep_status)
+
+
+def render_title_details(details, source, item_id, collection_id, view, status, keep_status='', *,
+                         endpoint='get_title_details'):
+    import title_details
+    show_requests = connection_settings.configured('seerr', connection_value)
+    snapshot, identities = title_request_history() if show_requests else (None, {})
+    history = seerr.attribution(snapshot, identities, details['kind'], details['external_id']) if show_requests else None
+    if details['kind'] == 'tv':
+        details['seasons'] = title_details.season_rows(details, snapshot, identities, seerr.attribution)
     response = app.make_response(render_template('title_details.html', show_requests=show_requests, details=details, history=history,
                                                 keep_status=keep_status, title_status=status,
                                                 status_pending=view == 'core',
-                                                status_url=url_for('get_title_details', source=source,
+                                                status_url=url_for(endpoint, source=source,
                                                                    item_id=item_id, collection=collection_id,
                                                                    view='status')))
     response.headers['Cache-Control'] = 'private, no-store'
@@ -5237,6 +5263,8 @@ def serialized_keep_change(handler):
             return csrf_error
         try:
             with keep_mutation_lock():
+                if getattr(g, 'jellyfin_setup', False) and request.endpoint in ('keep', 'update_keep', 'remove_kept'):
+                    return jellyfin_keep_change()
                 return handler(*args, **kwargs)
         except KeepMutationBusy:
             return jsonify(error='Another Keep or deletion change is in progress. Please wait and try again.'), 409
@@ -5870,7 +5898,12 @@ def jellyfin_request(owner):
     home = endpoint in ('home', 'kept', 'setup') and request.method in ('GET', 'HEAD')
     edits = ('create_local_user', 'save_user_settings', 'update_user_access')
     admin = endpoint in ('settings_page', 'settings_users', 'sync_jellyfin_users', 'settings_general') or endpoint in edits
-    browse = home or endpoint in ('media_counts', 'browse_storage', 'jellyfin_artwork', 'jellyfin_details')
+    mutation = endpoint in ('keep', 'update_keep', 'remove_kept')
+    if mutation:
+        denied = require_csrf()
+        if denied:
+            return denied
+    browse = mutation or home or endpoint in ('media_counts', 'browse_storage', 'jellyfin_artwork', 'jellyfin_details')
     if not browse and not admin:
         return 'This feature is unavailable during Jellyfin setup.', 403
     if endpoint == 'setup':
@@ -5880,7 +5913,7 @@ def jellyfin_request(owner):
         if admin:
             return 'Only the Keep owner can manage users.', 403
         return jellyfin_member_browse(owner, connection)
-    if request.method == 'POST':
+    if request.method == 'POST' and not mutation:
         denied = require_form_csrf()
         if denied:
             return denied
@@ -5965,6 +5998,11 @@ def jellyfin_viewer_current(connection, viewer):
 
 
 def jellyfin_browse(connection, verified):
+    if request.endpoint in ('keep', 'update_keep', 'remove_kept'):
+        # Fetch collection and membership inside the cross-process mutation lock.
+        g.jellyfin_connection = connection
+        g.jellyfin_verified = verified
+        return None
     viewer = g.jellyfin_account
     try:
         catalog = jellyfin_titles.Catalog(verified, APP_VERSION, connection_value('MAINTAINERR_URL'),
@@ -6036,27 +6074,111 @@ def jellyfin_title(source, item_id):
             response = app.response_class(catalog.poster(item_id), mimetype='image/jpeg')
             response.headers['X-Content-Type-Options'] = 'nosniff'
         else:
+            view = request.args.get('view')
             details = title_details.normalize(item['mediaData'])
-            if details['kind'] == 'tv' and request.args.get('view') != 'status':
+            status = dict(state=source, days=None)
+            if view != 'core':
+                if source == 'leaving':
+                    status['days'] = calculate_days_left(item['addDate'], catalog.collections[cid]['days'])
+                else:
+                    kept_title_status(cid, item, status)
                 try:
-                    details['seasons'] = catalog.seasons(item_id)
-                except JellyfinVerificationError:
-                    # Season information is optional. Never infer missing seasons.
-                    details['seasons'] = []
-            status = dict(state=source)
-            if source == 'leaving':
-                status['days'] = calculate_days_left(item['addDate'], catalog.collections[cid]['days'])
+                    catalog.status(cid, item_id, status)
+                except (ValueError, TypeError, AttributeError, KeyError, OverflowError, requests.RequestException, OSError):
+                    # Optional playback and forecast data cannot hide a verified Keep or its expiry.
+                    pass
+            if view == 'status':
+                response = app.make_response(render_template('title_details_status.html',
+                                                             details=details, title_status=status))
             else:
-                kept_title_status(cid, item, status)
-            template = 'title_details_status.html' if request.args.get('view') == 'status' else 'title_details.html'
-            response = app.make_response(render_template(template, details=details, title_status=status,
-                                                         status_pending=False, show_requests=False, read_only=True))
+                if details['kind'] == 'tv':
+                    try:
+                        details['seasons'] = catalog.seasons(item_id)
+                    except JellyfinVerificationError:
+                        details['seasons'] = []
+                response = render_title_details(details, source, item_id, cid, view, status,
+                                                endpoint='jellyfin_details')
         if not jellyfin_viewer_current(g.jellyfin_connection, g.jellyfin_account):
             return '', 404
         response.headers['Cache-Control'] = 'private, no-store'
         return response
     except (JellyfinVerificationError, ValueError, requests.RequestException, OSError, RecursionError):
         return jellyfin_unavailable()
+
+
+def jellyfin_change_current(connection, viewer, catalog):
+    return (jellyfin_viewer_current(connection, viewer)
+            and connection_settings.get('MAINTAINERR_URL', '').rstrip('/') == catalog.base
+            and connection_settings.get('KEEP_COLLECTIONS') == connection_value('KEEP_COLLECTIONS')
+            and time.monotonic() < catalog.deadline)
+
+
+def jellyfin_keep_change():
+    """Handle only the three authenticated browser actions, under keep_mutation_lock."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error='Invalid request'), 400
+    cid, key = data.get('collectionId'), data.get('mediaId')
+    add = request.endpoint == 'keep'
+    remove = request.endpoint == 'remove_kept'
+    duration = data.get('duration', 'temporary' if add else None)
+    expected = data.get('exclusionId' if remove else 'membershipId')
+    if (type(cid) is not int or cid not in get_collections() or not isinstance(key, str)
+            or not re.fullmatch('[a-f0-9]{32}', key) or type(expected) is not int or expected <= 0
+            or (not remove and duration not in ('temporary', 'indefinite'))):
+        return jsonify(error='Invalid request'), 400
+    viewer = g.jellyfin_account
+    if not remove and duration == 'indefinite' and not (viewer['owner'] or viewer['indefinite']):
+        return jsonify(error='Indefinite keeps require permission'), 403
+    try:
+        catalog = jellyfin_titles.Catalog(g.jellyfin_verified, APP_VERSION, connection_value('MAINTAINERR_URL'),
+                                          get_collections(), viewer)
+        item = catalog.item(cid, 'leaving' if add else 'kept', key)
+        if not item or item['id'] != expected:
+            return jsonify(error='Title or library access changed. Refresh and try again.'), 404
+        with closing(attribution_db()) as db:
+            saved = jellyfin_titles.saved_binding(db, cid, key)
+            keeper = db.execute('SELECT user_id FROM keep_attribution WHERE collection_id=? AND media_id=?',
+                                (str(cid), key)).fetchone()
+        if not add and not (viewer['owner'] or viewer['remove'] or (keeper and keeper[0] == viewer['uid'])):
+            return jsonify(error='Only the keeper or a Keep manager can change this Keep.'), 403
+
+        group = catalog.group(cid)
+        if add:
+            if saved or keeper or catalog.exclusion(group, key) is not None:
+                return jsonify(error='Keep protection changed. Refresh and try again.'), 409
+        else:
+            binding = catalog.confirm_scope(group, item)
+            if saved and saved != binding:
+                return jsonify(error='Keep protection changed. Refresh and try again.'), 409
+        if not jellyfin_change_current(g.jellyfin_connection, viewer, catalog):
+            return jsonify(error='Account or library access changed. Refresh and try again.'), 403
+
+        title = item['mediaData']['title']
+        label = catalog.collections[cid]['title']
+        if add:
+            days = temporary_keep_days() if duration == 'temporary' else None
+            binding = catalog.protect(group, key)
+            if not jellyfin_change_current(g.jellyfin_connection, viewer, catalog):
+                return jsonify(error='Account or library access changed. Refresh and try again.'), 403
+            actor = dict(id=viewer['uid'], username=viewer['name'])
+            record_keeper(cid, key, actor, duration, days=days, binding=binding)
+            cancel_queued_notifications(cid, key)
+            catalog.remove_membership(group, key, binding[-1])
+            term = f"for {days} {'day' if days == 1 else 'days'}" if days else 'indefinitely'
+            activity = log_activity('keep-added', f'Kept {title} {term} from {label}')
+            queue_keep_action(activity, 'KEEP_ADDED' if days else 'KEEP_INDEFINITE', cid, item, title, days)
+            return jsonify(status='protected', duration=duration, durationDays=days)
+        if remove:
+            catalog.release(group, key, expected)
+            with closing(attribution_db()) as db, db:
+                jellyfin_titles.forget(db, cid, key)
+            activity = log_activity('keep-removed', f'Removed {title} from Kept in {label}')
+            queue_keep_action(activity, 'KEEP_REMOVED', cid, item, title)
+            return jsonify(status='removed')
+        return set_keep_duration(cid, key, duration, item, binding=binding)
+    except (ValueError, JellyfinVerificationError, requests.RequestException, RecursionError, OSError):
+        return jsonify(error='Keep could not confirm the change. Refresh and try again.'), 502
 
 
 def jellyfin_management_services():
@@ -8350,61 +8472,67 @@ def update_keep():
         if duration == "indefinite" and not can_keep_indefinitely():
             return jsonify({"error": "Indefinite keeps require permission"}), 403
 
-        keep_days = temporary_keep_days() if duration == 'temporary' else None
-        expires_at = None
-        extension_available_at = None
-        if duration == "temporary":
-            now = datetime.now(timezone.utc)
-            with closing(attribution_db()) as db, db:
-                db.execute("BEGIN IMMEDIATE")
-                existing = db.execute("""SELECT expires_at, extension_available_at
-                    FROM keep_schedules WHERE collection_id = ? AND media_id = ?""",
-                    (str(collection_id), media_id)).fetchone()
-                if existing and existing["expires_at"]:
-                    available_text = existing["extension_available_at"]
-                    if available_text:
-                        available = datetime.strptime(
-                            available_text, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
-                        if now < available:
-                            return jsonify({"error": "Extension is not available yet",
-                                            "availableAt": available_text}), 409
-                    current = datetime.strptime(
-                        existing["expires_at"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
-                    expires_at = temporary_keep_expiry(max(now, current), days=keep_days)
-                    extension_available_at = db_timestamp(current)
-                else:
-                    expires_at = temporary_keep_expiry(now, days=keep_days)
-                db.execute("""INSERT INTO keep_schedules
-                    (collection_id, media_id, expires_at, extension_available_at)
-                    VALUES (?, ?, ?, ?)
-                    ON CONFLICT(collection_id, media_id) DO UPDATE SET
-                        created_at=CASE WHEN keep_schedules.expires_at IS NULL
-                            THEN CURRENT_TIMESTAMP ELSE keep_schedules.created_at END,
-                        expires_at=excluded.expires_at,
-                        extension_available_at=excluded.extension_available_at""",
-                    (str(collection_id), media_id, expires_at, extension_available_at))
-        else:
-            with closing(attribution_db()) as db, db:
-                changed = db.execute("""INSERT INTO keep_schedules
-                    (collection_id, media_id, expires_at, extension_available_at)
-                    VALUES (?, ?, NULL, NULL)
-                    ON CONFLICT(collection_id, media_id) DO UPDATE SET
-                        expires_at=NULL, extension_available_at=NULL
-                    WHERE keep_schedules.expires_at IS NOT NULL""",
-                    (str(collection_id), media_id)).rowcount
-
-        title = (exclusion.get("mediaData") or {}).get("title") or f"Plex item {media_id}"
-        action = "Extended" if duration == "temporary" else "Made indefinite"
-        activity_id = log_activity("keep-updated", f"{action} keep for {title} in {get_collections()[collection_id]}")
-        if duration == 'temporary':
-            kind = 'KEEP_EXTENDED' if existing and existing['expires_at'] else 'KEEP_ADDED'
-            queue_keep_action(activity_id, kind, collection_id, exclusion, title, keep_days)
-        elif changed:
-            queue_keep_action(activity_id, 'KEEP_INDEFINITE', collection_id, exclusion, title)
-        return jsonify({"status": "updated", "duration": duration, "expiresAt": expires_at,
-                        "extensionAvailableAt": extension_available_at, "durationDays": keep_days})
+        return set_keep_duration(collection_id, media_id, duration, exclusion)
     except requests.RequestException:
         return jsonify({"error": "Keep could not update this title. Please try again."}), 502
+
+
+def set_keep_duration(collection_id, media_id, duration, exclusion, *, binding=None):
+    keep_days = temporary_keep_days() if duration == 'temporary' else None
+    expires_at = None
+    extension_available_at = None
+    if duration == "temporary":
+        now = datetime.now(timezone.utc)
+        with closing(attribution_db()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            existing = db.execute("""SELECT expires_at, extension_available_at
+                FROM keep_schedules WHERE collection_id = ? AND media_id = ?""",
+                (str(collection_id), media_id)).fetchone()
+            if existing and existing["expires_at"]:
+                available_text = existing["extension_available_at"]
+                if available_text:
+                    available = datetime.strptime(
+                        available_text, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+                    if now < available:
+                        return jsonify({"error": "Extension is not available yet",
+                                        "availableAt": available_text}), 409
+                current = datetime.strptime(
+                    existing["expires_at"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+                expires_at = temporary_keep_expiry(max(now, current), days=keep_days)
+                extension_available_at = db_timestamp(current)
+            else:
+                expires_at = temporary_keep_expiry(now, days=keep_days)
+            jellyfin_titles.bind(db, binding)
+            db.execute("""INSERT INTO keep_schedules
+                (collection_id, media_id, expires_at, extension_available_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(collection_id, media_id) DO UPDATE SET
+                    created_at=CASE WHEN keep_schedules.expires_at IS NULL
+                        THEN CURRENT_TIMESTAMP ELSE keep_schedules.created_at END,
+                    expires_at=excluded.expires_at,
+                    extension_available_at=excluded.extension_available_at""",
+                (str(collection_id), media_id, expires_at, extension_available_at))
+    else:
+        with closing(attribution_db()) as db, db:
+            jellyfin_titles.bind(db, binding)
+            changed = db.execute("""INSERT INTO keep_schedules
+                (collection_id, media_id, expires_at, extension_available_at)
+                VALUES (?, ?, NULL, NULL)
+                ON CONFLICT(collection_id, media_id) DO UPDATE SET
+                    expires_at=NULL, extension_available_at=NULL
+                WHERE keep_schedules.expires_at IS NOT NULL""",
+                (str(collection_id), media_id)).rowcount
+
+    title = (exclusion.get("mediaData") or {}).get("title") or f"Plex item {media_id}"
+    action = "Extended" if duration == "temporary" else "Made indefinite"
+    activity_id = log_activity("keep-updated", f"{action} keep for {title} in {get_collections()[collection_id]}")
+    if duration == 'temporary':
+        kind = 'KEEP_EXTENDED' if existing and existing['expires_at'] else 'KEEP_ADDED'
+        queue_keep_action(activity_id, kind, collection_id, exclusion, title, keep_days)
+    elif changed:
+        queue_keep_action(activity_id, 'KEEP_INDEFINITE', collection_id, exclusion, title)
+    return jsonify({"status": "updated", "duration": duration, "expiresAt": expires_at,
+                    "extensionAvailableAt": extension_available_at, "durationDays": keep_days})
 
 
 @app.get("/health")
@@ -8583,6 +8711,85 @@ def _background_maintenance_once(state):
         app.logger.warning('Some notification deliveries need review')
 
 
+_jellyfin_expiry_cursor = ('', '')
+
+
+def expire_jellyfin_keeps(now):
+    """Re-check the exact exclusion and current schedule before each expiration."""
+    global _jellyfin_expiry_cursor
+    with closing(attribution_db()) as db:
+        due = db.execute("""SELECT collection_id, media_id, expires_at FROM keep_schedules
+                            WHERE expires_at<=? ORDER BY collection_id, media_id""", (db_timestamp(now),)).fetchall()
+    released = failed = 0
+    if not due:
+        return released, failed
+    targets = expiration_alert_targets()
+    connection = onboarding.jellyfin_connection()
+    # An unavailable title must not starve the remaining schedules on every pass.
+    due.sort(key=lambda row: (row[0], row[1]) <= _jellyfin_expiry_cursor)
+    deadline = time.monotonic() + 20
+    for cid_text, key, expiry in due:
+        if time.monotonic() >= deadline:
+            failed += 1
+            break
+        _jellyfin_expiry_cursor = (cid_text, key)
+        try:
+            cid = int(cid_text)
+            if (not re.fullmatch('[a-f0-9]{32}', key) or not leaving_forecast.parse_date(expiry)
+                    or leaving_forecast.parse_date(expiry) > now):
+                raise ValueError('Invalid schedule')
+            with keep_mutation_lock(), closing(attribution_db()) as db:
+                verified = dict(connection)
+                refresh_jellyfin(verified)
+                viewer = dict(local=False, uid='jellyfin:' + verified['admin']['id'],
+                              effective=list(verified['admin']['libraries']))
+                catalog = jellyfin_titles.Catalog(verified, APP_VERSION, connection_value('MAINTAINERR_URL'),
+                                                  get_collections(), viewer)
+                item = catalog.item(cid, 'kept', key)
+                if not item:
+                    raise ValueError('Unverified Keep')
+                group = catalog.group(cid)
+                binding = catalog.confirm_scope(group, item)
+                if (jellyfin_titles.saved_binding(db, cid, key) != binding
+                        or not jellyfin_users.connection_current(db, connection)
+                        or catalog.base != connection_value('MAINTAINERR_URL').rstrip('/')
+                        or get_collections().get(cid) != catalog.collections[cid]['title']
+                        or time.monotonic() >= deadline):
+                    raise ValueError('Keep scope changed')
+                args = (cid_text, key, expiry)
+                query = """SELECT s.media_id, s.expires_at, a.user_id, u.email FROM keep_schedules s
+                           LEFT JOIN keep_attribution a USING(collection_id, media_id)
+                           LEFT JOIN user_profiles u ON u.plex_id=a.user_id
+                           WHERE s.collection_id=? AND s.media_id=? AND s.expires_at=?"""
+                if not db.execute(query, args).fetchone():
+                    continue
+                catalog.release(group, key, item['id'])
+                with db:
+                    db.execute('BEGIN IMMEDIATE')
+                    still_due = db.execute(query, args).fetchone()
+                    if not still_due or jellyfin_titles.saved_binding(db, cid, key) != binding:
+                        raise ValueError('Keep changed during expiry')
+                    if targets:
+                        queue_expired_keep(db, targets, cid, catalog.collections[cid]['title'], still_due, item, now)
+                    jellyfin_titles.forget(db, cid, key)
+                log_activity('keep-expired', f"Temporary keep expired for {item['mediaData']['title']} in "
+                             f"{catalog.collections[cid]['title']}", actor={'username': 'Keep maintenance worker'})
+                released += 1
+        except (ValueError, JellyfinVerificationError, requests.RequestException, KeepMutationBusy, OSError):
+            failed += 1
+    return released, failed
+
+
+def jellyfin_expiration_pass(watch_enabled):
+    now = datetime.now(timezone.utc)
+    released, failed = expire_jellyfin_keeps(now)
+    if watch_enabled:
+        early, errors = release_watched_keeps(now)
+        released += early
+        failed += errors
+    return released, failed
+
+
 def background_maintenance_once(state):
     expired = onboarding.expired_jellyfin_pairing()
     if expired:
@@ -8593,9 +8800,9 @@ def background_maintenance_once(state):
             with closing(attribution_db()) as db:
                 directory = jellyfin_users.sync(db, onboarding.jellyfin_connection(), APP_VERSION, scheduled=True)
                 enabled = db.execute('SELECT watch_release_since FROM general_settings WHERE id=1').fetchone()[0]
-            if directory['fresh'] and enabled:
+            if directory['fresh']:
                 run_maintenance_job(job_store(), 'keep-expiry',
-                    lambda: release_watched_keeps(datetime.now(timezone.utc)),
+                    lambda: jellyfin_expiration_pass(enabled),
                     result_fn=lambda result: ('failed', 'Some Keeps will be retried') if result[1]
                         else ('success', f"Released {result[0]} Keeps"))
         except JellyfinVerificationError:
@@ -9040,6 +9247,16 @@ def update_digest_worker_heartbeat(now=None):
     os.utime(DIGEST_WORKER_HEARTBEAT_PATH, (timestamp, timestamp))
 
 
+def expiration_alert_targets():
+    try:
+        enabled = notification_enabled_providers()
+        if enabled:
+            return keep_alert_targets(notifications.KEEP_EXPIRED, enabled)
+    except Exception:
+        app.logger.error('Could not load Keep expiration preferences')
+    return {}
+
+
 def queue_expired_keep(db, targets, cid, label, row, exclusion, now):
     try:
         item = keep_notification_item(cid, label, row, exclusion)
@@ -9119,13 +9336,7 @@ def _release_after_watch(row, now, config, admin_id, groups, label, deadline, *,
         return False
     if not leaving_forecast.confirm_release(config.get, raw, group, key, plays, now):
         return False
-    targets = {}
-    try:
-        enabled = notification_enabled_providers()
-        if enabled:
-            targets = keep_alert_targets(notifications.KEEP_EXPIRED, enabled)
-    except Exception:
-        app.logger.error('Could not load Keep expiration preferences')
+    targets = expiration_alert_targets()
 
     # No lock during history lookups or rule evaluation. Recheck both the
     # remote decision inputs and the local holder, deadline and opt-in.
@@ -9146,6 +9357,11 @@ def _release_after_watch(row, now, config, admin_id, groups, label, deadline, *,
         # Only reserve the SQLite writer for local work, never for the HTTP call.
         with db:
             db.execute('BEGIN IMMEDIATE')
+            if connection:
+                saved = jellyfin_titles.saved_binding(db, cid, key)
+                if saved and saved != (str(cid), key, connection['server']['id'],
+                                       config['MAINTAINERR_URL'].rstrip('/'), library, raw['id'], exclusion_id):
+                    return False
             if (_watch_candidates(db, now, target=target, jellyfin=bool(connection)) != [row] or
                     (connection and not jellyfin_users.holder_access(db, connection, uid, library)) or
                     _watch_configuration(jellyfin=bool(connection)) != config or get_collections().get(cid) != label or
@@ -9171,8 +9387,11 @@ def _release_after_watch(row, now, config, admin_id, groups, label, deadline, *,
             if targets:
                 queue_expired_keep(db, targets, cid, label, dict(row, expires_at=db_timestamp(now)),
                                    {'mediaServerId': key, 'mediaData': media}, now)
-            db.execute('DELETE FROM keep_schedules WHERE collection_id=? AND media_id=?', target)
-            db.execute('DELETE FROM keep_attribution WHERE collection_id=? AND media_id=?', target)
+            if connection:
+                jellyfin_titles.forget(db, cid, key)
+            else:
+                db.execute('DELETE FROM keep_schedules WHERE collection_id=? AND media_id=?', target)
+                db.execute('DELETE FROM keep_attribution WHERE collection_id=? AND media_id=?', target)
     log_activity('keep-expired', f"Temporary keep ended early for {media.get('title') or key} in {label}",
                  actor={"username": "Keep maintenance worker"})
     return True
@@ -9250,14 +9469,7 @@ def expire_due_keeps(now=None):
     missing = 0
     failed = 0
     configured = get_collections()
-    targets = {}
-    if due:
-        try:
-            enabled = notification_enabled_providers()
-            if enabled:
-                targets = keep_alert_targets(notifications.KEEP_EXPIRED, enabled)
-        except Exception:
-            app.logger.error('Could not load Keep expiration preferences')
+    targets = expiration_alert_targets() if due else {}
     for collection_id in sorted({row["collection_id"] for row in due}):
         try:
             numeric_collection_id = int(collection_id)
@@ -9335,8 +9547,12 @@ def queue_seerr_availability():
 
 
 def seerr_worker_once():
-    if owner_id().startswith('jellyfin:'):
-        return
+    if not owner_id().startswith('jellyfin:'):
+        process_seerr_availability()
+    refresh_seerr_history()
+
+
+def process_seerr_availability():
     try:
         settings = connection_settings.snapshot()
         getter = lambda key: settings.get(key, '')
@@ -9357,6 +9573,9 @@ def seerr_worker_once():
             app.logger.info('Seerr availability sync requested after media deletion')
     except Exception:
         app.logger.warning('Seerr availability sync deferred; background retry pending')
+
+
+def refresh_seerr_history():
     try:
         settings = connection_settings.snapshot()
         getter = lambda key: settings.get(key, '')
@@ -9672,6 +9891,7 @@ def _initialize_application_schema():
                        WHERE {notifications.UNCONFIRMED}""")
         plex_user_defaults.init_schema(db)
         jellyfin_users.init_schema(db)
+        jellyfin_titles.init_schema(db)
         plex_defaults_email.init_schema(db)
     notification_settings_store(initialize=True)
     with closing(attribution_db()) as db, db:

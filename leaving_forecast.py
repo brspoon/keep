@@ -340,9 +340,9 @@ def estimate(group, values, now=None):
     for section in group['sections']:
         gates = []
         for field, value in section:
-            if field in PLEX_COUNTS:
+            if field in WATCH_COUNTS:
                 if values.get(field) is None:
-                    raise ForecastUnavailable('Plex watch status unavailable')
+                    raise ForecastUnavailable('Watch status unavailable')
                 if values[field] != value:
                     gates = None
                     break
@@ -555,7 +555,7 @@ def release_verdict(group, key, stats, plays, now):
     return watched
 
 
-def confirm_release(settings, raw, group, key, plays, now):
+def rule_test(settings, raw, key):
     # Maintainerr runs its comparator on the given title without changing
     # membership or taking the protection off, even for an excluded title.
     response = requests.post(settings('MAINTAINERR_URL').rstrip('/') + '/api/rules/test',
@@ -563,7 +563,53 @@ def confirm_release(settings, raw, group, key, plays, now):
                              timeout=(2, 6), allow_redirects=False)
     response.raise_for_status()
     data = response.json()
-    if (response.status_code not in (200, 201) or type(data.get('code')) is not int or
-            data['code'] != 1):
+    if (response.status_code not in (200, 201) or not isinstance(data, dict)
+            or type(data.get('code')) is not int or data['code'] != 1):
         raise ForecastUnavailable('Rule test unavailable')
-    return release_verdict(group, key, data.get('result'), plays, now)
+    return data.get('result')
+
+
+def confirm_release(settings, raw, group, key, plays, now):
+    return release_verdict(group, key, rule_test(settings, raw, key), plays, now)
+
+
+def jellyfin_values(group, key, stats, now):
+    """Read a complete rule test for display. Short-circuited sections cannot establish a forecast."""
+    if (not isinstance(stats, list) or len(stats) != 1 or not isinstance(stats[0], dict)
+            or stats[0].get('mediaServerId') != key):
+        raise ForecastUnavailable('Wrong title')
+    sections = stats[0].get('sectionResults')
+    values = {}
+    if not isinstance(sections, list) or len(sections) != len(group['sections']):
+        raise ForecastUnavailable('Incomplete sections')
+    for index, (section, rules) in enumerate(zip(sections, group['sections'])):
+        if not isinstance(section, dict) or type(section.get('id')) is not int:
+            raise ForecastUnavailable('Invalid section')
+        checks = section.get('ruleResults')
+        if (section.get('id') != index or (index and section.get('operator') != 'OR')
+                or not isinstance(checks, list) or len(checks) != len(rules)):
+            raise ForecastUnavailable('Incomplete rule results')
+        for i, (check, (field, value)) in enumerate(zip(checks, rules)):
+            if not isinstance(check, dict):
+                raise ForecastUnavailable('Invalid rule result')
+            actual, target = check.get('firstValue'), check.get('secondValue')
+            if (check.get('firstValueReason') or check.get('secondValueReason')
+                    or (i and check.get('operator') != 'AND')):
+                raise ForecastUnavailable('Missing rule input')
+            if field in JELLYFIN_COUNTS:
+                valid = type(actual) is bool if field in WATCH_FLAGS else type(actual) is int and actual >= 0
+                if (not valid or check.get('action') != 'equals'
+                        or type(target) is not type(actual) or target != value):
+                    raise ForecastUnavailable('Unverified watch count')
+                passed = actual == value
+            else:
+                if isinstance(actual, bool) or isinstance(target, bool):
+                    raise ForecastUnavailable('Invalid date')
+                actual, target = parse_date(actual), parse_date(target)
+                if (check.get('action') != 'before' or not actual or actual > now or not target
+                        or abs((now - target).total_seconds() - value) > 60):
+                    raise ForecastUnavailable('Unverified comparison date')
+                passed = actual < target
+            if check.get('result') is not passed or values.setdefault(field, actual) != actual:
+                raise ForecastUnavailable('Inconsistent comparison')
+    return values
