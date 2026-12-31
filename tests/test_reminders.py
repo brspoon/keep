@@ -68,6 +68,9 @@ class ReminderTests(unittest.TestCase):
         self.current.side_effect = RuntimeError('upstream offline')
         with self.assertRaises(RuntimeError):
             keep.reconcile_reminder_queue()
+        self.current.reset_mock()
+        self.assertEqual(keep.prune_notification_queue(), 0)
+        self.current.assert_not_called()
         self.assertEqual(self.rows()[0]['collection_id'], 0)
         self.assertEqual(self.rows('notification_reminders'), [])
 

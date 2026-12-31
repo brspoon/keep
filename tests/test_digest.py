@@ -59,6 +59,21 @@ class DigestTests(unittest.TestCase):
             self.assertEqual(self.count('notification_queue'), 3)
             mail.assert_not_called()
 
+    @patch.object(keep, 'KEEP_WEBHOOK_SECRET', 'test')
+    def test_invalid_webhooks_do_not_enter_the_queue(self):
+        event = dict(notificationType='MEDIA_ADDED_TO_COLLECTION', collectionName=self.name,
+                     mediaServerId=42)
+        unauthorized = self.client.post('/api/webhooks/maintainerr', json=event,
+                                        headers={'Authorization': 'Bearer tést'})
+        self.assertEqual(unauthorized.status_code, 401)
+        for changes in (dict(notificationType=[]), dict(notificationType={}),
+                        dict(mediaServerId=False), dict(mediaItems='not json')):
+            with self.subTest(changes=changes):
+                result = self.client.post('/api/webhooks/maintainerr', json={**event, **changes},
+                                          headers={'Authorization': 'Bearer test'})
+                self.assertEqual(result.status_code, 400)
+        self.assertEqual(self.count('notification_queue'), 0)
+
     def test_all_collections_share_quiet_window(self):
         self.enqueue(['1', '2'])
         self.enqueue(['3'], cid=3, now=1500)

@@ -67,6 +67,13 @@ class Message:
     filtered_items: tuple = field(default=(), repr=False)
 
 
+def collection_label(name):
+    for suffix in (' Leaving Plex Soon', ' Leaving Jellyfin Soon'):
+        if name.endswith(suffix):
+            return name.removesuffix(suffix)
+    return name
+
+
 def _email_id(address):
     if (not isinstance(address, str) or not 1 <= len(address) <= 256
             or any(ord(char) < 32 or ord(char) == 127 for char in address)):
@@ -231,7 +238,7 @@ class Runtime:
             elif target.provider not in ('pushover', *CHANNELS) or not target.owner_verified:
                 return None
             title = event['title'] + (f" ({event['year']})" if event['year'] else '')
-            collection = event['collection'].removesuffix(' Leaving Plex Soon')
+            collection = collection_label(event['collection'])
             if kind == notifications.KEEP_EXPIRING:
                 subject = 'Protection expiring soon'
                 deadline = datetime.fromisoformat(event['expires_at']).strftime('%b %d, %Y at %H:%M UTC')
@@ -245,10 +252,11 @@ class Runtime:
             if not notifications.Store.allows_keep(target, kind, event):
                 raise ValueError('Keep notification preferences changed')
             actor, title, days = event['actor'], event['title'], event['days']
+            collection = event['collection']
             if target.provider in CHANNELS:
                 if not target.include_names:
                     actor = 'Someone'
-                event = dict(event, collection=event['collection'].removesuffix(' Leaving Plex Soon'))
+                collection = collection_label(collection)
             duration = f"{days} {'day' if days == 1 else 'days'}"
             subject = 'Keep: ' + notifications.KEEP_LABELS[kind]
             text = {
@@ -256,7 +264,7 @@ class Runtime:
                 'KEEP_EXTENDED': f'{actor} extended the Keep for {title} by {duration}.',
                 'KEEP_REMOVED': f'{actor} removed {title} from Kept.',
                 'KEEP_INDEFINITE': f'{actor} kept {title} indefinitely.',
-            }[kind] + '\n' + event['collection']
+            }[kind] + '\n' + collection
         elif kind == 'UPDATE_AVAILABLE':
             version = event.get('version')
             if not isinstance(version, str) or not notifications.STABLE_VERSION.fullmatch(version):

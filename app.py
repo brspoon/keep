@@ -39,7 +39,7 @@ import plex_defaults_email
 MASKED_CONNECTION_FIELDS = tuple(name for name in SECRETS if name != 'PUSHOVER_APP_TOKEN') + ("PLEX_MACHINE_IDENTIFIER",)
 from contextvars import ContextVar
 from service_discovery import (JellyfinClient, JellyfinVerificationError, JellyfinUnreachable, QuickConnectUnavailable,
-                               discover_collections, paired_collections, PairingError, test_plex,
+                               _jellyfin_id, discover_collections, paired_collections, PairingError, test_plex,
                                plex_lan_url, verify_local_plex)
 import smtplib
 import os
@@ -2331,6 +2331,9 @@ def filter_jellyfin_email_items(profile, items):
         visible = catalog.visible_email_items(items)
         if viewer['version'] == profile['session_version'] and jellyfin_viewer_current(connection, viewer):
             return visible
+    except (JellyfinUnreachable, requests.ConnectionError, requests.Timeout):
+        # Nothing reached SMTP. Let the worker retry with fresh access checks.
+        raise
     except (JellyfinVerificationError, ValueError, requests.RequestException, OSError):
         pass
     return []
@@ -9602,9 +9605,10 @@ def queue_notifications(collection_id, media_ids, kind, now=None):
 
 def prune_notification_queue():
     """Drop pending titles that are no longer active in their collection."""
+    # Aggregate reminders have no collection until reconciliation succeeds.
     with closing(attribution_db()) as db:
         pending = [dict(row) for row in db.execute("""SELECT id, collection_id, media_id
-            FROM notification_queue WHERE batch_id IS NULL""")]
+            FROM notification_queue WHERE batch_id IS NULL AND collection_id != 0""")]
     if not pending:
         return 0
 
@@ -9628,13 +9632,15 @@ def prune_notification_queue():
 
 @app.post("/api/webhooks/maintainerr")
 def maintainerr_webhook():
-    supplied = request.headers.get("Authorization", "")
-    if not KEEP_WEBHOOK_SECRET or not secrets.compare_digest(supplied, f"Bearer {KEEP_WEBHOOK_SECRET}"):
+    supplied = request.headers.get("Authorization", "").encode()
+    if not KEEP_WEBHOOK_SECRET or not secrets.compare_digest(supplied, f"Bearer {KEEP_WEBHOOK_SECRET}".encode()):
         return {"error": "Unauthorized"}, 401
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return {"error": "Invalid webhook payload"}, 400
     kind = data.get("notificationType")
+    if not isinstance(kind, str):
+        return {"error": "Invalid notification type"}, 400
     if kind not in DIGEST_TYPES:
         return {"status": "ignored"}, 200
     collection_id = next((cid for cid, name in get_collections().items()
@@ -9657,14 +9663,27 @@ def maintainerr_webhook():
     ids = [data.get("mediaServerId")]
     if isinstance(media_items, list):
         ids.extend(item.get("mediaServerId") for item in media_items if isinstance(item, dict))
-    ids = {str(value) for value in ids if isinstance(value, (str, int)) and str(value).strip()}
+    ids = {str(value) for value in ids if type(value) in (str, int) and str(value).strip()}
     if not ids:
         return {"error": "Missing media IDs"}, 400
+    if g.jellyfin_setup:
+        # Use the same canonical IDs as the catalog, exclusions and reminder claims.
+        try:
+            ids = {_jellyfin_id(value) for value in ids}
+        except JellyfinVerificationError:
+            return {"error": "Invalid Jellyfin media ID"}, 400
     queue_notifications(collection_id, ids, kind)
     return {"status": "queued", "items": len(ids)}, 200
 
 
 def digest_collection_items(collection_id, *, kept=None):
+    if owner_id().startswith('jellyfin:'):
+        active, excluded = jellyfin_titles.memberships(
+            connection_value('MAINTAINERR_URL').rstrip('/'), collection_id, time.monotonic() + 20)
+        if kept is not None:
+            kept.update(excluded)
+        return active
+
     # Rule runs can add more than the first 100 titles returned by Maintainerr.
     def pages(category):
         result = []
@@ -9922,8 +9941,8 @@ def resolve_digest(events):
             resolved[key] = {
                 "collection_id": cid,
                 "media_id": str(event['media_id']),
-                "collection": get_collections()[cid].replace(" Leaving Jellyfin Soon" if catalog else " Leaving Plex Soon", ""),
-                "title": media.get("title") or f"Plex item {event['media_id']}",
+                "collection": notifications_app.collection_label(get_collections()[cid]),
+                "title": media.get("title") or f"{'Jellyfin' if catalog else 'Plex'} item {event['media_id']}",
                 "year": media.get("year"),
                 "poster_url": item.get("image_path") or "",
                 "poster_id": item.get("mediaServerId"),
