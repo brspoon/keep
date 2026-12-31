@@ -58,6 +58,7 @@ class SharedPagesTests(unittest.TestCase):
                 self.assertEqual(page.status_code, 200)
                 self.assertIn('Jellyfin Quick Connect', page.text)
                 self.assertIn('Check approval', page.text)
+                self.assertEqual('Jellyfin can mark a short video' in page.text, client is self.owner)
                 for text in ('Plex', 'Tautulli', 'watched percentage', 'faq-plex-reconnect',
                              'faq-recovery-unavailable', 'faq-recovery-docker', 'recover?method=docker',
                              'What if I remove my Pushover key', 'What if I can’t get a recovery code?',

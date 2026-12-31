@@ -44,7 +44,9 @@ class JellyfinReleaseTests(unittest.TestCase):
         self.stat = dict(mediaServerId=KEY, result=False,
                          sectionResults=[dict(id=0, ruleResults=[self.check], result=False)])
         self.data = dict(Played=True, PlayCount=1, PlaybackPositionTicks=0, LastPlayedDate=self.play.isoformat())
-        self.item = dict(Id=KEY, Type='Movie', Name='Sample', UserData=self.data, ServerId=setup.SERVER)
+        self.item = dict(Id=KEY, Type='Movie', Name='Sample', UserData=self.data, ServerId=setup.SERVER,
+                         RunTimeTicks=1800 * 10_000_000)
+        self.config = dict(MinResumeDurationSeconds=300)
         self.folder = dict(Id=MOVIES, Type='CollectionFolder', ServerId=setup.SERVER)
         self.events = [dict(Type='VideoPlayback', Date=self.play.isoformat(), ItemId=KEY, UserId=MEMBER),
                        dict(Type='VideoPlaybackStopped', Date=(self.play+timedelta(minutes=35)).isoformat(),
@@ -59,12 +61,14 @@ class JellyfinReleaseTests(unittest.TestCase):
 
     def request(self, method, url, **kwargs):
         path = url[len(setup.BASE):]
-        if path not in ('/Items', f'/Items/{KEY}/Ancestors', '/System/ActivityLog/Entries'):
+        if path not in ('/Items', f'/Items/{KEY}/Ancestors', '/System/ActivityLog/Entries', '/System/Configuration'):
             return self.t.respond(method, url, **kwargs)
         self.assertEqual(method, 'GET')
         self.assertEqual(url, setup.BASE + path)
         self.assertFalse(kwargs['allow_redirects'])
         self.assertIn(setup.TOKEN, kwargs['headers']['Authorization'])
+        if path == '/System/Configuration':
+            return setup.reply(self.config, 403 if self.config is None else 200)
         query = kwargs['params']
         if path.endswith('/Entries'):
             self.assertEqual(query['itemId'], EPISODE if self.item['Type'] == 'Series' else KEY)
@@ -112,6 +116,22 @@ class JellyfinReleaseTests(unittest.TestCase):
         self.data['LastPlayedDate'] = self.events[-1]['Date']
         self.assertEqual(keep.release_watched_keeps(self.now), (1, 0))
 
+    def test_short_movie_can_look_complete_after_a_partial_play(self):
+        for ticks in (None, True, '650000000', 0, 65 * 10_000_000):
+            with self.subTest(ticks=ticks), patch.dict(self.item, RunTimeTicks=ticks):
+                self.hold()
+        for minimum in (None, False, -1, '300', 1800, 2400):
+            with self.subTest(minimum=minimum), patch.dict(self.config, MinResumeDurationSeconds=minimum):
+                self.hold()
+        self.config.clear()
+        self.hold()
+        self.config = None
+        self.hold()
+        self.test_rule.assert_not_called()
+        self.config = dict(MinResumeDurationSeconds=60)
+        self.item['RunTimeTicks'] = 65 * 10_000_000
+        self.assertEqual(keep.release_watched_keeps(self.now), (1, 0))
+
     def test_verified_episode_and_show_inactivity(self):
         self.t.rows[0].update(libraryId=SHOWS, type='show')
         self.group.update(dataType='show', libraryId=SHOWS, rules=[rule([6, 7], 5, 86400, 0, None, 1)])
@@ -121,11 +141,13 @@ class JellyfinReleaseTests(unittest.TestCase):
         self.item.update(Type='Series')
         self.folder.update(Id=SHOWS)
         self.episode = dict(Type='Episode', ServerId=setup.SERVER, Id=EPISODE, SeriesId='c'*32,
-                            UserData=self.data)
+                            RunTimeTicks=65 * 10_000_000, UserData=self.data)
         for event in self.events:
             event.update(ItemId=EPISODE)
         self.hold()
         self.episode['SeriesId'] = KEY
+        self.hold()
+        self.episode['RunTimeTicks'] = 1500 * 10_000_000
         self.assertEqual(keep.release_watched_keeps(self.now), (1, 0))
 
     def test_incomplete_play_wrong_identity_manual_mark_or_stale_event(self):

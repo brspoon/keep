@@ -246,6 +246,10 @@ class ManagerAccess:
         return None
 
 
+class LibraryAccessChanged(JellyfinUnavailable):
+    """The current Jellyfin policy no longer grants a previously visible library."""
+
+
 class Catalog:
     """Request-local inventory. Never share viewer permissions or metadata across requests."""
 
@@ -269,7 +273,7 @@ class Catalog:
         expected = 'Series' if collection['type'] == 'show' else 'Movie'
         token = self.admin['token']
         if self.user != self.admin['id'] and library not in self.client.user_folders(self.server, self.admin, self.user):
-            raise JellyfinUnavailable()
+            raise LibraryAccessChanged()
         result = {}
         for offset in range(0, len(keys), 50):
             if time.monotonic() >= self.deadline:

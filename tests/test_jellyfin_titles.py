@@ -376,6 +376,15 @@ class TitleTests(unittest.TestCase):
         self.assertEqual(self.action(self.member).status_code, 404)
         self.assertIsNone(self.schedule())
 
+    def test_revoked_share_is_not_a_failed_write(self):
+        self.enable_changes()
+        self.directory.member.update(accounts.person(EnabledFolders=[]))
+        response = self.action(self.member)
+        self.assertEqual(response.status_code, 403)
+        self.assertIn('library access changed', response.json['error'])
+        self.assertEqual(self.writes, [])
+        self.assertIsNone(self.schedule())
+
     def test_unconfirmed_creation_preserves_membership(self):
         for response in (setup.reply(dict(code=1), 302), setup.reply(dict(code=0)), setup.reply(dict(code=1))):
             with patch('requests.post', return_value=response):

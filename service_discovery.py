@@ -456,7 +456,16 @@ class JellyfinClient:
                     or _jellyfin_id(item.get('ServerId')) != server
                     or _jellyfin_id(item.get('SeriesId')) != key):
                 return None
-        return _jellyfin_text(title.get('Name')), _jellyfin_id(item.get('Id')), item.get('UserData')
+        return (_jellyfin_text(title.get('Name')), _jellyfin_id(item.get('Id')),
+                item.get('UserData'), item.get('RunTimeTicks'))
+
+    def supports_resume(self, token, ticks):
+        """Jellyfin can mark short videos played even when stopped partway through."""
+        if type(ticks) is not int or ticks <= 0:
+            return False
+        config = self._request('GET', '/System/Configuration', token=token)
+        minimum = config.get('MinResumeDurationSeconds')
+        return type(minimum) is int and minimum >= 0 and ticks > minimum * 10_000_000
 
     def playback_events(self, token, user, item, since, now):
         """Read a bounded window. Only exact user and item IDs can establish a play."""

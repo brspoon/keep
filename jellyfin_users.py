@@ -294,7 +294,7 @@ def holder_playback(connection, version, uid, library, key, show, cutoff, now, d
     result = client.watched_item(server, admin['token'], user, key, library, show)
     if not result or time.monotonic() >= deadline:
         return None, {}
-    title, item, data = result
+    title, item, data, ticks = result
     if (not isinstance(data, dict) or data.get('Played') is not True
             or type(data.get('PlayCount')) is not int or data['PlayCount'] < 1
             or type(data.get('PlaybackPositionTicks')) is not int or data['PlaybackPositionTicks'] != 0):
@@ -312,5 +312,7 @@ def holder_playback(connection, version, uid, library, key, show, cutoff, now, d
     if not starts or not stops or max(stops) <= max(starts):
         return None, {}
     if min(abs(max(starts) - watched), abs(max(stops) - watched)) > timedelta(seconds=5):
+        return None, {}
+    if time.monotonic() >= deadline or not client.supports_resume(admin['token'], ticks):
         return None, {}
     return {'title': title}, {'jellyfin': watched}

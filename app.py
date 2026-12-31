@@ -6750,6 +6750,8 @@ def jellyfin_keep_change():
             queue_keep_action(activity, 'KEEP_REMOVED', cid, item, title)
             return jsonify(status='removed')
         return set_keep_duration(cid, key, duration, item, binding=binding)
+    except jellyfin_titles.LibraryAccessChanged:
+        return jsonify(error='Your Jellyfin library access changed. Refresh to see available titles.'), 403
     except (ValueError, JellyfinVerificationError, requests.RequestException, RecursionError, OSError):
         return jsonify(error='Keep could not confirm the change. Refresh and try again.'), 502
 
