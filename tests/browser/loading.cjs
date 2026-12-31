@@ -121,6 +121,15 @@ async function check(browser, width, height, theme, motion) {
       assert.equal(await page.locator('.details-poster').count(),0);
       assert.deepEqual(await frame(page),long);
       await close(long);
+      if (path === '/') {
+        await page.evaluate(() => window.scrollTo({top: 0, behavior: 'instant'}));
+        const firstLink = await rect(page, '.section-nav a:first-child');
+        await page.locator('#media-search').fill('Movies');
+        assert.ok(await page.locator('.section-nav').isHidden());
+        assert.equal((await rect(page, '#media-search')).x, firstLink.x);
+        await page.locator('#search-clear').click();
+        assert.deepEqual(await rect(page, '.section-nav a:first-child'), firstLink);
+      }
     }
     await page.locator('.account-toggle').click();
     await page.locator('#preferences-open').click();
@@ -163,21 +172,35 @@ async function check(browser, width, height, theme, motion) {
     await page.waitForSelector('#faq-criteria details');
     assert.equal(await page.locator('.loading-criteria').count(),0);
 
-    // The Kept controls stay in place when filters hide or restore collection shortcuts.
+    // Only the scope switch stays pinned as search reclaims the shortcut space.
     await page.goto(origin + '/kept');
     const filters = async () => Promise.all(['[data-keep-scope="all"]', '[data-keep-scope="mine"]',
       '#media-search'].map(selector => rect(page, selector)));
     const initial = await filters();
+    const shortcuts = await rect(page, '.section-nav');
+    const [all, mine, search] = initial;
+    const checkHidden = async () => {
+      assert.ok(await page.locator('.section-nav').isHidden());
+      const [left, right, expanded] = await filters();
+      assert.deepEqual([left, right], [all, mine]);
+      assert.equal(expanded.x, shortcuts.x);
+      assert.equal(expanded.x + expanded.width, search.x + search.width);
+    };
+    assert.ok(shortcuts.x + shortcuts.width <= search.x || shortcuts.y + shortcuts.height <= search.y);
+    if (width > 760) {
+      assert.equal(search.y + search.height / 2, all.y + all.height / 2);
+      assert.ok(search.x + search.width <= all.x && all.x + all.width <= mine.x);
+    } else {
+      assert.ok(search.y + search.height <= all.y);
+    }
     assert.ok(await page.locator('.section-nav').isVisible());
     await page.locator('[data-keep-scope="mine"]').click();
     assert.ok(await page.locator('#browse-empty').isVisible());
-    assert.ok(await page.locator('.section-nav').isHidden());
-    assert.deepEqual(await filters(), initial);
+    await checkHidden();
     await page.locator('[data-keep-scope="all"]').click();
     assert.deepEqual(await filters(), initial);
     await page.locator('#media-search').fill('Movies');
-    assert.ok(await page.locator('.section-nav').isHidden());
-    assert.deepEqual(await filters(), initial);
+    await checkHidden();
     await page.locator('#media-search').fill('2026');
     assert.ok(await page.locator('.section-nav').isVisible());
     assert.deepEqual(await filters(), initial);

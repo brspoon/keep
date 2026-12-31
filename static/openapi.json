@@ -188,10 +188,10 @@
             "required": false,
             "schema": {
               "type": "string",
-              "pattern": "^[1-9][0-9]{0,19}(?![\\s\\S])",
-              "maxLength": 20
+              "pattern": "^(?:[1-9][0-9]{0,19}|[0-9a-f]{32})(?![\\s\\S])",
+              "maxLength": 32
             },
-            "description": "Match an exact positive Plex media ID string. Results can include the same Plex title in multiple selected collections.",
+            "description": "Match an exact Plex or Jellyfin media ID string. Results can include the same title in multiple selected collections.",
             "example": "42"
           },
           {
@@ -942,7 +942,7 @@
           "Keeps"
         ],
         "summary": "Remove Keep protection",
-        "description": "Removes protection from a Keep you own or can manage. The media remains in Plex.",
+        "description": "Removes protection from a Keep you own or can manage. The media remains on the server.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -1116,8 +1116,8 @@
         "required": true,
         "schema": {
           "type": "string",
-          "pattern": "^[1-9][0-9]{0,8}:[1-9][0-9]{0,19}(?![\\s\\S])",
-          "maxLength": 30
+          "pattern": "^[1-9][0-9]{0,8}:(?:[1-9][0-9]{0,19}|[0-9a-f]{32})(?![\\s\\S])",
+          "maxLength": 42
         },
         "description": "Composite collection_id:media_id identifier, for example 1:42.",
         "example": "1:42"
@@ -1153,8 +1153,8 @@
         "required": true,
         "schema": {
           "type": "string",
-          "pattern": "^[1-9][0-9]{0,8}:[1-9][0-9]{0,19}(?![\\s\\S])",
-          "maxLength": 30
+          "pattern": "^[1-9][0-9]{0,8}:(?:[1-9][0-9]{0,19}|[0-9a-f]{32})(?![\\s\\S])",
+          "maxLength": 42
         },
         "description": "Composite collection_id:media_id. The collection must be selected in Keep.",
         "example": "1:42"
@@ -1238,14 +1238,14 @@
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^[1-9][0-9]{0,8}:[1-9][0-9]{0,19}(?![\\s\\S])",
-            "maxLength": 30,
+            "pattern": "^[1-9][0-9]{0,8}:(?:[1-9][0-9]{0,19}|[0-9a-f]{32})(?![\\s\\S])",
+            "maxLength": 42,
             "description": "Composite collection_id:media_id. Use this value for exact media detail."
           },
           "media_id": {
             "type": "string",
-            "pattern": "^[1-9][0-9]{0,19}(?![\\s\\S])",
-            "description": "The positive Plex media ID, represented as a decimal string."
+            "pattern": "^(?:[1-9][0-9]{0,19}|[0-9a-f]{32})(?![\\s\\S])",
+            "description": "A positive decimal Plex ID or a 32-character lowercase hexadecimal Jellyfin ID."
           },
           "collection_id": {
             "type": "integer",
@@ -1317,7 +1317,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^[1-9][0-9]{0,8}:[1-9][0-9]{0,19}(?![\\s\\S])",
+            "pattern": "^[1-9][0-9]{0,8}:(?:[1-9][0-9]{0,19}|[0-9a-f]{32})(?![\\s\\S])",
             "description": "The composite collection_id:media_id identifier."
           },
           "collection_id": {
@@ -1328,8 +1328,8 @@
           },
           "media_id": {
             "type": "string",
-            "pattern": "^[1-9][0-9]{0,19}(?![\\s\\S])",
-            "description": "The positive Plex media ID, represented as a decimal string."
+            "pattern": "^(?:[1-9][0-9]{0,19}|[0-9a-f]{32})(?![\\s\\S])",
+            "description": "A positive decimal Plex ID or a 32-character lowercase hexadecimal Jellyfin ID."
           },
           "duration": {
             "type": "string",
@@ -1434,8 +1434,8 @@
           },
           "media_id": {
             "type": "string",
-            "pattern": "^[1-9][0-9]{0,19}(?![\\s\\S])",
-            "description": "The positive Plex media ID, represented as a decimal string."
+            "pattern": "^(?:[1-9][0-9]{0,19}|[0-9a-f]{32})(?![\\s\\S])",
+            "description": "A positive decimal Plex ID or a 32-character lowercase hexadecimal Jellyfin ID."
           },
           "duration": {
             "type": "string",
@@ -1618,6 +1618,7 @@
             "enum": [
               "onboarding-cleanup",
               "plex-access-sync",
+              "jellyfin-access-sync",
               "keep-expiry",
               "reminder-scan",
               "reminder-reconcile",
@@ -1628,6 +1629,7 @@
               "connection-monitor",
               "release-check",
               "probe-plex",
+              "probe-jellyfin",
               "probe-maintainerr",
               "probe-radarr",
               "probe-sonarr",
@@ -1729,7 +1731,7 @@
           },
           "jobs": {
             "type": "array",
-            "maxItems": 17,
+            "maxItems": 19,
             "items": {
               "$ref": "#/components/schemas/JobStatus"
             },

@@ -7,7 +7,7 @@
   <ul class="whats-new-list">
     {% if owner %}
     <li>In Admin → General, you can let a temporary Keep end early when the person who kept the title watches it and it no longer qualifies for Leaving. This is off by default.</li>
-    {% elif g.keep_account_type == 'plex' %}
+    {% elif g.keep_account_type in ('plex', 'jellyfin') %}
     <li>If the owner enables early release, your temporary Keep can end after you watch the title and it no longer qualifies for Leaving. Someone else’s play won’t end your Keep.</li>
     {% else %}
     <li>Temporary Keeps on your local account still last until their scheduled expiry. Watching a title won’t end them early.</li>

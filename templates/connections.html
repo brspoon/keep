@@ -35,12 +35,13 @@
 {% from 'connection_field.html' import field with context %}
 {% from 'service_summary.html' import service_summary with context %}
 {% for key, title, description, names in [
+('jellyfin', 'Jellyfin', 'Your media server and owner account access.', []) if jellyfin else
 ('plex', 'Plex', 'Your media server and owner account access.', ['PLEX_SERVER_URL', 'PLEX_MACHINE_IDENTIFIER', 'PLEX_ADMIN_TOKEN']),
 ('maintainerr', 'Maintainerr', 'The collections of titles leaving your library.', ['MAINTAINERR_URL']),
 ('radarr', 'Radarr', 'Movies available to permission-scoped Library Management.', ['RADARR_URL', 'RADARR_API_KEY']),
 ('sonarr', 'Sonarr', 'Series available to permission-scoped Library Management.', ['SONARR_URL', 'SONARR_API_KEY']),
 ('seerr', 'Seerr', 'Read-only request history and verified requester identities.', ['SEERR_URL', 'SEERR_API_KEY']),
-('tautulli', 'Tautulli', 'Optional. Supplies playback history for Never watched and watched percentages for Maintainerr rules that use Tautulli.', ['TAUTULLI_URL', 'TAUTULLI_API_KEY'])] %}
+('tautulli', 'Tautulli', 'Optional. Supplies playback history for Never watched and watched percentages for Maintainerr rules that use Tautulli.', ['TAUTULLI_URL', 'TAUTULLI_API_KEY'])] if not jellyfin or key != 'tautulli' %}
 <details class="panel service-panel" aria-labelledby="{{ key }}-title" id="{{ key }}" {% if owner_review and key in owner_review.connections %}data-review-target {% endif %}{% if key in open_services %}open{% endif %}>
 {% set state = automatic_states[key] %}
 {% set review = (key in mapping_editors and mapping_editors[key].reviews) or (owner_review and key in owner_review.connections) %}
@@ -57,7 +58,13 @@
 <form method="post" class="service-form" data-service="{{ title }}" data-protect-unsaved data-saved-test>
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 {% if key == 'maintainerr' %}<p class="help connection-guidance">No API key required.</p>{% elif key in ('radarr', 'sonarr', 'seerr', 'tautulli') %}<p class="help connection-guidance">Find your API key in {{ title }} → Settings → General.</p>{% endif %}
-<div class="connection-fields">{% for name in names %}{{ field(name) }}{% endfor %}</div>
+<div class="connection-fields">
+{% if key == 'jellyfin' %}
+<div class="connection-field"><label class="field-heading" for="jellyfin-address">Jellyfin server URL</label>
+<input id="jellyfin-address" type="text" value="{{ server_address }}" readonly></div>
+{% endif %}
+{% for name in names %}{{ field(name) }}{% endfor %}
+</div>
 {% if key == 'email' %}<p class="help email-note">When delivery is disabled, Keep provides private invitation and reset links for you to share directly. Use encrypted SMTP when email is enabled.</p>{% endif %}
 <div class="service-actions">
 {% set state = namespace(editable=false) %}{% for name in names %}{% if not fields[name].managed %}{% set state.editable = true %}{% endif %}{% endfor %}
@@ -65,7 +72,7 @@
 <button class="secondary" name="action" value="{{ 'smtp' if key == 'email' else key }}" type="submit" formnovalidate>Test {{ 'SMTP' if key == 'email' else title }}</button>
 </div></form>
 {% if key == 'plex' %}<p class="help plex-attribution">Plex and the Plex logo are trademarks of Plex and used under a license.</p>{% endif %}
-{% if key in ('radarr','sonarr') %}{% include 'library_mapping.html' %}{% endif %}
+{% if key in mapping_editors %}{% include 'library_mapping.html' %}{% endif %}
 {% if key == 'maintainerr' %}
 <div class="collections"><div class="collection-heading"><h3>Collections in Keep</h3><span class="badge">{{ 'Environment' if collections_managed else selected | length ~ ' selected' }}</span></div>
 <p class="help">Choose which Maintainerr collections appear in Keep. Discovery uses the saved Maintainerr URL.</p>

@@ -155,7 +155,7 @@ class BackgroundJobTests(unittest.TestCase):
     def test_new_install_has_no_invented_last_run_or_seerr_schedule(self):
         self.alive()
         snapshot = self.snapshot()
-        self.assertEqual(len(snapshot['jobs']), len(background_jobs.JOB_IDS))
+        self.assertEqual(len(snapshot['jobs']), len(background_jobs.PLEX_JOB_IDS))
         self.assertTrue(snapshot['worker']['available'])
         self.assertEqual(self.row('keep-expiry')['label'], 'Not run yet')
         self.assertIsNone(self.row('keep-expiry')['last_run'])

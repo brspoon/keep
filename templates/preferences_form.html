@@ -40,7 +40,7 @@
   <fieldset class="topics" id="{{ prefix }}email-topics" data-channel-options {% if not enabled %}disabled{% endif %}>
     <legend>Collections</legend>
     {% for collection_id, collection_name in collections.items() %}
-    <label class="choice"><input type="checkbox" name="collection_id" value="{{ collection_id }}" {% if collection_id in selected %}checked{% endif %}>{{ collection_name.replace(' Leaving Plex Soon', '') }}</label>
+    <label class="choice"><input type="checkbox" name="collection_id" value="{{ collection_id }}" {% if collection_id in selected %}checked{% endif %}>{{ collection_name.replace(' Leaving ' ~ server_name ~ ' Soon', '') }}</label>
     {% else %}<p class="help">No collections available.</p>{% endfor %}
   </fieldset>
   </details>

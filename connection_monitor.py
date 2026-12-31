@@ -30,10 +30,14 @@ def probe(service, getter, smtp_probe):
         raise ValueError('Unsupported automatic connection check')
 
 
-def run_due(store, getter, smtp_probe, logger, *, jobs=None, force=False, refresh_libraries=None):
+def run_due(store, getter, smtp_probe, logger, *, jobs=None, force=False, refresh_libraries=None, checks=None):
     """Attempt each due service independently; never log credentials or responses."""
+    checks = checks or {}
+    services = SERVICES
+    if 'jellyfin' in checks:
+        services = ('jellyfin',) + tuple(name for name in SERVICES if name not in ('plex', 'tautulli'))
     completed = True
-    for service in SERVICES:
+    for service in services:
         try:
             job_id = 'probe-' + service
             fingerprint = store.connection_fingerprint(service, getter)
@@ -44,7 +48,10 @@ def run_due(store, getter, smtp_probe, logger, *, jobs=None, force=False, refres
                 continue
             def check():
                 try:
-                    probe(service, getter, smtp_probe)
+                    if service in checks:
+                        checks[service]()
+                    else:
+                        probe(service, getter, smtp_probe)
                     if refresh_libraries and service in ('radarr', 'sonarr'):
                         refresh_libraries(service, getter)
                     passed = True
@@ -71,4 +78,4 @@ def run_due(store, getter, smtp_probe, logger, *, jobs=None, force=False, refres
             logger.warning('%s automatic connection check could not be recorded; retrying', service.title())
     states = store.automatic_states(getter)
     return completed and all(not store.configured(service, getter) or states[service]['kind'] == 'success'
-                             for service in SERVICES)
+                             for service in services)

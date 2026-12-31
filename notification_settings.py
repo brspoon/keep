@@ -186,6 +186,13 @@ class Settings:
             return None
         return profile
 
+    def _owner_profile(self, profile):
+        if not profile or profile.get('plex_id') != str(self.owner_id()):
+            return False
+        if profile['plex_id'].startswith('jellyfin:'):
+            return profile.get('auth_type') == 'jellyfin'
+        return profile.get('auth_type') == 'plex' and profile.get('plex_access') == 'active'
+
     def _actor(self, db, actor, *, owner=False):
         if (not isinstance(actor, Actor) or not isinstance(actor.user_id, str) or not actor.user_id
                 or type(actor.active) is not bool or type(actor.owner) is not bool or not actor.active
@@ -195,8 +202,7 @@ class Settings:
         if (not profile or type(profile.get('session_version', 0)) is not int
                 or profile.get('session_version', 0) != actor.session_version):
             raise PermissionError('Your account is unavailable. Sign in again.')
-        actual_owner = (actor.user_id == str(self.owner_id()) and profile.get('auth_type') == 'plex'
-                        and profile.get('plex_access') == 'active')
+        actual_owner = self._owner_profile(profile)
         if owner and (not actor.owner or not actual_owner):
             raise PermissionError('Only the Keep owner can change notification providers.')
         return profile, actual_owner
@@ -367,8 +373,7 @@ class Settings:
         view = self._preferences(row, available_collections)
         if not view['enabled'] or not view['configured']:
             return None
-        owner = (row['user_id'] == str(self.owner_id()) and profile.get('auth_type') == 'plex'
-                 and profile.get('plex_access') == 'active')
+        owner = self._owner_profile(profile)
         if not owner:
             return None
         events = frozenset(view['events']) & notifications.PUSH_OPTIONS
@@ -510,7 +515,7 @@ class Settings:
             AND (? IS NULL OR id=?) LIMIT ?""", (owner, channel_id, channel_id, 1 if first else -1)).fetchall()
         if rows:
             profile = self._profile(db, owner)
-            if not profile or profile.get('auth_type') != 'plex' or profile.get('plex_access') != 'active':
+            if not self._owner_profile(profile):
                 return []
         return rows
 
@@ -746,7 +751,7 @@ class Settings:
 
     def _active_owner_email(self, db):
         profile = self._profile(db, str(self.owner_id()))
-        if not profile or profile.get('auth_type') != 'plex' or profile.get('plex_access') != 'active':
+        if not self._owner_profile(profile):
             return None
         email = profile.get('email') or ''
         return self._email_id(email) if email else None

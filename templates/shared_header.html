@@ -13,9 +13,9 @@
       <svg class="account-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
     <div class="user-links" id="account-links" hidden>
-      {% if not jellyfin %}<a class="logout-link" id="preferences-open" href="/preferences" aria-haspopup="dialog" aria-controls="preferences-dialog">Preferences</a>{% endif %}
+      <a class="logout-link" id="preferences-open" href="/preferences" aria-haspopup="dialog" aria-controls="preferences-dialog">Preferences</a>
       {% if owner %}<a class="logout-link" href="/settings/general" {% if review_sections %}data-owner-review aria-label="Admin, needs review" {% endif %}{% if request.path.startswith('/settings/') %}aria-current="page"{% endif %}>Admin</a>{% endif %}
-      {% if not jellyfin %}<a class="logout-link" href="/help" {% if request.path == '/help' %}aria-current="page"{% endif %}>FAQ</a>{% endif %}
+      <a class="logout-link" href="/help" {% if request.path == '/help' %}aria-current="page"{% endif %}>FAQ</a>
       <a class="logout-link" href="/logout">Logout</a>
     </div>
   </div>
@@ -24,7 +24,7 @@
 {% if request.path.startswith('/settings/') or request.path == '/help' %}
 <button id="back-to-top" class="back-to-top" type="button" aria-label="Back to top" title="Back to top" disabled><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 11 6-6 6 6M12 5v14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 {% endif %}
-{% if not jellyfin %}{% include 'shared_preferences.html' %}{% endif %}
+{% include 'shared_preferences.html' %}
 <dialog id="unsaved-dialog" class="unsaved-dialog" aria-labelledby="unsaved-title" aria-describedby="unsaved-description">
   <h2 id="unsaved-title">Leave without saving?</h2>
   <p id="unsaved-description">You have unsaved changes. Stay to save them, or discard them and continue.</p>

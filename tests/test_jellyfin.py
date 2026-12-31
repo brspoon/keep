@@ -282,6 +282,7 @@ class PairingTests(JellyfinFixture):
                                         COLLECTIONS={}, EMAIL_ENABLED='false'))
         with patch.object(keep.api_v1, "ApiV1"):
             keep.initialize_application_schema()
+            keep.api_v1.initialize_schema(keep)
         self.store = keep.onboarding
         self.rows = [
             dict(id=1, title='Leaving soon', mediaServerType='jellyfin', type='movie', libraryId='1' * 32),

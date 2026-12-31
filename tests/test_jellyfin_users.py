@@ -233,7 +233,7 @@ class DirectoryTests(unittest.TestCase):
         self.assertNotIn('Access checked every 10 minutes.', page.text)
         self.assertNotIn('Sync unavailable.', page.text)
         for control in ('class="app-header"', 'class="admin-toolbar" data-users', 'class="user-card"',
-                        'data-phone-picker',
+                        'href="/settings/connections"', 'href="/settings/about"',
                         'data-user-toggle', 'data-save-key="user-' + UID + '"', 'id="local-draft"',
                         'id="unsaved-dialog"'):
             self.assertIn(control, page.text)
@@ -321,7 +321,10 @@ class DirectoryTests(unittest.TestCase):
                     self.assertIn('id="leaving-total"', response.text)
                     self.assertIn('id="kept-total"', response.text)
                     self.assertEqual('>Admin</a>' in response.text, client == self.owner)
-                    for text in ('Connected services', 'Your Keep account', 'Manage users', 'What happens after you watch'):
+                    self.assertIn('id="whats-new-dialog"', response.text)
+                    self.assertIn('id="preferences-open"', response.text)
+                    self.assertIn('href="/help"', response.text)
+                    for text in ('Connected services', 'Your Keep account', 'Manage users'):
                         self.assertNotIn(text, response.text)
                     if path in ('/', '/kept'):
                         self.assertIn(f'class="view-tab active" href="{path}"', response.text)

@@ -219,11 +219,18 @@ button:disabled { cursor:default; }
 .library-ui .browse-controls .keep-scope-option { min-height:var(--target-size); font-size:var(--text-caption); }
 .library-ui .browse-controls .section-nav[hidden] { display:none; }
 .library-ui .browse-controls .search-field { flex:1 1 260px; }
-/* On Kept, filtering can remove every shortcut. Size search independently of them. */
-.library-ui .browse-controls .media-search:has(.keep-scope-filter) { flex:0 1 auto; }
-.library-ui .browse-controls .keep-scope-filter + .search-field { flex:none; width:42vw; }
-.library-ui .browse-controls .media-search + .section-nav { align-self:center; }
-.library-management-ui .browse-controls .media-search { flex-basis:520px; }
+/* Kept and Library wrap the search and its controls together, after the links. */
+.library-management-ui .browse-controls .media-search,
+.library-ui .browse-controls[data-kept] .media-search { flex-basis:520px; }
+.library-ui .browse-controls[data-kept] .media-search .search-field { min-width:0; max-width:none; }
+.library-ui .browse-controls .keep-scope-filter { padding:1px; }
+.library-ui .browse-controls[data-kept] .section-nav a { min-height:48px; }
+.library-ui .browse-controls[data-kept] > .search-status { flex-basis:100%; margin:0; }
+.library-ui .browse-controls[data-wrapped-links] .section-nav,
+.library-ui .browse-controls[data-wrapped-links] .section-nav[hidden] ~ .search-status {
+  flex-basis:100%; min-height:var(--kept-links-height); order:-1; align-items:center;
+}
+.library-ui .browse-controls[data-wrapped-links] .section-nav[hidden] ~ .search-status { display:flex; }
 .library-management-ui .page-heading { margin-bottom:var(--space-2); }
 .library-management-ui .library-warning { margin-bottom:var(--space-3); }
 .library-ui .media-view .section-header { margin-bottom:var(--space-3); }
@@ -232,12 +239,12 @@ button:disabled { cursor:default; }
 @media (max-width:760px), (max-width:1024px) and (max-height:500px) {
   .library-ui .browse-controls { gap:var(--space-2); padding:0; margin-bottom:var(--space-4); }
   .library-ui .browse-controls .section-nav { width:100%; }
-  .library-ui .browse-controls .media-search:has(.keep-scope-filter) { display:block; flex-basis:100%; }
-  .library-ui .browse-controls .keep-scope-filter + .search-field { width:100%; max-width:none; }
-  .library-ui .browse-controls .keep-scope-filter { width:100%; margin-bottom:var(--space-2); }
-  .library-ui .browse-controls .keep-scope-option { flex:1; }
+  .library-ui .browse-controls[data-kept] .section-nav a { min-height:44px; }
   /* Let search scroll past the links when the whole toolbar is too tall. */
-  .library-ui .browse-controls[data-scroll-away]:not([hidden]) { display:contents; }
+  .library-ui .browse-controls[data-scroll-away]:not([hidden]):not([data-kept]:has(.section-nav[hidden])) { display:contents; }
+  .library-ui .browse-controls[data-wrapped-links][data-scroll-away] .section-nav {
+    min-height:calc(var(--kept-links-height) + var(--space-2));
+  }
   .library-ui .browse-controls[data-scroll-away] .section-nav {
     position:sticky; padding-bottom:var(--space-2);
     border-image:linear-gradient(var(--background),var(--background)) 0 fill / 0 / 0 100vw;
@@ -248,7 +255,12 @@ button:disabled { cursor:default; }
     top:calc(var(--browse-safe-top, 0px) + var(--space-2));
     border-image-outset:var(--space-2) 100vw 0;
   }
-  .library-ui .browse-controls[data-scroll-away] .media-search { margin-bottom:var(--space-4); }
+  .library-ui .browse-controls[data-scroll-away]:not([data-kept]:has(.section-nav[hidden])) .media-search { margin-bottom:var(--space-4); }
+}
+@media (max-width:760px) {
+  .library-ui .browse-controls[data-kept] .media-search { display:grid; gap:var(--space-2); grid-template-columns:minmax(0, 1fr); }
+  .library-ui .browse-controls .keep-scope-filter { width:100%; }
+  .library-ui .browse-controls .keep-scope-option { flex:1; }
 }
 .library-ui .section-nav a { display:inline-flex; align-items:center; justify-content:center; flex:0 1 auto; min-height:44px; padding:9px 15px; border:1px solid var(--border); border-radius:10px; background:var(--surface-2); color:var(--muted); font-size:13px; font-weight:600; line-height:1.35; text-decoration:none; transition:color 160ms ease, border-color 160ms ease, background 160ms ease; }
 .library-ui .section-nav a:hover { color:var(--text); border-color:var(--border-hover); background:var(--surface-hover); transform:none; }

@@ -21,6 +21,8 @@ SECRETS = ('PLEX_ADMIN_TOKEN', 'RADARR_API_KEY', 'SONARR_API_KEY', 'SEERR_API_KE
 PLEX_FIELDS = ('PLEX_SERVER_URL', 'PLEX_MACHINE_IDENTIFIER', 'PLEX_ADMIN_TOKEN')
 SERVICE_FIELDS = {
     'plex': PLEX_FIELDS,
+    # Derived from the paired server. Never a writable connection field.
+    'jellyfin': ('JELLYFIN_SERVER',),
     'maintainerr': ('MAINTAINERR_URL',),
     'radarr': ('RADARR_URL', 'RADARR_API_KEY'),
     'sonarr': ('SONARR_URL', 'SONARR_API_KEY'),
@@ -28,7 +30,7 @@ SERVICE_FIELDS = {
     'tautulli': ('TAUTULLI_URL', 'TAUTULLI_API_KEY'),
     'email': EMAIL_FIELDS,
 }
-AUTO_INTERVALS = {'plex': 3600, 'maintainerr': 900, 'radarr': 3600,
+AUTO_INTERVALS = {'plex': 3600, 'jellyfin': 3600, 'maintainerr': 900, 'radarr': 3600,
                   'sonarr': 3600, 'seerr': 900, 'tautulli': 3600, 'email': 86400}
 SERVICE_URL_PORTS = {
     'PLEX_SERVER_URL': 32400, 'MAINTAINERR_URL': 6246, 'RADARR_URL': 7878,

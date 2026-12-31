@@ -84,7 +84,7 @@ class JobsActionTests(TestCase):
             self.assertEqual(self.action(job, 'schedule', interval='900').status_code, 404)
         self.assertEqual(self.store.pending(), {})
         self.assertEqual({job['id'] for job in keep.jobs_snapshot(read_only=True)['jobs']},
-                         keep.background_jobs.JOB_IDS)
+                         keep.background_jobs.PLEX_JOB_IDS)
 
     @patch.dict('os.environ', MAINTAINERR_URL='http://maintainerr', EMAIL_ENABLED='false',
                 PUSHOVER_ENABLED='true', PUSHOVER_APP_TOKEN='A' * 30)

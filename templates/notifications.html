@@ -128,7 +128,7 @@
         <legend>Collections</legend>
         <p id="push-collections-error" role="alert" data-keep="{{ collection_errors.keep }}"
            data-media="{{ collection_errors.media }}" {% if not collection_error %}hidden{% endif %}>{{ collection_error or '' }}</p>
-        {% for collection_id, collection_name in collections.items() %}<label class="subscription"><input type="checkbox" name="pushover_collection_id" value="{{ collection_id }}" {% if collection_id in push_form.collections %}checked{% endif %}>{{ collection_name.replace(' Leaving Plex Soon', '') }}</label>{% else %}<p class="help">No collections available.</p>{% endfor %}
+        {% for collection_id, collection_name in collections.items() %}<label class="subscription"><input type="checkbox" name="pushover_collection_id" value="{{ collection_id }}" {% if collection_id in push_form.collections %}checked{% endif %}>{{ collection_name.replace(' Leaving ' ~ server_name ~ ' Soon', '') }}</label>{% else %}<p class="help">No collections available.</p>{% endfor %}
       </fieldset>
       <button class="notification-button save-button" data-save-state="pristine" type="submit">Save delivery settings</button>
     </form>

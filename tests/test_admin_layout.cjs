@@ -301,10 +301,9 @@ test('Admin collapses overflowing links and restores focus after Escape or inter
   assert.equal(document.activeElement, link);
   links.scrollWidth = 180;
   nav.clientWidth = 360;
-  window.matchMedia = query => ({matches: query === '(max-width: 760px)'});
   events.resize();
   assert.equal(toggle.hidden, true, 'sections that fit stay visible by default');
-  nav.hasAttribute = key => key === 'data-phone-picker';
+  links.scrollWidth = 960;
   events.resize();
-  assert.equal(toggle.hidden, false, 'short Jellyfin section lists use the same phone picker');
+  assert.equal(toggle.hidden, false, 'a full section list uses the phone picker when it overflows');
 });
