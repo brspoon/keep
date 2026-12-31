@@ -36,6 +36,8 @@ class SharedPagesTests(unittest.TestCase):
                 self.assertIn('/static/keep-loading.js', result.text)
                 if tab == 'connections':
                     self.assertNotIn('Tautulli', result.text)
+                if tab == 'api-reference':
+                    self.assertIn('data-server="Jellyfin"', result.text)
                 if tab == 'notifications':
                     self.assertIn('Push alerts sent directly to your devices.', result.text)
                 self.assertEqual(self.member.get(path).status_code, 403)

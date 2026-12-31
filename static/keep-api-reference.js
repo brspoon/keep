@@ -141,10 +141,27 @@
     figure.append(pre, status);
     return figure;
   };
+  // The downloadable contract supports both servers. Use native IDs in the
+  // page's examples and copied commands without changing the shared schemas.
+  const nativeExample = (key, value) => {
+    if (list.dataset.server !== 'Jellyfin') return value;
+    const sample = 'a4be3c924c4b4d85a3d75e8e2837fb61';
+    if (Array.isArray(value)) return value.map(item => nativeExample('', item));
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, nativeExample(name, item)]));
+    }
+    if (typeof value !== 'string') return value;
+    if (key === 'media_id' && /^[1-9]\d{0,19}$/.test(value)) return sample;
+    if (['id', 'item_id', 'keep_id'].includes(key) && /^[1-9]\d{0,8}:[1-9]\d{0,19}$/.test(value)) {
+      return value.split(':')[0] + ':' + sample;
+    }
+    return value;
+  };
   const examplesFor = (definition, spec) => {
     const examples = Object.entries(definition.examples || {}).map(([name, raw]) => ({name, ...resolveRef(raw, spec)}));
     if (Object.hasOwn(definition, 'example')) examples.push({name: 'Example', value: definition.example});
-    return examples;
+    return examples.map(example => Object.hasOwn(example, 'value')
+      ? {...example, value: nativeExample('', example.value)} : example);
   };
   const renderContent = (container, content, spec, label) => {
     Object.entries(content || {}).forEach(([mediaType, definition]) => {
@@ -166,7 +183,7 @@
   };
   const parameterExample = (parameter, spec) => {
     const schema = schemaInfo(parameter.schema, spec);
-    if (Object.hasOwn(parameter, 'example')) return parameter.example;
+    if (Object.hasOwn(parameter, 'example')) return nativeExample(parameter.name, parameter.example);
     const named = Object.values(parameter.examples || {}).map(raw => resolveRef(raw, spec)).find(value => Object.hasOwn(value, 'value'));
     if (named) return named.value;
     if (Object.hasOwn(schema, 'example')) return schema.example;

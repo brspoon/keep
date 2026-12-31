@@ -1,9 +1,10 @@
 # Installation and configuration
 
 > **Development preview.** The 3.0.0-beta.1 installer and image are unpublished.
-> Pair Plex or Jellyfin with Maintainerr on a fresh installation. Jellyfin
-> supports setup, sign-in, user discovery and library permissions. Browsing
-> and Keep actions still require Plex. For an existing installation, use the [current stable release](https://github.com/brspoon/keep/releases/latest).
+> For testing, use a separate installation with Maintainerr and either Plex
+> or Jellyfin. Both support Leaving, Kept and title protection. Choose the
+> server during setup. Switching between Plex and Jellyfin requires a new
+> installation. For production, use the [current stable release](https://github.com/brspoon/keep/releases/latest).
 
 ## Requirements
 
@@ -640,16 +641,19 @@ title and files in the media service and reload the library before retrying.
 
 - Radarr and Sonarr provide Library Management inventory and file deletion through
   their APIs. In **Admin → Connections**, test each service to discover its root
-  folders. Keep matches folders to Plex libraries by path. If a match needs
-  review, choose the Plex library that contains the entire folder or select
-  **Exclude from mapping**. Save your changes. Only grant management access
-  to trusted users. Do not mount media into Keep. Active Keeps block deletion.
+  folders. Keep matches manager folders to media libraries by path.
+  On Plex, resolve ambiguous mappings by choosing the library that contains
+  the entire folder or selecting **Exclude from mapping**, then save.
+  On Jellyfin, use matching paths in Jellyfin and the manager. Keep checks
+  the shared library, title ID and file location. It omits uncertain matches.
+  Grant management access only to trusted users. Do not mount media into
+  Keep. Active Keeps block deletion.
 - Seerr provides request history, stable account matching and requester-scoped
   deletion checks. Local accounts require explicit owner links. The worker imports
   history after configuration and every 15 minutes after success by default;
   history becomes stale after 24 hours. Successful deletions queue a Seerr availability-sync job.
   See [Seerr setup and deletion policy](seerr-attribution.md).
-- Tautulli supplies watch history and watched percentages for rules that use it.
+- On Plex, Tautulli supplies watch history and watched percentages for rules that use it.
   See [Leaving estimate setup](#leaving-estimate-setup) for Plex and mixed rules.
 - SMTP enables invitations, resets and Leaving summaries. A successful SMTP probe
   proves connection/TLS/authentication, not sender acceptance or inbox delivery.

@@ -202,7 +202,7 @@ Authorization: Bearer keep_<secret>
 Idempotency-Key: client-keep-remove-0001
 ```
 
-A successful request returns `204 No Content`. It removes Keep protection only. It does not remove media from Plex or delete media files.
+A successful request returns `204 No Content`. It removes Keep protection only. It does not remove media from the server or delete media files.
 
 ## Errors and limits
 

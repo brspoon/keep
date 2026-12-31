@@ -24,6 +24,7 @@
       <div id="api-contract-overview">
         <p class="api-auth-header">Authorization: Bearer YOUR_KEEP_API_KEY</p>
         <p class="api-quick-start-note">Replace YOUR_KEEP_API_KEY with your key.</p>
+        <p class="api-quick-start-note">Use the <code>id</code> from <code>GET /api/v1/media</code> in place of the sample ID. It combines the collection number and the {{ server_name }} media ID.</p>
         <h3>Available scopes</h3>
         <ul class="api-scope-list">
           {% for scope in scopes %}
@@ -47,7 +48,7 @@
       <p id="api-load-status" class="api-load-status" role="status" aria-live="polite">Loading endpoint definitions…</p>
       <button id="api-load-retry" class="api-retry" type="button" hidden>Try again</button>
       <p id="api-empty" class="api-empty" hidden>No endpoints match. Try a different search.</p>
-      <div id="api-operation-list" class="api-operation-list" role="list" aria-label="API endpoints" data-spec-url="/static/openapi.json"></div>
+      <div id="api-operation-list" class="api-operation-list" role="list" aria-label="API endpoints" data-spec-url="/static/openapi.json" data-server="{{ server_name }}"></div>
     </section>
     <section class="api-resources" aria-labelledby="api-resources-title">
       <h2 id="api-resources-title">Resources</h2>
