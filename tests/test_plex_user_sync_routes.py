@@ -64,7 +64,7 @@ class PlexUserSyncRouteTests(TestCase):
         self.assertNotIn('Reload users', body)
         self.assertIn('class="admin-sync-button"', body)
         self.assertIn('Never signed in', body)
-        self.assertIn('/static/keep-plex-users.js?v=' + keep.APP_VERSION, body)
+        self.assertIn('/static/keep-plex-users.js?v=' + keep.STATIC_VERSION, body)
         self.assertNotIn('private-discovery-token', body + status.get_data(as_text=True))
         self.assertFalse(self.store.pending())
         sync.assert_not_called()

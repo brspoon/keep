@@ -30,20 +30,27 @@ class SharedNavigationTests(unittest.TestCase):
     def setUp(self):
         test_keep.KeepTests.setUp(self)
 
+    def test_plex_owner_has_no_jellyfin_recovery_settings(self):
+        page = self.client.get('/settings/notifications')
+        self.assertEqual(page.status_code, 200)
+        self.assertNotIn('id="account-recovery"', page.text)
+        self.assertNotIn('keep-recovery.css', page.text)
+        self.assertEqual(self.client.post('/settings/notifications/recovery').status_code, 404)
+
     def assert_refresh_assets(self, page, refresh_url=None):
         assets = BrandAssets()
         assets.feed(page)
-        self.assertEqual(page.count(f'/static/keep-loading.css?v={keep.APP_VERSION}'), 1)
-        self.assertEqual(page.count(f'/static/keep-loading.js?v={keep.APP_VERSION}'), 1)
+        self.assertEqual(page.count(f'/static/keep-loading.css?v={keep.STATIC_VERSION}'), 1)
+        self.assertEqual(page.count(f'/static/keep-loading.js?v={keep.STATIC_VERSION}'), 1)
         scripts = [script for script in assets.scripts
                    if 'keep-pull-refresh.js' in script.get('src', '')]
         self.assertEqual(len(scripts), 1)
-        self.assertEqual(scripts[0]['src'], f'/static/keep-pull-refresh.js?v={keep.APP_VERSION}')
+        self.assertEqual(scripts[0]['src'], f'/static/keep-pull-refresh.js?v={keep.STATIC_VERSION}')
         self.assertIn('defer', scripts[0])
         self.assertEqual(scripts[0].get('data-refresh-url'), refresh_url)
         self.assertEqual([link['href'] for link in assets.links
                           if 'keep-pull-refresh.css' in link.get('href', '')],
-                         [f'/static/keep-pull-refresh.css?v={keep.APP_VERSION}'])
+                         [f'/static/keep-pull-refresh.css?v={keep.STATIC_VERSION}'])
         self.assertNotIn('id="pull-refresh"', page)
 
     def assert_navigation(self, page, path, *, library=False, owner=False):
@@ -95,9 +102,9 @@ class SharedNavigationTests(unittest.TestCase):
                     assets = BrandAssets()
                     assets.feed(page)
                     for attributes, href in (
-                        ({'rel': 'icon', 'type': 'image/svg+xml'}, f'/static/keep-icon.svg?v={keep.APP_VERSION}'),
-                        ({'rel': 'icon', 'type': 'image/png', 'sizes': '32x32'}, f'/static/favicon-32.png?v={keep.APP_VERSION}'),
-                        ({'rel': 'apple-touch-icon', 'sizes': '180x180'}, f'/static/apple-touch-icon.png?v={keep.APP_VERSION}'),
+                        ({'rel': 'icon', 'type': 'image/svg+xml'}, f'/static/keep-icon.svg?v={keep.STATIC_VERSION}'),
+                        ({'rel': 'icon', 'type': 'image/png', 'sizes': '32x32'}, f'/static/favicon-32.png?v={keep.STATIC_VERSION}'),
+                        ({'rel': 'apple-touch-icon', 'sizes': '180x180'}, f'/static/apple-touch-icon.png?v={keep.STATIC_VERSION}'),
                         ({'rel': 'manifest'}, '/static/site.webmanifest'),
                     ):
                         links = [link.get('href') for link in assets.links
@@ -106,7 +113,7 @@ class SharedNavigationTests(unittest.TestCase):
                     logos = [image['src'] for image in assets.images
                              if image.get('src', '').startswith('/static/keep-icon.svg')]
                     self.assertTrue(logos)
-                    self.assertEqual(set(logos), {f'/static/keep-icon.svg?v={keep.APP_VERSION}'})
+                    self.assertEqual(set(logos), {f'/static/keep-icon.svg?v={keep.STATIC_VERSION}'})
 
     def test_public_and_setup_views_include_mobile_refresh(self):
         missing = self.client.get('/missing-preview-page')

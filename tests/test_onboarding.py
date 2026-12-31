@@ -416,9 +416,9 @@ class FirstRunJourneyTests(unittest.TestCase):
         root = re.search(r'<html\b[^>]*\bdata-theme="([^"]+)"', page)
         self.assertIsNotNone(root, 'Setup must use the shared appearance preference')
         self.assertEqual(root.group(1), theme)
-        self.assertIn(f'src="/static/keep-theme.js?v={keep.APP_VERSION}"', page)
+        self.assertIn(f'src="/static/keep-theme.js?v={keep.STATIC_VERSION}"', page)
         for stylesheet in ('keep-ui.css', 'keep-theme.css', 'keep-setup.css'):
-            self.assertIn(f'href="/static/{stylesheet}?v={keep.APP_VERSION}"', page)
+            self.assertIn(f'href="/static/{stylesheet}?v={keep.STATIC_VERSION}"', page)
 
     def assert_owner_appearance(self, theme):
         with closing(keep.attribution_db()) as db, db:

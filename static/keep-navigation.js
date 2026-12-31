@@ -14,9 +14,12 @@
       // Measure the full row even when resizing with a filter already applied.
       const hidden = [links, ...links.children].filter(node => node.hidden);
       controls.removeAttribute('data-wrapped-links');
+      controls.style.setProperty('--kept-links-space', '100%');
       hidden.forEach(node => { node.hidden = false; });
       const row = links.getBoundingClientRect();
-      const wrapped = Math.abs(row.top - tools.getBoundingClientRect().top) > 1;
+      const search = tools.getBoundingClientRect();
+      const wrapped = Math.abs(row.top - search.top) > 1;
+      controls.style.setProperty('--kept-links-space', (wrapped ? 0 : search.left - row.left) + 'px');
       if (wrapped) {
         const inset = parseFloat(getComputedStyle(links).paddingBottom);
         controls.style.setProperty('--kept-links-height', `${row.height - inset}px`);

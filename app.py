@@ -8,7 +8,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from itertools import islice
 from urllib.parse import urlencode, urlsplit
-from onboarding import Onboarding, digest as bootstrap_digest
+from onboarding import Onboarding, JellyfinRecovery, RecoveryError, DeliveryError, digest as bootstrap_digest
 from deployment_transport import cookie_policy, validate_origin
 from connection_settings import (ConnectionSettings, CONNECTION_FIELDS, EMAIL_FIELDS, SECRETS, PLEX_FIELDS,
                                  SERVICE_URL_PORTS, split_service_url, service_url_from_form,
@@ -38,7 +38,7 @@ import jellyfin_titles
 import plex_defaults_email
 MASKED_CONNECTION_FIELDS = tuple(name for name in SECRETS if name != 'PUSHOVER_APP_TOKEN') + ("PLEX_MACHINE_IDENTIFIER",)
 from contextvars import ContextVar
-from service_discovery import (JellyfinClient, JellyfinVerificationError, QuickConnectUnavailable,
+from service_discovery import (JellyfinClient, JellyfinVerificationError, JellyfinUnreachable, QuickConnectUnavailable,
                                discover_collections, paired_collections, PairingError, test_plex,
                                plex_lan_url, verify_local_plex)
 import smtplib
@@ -75,13 +75,26 @@ APP_VERSION = Path(__file__).with_name("VERSION").read_text(encoding="utf-8").st
 if not APP_VERSION:
     raise RuntimeError("VERSION must contain the application release number")
 
+def static_version(version, root):
+    """Private builds can share a prerelease number while shipping different assets."""
+    if '-' not in version:
+        return version
+    digest = hashlib.sha256()
+    for path in sorted(root.rglob('*')):
+        if path.suffix in {'.css', '.js', '.svg', '.png'} and path.is_file():
+            digest.update(path.relative_to(root).as_posix().encode() + b'\0')
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return f'{version}-{digest.hexdigest()[:16]}'
+
+
+STATIC_VERSION = static_version(APP_VERSION, Path(__file__).with_name('static'))
 app = Flask(__name__)
 
 
 def branded_error_page(status_code, retry_url='/', is_action=False):
     """Render recovery UI without invoking DB-backed template context processors."""
     response = app.response_class(app.jinja_env.get_template('error.html').render(
-        app_version=APP_VERSION, theme_mode=getattr(g, 'keep_theme_mode', 'system'),
+        app_version=STATIC_VERSION, theme_mode=getattr(g, 'keep_theme_mode', 'system'),
         status_code=status_code, retry_url=retry_url, is_action=is_action), mimetype='text/html')
     response.status_code = status_code
     response.headers['Cache-Control'] = 'no-store'
@@ -121,7 +134,7 @@ def security_headers(response):
     response.headers.setdefault('X-Frame-Options', 'DENY')
     response.headers.setdefault('Referrer-Policy', 'same-origin')
     if (request.endpoint == 'static' and response.status_code == 200
-            and request.args.get('v') == APP_VERSION
+            and request.args.get('v') == STATIC_VERSION
             and request.path.endswith(('.css', '.js', '.svg', '.png'))):
         response.headers['Cache-Control'] = 'private, max-age=31536000, immutable'
     if request.path.startswith(('/settings/connections', '/setup', '/auth/plex', '/login')) or getattr(g, 'jellyfin_setup', False):
@@ -131,7 +144,7 @@ def security_headers(response):
 
 @app.context_processor
 def release_context():
-    context = {"app_version": APP_VERSION, "theme_mode": "system"}
+    context = {"app_version": STATIC_VERSION, "release_version": APP_VERSION, "theme_mode": "system"}
     context['jellyfin'] = getattr(g, 'jellyfin_setup', False)
     if context['jellyfin']:
         context.update(capabilities={}, owner=False, granted_libraries=(),
@@ -1693,7 +1706,7 @@ def require_keep_auth():
     installed_owner = owner_id()
     g.jellyfin_setup = installed_owner.startswith('jellyfin:')
     if g.jellyfin_setup:
-        if request.endpoint in ('jellyfin_login', 'verify_jellyfin_setup'):
+        if request.endpoint in ('jellyfin_login', 'verify_jellyfin_setup', 'recover_jellyfin'):
             return None
         if request.endpoint == 'setup':
             return redirect('/')
@@ -1870,6 +1883,7 @@ def render_auth_page(
     error=None,
     forgot_password=False,
     reset_requested=False,
+    jellyfin_recovery=False,
 ):
     if footnote is None:
         provider = 'Jellyfin' if getattr(g, 'jellyfin_setup', False) else 'Plex'
@@ -2057,6 +2071,9 @@ def render_auth_page(
           {% else %}
           {% if button_url in ('/auth/plex', '/login/jellyfin') %}
           <form method="post" action="{{ button_url }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="plex-button" type="submit">{{ button_label }}</button></form>
+          {% if jellyfin_recovery %}
+          <a class="button server-recovery" href="/login/jellyfin/recover">Server moved? Update address</a>
+          {% endif %}
           {% else %}<a class="plex-button" href="{{ button_url }}">{{ button_label }}</a>{% endif %}
           {% if local_login %}
           <div class="divider">Household sign-in</div>
@@ -2072,13 +2089,13 @@ def render_auth_page(
             {{ footnote }}
           </p>
           {% endif %}
-          <footer class="footnote">Keep v{{ app_version }}</footer>
+          <footer class="footnote">Keep v{{ release_version }}</footer>
         </main>
       </body>
     </html>
     """, title=title, message=message, button_label=button_label,
         button_url=button_url, footnote=footnote, local_login=local_login,
-        error=error, forgot_password=forgot_password, reset_requested=reset_requested,
+        error=error, forgot_password=forgot_password, reset_requested=reset_requested, jellyfin_recovery=jellyfin_recovery,
         csrf_token=get_csrf_token())
 
 
@@ -2456,7 +2473,7 @@ def render_local_setup_page(profile=None, token="", error=None, complete=False):
         </form>
       {% else %}<h1>Link unavailable</h1><p>This setup link is invalid or has expired. Ask the Keep owner to send a new one.</p>
         <a class="button" href="/login">Back to sign in</a>{% endif %}
-      <footer style="margin-top:22px;color:var(--muted);font-size:12px;text-align:center">Keep v{{ app_version }}</footer>
+      <footer style="margin-top:22px;color:var(--muted);font-size:12px;text-align:center">Keep v{{ release_version }}</footer>
     </main></body></html>""", profile=profile, token=token, error=error, complete=complete,
         minimum=PASSWORD_MIN_LENGTH, csrf_token=get_csrf_token()))
     response.headers["Cache-Control"] = "no-store"
@@ -4175,30 +4192,32 @@ def help_faq():
 
 @app.get('/api/leaving-criteria')
 def leaving_criteria():
+    jellyfin = getattr(g, 'jellyfin_setup', False)
     try:
-        groups = leaving_forecast.read_rules(connection_value, get_collections())
+        groups = leaving_forecast.read_rules(connection_value, get_collections(), jellyfin=jellyfin)
+        if jellyfin:
+            rows = verified_collections(connection_value('MAINTAINERR_URL'), g.jellyfin_verified)
     except (ValueError, requests.RequestException):
         return jsonify(error='Current Leaving criteria are temporarily unavailable.'), 503
-    if getattr(g, 'jellyfin_setup', False):
-        viewer = g.jellyfin_account
-        try:
-            rows = verified_collections(connection_value('MAINTAINERR_URL'), g.jellyfin_verified)
-        except (ValueError, requests.RequestException):
-            return jsonify(error='Current Leaving criteria are temporarily unavailable.'), 503
-        groups = {cid: group for cid, group in groups.items() if group['sections']
-                  and rows.get(str(cid), {}).get('library') in viewer['effective']}
+    if jellyfin:
+        # Only describe rules for the exact collection and library the viewer can see.
+        groups = {cid: group for cid, group in groups.items()
+                  if group['sections'] and (row := rows.get(str(cid)))
+                  and row['library'] == group['library_id'] and row['library'] in g.jellyfin_account['effective']
+                  and row['type'] == ('movie' if group['kind'] == 'movie' else 'show')}
     else:
         access = title_access()
         groups = {cid: group for cid, group in groups.items() if group['sections']
                   and (access.owner or group.get('library_id') in access.sections)}
     if not groups:
         return jsonify(error='Current Leaving criteria are temporarily unavailable.'), 503
-    thresholds = leaving_forecast.thresholds_for(groups, connection_value)
-    result = [{'name': group['name'].replace(' Leaving Plex Soon', ''),
+    thresholds = {} if jellyfin else leaving_forecast.thresholds_for(groups, connection_value)
+    result = [{'name': (rows[str(cid)]['title'].removesuffix(' Leaving Jellyfin Soon') if jellyfin
+                        else group['name'].removesuffix(' Leaving Plex Soon')),
                'kind': group['kind'],
                'paths': leaving_forecast.criteria(group),
                'watched_percent': thresholds.get(group['kind']) if leaving_forecast.needs_tautulli(group) else None}
-              for _, group in sorted(groups.items())]
+              for cid, group in sorted(groups.items())]
     response = jsonify(result)
     response.headers['Cache-Control'] = 'private, no-store'
     return response
@@ -5975,10 +5994,10 @@ def setup_start(message='', provider='plex', url=''):
                            provider=provider, jellyfin_url=url, csrf_token=get_csrf_token())
 
 
-def jellyfin_login_page(message=''):
+def jellyfin_login_page(message='', *, recovery=False):
     return render_auth_page(message='Review what’s leaving Jellyfin and save the things you want to keep.',
                             button_label='Sign in with Jellyfin', button_url='/login/jellyfin',
-                            local_login=True, error=message)
+                            local_login=True, error=message, jellyfin_recovery=recovery)
 
 
 @app.post('/login/jellyfin')
@@ -5989,6 +6008,115 @@ def jellyfin_login():
     if denied:
         return denied
     return start_jellyfin_setup(None)
+
+
+def recovery_settings(*, enrolling=False):
+    return JellyfinRecovery(onboarding, notification_settings_store(), app.secret_key,
+                            get_csrf_token(), enrolling=enrolling)
+
+
+def send_recovery_mail(generation, address, title, body):
+    # Use exactly the SMTP configuration that the owner verified.
+    snapshot = connection_settings.snapshot()
+    if connection_settings.connection_fingerprint('email', snapshot.get) != generation:
+        return False
+    token = _settings_snapshot.set(snapshot)
+    try:
+        send_email([address], *email_templates.notification_email(title, body))
+        return True
+    finally:
+        _settings_snapshot.reset(token)
+
+
+def recovery_context():
+    if not getattr(g, 'jellyfin_setup', False) or not is_owner():
+        return None
+    recovery = recovery_settings(enrolling=True)
+    pending = recovery.pending()
+    return dict(choices=list(recovery.options.values()), current=recovery.current,
+                configured=bool(recovery.config), current_email=recovery.config.get('email', ''),
+                pending=recovery.resolve(pending) if pending else None,
+                pending_email=pending.get('email') if pending else '')
+
+
+@app.post('/settings/notifications/recovery')
+def settings_account_recovery():
+    if not getattr(g, 'jellyfin_setup', False):
+        return 'Page not found', 404
+    if not current_owner_session():
+        return owner_denied()
+    denied = require_form_csrf() or persistent_rate_limit('recovery-settings', 12, 60)
+    if denied:
+        return denied
+    recovery = recovery_settings(enrolling=True)
+    try:
+        action = request.form.get('action')
+        if action == 'cancel':
+            with onboarding.db() as db:
+                recovery.cancel(db)
+        elif action == 'disable':
+            recovery.remove()
+            session['notifications_notice'] = 'Recovery delivery turned off.'
+        elif action == 'select':
+            config = recovery.candidate(request.form.get('method'), request.form.get('email', '').strip())
+            recovery.send(config, send_recovery_mail)
+        elif action == 'verify':
+            if not recovery.verify(request.form.get('code', '').strip()):
+                raise RecoveryError('Invalid or expired verification code. Check the code or request another.')
+            session['notifications_notice'] = 'Recovery method verified and saved.'
+        else:
+            return 'Invalid recovery action.', 400
+    except RecoveryError as exc:
+        return notification_routes.render_page(error=str(exc), status=400)
+    return redirect('/settings/notifications#account-recovery')
+
+
+def jellyfin_recovery_page(connection=None, message='', *, docker=False):
+    # The public form receives only a service label. Addresses and contact
+    # details stay private, even when the recipient is a named channel.
+    delivery, sent = None, False
+    if connection is None and not docker:
+        recovery = recovery_settings()
+        if recovery.current:
+            delivery = dict(provider=recovery.current.provider, label=recovery.current.label)
+            sent = bool(recovery.pending())
+    return render_template('setup.html', mode='recovery', csrf_token=get_csrf_token(),
+                           jellyfin_url=connection['url'] if connection else '', code_sent=sent,
+                           delivery=delivery, needs_code=not connection, message=message)
+
+
+@app.route('/login/jellyfin/recover', methods=['GET', 'POST'])
+def recover_jellyfin():
+    if not getattr(g, 'jellyfin_setup', False):
+        return redirect('/login')
+    if session.get('jellyfin_owner') or session.get('jellyfin_member') or session.get('plex_user'):
+        return redirect('/settings/connections') if session.get('jellyfin_owner') else owner_denied()
+    if request.method == 'GET':
+        return jellyfin_recovery_page(docker=request.args.get('method') == 'docker')
+    sending = request.form.get('action') == 'send'
+    denied = require_form_csrf() or persistent_rate_limit(
+        'recovery-send' if sending else 'jellyfin-recovery', 6, 3600 if sending else 60)
+    if denied:
+        return denied
+    try:
+        if sending:
+            recovery = recovery_settings()
+            recovery.send(recovery.config, send_recovery_mail)
+            return redirect(url_for('recover_jellyfin'))
+        # Neither code path contacts the proposed address before authorization.
+        code = request.form.get('recovery_code', '').strip()
+        if re.fullmatch(r'[0-9]{8}', code):
+            recovery = recovery_settings()
+            saved = recovery.saved if recovery.current and recovery.verify(code) else None
+        else:
+            saved = onboarding.take_jellyfin_recovery(code)
+    except DeliveryError as exc:
+        return jellyfin_recovery_page(message=str(exc) + ' Use the Docker host instead.', docker=True), 503
+    except RecoveryError as exc:
+        return jellyfin_recovery_page(message=str(exc)), 400
+    if not saved:
+        return jellyfin_recovery_page(message='Invalid or expired recovery code. Check the code or request another.'), 403
+    return begin_jellyfin_reconnect(saved, recovery=True)
 
 
 def jellyfin_member_login(client, flow, result):
@@ -6055,6 +6183,9 @@ def authenticate_jellyfin(owner):
     admin = session.get('jellyfin_owner') == owner
     member = session.get('jellyfin_member')
     login = member or session.get('plex_user') or {}
+    if not session.get('jellyfin_owner') and not login:
+        # A second tab opening a protected page must not clear a pending sign-in.
+        return redirect('/login')
     uid = owner if admin else login.get('id')
     kind = 'jellyfin' if admin or member else 'local'
     with closing(attribution_db()) as db:
@@ -6087,6 +6218,17 @@ def authenticate_jellyfin(owner):
             return jellyfin_unavailable()
         with closing(attribution_db()) as db:
             jellyfin_users.pause(db, connection, started)
+        if isinstance(exc, JellyfinUnreachable):
+            # The local owner session may start a fresh sign-in. Never run the
+            # requested view or grant access to any other settings during an outage.
+            if (request.endpoint == 'settings_connections' and request.method == 'POST'
+                    and request.form.get('action') == 'save-jellyfin'):
+                return begin_jellyfin_reconnect(connection)
+            if request.method == 'GET' and (request.endpoint in ('home', 'kept', 'settings_connections')
+                                            or request.accept_mimetypes.best == 'text/html'):
+                notice, _ = session.pop('jellyfin_reconnect', ('', False))
+                return jellyfin_recovery_page(connection, notice), 503
+            return jsonify(error='Jellyfin is unreachable.'), 503
         session.clear()
         return jellyfin_login_page(str(exc)), 403
     if admin:
@@ -6460,9 +6602,56 @@ def edit_jellyfin_users(db, owner, directory, policy):
     raise ValueError('Choose a valid action.')
 
 
-def start_jellyfin_setup(code):
-    saved = onboarding.jellyfin_connection() if code is None else None
-    url = saved['url'] if saved else request.form.get('jellyfin_url', '').strip()
+def pairing_revision(connection, getter):
+    # This stays in the server-side challenge. A later sign-in, edit or change
+    # in collection selection invalidates an outstanding approval.
+    return bootstrap_digest(json.dumps([connection, getter('MAINTAINERR_URL'),
+                                        getter('KEEP_COLLECTIONS')], sort_keys=True))
+
+
+def verify_selected_collections(address, verified, selection):
+    available = verified_collections(address, verified)
+    selected = json.loads(selection or '{}')
+    if not isinstance(selected, dict) or not selected or any(
+            cid not in available or available[cid]['title'] != name for cid, name in selected.items()):
+        raise PairingError('A selected collection is missing or changed. Check Maintainerr and try again.')
+
+
+def reconnect_notice(message, *, error=True):
+    if error and not session.get('jellyfin_owner'):
+        return jellyfin_recovery_page(message=message), 400
+    session['jellyfin_reconnect'] = (message, error)
+    return redirect('/settings/connections?open=jellyfin#jellyfin')
+
+
+def begin_jellyfin_reconnect(connection, *, recovery=False):
+    denied = require_form_csrf() or persistent_rate_limit('jellyfin-reconnect', 6, 60)
+    if denied:
+        return denied
+    try:
+        url = service_url_from_form('JELLYFIN_SERVER_URL', request.form, connection['url'])
+        if url is None:
+            if recovery:
+                raise PairingError('Enter the new Jellyfin address.')
+            url = connection['url']
+        return start_jellyfin_setup(None, reconnect=connection, address=url, recovery=recovery)
+    except ValueError as exc:
+        if getattr(g, 'jellyfin_connection', None):
+            raise  # An authenticated editor can show errors in the full Connections page.
+        message = str(exc) if isinstance(exc, PairingError) else 'Enter a valid Jellyfin address.'
+        return jellyfin_recovery_page(None if recovery else connection, message), 400
+
+
+def start_jellyfin_setup(code, *, reconnect=None, address=None, recovery=False):
+    if reconnect:
+        saved = reconnect
+        url = address
+    elif code is None:
+        saved = onboarding.jellyfin_connection()
+        url = saved['url']
+    else:
+        saved = None
+        url = request.form.get('jellyfin_url', '').strip()
     binding = session.setdefault('jellyfin_binding', secrets.token_urlsafe(32))
     try:
         client = JellyfinClient(url, APP_VERSION)
@@ -6470,13 +6659,20 @@ def start_jellyfin_setup(code):
         if saved and server['id'] != saved['server']['id']:
             raise JellyfinVerificationError('Jellyfin server identity changed. Check the connection.')
     except JellyfinVerificationError as error:
+        if reconnect:
+            raise PairingError(str(error)) from None
         if saved:
-            return jellyfin_login_page(str(error)), 400
+            message = ('Keep couldn’t reach Jellyfin. Try again shortly or contact the Keep owner.'
+                       if isinstance(error, JellyfinUnreachable) else str(error))
+            return jellyfin_login_page(message, recovery=True), 400
         return setup_start(str(error), 'jellyfin'), 400
 
     data = dict(url=client.url, device=client.device, server=server)
     if saved:
         data['owner'] = owner_id()
+        if reconnect:
+            data['reconnect'] = pairing_revision(saved, connection_value)
+            data['recovery'] = recovery
     else:
         data['bootstrap'] = bootstrap_digest(code)
     message = ''
@@ -6491,7 +6687,41 @@ def start_jellyfin_setup(code):
 def jellyfin_challenge(key, data, message=''):
     return render_template('setup.html', mode='jellyfin', csrf_token=get_csrf_token(),
                            key=key, server=data['server'], jellyfin_url=data['url'],
-                           code=data.get('code'), message=message, returning='owner' in data)
+                           code=data.get('code'), message=message, returning='owner' in data,
+                           reconnect='reconnect' in data, recovery=data.get('recovery', False))
+
+
+def finish_jellyfin_reconnect(client, data, result):
+    def guard(saved):
+        if pairing_revision(saved, connection_settings.get) != data['reconnect']:
+            raise PairingError('The connection changed during sign-in. Start again from Connections.')
+
+    try:
+        if 'member' in result:
+            raise PairingError('Sign in with the Jellyfin owner account that set up Keep.')
+        verify_selected_collections(connection_value('MAINTAINERR_URL'), dict(data, admin=result),
+                                    connection_value('KEEP_COLLECTIONS'))
+        previous = onboarding.renew_jellyfin(data, result, guard=guard)
+        if not previous:
+            raise PairingError('Keep could not verify the original owner and server. Start again.')
+    except (sqlite3.Error, ValueError) as exc:
+        saved = onboarding.jellyfin_connection()
+        if not saved or result['token'] != saved['admin']['token']:
+            try:
+                client.logout(result['token'])
+            except JellyfinVerificationError as error:
+                return reconnect_notice(str(error))
+        return reconnect_notice(str(exc) if isinstance(exc, PairingError) else
+                                'Jellyfin settings could not be saved. Try again.')
+    notice = 'Jellyfin reconnected. Keep verified your selected collections.'
+    if previous['admin']['token'] != result['token'] and not end_jellyfin_session(previous):
+        notice = 'Jellyfin reconnected. Keep couldn’t sign out the old device. Review Keep sessions in Jellyfin Devices.'
+    if data.get('recovery'):
+        session.clear()
+        session['jellyfin_owner'] = data['owner']
+    log_activity('configuration-updated', 'Reconnected Jellyfin',
+                 actor=dict(id=data['owner'], username=result['name']))
+    return reconnect_notice(notice, error=False)
 
 
 @app.post('/setup/jellyfin')
@@ -6519,8 +6749,22 @@ def verify_jellyfin_setup():
     elif not flow or flow[0] != 'jellyfin-setup' or not onboarding.valid_digest(flow[1].get('bootstrap', '')):
         return setup_start('This setup session expired. Enter a current setup code.', 'jellyfin'), 400
     data = flow[1]
+    reconnect = 'reconnect' in data
+    if reconnect:
+        # Only a server-side challenge issued with a one-time host code can
+        # finish without an existing owner session. Login switches cancel it.
+        if data.get('recovery'):
+            authorized = not (session.get('jellyfin_owner') or session.get('jellyfin_member') or session.get('plex_user'))
+        else:
+            authorized = session.get('jellyfin_owner') == data.get('owner')
+        if not returning or not authorized:
+            return 'Only the Keep owner can reconnect Jellyfin.', 403
+    if reconnect and pairing_revision(onboarding.jellyfin_connection(), connection_value) != data['reconnect']:
+        return ('', 409) if polling else reconnect_notice('The connection changed. Start again from Connections.')
     client = JellyfinClient(data['url'], APP_VERSION, data['device'])
     try:
+        if reconnect and not polling and client.identify()['id'] != data['server']['id']:
+            raise JellyfinVerificationError('Jellyfin server identity changed. Check the connection.')
         if action in ('poll', 'check'):
             if not data.get('secret'):
                 raise QuickConnectUnavailable()
@@ -6547,9 +6791,13 @@ def verify_jellyfin_setup():
             data.pop('secret', None)
             retry = onboarding.put_flow(binding, 'jellyfin-setup', data)
             return jellyfin_challenge(retry, data, str(exc)), 400
+        if reconnect:
+            return reconnect_notice(str(exc))
         if returning:
             return jellyfin_login_page(str(exc)), 400
         return setup_start(str(exc), 'jellyfin', data['url']), 400
+    if reconnect:
+        return finish_jellyfin_reconnect(client, data, result)
     if returning:
         if 'member' in result:
             return jellyfin_member_login(client, data, result)
@@ -6590,10 +6838,12 @@ def end_jellyfin_session(data):
         client = JellyfinClient(data['url'], APP_VERSION, data['device'])
         if client.identify()['id'] != data['server']['id']:
             app.logger.warning('Jellyfin server changed. Check for old Keep sessions in Jellyfin Devices.')
-            return
+            return False
         client.logout(data['admin']['token'])
+        return True
     except JellyfinVerificationError:
         app.logger.warning('Could not close a previous Keep session. Review Jellyfin Devices.')
+        return False
 
 
 def cancel_jellyfin_pairing():
@@ -6993,8 +7243,7 @@ def settings_connections():
     denied = require_owner()
     if denied:
         return denied
-    notice = ""
-    error = False
+    notice, error = session.pop('jellyfin_reconnect', ('', False)) if jellyfin else ('', False)
     mapping_error = False
     discovered = None
     collection_error = False
@@ -7012,7 +7261,15 @@ def settings_connections():
                            'radarr': 'radarr', 'sonarr': 'sonarr', 'seerr': 'seerr', 'refresh-seerr': 'seerr',
                            'tautulli': 'tautulli', 'smtp': 'email'}.get(action)
         check_fingerprint = connection_settings.connection_fingerprint(checked_service, connection_value) if checked_service else None
+        def guard_pairing(db):
+            if (not jellyfin_users.connection_current(db, g.jellyfin_connection)
+                    or any(connection_settings.get(name) != connection_value(name)
+                           for name in ('MAINTAINERR_URL', 'KEEP_COLLECTIONS'))):
+                raise PairingError('The connection changed. Reload Connections and try again.')
+
         try:
+            if jellyfin and action == 'save-jellyfin':
+                return begin_jellyfin_reconnect(g.jellyfin_connection)
             if action in ("save", "save-plex", "save-maintainerr", "save-radarr",
                           "save-sonarr", "save-seerr", "save-tautulli", "save-email"):
                 allowed = {"save": CONNECTION_FIELDS + EMAIL_FIELDS,
@@ -7043,7 +7300,14 @@ def settings_connections():
                             values[name] = address
                     elif name in request.form and (request.form[name].strip() or name in ("SMTP_USER", "SMTP_FROM", "SMTP_HOST", "SMTP_SENDER_NAME")):
                         values[name] = request.form[name]
-                connection_settings.save(values, clear=clear, plex_override=action in ('save', 'save-plex'))
+                check_pairing = jellyfin and action == 'save-maintainerr'
+                if check_pairing:
+                    address = values.get('MAINTAINERR_URL', connection_value('MAINTAINERR_URL'))
+                    if not address:
+                        raise PairingError('Enter the Maintainerr address.')
+                    verify_selected_collections(address, g.jellyfin_verified, connection_value('KEEP_COLLECTIONS'))
+                connection_settings.save(values, clear=clear, plex_override=action in ('save', 'save-plex'),
+                                         guard=guard_pairing if check_pairing else None)
                 _settings_snapshot.set(connection_settings.snapshot())
                 log_activity("configuration-updated", "Updated service and email configuration")
                 notice = "Settings saved. Future operations will use this configuration."
@@ -7105,7 +7369,8 @@ def settings_connections():
                     return 'Choose at least one collection.', 400
                 if any(not value.isdecimal() or int(value) not in discovered for value in selected):
                     return "Select collections returned by Maintainerr", 400
-                connection_settings.save({'KEEP_COLLECTIONS': json.dumps({value: discovered[int(value)] for value in selected})})
+                connection_settings.save({'KEEP_COLLECTIONS': json.dumps({value: discovered[int(value)] for value in selected})},
+                                         guard=guard_pairing if jellyfin else None)
                 _settings_snapshot.set(connection_settings.snapshot())
                 log_activity("configuration-updated", "Updated collection selection")
                 queue_mapping_checks(())
@@ -7162,10 +7427,13 @@ def settings_connections():
         count = mapping_editors[action]['reviews']
         if count:
             notice += ' 1 mapping needs review.' if count == 1 else f' {count} mappings need review.'
+    if jellyfin:
+        fields['JELLYFIN_SERVER_URL'] = dict(label='Jellyfin server URL', managed=False,
+                                             value=g.jellyfin_connection['url'])
+    server_key = 'jellyfin' if jellyfin else 'plex'
     response = app.make_response(render_template("connections.html", mapping_editors=mapping_editors, fields=fields,
-        server_address=g.jellyfin_connection['url'] if jellyfin else None,
-        url_parts={name: split_service_url(name, connection_value(name)) for name in SERVICE_URL_PORTS},
-        open_services=(['plex'] if request.method == 'GET' and request.args.get('open') == 'plex' else
+        url_parts={name: split_service_url(name, fields[name]['value']) for name in SERVICE_URL_PORTS if name in fields},
+        open_services=([server_key] if request.method == 'GET' and request.args.get('open') == server_key else
                        [action[4:]] if request.method == 'POST' and action in ('map-radarr','map-sonarr') else
                        connection_open_services(request.form, request.form.get('action'))),
         seerr_warning=seerr_history_warning(),
@@ -9793,11 +10061,7 @@ def connection_monitor_once():
             settings['JELLYFIN_SERVER'] = server_identity(connection)
             def check_collections():
                 refresh_jellyfin(connection)
-                available = verified_collections(getter('MAINTAINERR_URL'), connection)
-                selected = json.loads(getter('KEEP_COLLECTIONS') or '{}')
-                if not isinstance(selected, dict) or not selected or any(
-                        available.get(cid, {}).get('title') != name for cid, name in selected.items()):
-                    raise ValueError('Selected Maintainerr collection is unavailable.')
+                verify_selected_collections(getter('MAINTAINERR_URL'), connection, getter('KEEP_COLLECTIONS'))
             options['checks'] = {'jellyfin': lambda: refresh_jellyfin(connection),
                                  'maintainerr': check_collections}
         getter = lambda key: settings.get(key, globals().get(key, ''))
@@ -10053,6 +10317,7 @@ def initialize_application_schema():
 initialize_application_schema()
 
 notification_routes = notifications_routes.register_routes(app, SimpleNamespace(
+    recovery_context=recovery_context,
     setup_pending=lambda: onboarding.pending(),
     require_owner=lambda: require_owner(), require_csrf=lambda: require_form_csrf(),
     current_account_session=lambda: current_account_session(), actor=lambda: notification_actor(),

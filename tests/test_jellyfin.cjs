@@ -5,24 +5,34 @@ const path = require('node:path');
 const vm = require('node:vm');
 const code = fs.readFileSync(path.join(__dirname, '../static/keep-jellyfin.js'), 'utf8');
 
-function setup(reply, clipboard, legacy = () => false) {
+function setup(reply, clipboard, legacy = () => false, {platform = 'MacIntel', touch = false} = {}) {
   const calls = [], timers = [], events = {};
   const button = {};
-  const form = {action: '/setup/jellyfin', querySelector: () => button,
+  // The hidden input named "action" shadows HTMLFormElement.action in browsers.
+  const form = {action: {value: 'check'}, querySelector: () => button,
+    getAttribute: name => name === 'action' ? '/setup/jellyfin' : null,
     requestSubmit(submitter) { assert.equal(submitter, button); calls.push('submit'); }};
   const passwordMethod = {checked: false}, status = {};
-  const display = {value: '032189', parentElement: {dataset: {}}, focus() {}, select() {},
-    setSelectionRange(a, b) { this.selection = this.value.slice(a, b); }};
-  const copy = {addEventListener: (key, cb) => events[key] = cb};
+  const display = {value: '032189', parentElement: {dataset: {}}, select() {},
+    focus() { document.activeElement = this; },
+    addEventListener: (key, cb) => events[key] = cb,
+    setSelectionRange(a, b) {
+      this.selectionStart = a;
+      this.selectionEnd = b;
+      this.selection = this.value.slice(a, b);
+    }};
+  const copy = {addEventListener: (key, cb) => events[key] = cb,
+    focus() { document.activeElement = this; events.blur(); }};
   const feedback = {};
   const elements = {'quick-form': form, 'password-method': passwordMethod, 'quick-status': status,
     'copy-quick-code': copy, 'quick-code': display, 'quick-copy-status': feedback};
   const document = {execCommand: legacy, getElementById: id => elements[id], addEventListener: (k, cb) => events[k] = cb};
   vm.runInNewContext(code, {
-    document, navigator: {clipboard}, clearTimeout() {}, setTimeout: cb => timers.push(cb),
+    document, navigator: {clipboard, platform}, matchMedia: query => ({matches: touch && query === '(pointer: coarse)'}),
+    clearTimeout() {}, setTimeout: cb => timers.push(cb),
     FormData: class extends Map { constructor(source) { super(); assert.equal(source, form); } },
     fetch: async (url, init) => {
-      assert.equal(url, form.action);
+      assert.equal(url, '/setup/jellyfin');
       assert.equal(init.method, 'POST');
       assert.equal(init.redirect, 'error');
       calls.push(init.body.get('action'));
@@ -104,18 +114,39 @@ test('LAN-only clipboard fallback copies a selected code on a user click', async
   const page = setup(null, undefined, action => action === 'copy' && page.display.selection === '032189');
   await page.events.click();
   assert.equal(page.feedback.textContent, 'Copied');
+  assert.equal(page.display.selection, '');
   assert.deepEqual(page.calls, []);
 });
 
-test('denied clipboard access leaves the exact code selected without claiming success', async () => {
-  for (const clipboard of [undefined, {writeText() { throw Error('denied'); }}]) {
-    const page = setup(null, clipboard);
+test('a rejected clipboard write also tries copying the selected code', async () => {
+  const clipboard = {writeText: async () => { throw Error('denied'); }};
+  const page = setup(null, clipboard, action => action === 'copy' && page.display.selection === '032189');
+  await page.events.click();
+  assert.equal(page.feedback.textContent, 'Copied');
+  assert.equal(page.display.parentElement.dataset.copy, 'done');
+  assert.deepEqual(page.calls, []);
+});
+
+test('manual copy keeps the code selected and gives a device-specific instruction until blur', async () => {
+  for (const [device, hint] of [[{}, 'Press ⌘C to copy'], [{platform: 'Win32'}, 'Press Ctrl+C to copy'],
+                                [{touch: true}, 'Touch and hold the code']]) {
+    const page = setup(null, {writeText() { throw Error('denied'); }}, () => false, device);
     await page.events.click();
     assert.equal(page.display.selection, '032189');
-    assert.match(page.feedback.textContent, /Select Copy/);
+    assert.equal(page.feedback.textContent, hint);
     assert.equal(page.display.parentElement.dataset.copy, 'manual');
+    page.events.blur();
+    assert.equal(page.feedback.textContent, 'Copy code');
+    assert.equal(page.display.parentElement.dataset.copy, undefined);
     assert.deepEqual(page.calls, []);
   }
+});
+
+test('manual copy also works when neither clipboard API is available', async () => {
+  const page = setup(null, undefined, () => { throw Error('unsupported'); });
+  await page.events.click();
+  assert.equal(page.display.selection, '032189');
+  assert.equal(page.feedback.textContent, 'Press ⌘C to copy');
 });
 
 test('collection selection enables verification and reflects restored form state', () => {

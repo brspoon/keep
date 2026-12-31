@@ -183,6 +183,10 @@ class JellyfinUnavailable(JellyfinVerificationError):
         super().__init__('Keep couldn’t verify Jellyfin. Check the server address and try again.')
 
 
+class JellyfinUnreachable(JellyfinUnavailable):
+    """A transport outage, distinct from a rejected account or identity check."""
+
+
 class QuickConnectUnavailable(JellyfinVerificationError):
     def __init__(self):
         super().__init__('Quick Connect is unavailable or the code expired. Start again or use your Jellyfin password.')
@@ -253,6 +257,8 @@ class JellyfinClient:
                         raise JellyfinVerificationError('Jellyfin couldn’t sign you in. Check your username and password.')
                     if path == '/Sessions/Logout' and response.status_code in (200, 204):
                         return
+                    if response.status_code in (502, 503, 504):
+                        raise JellyfinUnreachable()
                     if response.status_code != 200:
                         raise JellyfinUnavailable()
                     if poster:
@@ -267,6 +273,8 @@ class JellyfinClient:
                     if not isinstance(result, list if sequence else dict):
                         raise JellyfinUnavailable()
                     return result
+        except (requests.ConnectionError, requests.Timeout):
+            raise JellyfinUnreachable() from None
         except (requests.RequestException, ValueError, RecursionError, OSError):
             raise JellyfinUnavailable() from None
 

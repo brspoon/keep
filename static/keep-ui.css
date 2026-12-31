@@ -90,6 +90,15 @@ body.auth-ui, body.setup-ui, body.preferences-ui {
 .auth-ui .brand-mark { width: 80px; height: 80px; border-radius: 15px; font-size: 28px; }
 .auth-ui button.plex-button { -webkit-appearance: none; appearance: none; border: 0; }
 .auth-ui button.plex-button:not(:disabled) { cursor: pointer; }
+.auth-ui .server-recovery {
+  display: flex; align-items: center; justify-content: center;
+  margin-top: var(--space-3); padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--option-accent-border); border-radius: 12px;
+  background: transparent; color: var(--accent-ink); text-decoration: none; text-wrap: balance;
+}
+.auth-ui .server-recovery:is(:hover, :focus-visible) {
+  background: var(--accent-soft); border-color: var(--accent-ink);
+}
 .auth-ui .subtitle { font-size: 15px; margin-bottom: 26px; }
 .auth-ui .local-form { gap: 16px; }
 .auth-ui .local-form label, .setup-ui label { font-size: var(--text-caption); color: #c0c4cd; }

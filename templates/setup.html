@@ -17,7 +17,7 @@
 <html lang="en" data-theme="{{ theme_mode }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="/static/keep-theme.js?v={{ app_version }}"></script>
 {% include 'shared_brand_head.html' %}
-<title>{{ {'login':'Sign in', 'selection':'Choose your Plex server', 'bootstrap':'Choose your media server', 'complete':'Setup verified'}.get(mode, 'Set up Keep') }} · Keep</title>
+<title>{{ {'login':'Sign in', 'selection':'Choose your Plex server', 'bootstrap':'Choose your media server', 'complete':'Setup verified', 'recovery':'Reconnect Jellyfin'}.get(mode, 'Set up Keep') }} · Keep</title>
 <link rel="stylesheet" href="/static/keep-ui.css?v={{ app_version }}">
 <script defer src="/static/keep-toast.js?v={{ app_version }}"></script>
 <script defer src="/static/keep-validation.js?v={{ app_version }}"></script>
@@ -26,13 +26,13 @@
 <link rel="stylesheet" href="/static/keep-theme.css?v={{ app_version }}">
 {% if mode in ("jellyfin", "bootstrap", "collections") %}<script defer src="/static/keep-jellyfin.js?v={{ app_version }}"></script>{% endif %}
 </head><body class="admin-ui connections-ui onboarding-ui server-setup"><a class="skip-link" href="#main-content">Skip to content</a>
-<main class="page" id="main-content"><header class="topbar"><div class="brand"><img class="mark" src="/static/keep-icon.svg?v={{ app_version }}" alt="" width="64" height="64"><h1>{{ 'Sign in to Keep' if mode in ('login', 'jellyfin_login') or returning else 'Set up Keep' }}</h1></div></header>
+<main class="page" id="main-content"><header class="topbar"><div class="brand"><img class="mark" src="/static/keep-icon.svg?v={{ app_version }}" alt="" width="64" height="64"><h1>{{ 'Reconnect Jellyfin' if mode == 'recovery' or reconnect else 'Sign in to Keep' if mode in ('login', 'jellyfin_login') or returning else 'Set up Keep' }}</h1></div></header>
 {% if message %}
   {% if mode == 'jellyfin' %}<p class="setup-notice" role="status">{{ message }}</p>
   {% else %}<p class="setup-error" role="alert">{{ message }}</p>{% endif %}
 {% endif %}
 <section class="panel"><div class="panel-head"><div>
-{% if mode in ('bootstrap', 'jellyfin') %}
+{% if mode in ('bootstrap', 'jellyfin', 'recovery') %}
   {% include 'setup_media_server.html' %}
 {% elif mode in ('login','jellyfin_login','selection') %}
   {% set plex = mode != 'jellyfin_login' %}

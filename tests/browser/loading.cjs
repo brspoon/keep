@@ -74,6 +74,7 @@ async function check(browser, width, height, theme, motion) {
     assert.equal(await scroll(page), expected.background);
     assert.equal(await page.evaluate(() => document.activeElement.hasAttribute('data-details-url')), true);
   };
+  let leaving;
   try {
     for (const path of ['/', '/kept', '/library']) {
       await page.goto(origin + path, {waitUntil:'domcontentloaded'});
@@ -123,6 +124,7 @@ async function check(browser, width, height, theme, motion) {
       await close(long);
       if (path === '/') {
         await page.evaluate(() => window.scrollTo({top: 0, behavior: 'instant'}));
+        leaving = await rect(page, '#media-search');
         const firstLink = await rect(page, '.section-nav a:first-child');
         await page.locator('#media-search').fill('Movies');
         assert.ok(await page.locator('.section-nav').isHidden());
@@ -172,19 +174,21 @@ async function check(browser, width, height, theme, motion) {
     await page.waitForSelector('#faq-criteria details');
     assert.equal(await page.locator('.loading-criteria').count(),0);
 
-    // Only the scope switch stays pinned as search reclaims the shortcut space.
+    // Both pages use the same search width. The switch stays pinned as links disappear.
     await page.goto(origin + '/kept');
     const filters = async () => Promise.all(['[data-keep-scope="all"]', '[data-keep-scope="mine"]',
       '#media-search'].map(selector => rect(page, selector)));
     const initial = await filters();
     const shortcuts = await rect(page, '.section-nav');
     const [all, mine, search] = initial;
+    assert.equal(search.width, leaving.width);
+    assert.equal(search.height, leaving.height);
     const checkHidden = async () => {
       assert.ok(await page.locator('.section-nav').isHidden());
       const [left, right, expanded] = await filters();
       assert.deepEqual([left, right], [all, mine]);
       assert.equal(expanded.x, shortcuts.x);
-      assert.equal(expanded.x + expanded.width, search.x + search.width);
+      assert.equal(expanded.width, search.width);
     };
     assert.ok(shortcuts.x + shortcuts.width <= search.x || shortcuts.y + shortcuts.height <= search.y);
     if (width > 760) {

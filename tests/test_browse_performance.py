@@ -138,10 +138,26 @@ class BrowsePerformanceTests(unittest.TestCase):
         self.assertIn('id="leaving-total" aria-live="polite">1', result.text)
         self.assertIn('id="kept-total" aria-live="polite">0', result.text)
 
+    def test_private_builds_invalidate_cached_assets_without_changing_the_release(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            css = root / 'toolbar.css'
+            css.write_text('a {}')
+            first = keep.static_version('3.0.0-beta.1', root)
+            self.assertEqual(first, keep.static_version('3.0.0-beta.1', root))
+            css.write_text('b {}')
+            self.assertNotEqual(first, keep.static_version('3.0.0-beta.1', root))
+            self.assertEqual(keep.static_version('2.40.3', root), '2.40.3')
+        if keep.APP_VERSION != keep.STATIC_VERSION:
+            with self.client.get('/static/keep-shell.css?v=' + keep.APP_VERSION) as response:
+                self.assertNotIn('immutable', response.headers['Cache-Control'])
+
     def test_only_versioned_static_assets_skip_revalidation(self):
         with (patch.object(keep.connection_settings, 'snapshot') as snapshot,
               patch.object(keep.onboarding, 'cleanup') as cleanup):
-            for query, expected in [('', False), ('?v=old', False), ('?v=' + keep.APP_VERSION, True)]:
+            for query, expected in [('', False), ('?v=old', False), ('?v=' + keep.STATIC_VERSION, True)]:
                 with self.client.get('/static/keep-theme.js' + query) as response:
                     self.assertEqual(response.status_code, 200)
                     self.assertEqual('immutable' in response.headers['Cache-Control'], expected)

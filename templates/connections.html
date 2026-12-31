@@ -35,7 +35,7 @@
 {% from 'connection_field.html' import field with context %}
 {% from 'service_summary.html' import service_summary with context %}
 {% for key, title, description, names in [
-('jellyfin', 'Jellyfin', 'Your media server and owner account access.', []) if jellyfin else
+('jellyfin', 'Jellyfin', 'Your media server and owner account access.', ['JELLYFIN_SERVER_URL']) if jellyfin else
 ('plex', 'Plex', 'Your media server and owner account access.', ['PLEX_SERVER_URL', 'PLEX_MACHINE_IDENTIFIER', 'PLEX_ADMIN_TOKEN']),
 ('maintainerr', 'Maintainerr', 'The collections of titles leaving your library.', ['MAINTAINERR_URL']),
 ('radarr', 'Radarr', 'Movies available to permission-scoped Library Management.', ['RADARR_URL', 'RADARR_API_KEY']),
@@ -54,15 +54,19 @@
 {% elif key == 'seerr' and seerr_warning %}
 <p class="review-note" role="status">{{ seerr_warning }} <a href="/settings/jobs#job-seerr-history">Check Jobs</a></p>
 {% endif %}
-{% if key == 'plex' %}<form method="post" action="/settings/connections/plex/connect" class="plex-connect"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><div><h3>Connect your server</h3><p class="help">Sign in with your owner account and choose a server, or edit the settings below.</p></div><button type="submit">Connect / Reconnect Plex</button></form>{% endif %}
+{% if key in ('plex', 'jellyfin') %}
+<form method="post"{% if key == 'plex' %} action="/settings/connections/plex/connect"{% endif %} class="server-connect">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div><h3>Connect your server</h3>
+    <p class="help">{% if key == 'plex' %}Sign in with your owner account and choose a server, or edit the settings below.{% else %}Sign in with the owner account to reconnect. If the server address changed, edit it below and sign in to confirm the change.{% endif %}</p>
+  </div>
+  <button type="submit"{% if key == 'jellyfin' %} name="action" value="save-jellyfin"{% endif %}>Connect / Reconnect {{ title }}</button>
+</form>
+{% endif %}
 <form method="post" class="service-form" data-service="{{ title }}" data-protect-unsaved data-saved-test>
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 {% if key == 'maintainerr' %}<p class="help connection-guidance">No API key required.</p>{% elif key in ('radarr', 'sonarr', 'seerr', 'tautulli') %}<p class="help connection-guidance">Find your API key in {{ title }} → Settings → General.</p>{% endif %}
 <div class="connection-fields">
-{% if key == 'jellyfin' %}
-<div class="connection-field"><label class="field-heading" for="jellyfin-address">Jellyfin server URL</label>
-<input id="jellyfin-address" type="text" value="{{ server_address }}" readonly></div>
-{% endif %}
 {% for name in names %}{{ field(name) }}{% endfor %}
 </div>
 {% if key == 'email' %}<p class="help email-note">When delivery is disabled, Keep provides private invitation and reset links for you to share directly. Use encrypted SMTP when email is enabled.</p>{% endif %}

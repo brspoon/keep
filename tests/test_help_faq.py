@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import test_names
 from test_keep import keep
+from test_leaving_forecast import rule
 
 
 class HelpFaqTests(unittest.TestCase):
@@ -29,6 +30,27 @@ class HelpFaqTests(unittest.TestCase):
         return self.client.post('/api/announcements/seen',
                                 json={'version': version or keep.ANNOUNCEMENT_VERSION},
                                 headers={'X-CSRF-Token': csrf})
+
+    def test_plex_owner_sees_only_plex_connection_help(self):
+        html = self.client.get('/help').text
+        self.assertIn('Connect / Reconnect Plex', html)
+        self.assertIn('href="/settings/connections?open=plex#plex"', html)
+        self.assertIn('Tautulli', html)
+        for text in ('Jellyfin', 'Quick Connect', 'Account recovery', 'account-recovery',
+                     'Server moved?', 'recover?method=docker'):
+            self.assertNotIn(text, html)
+
+    def test_plex_faq_rules_keep_plex_history_and_ignore_jellyfin(self):
+        group = dict(collectionId=1, name='Movies Leaving Plex Soon', libraryId=7, dataType='movie',
+                     isActive=True, useRules=True, rules=[rule([0, 5], 2, 0, 0, None, 1)])
+        other = dict(group, collectionId=2, mediaServerType='jellyfin', rules=[rule([6, 5], 2, 0, 0, None, 2)])
+        with (patch.object(keep, 'get_collections', return_value={1: 'Movies', 2: 'Other'}),
+              patch.dict('os.environ', MAINTAINERR_URL='http://maintainerr'),
+              patch.object(keep.leaving_forecast, '_get_json', return_value=[group, other])):
+            page = self.client.get('/api/leaving-criteria')
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(page.json, [dict(name='Movies', kind='movie', watched_percent=None,
+                                          paths=['Plex reports 0 movie views.'])])
 
     def test_seerr_refresh_help_matches_the_available_jobs(self):
         for key in ('', 'test'):
@@ -127,6 +149,8 @@ class HelpFaqTests(unittest.TestCase):
         self.assertNotIn('href="/settings/api-reference"', basic)
         self.assertNotIn('Only the Keep owner can manage API keys', basic)
         self.assertNotIn('Plex sign-in', basic)
+        self.assertNotIn('Connect / Reconnect Plex', basic)
+        self.assertNotIn('Jellyfin', basic)
         self.assertNotIn('Maintainerr', basic)
         self.assertNotIn('Seerr', basic)
         self.assertNotIn('Radarr', basic)

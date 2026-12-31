@@ -46,6 +46,7 @@
         <a href="#keeps" data-faq-topic="keeps">Keeps</a>
         <a href="#library-account" data-faq-topic="library-account">Library &amp; account</a>
         {% if owner %}
+        {% if jellyfin %}<a href="#account-recovery" data-faq-topic="account-recovery">Account recovery</a>{% endif %}
         <a href="#api" data-faq-topic="api">API access</a>
         <a href="#admin-connections" data-faq-topic="admin-connections">Admin &amp; connections</a>
         {% endif %}
@@ -59,7 +60,13 @@
             <details class="faq-question" id="faq-why-leaving"><summary>Why is a title here?</summary><div class="faq-answer"><p>Each bullet below is one way a movie or show can qualify for Leaving. If a bullet says “and,” all its parts must be true. “Added” refers to the date in the library or service the rule checks. For the newest episode, Keep uses season and episode order, even if an older episode was added later.</p><div id="faq-criteria" class="faq-criteria" role="status" aria-live="polite">Loading current Leaving rules…</div></div></details>
             <details class="faq-question" id="faq-leaving-estimates"><summary>What does a Leaving estimate mean?</summary><div class="faq-answer"><p>Title Details shows the earliest date a title may qualify if nothing changes. It can appear in Leaving after the next scheduled check. A rule based only on dates needs no watch history. If a rule depends on watch history and Keep can’t verify it, the estimate may be unavailable.</p></div></details>
             <details class="faq-question" id="faq-day-badges"><summary>What do the day badges mean?</summary><div class="faq-answer"><p>On Leaving, the number shows days before possible removal from {{ server_name }}. On Kept, it shows days until the Keep expires. ∞ means the Keep does not expire.</p></div></details>
-            <details class="faq-question" id="faq-watch-threshold"><summary>How much do I need to watch?</summary><div class="faq-answer"><p>When a library shows a watched percentage above, shorter plays don’t count toward that rule. {{ server_name }} rules use {{ server_name }}’s own history or watched status. Marking an episode played can change its status without adding a play to its history.</p></div></details>
+            <details class="faq-question" id="faq-watch-threshold"><summary>How much do I need to watch?</summary><div class="faq-answer">
+              {% if jellyfin %}
+              <p>It depends on the rule. Keep can check whether Jellyfin marks a movie as watched, how many plays it recorded or when someone last watched. Open “Why is a title here?” above to see which rules apply to your library.</p>
+              {% else %}
+              <p>When a library shows a watched percentage above, shorter plays don’t count toward that rule. Plex rules use Plex’s own history or watched status. Marking an episode played can change its status without adding a play to its history.</p>
+              {% endif %}
+            </div></details>
             <details class="faq-question" id="faq-after-watching"><summary>What happens after I watch something in Leaving?</summary><div class="faq-answer"><p>After a movie or episode is considered watched, its Leaving status updates after the next scheduled rule check. If it no longer meets any Leaving rule, it disappears from Leaving but stays in {{ server_name }}. If another rule still applies, it stays in Leaving. It may return later after going unwatched long enough.</p></div></details>
           </div>
         </section>
@@ -76,6 +83,12 @@
         <section class="faq-section" id="library-account" aria-labelledby="library-account-heading">
           <div class="faq-section-head"><h2 id="library-account-heading">Library &amp; account</h2><p>Your library access, title status, and email preferences.</p></div>
           <div class="faq-questions">
+            {% if jellyfin and g.keep_account_type == 'jellyfin' %}
+            <details class="faq-question" id="faq-quick-connect"><summary>How do I sign in with Jellyfin Quick Connect?</summary><div class="faq-answer">
+              <p>Choose Sign in with Jellyfin. In Jellyfin, open your profile, select Quick Connect and enter the code shown in Keep. Return to Keep and leave the tab open. It checks for approval automatically.</p>
+              <p>If you’re still waiting, select Check approval. You can also sign in with your Jellyfin username and password.</p>
+            </div></details>
+            {% endif %}
             {% if capabilities.delete_media and granted_libraries %}
             <details class="faq-question"><summary>How does sorting in Manage Library work?</summary><div class="faq-answer"><p>Each library starts in title order. Largest first and Smallest first use the movie file size or the combined size of a show’s downloaded episodes. Choose Leaving soonest or Leaving latest to see titles already in Leaving first, sorted by possible removal date. Next come titles sorted by when they may qualify, then temporary Keeps by expiration, indefinite Keeps, and titles without an estimate.</p><p>Leaving latest reverses dates within each group. A qualifying watch or a rule change can move an estimate. When a Keep expires, the title can be evaluated again. Switch back to Title A–Z to use the alphabet shortcuts.</p></div></details>
             <details class="faq-question"><summary>How do I narrow down a library?</summary><div class="faq-answer">
@@ -93,6 +106,36 @@
           </div>
         </section>
         {% if owner %}
+        {% if jellyfin %}
+        <section class="faq-section" id="account-recovery" aria-labelledby="account-recovery-heading">
+          <div class="faq-section-head"><h2 id="account-recovery-heading">Account recovery</h2><p>How to reconnect Keep if your Jellyfin server moves.</p></div>
+          <div class="faq-questions">
+            <details class="faq-question" id="faq-recovery-setup"><summary>How do I set up a recovery method?</summary><div class="faq-answer">
+              <p>In Admin → Notifications → Account recovery, choose a private destination. For Email, enter the address where you want to receive codes. Select Send verification code, enter the 8-digit code within 10 minutes and choose Verify and save.</p>
+              <p>Keep uses one method at a time. If you change it, the current method stays active until you verify the new one.</p>
+              <a href="/settings/notifications#account-recovery">Go to Account recovery <span aria-hidden="true">↗</span></a>
+            </div></details>
+            <details class="faq-question" id="faq-recovery-services"><summary>Why isn’t my notification service listed?</summary><div class="faq-answer">
+              <p>Keep lists only enabled services that can deliver codes privately. You can use email with encrypted SMTP, your Pushover devices, a private Telegram chat or a personal Gotify application over HTTPS.</p>
+              <p>If the list is empty, set up a service in Notifications first. You can also recover from the Docker host without setting up notifications.</p>
+            </div></details>
+            <details class="faq-question" id="faq-jellyfin-address"><summary>How do I update my Jellyfin server’s IP address?</summary><div class="faq-answer">
+              <p>In Admin → Connections → Jellyfin, edit the address and choose Save Jellyfin. Sign in with the original owner account to confirm. Test Jellyfin checks the saved address. Connect / Reconnect Jellyfin starts sign-in at that address.</p>
+              <p>If Keep can’t reach the old address while you’re signed in, enter the new address on the reconnect screen and choose Continue with Jellyfin. For a temporary outage, choose Retry saved address when the server is back online.</p>
+              <a href="/settings/connections?open=jellyfin#jellyfin">Go to Jellyfin settings <span aria-hidden="true">↗</span></a>
+            </div></details>
+            <details class="faq-question" id="faq-recovery-sign-in"><summary>What if the server moved and I’m signed out?</summary><div class="faq-answer">
+              <p>Choose <strong>Sign in with Jellyfin</strong>, then <strong>Server moved? Update address</strong>. Request a recovery code and enter it in the same browser within 10 minutes. If you haven’t set up a recovery method, follow the Docker instructions on that page.</p>
+              <p>Enter the new server address, including http:// or https://, the port and any base path.</p>
+              <p>The code lets you start reconnecting. Choose Continue with Jellyfin and sign in with the original owner account. Keep checks that it’s the same server and verifies your selected Maintainerr collections before saving the address.</p>
+            </div></details>
+            <details class="faq-question" id="faq-recovery-docker"><summary>What if I can’t get a recovery code?</summary><div class="faq-answer">
+              <p>If you haven’t verified a method or delivery fails, Keep shows a Docker command. If the message never arrives, open <code>/login/jellyfin/recover?method=docker</code> on your Keep site while signed out.</p>
+              <p>Run the command shown there from Keep’s installation folder on the Docker host. Enter the one-time code and new server address in Keep within 10 minutes, then sign in with the original Jellyfin owner account.</p>
+            </div></details>
+          </div>
+        </section>
+        {% endif %}
         <section class="faq-section" id="api" aria-labelledby="api-heading">
           <div class="faq-section-head"><h2 id="api-heading">API access</h2><p>Using Keep’s API and managing API keys.</p></div>
           <div class="faq-questions">
@@ -108,6 +151,15 @@
           <div class="faq-section-head"><h2 id="admin-connections-heading">Admin &amp; connections</h2><p>Accounts, notifications, connected services, and activity.</p></div>
           <div class="faq-questions">
             <details class="faq-question"><summary>How do I control access?</summary><div class="faq-answer"><p>Manage accounts, Keep permissions, and access to specific libraries here. A user’s permissions also determine which pages and FAQ sections they can see.</p><a href="/settings/users">Go to Users <span aria-hidden="true">↗</span></a></div></details>
+            {% if jellyfin %}
+            <details class="faq-question" id="faq-jellyfin-owner"><summary>Can another Jellyfin administrator reconnect Keep?</summary><div class="faq-answer">
+              <p>Only the Jellyfin administrator who set up Keep can confirm a new server address. Other Jellyfin administrators have member access in Keep.</p>
+            </div></details>
+            <details class="faq-question" id="faq-jellyfin-names"><summary>Why are full name and display name blank for Jellyfin users?</summary><div class="faq-answer">
+              <p>Keep imports the Jellyfin username and uses it until you add a name in Admin → Users. A display name takes priority over a full name. Syncing Jellyfin users preserves both fields.</p>
+              <a href="/settings/users">Go to Users <span aria-hidden="true">↗</span></a>
+            </div></details>
+            {% endif %}
             <details class="faq-question"><summary>Who receives Leaving email summaries?</summary><div class="faq-answer"><p>Each user can opt in or out and choose eligible lists, Leaving summaries and seven-day reminders in Preferences. Connection alerts, job alerts, and update notices are available only to the Keep owner.</p><a href="/settings/notifications">Go to Notifications <span aria-hidden="true">↗</span></a></div></details>
             <details class="faq-question"><summary>How do I send notifications to ntfy?</summary><div class="faq-answer"><p>In Admin → Notifications → ntfy, add a topic with a display name, server URL and the topic you subscribe to. Choose a priority, events and collections. Save and send a test.</p><p>Anyone who knows a public topic can read or send alerts. Restrict access in ntfy before sending private details.</p><a href="/settings/notifications?provider=ntfy">Go to ntfy settings <span aria-hidden="true">↗</span></a></div></details>
             <details class="faq-question"><summary>How do I send notifications to Telegram?</summary><div class="faq-answer"><p>Create a bot with /newbot in @BotFather. Start a chat or add the bot to a group or channel. In Admin → Notifications → Telegram, add the bot token and the numeric chat ID or public @channelname. Choose events and collections, save and test the chat.</p><a href="/settings/notifications?provider=telegram">Go to Telegram settings <span aria-hidden="true">↗</span></a></div></details>
@@ -125,7 +177,14 @@
               <li><strong>Email delivery</strong> sends invitations, password resets, and Leaving email summaries when enabled.</li>
             </ul><a href="/settings/connections">Go to Connections <span aria-hidden="true">↗</span></a></div></details>
             <details class="faq-question"><summary>Do I need every connection?</summary><div class="faq-answer"><p>{{ server_name }} and Maintainerr are needed for Keep’s core browsing and protection. The others enable the features above. Manage Library needs Radarr for movies or Sonarr for shows; request history and requester-based deletion access also need Seerr.</p></div></details>
-            <details class="faq-question"><summary>What is the difference between Save and Test?</summary><div class="faq-answer"><p>Save stores settings for future use. Test checks the saved settings and records the result. A passed test shows what worked when you ran it; it is not continuous monitoring. Connection tests do not change your media.</p></div></details>
+            <details class="faq-question"><summary>What is the difference between Save and Test?</summary><div class="faq-answer"><p>Save stores settings for future use.{% if jellyfin %} When you change the Jellyfin address, Keep asks you to sign in before saving it.{% endif %} Test checks the saved settings and records the result. A passed test shows what worked when you ran it. Connection tests do not change your media.</p></div></details>
+            {% if not jellyfin %}
+            <details class="faq-question" id="faq-plex-reconnect"><summary>How do I reconnect Plex after the server address changes?</summary><div class="faq-answer">
+              <p>In Admin → Connections → Plex, choose Connect / Reconnect Plex. Sign in with the owner account and confirm the server, even if only one appears. Keep verifies the connection before replacing the saved settings.</p>
+              <p>You can also edit the address manually and choose Save Plex. Test Plex checks the saved settings.</p>
+              <a href="/settings/connections?open=plex#plex">Go to Plex settings <span aria-hidden="true">↗</span></a>
+            </div></details>
+            {% endif %}
             <details class="faq-question"><summary>Why is information missing when a connection passed its test?</summary><div class="faq-answer"><p>Some features need more than one service or a matching title in a selected {{ server_name }} library. For a missing Leaving estimate, check the active collection rules and the title’s {{ server_name }} match. Only watch-based conditions need watch data.{% if not jellyfin %} If a rule uses Tautulli, check its connection and make sure the collection’s watched percentage matches Tautulli’s setting.{% endif %}</p></div></details>
             <details class="faq-question"><summary>What does choosing Maintainerr collections do?</summary><div class="faq-answer"><p>Only selected collections appear on Keep’s Leaving and Kept pages. Changing the selection does not erase existing Keeps or email subscriptions.</p></div></details>
             {% if seerr_configured %}
@@ -136,7 +195,7 @@
               <a href="/settings/jobs#job-seerr-history">Go to Jobs <span aria-hidden="true">↗</span></a>
             </div></details>
             {% endif %}
-            <details class="faq-question"><summary>Why link Seerr accounts?</summary><div class="faq-answer"><p>Keep discovers users with access to your {{ server_name }} server and matches them to Seerr by their exact {{ server_name }} ID, even before their first Keep sign-in. Sync {{ server_name }} users in Admin → Users to queue a check. Choose a Seerr account for each local Keep user so their request history can be identified. Linking an account does not grant deletion permission by itself.</p></div></details>
+            <details class="faq-question"><summary>Why link Seerr accounts?</summary><div class="faq-answer"><p>Keep discovers users with access to your {{ server_name }} server and matches them to Seerr by their exact {{ server_name }} ID, even before their first Keep sign-in. {% if jellyfin %}Choose Sync Jellyfin users in Admin → Users to refresh the user list.{% else %}Sync Plex users in Admin → Users to queue a check. Choose a Seerr account for each local Keep user so their request history can be identified.{% endif %} Linking an account does not grant deletion permission by itself.</p></div></details>
             <details class="faq-question"><summary>How do I configure {{ server_name }} user defaults?</summary><div class="faq-answer"><p>In Admin → General, choose the email and Manage Library defaults for new {{ server_name }} users. Both start enabled; changing a default affects future users. Keep matches verified shared libraries automatically. Existing manual permissions, disabled accounts, and email opt-outs are preserved. Automatic access waits when {{ server_name }} sharing or a library match cannot be verified.</p><a href="/settings/general">Go to General <span aria-hidden="true">↗</span></a></div></details>
             <details class="faq-question"><summary>What is recorded in Activity?</summary><div class="faq-answer"><p>Review account changes, library actions and notification deliveries. Search by name, action, title or recipient. Select multiple categories to see entries from any of them. All activity clears the categories and keeps your search.</p><a href="/settings/activity">Go to Activity <span aria-hidden="true">↗</span></a></div></details>
           </div>

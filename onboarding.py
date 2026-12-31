@@ -4,6 +4,7 @@ Run `python -m onboarding bootstrap` in the application's runtime environment.
 No Flask import is needed and no Plex credentials are printed.
 """
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -15,6 +16,7 @@ from pathlib import Path
 import helper_retirement
 
 TTL = 600
+JELLYFIN_RECOVERY = 'jellyfin-recovery'
 
 
 def digest(value):
@@ -118,22 +120,53 @@ class Onboarding:
                 WHERE name='jellyfin_connection'""").fetchone()
             return json.loads(row[0]) if row else None
 
-    def renew_jellyfin(self, data, admin):
-        """Allow the same owner to replace a revoked device credential on sign-in."""
-        owner = 'jellyfin:' + admin['id']
-        with self.db(authority=True) as db:
-            row = db.execute("""SELECT m.value FROM installation_metadata m
+    @staticmethod
+    def active_jellyfin(db):
+        row = db.execute("""SELECT m.value, i.owner FROM installation_metadata m
                 JOIN installation i ON i.id=1 AND i.complete=1
                 JOIN user_profiles u ON u.plex_id=i.owner
-                WHERE m.name='jellyfin_connection' AND i.owner=? AND u.status='active'
-                  AND u.auth_type='jellyfin'""", (owner,)).fetchone()
-            if not row:
-                return None
+                WHERE m.name='jellyfin_connection' AND u.status='active'
+                  AND u.auth_type='jellyfin'""").fetchone()
+        if row:
             saved = json.loads(row[0])
-            if (saved['server']['id'] != data['server']['id'] or saved['url'] != data['url']
-                    or saved['admin']['id'] != admin['id']):
+            if row[1] == 'jellyfin:' + saved['admin']['id']:
+                return saved
+        return None
+
+    def issue_jellyfin_recovery(self):
+        """Issue a host code independently of any verified notification method."""
+        if not self.owner().startswith('jellyfin:'):
+            raise ValueError('An active Jellyfin installation is required.')
+        with self.db(write=False) as db:
+            saved = self.active_jellyfin(db)
+        if not saved:
+            raise ValueError('An active Jellyfin installation is required.')
+        # One outstanding code. A new issue replaces the previous code. No change
+        # to ownership, credentials or bootstrap eligibility.
+        return self.put_flow(JELLYFIN_RECOVERY, JELLYFIN_RECOVERY, digest(json.dumps(saved, sort_keys=True)))
+
+    def take_jellyfin_recovery(self, code):
+        flow = self.take_flow(code, JELLYFIN_RECOVERY)
+        if flow and flow[0] == JELLYFIN_RECOVERY:
+            with self.db(write=False) as db:
+                saved = self.active_jellyfin(db)
+            if saved and flow[1] == digest(json.dumps(saved, sort_keys=True)):
+                return saved
+        return None
+
+    def renew_jellyfin(self, data, admin, *, guard=None):
+        """Rotate the original owner's device, changing address only after verified reconnect."""
+        owner = 'jellyfin:' + admin['id']
+        with self.db(authority=True) as db:
+            saved = self.active_jellyfin(db)
+            if not saved:
                 return None
-            updated = dict(saved, device=data['device'], admin=admin, server=data['server'])
+            if (saved['server']['id'] != data['server']['id'] or saved['admin']['id'] != admin['id']
+                    or (guard is None and saved['url'] != data['url'])):
+                return None
+            if guard is not None:
+                guard(saved)
+            updated = dict(saved, url=data['url'], device=data['device'], admin=admin, server=data['server'])
             db.execute("UPDATE installation_metadata SET value=? WHERE name='jellyfin_connection'",
                        (json.dumps(updated),))
             db.execute('UPDATE user_profiles SET plex_username=? WHERE plex_id=?', (admin['name'], owner))
@@ -215,17 +248,166 @@ class Onboarding:
             db.execute('UPDATE installation SET complete=1 WHERE id=1')
 
 
+RECOVERY_CONFIG = 'jellyfin_recovery_method'
+
+
+class RecoveryError(ValueError):
+    """Safe text for the owner or signed-out browser."""
+
+
+def _revision(value):
+    return digest(json.dumps(value, sort_keys=True))
+
+
+class JellyfinRecovery:
+    """Keep a single verified destination. Pending changes never replace the active one."""
+
+    def __init__(self, store, settings, secret, browser, *, enrolling=False):
+        self.store = store
+        self.settings = settings
+        self.secret = secret
+        self.enrolling = enrolling
+        self.purpose = 'verify-recovery' if enrolling else 'recover-address'
+        self.binding = digest(self.purpose + ':' + browser)
+        with store.db(write=False) as db:
+            self.saved = store.active_jellyfin(db)
+            self.config = self._config(db)
+        self.options = settings.recovery_methods() if self.saved and (self.config or enrolling) else {}
+        self.current = self.resolve(self.config)
+
+    @staticmethod
+    def _config(db):
+        row = db.execute('SELECT value FROM installation_metadata WHERE name=?', (RECOVERY_CONFIG,)).fetchone()
+        return json.loads(row[0]) if row else {}
+
+    def resolve(self, config):
+        method = self.options.get(config.get('key'))
+        if (method and method.generation == config.get('generation')
+                and self.saved['server']['id'] == config.get('server')
+                and self.saved['admin']['id'] == config.get('owner')):
+            return method
+        return None
+
+    def candidate(self, key, email):
+        method = self.options.get(key)
+        if not method:
+            raise RecoveryError('Choose a connected recovery method.')
+        if method.provider == 'email':
+            if not email.isprintable() or len(email) > 254 or not re.fullmatch(
+                    r'[^@\s<>,;:"()]+@[^@\s<>,;:"()]+\.[^@\s<>,;:"()]+', email):
+                raise RecoveryError('Enter one private recovery email address.')
+        else:
+            email = ''
+        return dict(key=key, generation=method.generation, email=email, owner=self.saved['admin']['id'],
+                    server=self.saved['server']['id'], revision=secrets.token_hex(16))
+
+    def _check(self, db):
+        if (not self.saved or self.store.active_jellyfin(db) != self.saved or self._config(db) != self.config):
+            raise RecoveryError('The connection or recovery settings changed. Start again.')
+
+    def _proof(self, nonce, code):
+        return hmac.digest(self.secret.encode(), f'{self.binding}:{nonce}:{code}'.encode(), 'sha256').hex()
+
+    def _reserve(self):
+        # A browser cannot invalidate a different browser's code or the host code.
+        # Bound delivery across clients even if the request IP changes.
+        now = time.time()
+        cooldown = self.purpose + '-cooldown'
+        with self.store.db() as db:
+            self._check(db)
+            if db.execute('SELECT 1 FROM plex_flows WHERE purpose=? AND expires>?', (cooldown, now)).fetchone():
+                raise RecoveryError('Wait a minute before requesting another code.')
+            db.execute('INSERT OR REPLACE INTO plex_flows VALUES (?,?,?,?,?)',
+                       (digest(cooldown), digest(cooldown), cooldown, '{}', now + 60))
+
+    def send(self, config, send_mail):
+        method = self.resolve(config)
+        if not method or (not self.enrolling and config != self.config):
+            raise RecoveryError('This recovery method is unavailable.')
+        self._reserve()
+        code = f'{secrets.randbelow(100000000):08d}'
+        nonce = secrets.token_hex(16)
+        payload = dict(config=config, previous=_revision(self.config), connection=_revision(self.saved),
+                       attempts=0, nonce=nonce)
+        try:
+            accepted = self.settings.deliver_recovery(method, config['email'], send_mail, code, verify=self.enrolling)
+        except (OSError, ValueError, RuntimeError, sqlite3.Error):
+            accepted = False
+        if not accepted:
+            raise DeliveryError(f'Keep couldn’t send a code via {method.label}.')
+        with self.store.db() as db:
+            self._check(db)
+            self.cancel(db)
+            db.execute('INSERT INTO plex_flows VALUES (?,?,?,?,?)', (
+                self._proof(nonce, code), self.binding, self.purpose, json.dumps(payload), time.time() + TTL))
+
+    def cancel(self, db):
+        db.execute('DELETE FROM plex_flows WHERE binding=? AND purpose=?', (self.binding, self.purpose))
+
+    def remove(self):
+        if not self.enrolling:
+            raise RecoveryError('Only the owner can change recovery settings.')
+        with self.store.db(authority=True) as db:
+            self._check(db)
+            db.execute('DELETE FROM installation_metadata WHERE name=?', (RECOVERY_CONFIG,))
+            db.execute("DELETE FROM plex_flows WHERE purpose IN ('verify-recovery','recover-address')")
+
+    def _pending(self, db):
+        row = db.execute('SELECT digest,payload FROM plex_flows WHERE binding=? AND purpose=? AND expires>?',
+                         (self.binding, self.purpose, time.time())).fetchone()
+        if row:
+            data = json.loads(row[1])
+            if (data['previous'] == _revision(self.config) and data['connection'] == _revision(self.saved)
+                    and self.resolve(data['config'])):
+                return row[0], data
+        return None, None
+
+    def pending(self):
+        with self.store.db(write=False) as db:
+            _, data = self._pending(db)
+            return data['config'] if data else None
+
+    def verify(self, code):
+        with self.store.db(authority=self.enrolling) as db:
+            self._check(db)
+            proof, data = self._pending(db)
+            if not data:
+                return False
+            if not hmac.compare_digest(proof, self._proof(data['nonce'], code)):
+                data['attempts'] += 1
+                if data['attempts'] >= 5:
+                    self.cancel(db)
+                else:
+                    db.execute('UPDATE plex_flows SET payload=? WHERE digest=?', (json.dumps(data), proof))
+                return False
+            self.cancel(db)
+            if self.enrolling:
+                db.execute('INSERT OR REPLACE INTO installation_metadata VALUES (?,?)',
+                           (RECOVERY_CONFIG, json.dumps(data['config'])))
+                db.execute("DELETE FROM plex_flows WHERE purpose IN ('verify-recovery','recover-address')")
+            return True
+
+
+class DeliveryError(RecoveryError):
+    """The configured service could not confirm a send."""
+
+
 if __name__ == '__main__':
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['bootstrap'])
-    parser.parse_args()
+    parser.add_argument('command', choices=['bootstrap', 'recover-jellyfin'])
+    args = parser.parse_args()
     os.umask(0o077)
     path = os.environ.get('KEEP_DB_PATH', '/app/data/keep.sqlite3')
     try:
         helper_retirement.check_retired_helper_state(root=helper_retirement.FIXED_ROOT)
-        os.makedirs(os.path.dirname(os.path.abspath(path)),exist_ok=True)
-        print(Onboarding(path,os.environ.get('PLEX_OWNER_ID','')).issue())
+        if args.command == 'recover-jellyfin':
+            print(Onboarding(path, initialize=False).issue_jellyfin_recovery())
+        else:
+            os.makedirs(os.path.dirname(os.path.abspath(path)),exist_ok=True)
+            print(Onboarding(path,os.environ.get('PLEX_OWNER_ID','')).issue())
+    except sqlite3.Error:
+        parser.exit(1, 'Keep could not access the installation database. Check the data volume and try again.\n')
     except helper_retirement.HelperRetirementError:
         parser.exit(1,'The retired maintenance helper has unresolved state. Stop it and finish or recover its operation before continuing.\n')
     except ValueError as error:

@@ -1,0 +1,71 @@
+{% set editing = request.endpoint == 'settings_account_recovery' and request.form.get('action') == 'select' %}
+{% set selected = request.form.get('method') if editing else '' %}
+<section id="account-recovery" class="panel service-panel" aria-labelledby="recovery-heading">
+  {% if recovery.configured and not recovery.pending %}
+  <form id="remove-recovery" action="/settings/notifications/recovery" method="post" hidden>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  </form>
+  {% endif %}
+  <form action="/settings/notifications/recovery" method="post" class="recovery-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="recovery-bar">
+      <div class="service-heading">
+        <span class="service-icon" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2 4 5v6c0 5 3.3 8.6 8 11 4.7-2.4 8-6 8-11V5Z"/>
+            <circle cx="12" cy="10.5" r="2"/><path d="M12 12.5v3"/>
+          </svg>
+        </span>
+        <div class="recovery-summary">
+          <h3 id="recovery-heading">Account recovery</h3>
+          {% if recovery.pending %}
+          <p class="help">{% if recovery.pending_email %}Code sent to {{ recovery.pending_email }}{% else %}Code sent via {{ recovery.pending.label }} · {{ recovery.pending.detail }}{% endif %}</p>
+          <p class="help" id="verification-help">The code expires in 10 minutes.{% if recovery.current %} Your current method stays active until you verify this one.{% endif %}</p>
+          {% elif recovery.current %}
+          <p class="help">{{ recovery.current.label }} · {{ recovery.current_email or recovery.current.detail }}</p>
+          <span class="service-state help status-indicator" data-state="success" data-status="ok">Verified</span>
+          {% elif recovery.configured %}
+          <p class="help">Your recovery method is unavailable. Verify a private destination to resume delivery.</p>
+          {% elif not recovery.choices %}
+          <p class="help">Connect a private notification service below to receive a code if your Jellyfin address changes.</p>
+          {% else %}
+          <p class="help">Choose a private destination for recovery codes if your Jellyfin address changes.</p>
+          {% endif %}
+        </div>
+      </div>
+      {% if recovery.pending %}
+      <div class="recovery-verify">
+        <input type="text" id="verification-code" name="code" aria-label="Verification code" placeholder="8-digit code" inputmode="numeric"
+               pattern="[0-9]{8}" maxlength="8" autocomplete="one-time-code" required aria-describedby="verification-help">
+        <button type="submit" name="action" value="verify">Verify and save</button>
+        <button type="submit" name="action" value="cancel" formnovalidate class="secondary">Cancel</button>
+      </div>
+      {% elif recovery.choices or recovery.configured %}
+      <div class="recovery-methods">
+        {% if recovery.choices %}
+        <select id="recovery-method" name="method" aria-label="Recovery method" required>
+          <option value="">{{ 'Change method' if recovery.current else 'Choose a method' }}</option>
+          {% for choice in recovery.choices %}
+          <option value="{{ choice.key }}"{% if selected == choice.key %} selected{% endif %}>{{ choice.label }}{% if choice.provider != 'email' %} · {{ choice.detail }}{% endif %}</option>
+          {% endfor %}
+        </select>
+        {% endif %}
+        {% if recovery.configured %}
+        <button type="submit" name="action" value="disable" form="remove-recovery" class="secondary" aria-label="Remove recovery method">Remove</button>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+    {% if recovery.choices and not recovery.pending %}
+    <div class="notification-provider-editor recovery-delivery">
+      {% if recovery.choices|selectattr('provider','equalto','email')|list %}
+      <label class="recovery-email">Recovery email
+        <input id="recovery-email" type="email" name="email" maxlength="254" autocomplete="email"
+               value="{{ request.form.get('email', '') if editing else recovery.current_email }}" placeholder="you@example.com">
+      </label>
+      {% endif %}
+      <button type="submit" name="action" value="select">Send verification code</button>
+    </div>
+    {% endif %}
+  </form>
+</section>

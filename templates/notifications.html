@@ -11,6 +11,7 @@
 <script defer src="/static/keep-interactions.js?v={{ app_version }}"></script>
 <link rel="stylesheet" href="/static/keep-connections.css?v={{ app_version }}">
 {% include 'shared_assets.html' %}
+{% if recovery %}<link rel="stylesheet" href="/static/keep-recovery.css?v={{ app_version }}">{% endif %}
 <script defer src="/static/keep-connections.js?v={{ app_version }}"></script>
 </head>
 <body class="admin-ui notifications-ui">
@@ -22,6 +23,7 @@
 {% include 'shared_admin_tabs.html' %}
 {% if notice %}<div class="notice" id="settings-saved-notice" role="status">{{ notice }}</div>{% endif %}
 {% if settings_error %}<div class="settings-error" id="settings-error-notice" role="alert">{{ settings_error }}</div>{% endif %}
+{% if recovery %}{% include 'account_recovery.html' %}{% endif %}
 {% set issues = owner_review.notifications if owner_review else {} %}
 {% if issues %}
 <div class="review-note review-summary">

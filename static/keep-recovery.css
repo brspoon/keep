@@ -1,0 +1,77 @@
+#account-recovery {
+  --method-width: 16rem;
+  container: recovery / inline-size;
+  padding: 0;
+  scroll-margin-top: 20px;
+  overflow-wrap: anywhere;
+}
+.recovery-form { margin: 0; }
+.recovery-form button[type=submit] { font-size: var(--text-body); }
+.recovery-bar,
+.recovery-form:has(option:checked:not([value=""], [value="email"])) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: 18px var(--space-6);
+}
+.recovery-bar .service-icon { color: var(--accent-ink); }
+.recovery-bar h3 { font-size: 18px; }
+.recovery-bar .help { margin: var(--space-1) 0 0; font-size: var(--text-caption); }
+.recovery-methods, .recovery-verify {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: none;
+}
+.recovery-methods > :is(select, .keep-select) { width: var(--method-width); }
+#verification-code { width: 10rem; font-variant-numeric: tabular-nums; }
+#verification-code:not(:placeholder-shown) { letter-spacing: .15em; text-align: center; }
+.recovery-delivery {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--method-width);
+  align-items: end;
+  gap: var(--space-4);
+}
+.recovery-email { display: grid; gap: var(--space-2); font-size: var(--text-label); }
+/* Only email needs a second row. Other services already have a destination. */
+.recovery-form:has(option:checked:not([value=""], [value="email"])) {
+  .recovery-bar, .recovery-delivery { display: contents; }
+  .service-heading { flex: 1; }
+  button[value=select] { flex: none; }
+  @container recovery (max-width: 52rem) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    .service-heading { grid-column: 1 / -1; }
+    .recovery-methods > :is(select, .keep-select) { width: 100%; min-width: 0; }
+  }
+  @container recovery (max-width: 36rem) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.recovery-methods:has(option:checked:not([value=""])) button[value=disable],
+.recovery-form:has(option[value=""]:checked) .recovery-delivery,
+.recovery-form:not(:has(option[value="email"]:checked)) .recovery-email { display: none; }
+@container recovery (max-width: 52rem) {
+  .recovery-bar:has(.recovery-verify) { display: grid; }
+  .recovery-verify input { flex: 1; min-width: 0; }
+}
+@media (max-width: 700px) {
+  .recovery-bar, .recovery-form .recovery-delivery,
+  .recovery-form:has(option:checked:not([value=""], [value="email"])) { padding: var(--space-4); }
+}
+@container recovery (max-width: 42rem) {
+  .recovery-bar { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .recovery-methods > :is(select, .keep-select) { flex: 1; min-width: 0; }
+  .recovery-form .recovery-delivery {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+}
+@container recovery (max-width: 30rem) {
+  .recovery-methods, .recovery-verify { gap: var(--space-2); }
+  .recovery-methods .keep-select-trigger { padding-inline: 10px; gap: var(--space-1); }
+  .recovery-methods .secondary { padding-inline: 10px; }
+  .recovery-verify { display: grid; grid-template-columns: 1fr auto; }
+  #verification-code { grid-column: 1 / -1; width: 100%; }
+}

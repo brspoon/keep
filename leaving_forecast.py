@@ -92,7 +92,7 @@ def watched_history(settings, plex_id, kind, threshold):
     raise ForecastUnavailable('Tautulli history exceeds lookup limit')
 
 
-def read_rules(settings, collection_ids):
+def read_rules(settings, collection_ids, *, jellyfin=False):
     base = settings('MAINTAINERR_URL')
     if not base:
         raise ForecastUnavailable('Maintainerr is not connected')
@@ -100,6 +100,7 @@ def read_rules(settings, collection_ids):
     if not isinstance(payload, list) or len(payload) > 200:
         raise ForecastUnavailable('Invalid Maintainerr rule list')
     wanted = {int(cid) for cid in collection_ids}
+    provider = 'jellyfin' if jellyfin else 'plex'
     groups = {}
     for group in payload:
         if not isinstance(group, dict) or group.get('collectionId') not in wanted:
@@ -110,7 +111,9 @@ def read_rules(settings, collection_ids):
         try:
             if not group.get('isActive') or not group.get('useRules'):
                 raise ForecastUnavailable('Inactive collection')
-            groups[cid] = parse_group(group)
+            if group.get('mediaServerType', provider) != provider:
+                raise ForecastUnavailable('Rule belongs to another media server')
+            groups[cid] = parse_group(group, jellyfin=jellyfin)
         except ForecastUnavailable:
             # Retain the library for ambiguity checks even when its rules cannot run.
             groups[cid] = {'kind': {'movie': 'movie', 'show': 'tv'}.get(group.get('dataType')),
@@ -378,24 +381,33 @@ def estimate(group, values, now=None):
 
 def criteria(group):
     title = 'movie' if group['kind'] == 'movie' else 'show'
+    episode_added = ('The newest episode was added', 'its newest episode was added')
     names = {'arr_added': (f'The {title} was added to the library', 'it was added to the library'),
              'views': ('The movie has never been watched', 'it has never been watched') if title == 'movie'
                       else ('No episode of the show has been watched', 'none of its episodes have been watched'),
              'last_viewed': (f'The {title} was last watched', 'it was last watched'),
-             'last_episode_added': ('The newest episode was added', 'its newest episode was added')}
-    names['plex_added'] = (f'The {title} was added to Plex', 'it was added to Plex')
-    names['plex_last'] = (f'Plex last recorded a view of the {title}', 'Plex last recorded a view')
-    counts = {'plex_views': 'movie views', 'plex_plays': 'episode plays',
-              'plex_episodes': 'episodes with play history', 'plex_marked': 'episodes marked watched'}
+             'last_episode_added': episode_added, 'jf_episode_added': episode_added}
+    for prefix, server in (('plex', 'Plex'), ('jf', 'Jellyfin')):
+        names[prefix + '_added'] = (f'The {title} was added to {server}', f'it was added to {server}')
+        names[prefix + '_last'] = (f'{server} last recorded a view of the {title}', f'{server} last recorded a view')
+    counts = {'plex_views': 'movie view', 'plex_plays': 'episode play',
+              'jf_views': 'movie view' if title == 'movie' else 'episode play'}
     paths = []
     for section in group['sections']:
         parts = []
         for field, seconds in section:
-            if field == 'plex_watched':
-                parts.append('Plex marks the movie as ' + ('watched' if seconds else 'unwatched'))
-                continue
-            if field in counts:
-                parts.append(f'Plex reports {seconds} {counts[field]}')
+            if field in WATCH_COUNTS:
+                server = 'Jellyfin' if field in JELLYFIN_COUNTS else 'Plex'
+                if field in WATCH_FLAGS:
+                    parts.append(f'{server} marks the movie as ' + ('watched' if seconds else 'unwatched'))
+                    continue
+                plural = '' if seconds == 1 else 's'
+                if field in counts:
+                    unit = counts[field] + plural
+                else:
+                    status = 'marked watched' if field == 'plex_marked' else 'with play history'
+                    unit = f'episode{plural} {status}'
+                parts.append(f'{server} reports {seconds} {unit}')
                 continue
             name = names[field][bool(parts)]
             if field == 'views':

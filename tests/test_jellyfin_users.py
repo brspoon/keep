@@ -575,6 +575,11 @@ class DirectoryTests(unittest.TestCase):
         self.assertEqual(guest.get(path).status_code, 400)
         self.assertIn(SHOWS, self.access(guest)['effective'])
         self.assertNotIn(MOVIES, self.access(guest)['effective'])
+        faq = guest.get('/help')
+        self.assertEqual(faq.status_code, 200)
+        self.assertIn('Jellyfin', faq.text)
+        for text in ('Plex', 'Tautulli', 'Quick Connect', 'Account recovery', 'Server moved?'):
+            self.assertNotIn(text, faq.text)
         guest.get('/logout')
         login = dict(csrf_token=self.t.field(guest.get('/login'), 'csrf_token'), email=form['email'])
         self.assertEqual(guest.post('/auth/local', data=dict(login, password='bad')).status_code, 401)

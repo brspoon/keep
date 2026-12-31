@@ -4,8 +4,9 @@ import unittest
 from unittest.mock import patch
 
 import test_jellyfin_titles as titles
-from test_jellyfin_users import UID, OWNER
+from test_jellyfin_users import UID, OWNER, SHOWS
 from test_keep import keep
+from test_leaving_forecast import rule
 
 
 class SharedPagesTests(unittest.TestCase):
@@ -43,6 +44,57 @@ class SharedPagesTests(unittest.TestCase):
                     self.assertNotIn('href="/settings/general"', page.text)
         self.assertEqual(self.owner.get('/library').status_code, 403)
         self.assertNotIn('href="/library"', self.owner.get('/kept').text)
+
+    def test_faq_limits_recovery_to_the_jellyfin_owner(self):
+        for client in (self.owner, self.member):
+            with self.subTest(owner=client is self.owner):
+                page = client.get('/help')
+                self.assertEqual(page.status_code, 200)
+                self.assertIn('Jellyfin Quick Connect', page.text)
+                self.assertIn('Check approval', page.text)
+                for text in ('Plex', 'Tautulli', 'watched percentage', 'faq-plex-reconnect',
+                             'Choose a Seerr account for each local Keep user'):
+                    self.assertNotIn(text, page.text)
+                for text in ('data-faq-topic="account-recovery"', 'id="account-recovery"',
+                             'faq-jellyfin-owner', 'faq-jellyfin-names',
+                             '/settings/notifications#account-recovery', 'Verify and save',
+                             'Save Jellyfin', 'Server moved? Update address', 'original owner account',
+                             '/login/jellyfin/recover?method=docker', '10 minutes', 'private Telegram chat'):
+                    self.assertEqual(text in page.text, client is self.owner, text)
+
+    def test_faq_rules_use_jellyfin_fields_and_only_visible_libraries(self):
+        self.fixture.t.rows[0]['title'] = 'Movies Leaving Jellyfin Soon'
+        self.fixture.group.update(isActive=True, useRules=True, rules=[
+            rule([6, 0], 5, 30 * 86400, 0, None, 1), rule([6, 5], 2, 0, 0, 0, 2),
+            rule([6, 42], 2, False, 1, 1, 3)])
+        show = dict(self.fixture.group, id=9, collectionId=2, libraryId=SHOWS, dataType='show', rules=[
+            rule([6, 7], 5, 14 * 86400, 0, None, 4), rule([6, 16], 5, 7 * 86400, 0, 0, 5),
+            rule([6, 15], 2, 0, 0, 0, 6), rule([6, 17], 2, 1, 1, 1, 7)])
+        with (patch.object(keep, 'get_collections', return_value={1: 'Movies', 2: 'Shows'}),
+              patch.object(keep.leaving_forecast, '_get_json', return_value=[self.fixture.group, show]),
+              patch.object(keep.leaving_forecast, 'tautulli_thresholds', side_effect=AssertionError)):
+            member = self.member.get('/api/leaving-criteria')
+            owner = self.owner.get('/api/leaving-criteria')
+        self.assertEqual(member.status_code, 200)
+        self.assertEqual(owner.status_code, 200)
+        self.assertEqual(member.json, [dict(name='Movies', kind='movie', watched_percent=None, paths=[
+            'The movie was added to Jellyfin 30 days ago or earlier and Jellyfin reports 0 movie views.',
+            'Jellyfin marks the movie as unwatched.'])])
+        self.assertEqual(owner.json[:1], member.json)
+        self.assertEqual(len(owner.json), 2)
+        self.assertEqual(owner.json[1]['paths'], [
+            'Jellyfin last recorded a view of the show 14 days ago or earlier, its newest episode was added '
+            '7 days ago or earlier, and Jellyfin reports 0 episodes with play history.',
+            'Jellyfin reports 1 episode play.'])
+
+    def test_faq_omits_mismatched_rules_even_for_the_owner(self):
+        group = dict(self.fixture.group, isActive=True, useRules=True, rules=[rule([6, 0], 5, 86400, 0, None, 1)])
+        for change in (dict(mediaServerType='plex'), dict(libraryId=SHOWS), dict(dataType='show'),
+                       dict(rules=[rule([0, 5], 2, 0, 0, None, 1)]),
+                       dict(rules=[rule([4, 3], 2, 0, 0, None, 1)])):
+            with self.subTest(change=change), patch.object(keep.leaving_forecast, '_get_json',
+                                                          return_value=[dict(group, **change)]):
+                self.assertEqual(self.owner.get('/api/leaving-criteria').status_code, 503)
 
     def test_preferences_and_announcements_are_private_to_each_account(self):
         for client, uid, mode in ((self.owner, OWNER, 'dark'), (self.member, UID, 'light')):

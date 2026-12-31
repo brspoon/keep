@@ -736,6 +736,50 @@ light styling is the fallback when an email client strips stylesheet rules.
 client-specific automatic recoloring or missing media-query support can affect
 rendering. This is independent of the recipient’s saved app appearance.
 
+## Updating a Jellyfin server address
+
+If the server moves, use **Admin → Connections → Jellyfin**, edit the address
+and choose **Save Jellyfin**. Test checks the saved address. Connect / Reconnect
+starts sign-in at the saved address.
+
+If Keep cannot reach the old address, a signed-in owner can enter the new
+address on the reconnect screen. Include the protocol, port and any base path.
+Choose **Continue with Jellyfin**. If the server is only temporarily down,
+choose **Retry saved address** when it comes back.
+
+To set up optional recovery delivery in advance, open **Admin → Notifications**
+as the Jellyfin owner. Under **Account recovery**, choose one enabled service
+that only you can access. Keep supports email through your configured SMTP
+server, your Pushover devices, a private Telegram chat or a personal Gotify
+application over HTTPS. For email, enter your recovery address. Choose
+**Send verification code**, then enter the code and choose **Verify and save**.
+Your previous method stays active until you verify the replacement.
+
+If you are signed out, choose **Sign in with Jellyfin** and follow
+**Server moved? Update address**. You can also open
+`/login/jellyfin/recover` on your Keep installation. If you verified a method,
+request a code and enter it in the same browser. The page shows only the
+service name. If you have no verified method or delivery fails, Keep shows the
+Docker command instead.
+
+If a message never arrives, open `/login/jellyfin/recover?method=docker`.
+Run this command in the Keep installation folder on the Docker host.
+
+```sh
+docker compose exec keep-app python -m onboarding recover-jellyfin
+```
+
+Enter the private code and new address in Keep. Each code expires after ten
+minutes and works once. A new Docker code replaces the previous Docker code.
+A new message replaces the previous code requested in that browser.
+
+Confirm the change with the original Jellyfin owner using Quick Connect or a
+password. Keep checks the server identity, administrator account and selected
+Maintainerr collections before saving. If a check fails, the saved connection
+stays in place. Update Maintainerr separately if its Jellyfin address also
+changed. If Keep could not sign out the previous device, review the old Keep
+session in Jellyfin Devices.
+
 ## Automatic Plex connection and recovery
 
 Connect / Reconnect Plex is an owner-only, CSRF-protected action. Ordinary Plex

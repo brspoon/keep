@@ -152,8 +152,8 @@ html[data-appearance="light"] :is(.library-ui,.admin-ui) .back-to-top:is(:hover,
 html[data-appearance="light"] :is(.auth-ui .forgot-link a, .auth-ui .footnote a,
  .details-eyebrow, .details-status, .setup-state.pending) { color:var(--accent-ink); }
 html[data-appearance="light"] :is(.auth-ui .plex-button, .auth-ui .local-form button:not(.local-button),
- .setup-ui button, .setup-ui .button, .onboarding-ui button:where(:not(.setup-return)),
- .connections-ui .service-actions button:not(.secondary), .connections-ui .plex-connect button,
+ .setup-ui button, .setup-ui .button, .onboarding-ui button:where(:not(.setup-return, .resend-code)),
+ .connections-ui .service-actions button:not(.secondary), .connections-ui .server-connect button,
  .connections-ui .collections button[type=submit]:not(.secondary), .connections-ui .seerr-link-form button:not(.secondary),
  .admin-ui .save-button:where(:not([data-save-state=pristine])),
  .admin-create-dialog button[type="submit"], .whats-new-done) {

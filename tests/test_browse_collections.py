@@ -143,7 +143,7 @@ class BrowseCollectionsTests(unittest.TestCase):
                 self.assertNotIn('data-alphabet-nav', page)
                 self.assertNotIn('alphabet-picker', page)
                 self.assertEqual([src for src in markup.scripts if '/keep-alphabet.js?' in src],
-                                 [f'/static/keep-alphabet.js?v={keep.APP_VERSION}'])
+                                 [f'/static/keep-alphabet.js?v={keep.STATIC_VERSION}'])
 
     def library_page(self, sections):
         with patch.object(keep, 'granted_library_keys', return_value=['radarr:1']), \
@@ -313,7 +313,7 @@ class BrowseCollectionsTests(unittest.TestCase):
         self.assertNotIn('data-alphabet-nav', page)
         self.assertNotIn('alphabet-picker', page)
         self.assertEqual([src for src in markup.scripts if '/keep-alphabet.js?' in src],
-                         [f'/static/keep-alphabet.js?v={keep.APP_VERSION}'])
+                         [f'/static/keep-alphabet.js?v={keep.STATIC_VERSION}'])
 
     def test_manage_library_empty_and_unavailable_have_distinct_notes(self):
         section = {'library_key': 'radarr:1', 'name': 'Movies', 'items': [],

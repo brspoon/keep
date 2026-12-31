@@ -29,40 +29,49 @@
   const code = document.getElementById('quick-code');
   const feedback = document.getElementById('quick-copy-status');
   let reset;
+  const resetCopy = () => {
+    delete code.parentElement.dataset.copy;
+    feedback.textContent = 'Copy code';
+  };
+  code.addEventListener('blur', resetCopy);
   copy.hidden = false;
   copy.addEventListener('click', async () => {
     clearTimeout(reset);
-    const selectCode = () => {
-      code.focus({preventScroll: true});
-      code.select();
-      code.setSelectionRange(0, code.value.length);
-    };
     let copied = false;
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(code.value);
         copied = true;
-      } else {
-        // LAN HTTP can lack the Clipboard API. Only copy the selected six characters.
-        selectCode();
-        copied = document.execCommand('copy');
       }
     } catch {
-      // The browser can deny clipboard access. Leave a native selection for manual copy.
+      // Some browsers expose the Clipboard API but reject writes in embedded pages.
+    }
+    if (!copied) {
+      // Also works on LAN HTTP. Limit the native copy command to the displayed code.
+      code.focus({preventScroll: true});
+      code.select();
+      code.setSelectionRange(0, code.value.length);
+      try {
+        copied = document.activeElement === code && code.selectionStart === 0 &&
+          code.selectionEnd === code.value.length && document.execCommand('copy');
+      } catch {
+        // Leave the code selected for a manual copy.
+      }
     }
     if (!copied) {
       code.parentElement.dataset.copy = 'manual';
-      feedback.textContent = 'Select Copy on your device';
-      selectCode();
+      const shortcut = navigator.platform?.startsWith('Mac') ? '⌘C' : 'Ctrl+C';
+      feedback.textContent = matchMedia('(pointer: coarse)').matches
+        ? 'Touch and hold the code' : `Press ${shortcut} to copy`;
       return;
     }
-    if (document.activeElement === code) copy.focus({preventScroll: true});
+    if (document.activeElement === code) {
+      code.setSelectionRange(0, 0);
+      copy.focus({preventScroll: true});
+    }
     code.parentElement.dataset.copy = 'done';
     feedback.textContent = 'Copied';
-    reset = setTimeout(() => {
-      delete code.parentElement.dataset.copy;
-      feedback.textContent = 'Copy code';
-    }, 2200);
+    reset = setTimeout(resetCopy, 2200);
   });
 
   const passwordMethod = document.getElementById('password-method');
@@ -80,7 +89,8 @@
       const body = new FormData(form);
       body.set('action', 'poll');
       try {
-        const result = await fetch(form.action, {method: 'POST', body, redirect: 'error', cache: 'no-store'});
+        // The hidden "action" field shadows form.action.
+        const result = await fetch(form.getAttribute('action'), {method: 'POST', body, redirect: 'error', cache: 'no-store'});
         if (submitted) return;
         if (result.status === 200 && !passwordMethod.checked) {
           form.requestSubmit(form.querySelector('button'));

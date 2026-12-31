@@ -1,5 +1,16 @@
 /* Credentials are fetched only on deliberate owner reveal, never in initial HTML. */
 (() => {
+  document.querySelectorAll('#recovery-method').forEach(method => {
+    const email = method.form.elements.email;
+    if (!email) return;
+    const sync = () => {
+      email.disabled = method.value !== 'email';
+      email.required = !email.disabled;
+    };
+    method.addEventListener('change', sync);
+    window.addEventListener('pageshow', sync);
+    sync();
+  });
   document.querySelectorAll('#review-mappings').forEach(() => {
     const review = service => {
       const rows = Array.from(document.querySelectorAll('[data-mapping-issue]'))

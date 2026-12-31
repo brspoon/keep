@@ -33,7 +33,8 @@ SERVICE_FIELDS = {
 AUTO_INTERVALS = {'plex': 3600, 'jellyfin': 3600, 'maintainerr': 900, 'radarr': 3600,
                   'sonarr': 3600, 'seerr': 900, 'tautulli': 3600, 'email': 86400}
 SERVICE_URL_PORTS = {
-    'PLEX_SERVER_URL': 32400, 'MAINTAINERR_URL': 6246, 'RADARR_URL': 7878,
+    'PLEX_SERVER_URL': 32400, 'JELLYFIN_SERVER_URL': 8096,
+    'MAINTAINERR_URL': 6246, 'RADARR_URL': 7878,
     'SONARR_URL': 8989, 'SEERR_URL': 5055, 'TAUTULLI_URL': 8181,
 }
 
@@ -111,7 +112,9 @@ def connection_open_services(form, action=None):
 
 
 def validate(name, value):
-    if name not in FIELDS or not isinstance(value, str):
+    # The Jellyfin address uses the shared URL editor but belongs to the
+    # verified installation, never the generic settings store.
+    if (name not in FIELDS and name != 'JELLYFIN_SERVER_URL') or not isinstance(value, str):
         raise ValueError('Unknown setting')
     if len(value) > 4096 or any(ord(c) < 32 or ord(c) == 127 for c in value):
         raise ValueError('Invalid setting value')
@@ -371,6 +374,8 @@ class ConnectionSettings:
             raise ValueError('Invalid credential clearing request')
         clean = {}
         for name, value in values.items():
+            if name not in FIELDS:
+                raise ValueError('Unknown setting')
             if name in os.environ and name not in editable:
                 raise ValueError('Environment-managed settings cannot be changed here')
             if name in SECRETS and not value:
