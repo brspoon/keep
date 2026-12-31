@@ -1,0 +1,90 @@
+{% set initial = mode is defined and mode == 'address' %}
+{% macro copy_address(label, value) %}
+  <div class="ka-target">
+    <span class="ka-label">{{ label }}</span>
+    <div class="ka-copy-line">
+      <span>{{ value }}</span>
+      <button type="button" data-copy aria-label="Copy {{ label|lower }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M15.5 5V4A2 2 0 0 0 13.5 2h-9A2.5 2.5 0 0 0 2 4.5v9a2 2 0 0 0 2 2h1"/></svg>
+      </button>
+    </div>
+    <small role="status"></small>
+  </div>
+{% endmacro %}
+{% macro proxy_targets() %}
+  {% if address.local %}{{ copy_address('Same host only' if address.loopback else 'Host address', address.local) }}{% endif %}
+  {{ copy_address('Shared Docker network', 'http://keep-app:5000') }}
+{% endmacro %}
+<section class="keep-address{% if not initial %} general-panel{% endif %}" aria-labelledby="ka-heading"
+         data-current="{{ address.current }}" data-local="{{ address.local }}">
+  <div class="ka-heading">
+    <div>
+      <h2 id="ka-heading">Keep address</h2>
+      <p>Keep uses this address for sign-in, invitations and links in emails.</p>
+    </div>
+    {% if not initial %}<button type="button" id="ka-edit">Change address</button>{% endif %}
+  </div>
+  {% if not initial %}
+  <div id="ka-current"{% if address.public %} class="ka-summary"{% endif %}>
+    {{ copy_address('Public address' if address.public else 'Local address', address.current) }}
+    {% if address.public %}{{ proxy_targets() }}{% endif %}
+  </div>
+  {% endif %}
+  <form method="post" action="/keep-address" id="ka-form"{% if not initial %} hidden{% endif %}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="revision" value="{{ address.revision }}">
+    <input type="hidden" name="key">
+    <input type="hidden" name="proof">
+    <input type="hidden" name="action" value="continue">
+    <noscript>{% if initial %}Continue on your local network or enable JavaScript to test a public address.{% else %}Enable JavaScript to change the address.{% endif %}</noscript>
+    <div id="ka-fields">
+      <div class="ka-options" role="radiogroup" aria-label="Keep address type">
+        <label>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7.5L21 10v9a2 2 0 0 1-2 2h-5v-7h-4v7H5a2 2 0 0 1-2-2Z"/></svg>
+          <span>Local network<small>Use your local IP</small></span>
+          <input type="radio" name="mode" value="local"{% if not address.public %} checked{% endif %}{% if not address.local or (address.public and address.loopback) %} disabled{% endif %}>
+        </label>
+        <label>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.4" ry="9.5"/><path d="M2.5 12h19"/></svg>
+          <span>Public address<small>Your HTTPS domain</small></span>
+          <input type="radio" name="mode" value="public"{% if address.public %} checked{% endif %}>
+        </label>
+      </div>
+      {% if address.public and address.loopback %}
+      <small>Keep is bound to this host only. Switching to a local network requires a reachable LAN address.</small>
+      {% endif %}
+      <div id="ka-local">
+        {{ copy_address('Local address', address.local) }}
+        <small>{% if initial %}You can add a public address later in Admin → General.{% elif address.public %}Test from your local network. Anyone outside it will lose access through the public address.{% else %}Use this address on your trusted local network.{% endif %}</small>
+      </div>
+      <div id="ka-public" hidden>
+        <p>Point your reverse proxy or tunnel to one of these addresses.</p>
+        <div class="ka-targets">
+          {{ proxy_targets() }}
+        </div>
+        <label class="ka-label" for="ka-domain">Public address</label>
+      </div>
+      <div class="ka-input">
+        <input type="url" id="ka-domain" name="public_url" value="{{ address.current if address.public else '' }}"
+               placeholder="https://keep.example.com" autocomplete="off" autocapitalize="none" spellcheck="false"
+               maxlength="300" aria-describedby="ka-result" disabled hidden>
+        <button type="button" id="ka-test" hidden>Test connection</button>
+      </div>
+      <small id="ka-result" role="status" aria-live="polite"></small>
+    </div>
+    {% if not initial %}
+    <div id="ka-review" hidden>
+      <div class="ka-targets">
+        <div><span class="ka-label">Current address</span><strong>{{ address.current }}</strong></div>
+        <div><span class="ka-label">New address</span><strong id="ka-next"></strong></div>
+      </div>
+      <p>Sign in with the {{ address_provider }} owner account at the new address to confirm. Your current address will work until then.</p>
+      <small>Update bookmarks and webhooks, and resend any outstanding invitations or password reset links.</small>
+    </div>
+    {% endif %}
+    <div class="ka-actions">
+      {% if initial %}<a href="/setup">Back</a>{% else %}<button type="button" id="ka-cancel">Cancel</button>{% endif %}
+      <button type="submit" id="ka-save" data-confirm="Confirm with {{ address_provider }}">{{ 'Continue' if initial else 'Review change' }}</button>
+    </div>
+  </form>
+</section>

@@ -1,0 +1,58 @@
+/* Shared by the first-run wizard and General. */
+.general-ui .keep-address.general-panel { grid-column:1/-1; max-width:none; }
+.keep-address { min-width:0; font-size:14px; color:var(--text); }
+.keep-address [hidden] { display:none !important; }
+.keep-address .ka-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.keep-address h2 { margin:0 0 8px; font-size:20px; }
+.keep-address p, .keep-address small { display:block; color:var(--muted); line-height:1.5; margin:0; font-size:14px; font-weight:400; }
+.keep-address small { margin-top:8px; font-size:13px; }
+.keep-address small:empty { display:none; }
+.keep-address svg { width:23px; height:23px; flex:none; stroke:currentColor; stroke-width:1.8; fill:none; stroke-linecap:round; stroke-linejoin:round; }
+.keep-address :is(button, .ka-actions a), .keep-address #ka-domain {
+  display:inline-flex; align-items:center; justify-content:center; min-height:44px; border:1px solid var(--border);
+  border-radius:10px; padding:10px 16px; background:var(--surface); color:var(--text); font:inherit;
+  font-weight:600; white-space:nowrap; cursor:pointer; text-decoration:none; box-sizing:border-box;
+}
+.keep-address :is(button, .ka-actions a):hover:not(:disabled) { background:var(--surface-hover); border-color:var(--border-hover); }
+.keep-address :is(button, a, input):focus-visible, .ka-options label:has(:focus-visible) { outline:2px solid var(--focus); outline-offset:3px; }
+.keep-address button:disabled { opacity:.52; cursor:default; }
+#ka-form #ka-test { color:var(--text); background:var(--surface); }
+#ka-form #ka-test:hover:enabled { background:var(--surface-hover); }
+.server-setup .keep-address .ka-heading p { margin:0; }
+.server-setup .keep-address #ka-public p { margin:0; }
+.keep-address #ka-save { color:var(--on-accent); background:var(--accent); border-color:transparent; }
+.keep-address #ka-save:hover:not(:disabled) { background:var(--accent-hover); }
+.keep-address #ka-form, .keep-address #ka-current { margin:20px 0 0; }
+.keep-address #ka-current:not(.ka-summary) { max-width:620px; }
+.ka-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:16px; }
+.ka-options, .ka-targets { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.ka-options label { display:flex; align-items:center; gap:12px; padding:15px 16px; font-size:15px; font-weight:600; border:1px solid var(--border); border-radius:12px; cursor:pointer; }
+.ka-options label:hover { border-color:var(--border-hover); }
+.ka-options label:has(:checked) { background:var(--accent-soft); border-color:var(--accent); }
+.ka-options label:has(:disabled) { opacity:.6; cursor:default; }
+.ka-options label:has(:checked) svg { color:var(--accent-ink); }
+.ka-options label small { margin:2px 0 0; }
+.keep-address .ka-options input { margin:0 0 0 auto; width:18px; height:18px; padding:0; flex:none; accent-color:var(--control-accent); }
+#ka-local, #ka-public { margin-top:20px; }
+.ka-targets { margin:14px 0 20px; overflow-wrap:anywhere; }
+.ka-label { display:block; color:var(--muted); font-size:13px; font-weight:600; margin-bottom:8px; }
+.ka-copy-line, .ka-input, .ka-actions { display:flex; gap:12px; align-items:center; }
+.ka-copy-line { background:var(--surface-2); border-radius:10px; border:1px solid var(--border); padding:1px 1px 1px 14px; justify-content:space-between; }
+.ka-copy-line span { overflow-wrap:anywhere; user-select:all; -webkit-user-select:all; line-height:1.5; }
+.keep-address :is(#ka-current, #ka-form) .ka-copy-line button { min-width:44px; color:var(--muted); background:transparent; border-color:transparent; padding:0; }
+.ka-copy-line button svg { width:18px; height:18px; }
+.keep-address #ka-domain { flex:1; width:100%; min-width:0; background:var(--surface-2); cursor:text; font-size:16px; font-weight:400; min-height:48px; }
+#ka-domain[aria-invalid="true"] { border-color:var(--negative-border); }
+#ka-domain[hidden]+#ka-test { margin-top:14px; }
+#ka-result[data-status="ok"] { color:var(--positive); }
+#ka-result[data-status="error"] { color:var(--negative); }
+.ka-actions { margin-top:22px; border-top:1px solid var(--border); padding-top:18px; justify-content:flex-end; }
+.onboarding-ui .ka-actions { justify-content:space-between; }
+@media (max-width:660px) {
+  .ka-options, .ka-targets { grid-template-columns:minmax(0,1fr); }
+  .ka-options label { padding:12px; }
+  .keep-address .ka-heading, .ka-input { align-items:stretch; flex-direction:column; }
+  .ka-actions { gap:8px; flex-wrap:wrap; }
+  .ka-actions > * { flex:auto; }
+  .keep-address .ka-actions button { padding-inline:12px; }
+}

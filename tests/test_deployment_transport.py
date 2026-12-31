@@ -107,6 +107,10 @@ class LanHttpJourneyTests(unittest.TestCase):
                 with patch.object(keep.requests, 'post', return_value=pin) as post:
                     started = client.post('/setup', base_url=self.origin,
                         data={'csrf_token': csrf, 'bootstrap_code': code})
+                    self.assertIn('Keep address', started.text)
+                    post.assert_not_called()
+                    started = client.post('/keep-address', base_url=self.origin,
+                        data=dict(csrf_token=csrf, mode='local', revision='', action='continue'))
                 self.assertEqual(started.status_code, 302)
                 self.assertEqual(post.call_args.args[0], 'https://plex.tv/api/v2/pins')
                 self.assertFalse(post.call_args.kwargs['allow_redirects'])

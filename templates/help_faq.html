@@ -214,6 +214,12 @@
         <section class="faq-section" id="admin-connections" aria-labelledby="admin-connections-heading">
           <div class="faq-section-head"><h2 id="admin-connections-heading">Admin &amp; connections</h2><p>Accounts, connected services and activity.</p></div>
           <div class="faq-questions">
+            <details class="faq-question" id="faq-keep-address"><summary>How do I change the address people use to open Keep?</summary><div class="faq-answer">
+              <p>You can start on your local network. To add a domain, point your proxy or tunnel to the host address shown in Keep, or use the service address if they share a Docker network.</p>
+              <p>In Admin → General → Keep address, select Change address, choose Public address and test your HTTPS domain. To switch back, choose Local network and test from your LAN. Sign in with the {{ server_name }} owner account to confirm. Until then, your current address stays active.</p>
+              <p>Keep uses the new address for sign-in, invitations and email links. Update bookmarks and webhooks, and resend outstanding invitations or reset links.</p>
+              <a href="/settings/general#ka-heading">Go to General <span aria-hidden="true">↗</span></a>
+            </div></details>
             <details class="faq-question"><summary>How do I control access?</summary><div class="faq-answer"><p>Manage accounts, Keep permissions, and access to specific libraries here. A user’s permissions also determine which pages and FAQ sections they can see.</p><a href="/settings/users">Go to Users <span aria-hidden="true">↗</span></a></div></details>
             {% if jellyfin %}
             <details class="faq-question" id="faq-jellyfin-owner"><summary>Can another Jellyfin administrator reconnect Keep?</summary><div class="faq-answer">

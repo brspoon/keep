@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Confirm address · Keep</title>
+</head>
+<body>
+  <p role="status">Opening Keep…</p>
+  <form method="post" action="/keep-address/start">
+    <input type="hidden" name="key">
+    <noscript>Enable JavaScript and start again at your current Keep address.</noscript>
+  </form>
+  <script>
+    const key = location.hash.slice(1);
+    history.replaceState(null, '', location.pathname);
+    if (/^[A-Za-z0-9_-]{43}$/.test(key)) {
+      document.forms[0].elements.key.value = key;
+      document.forms[0].submit();
+    } else {
+      document.querySelector('p').textContent = 'Start again at your current Keep address.';
+    }
+  </script>
+</body>
+</html>

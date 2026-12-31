@@ -11,18 +11,21 @@
 <script defer src="/static/keep-toast.js?v={{ app_version }}"></script>
 <script defer src="/static/keep-interactions.js?v={{ app_version }}"></script>
 {% include 'shared_assets.html' %}
+<link rel="stylesheet" href="/static/keep-address.css?v={{ app_version }}">
+<script defer src="/static/keep-address.js?v={{ app_version }}"></script>
 </head>
 <body class="admin-ui general-ui">
 <a class="skip-link" href="#main-content">Skip to content</a>
 {% include 'shared_header.html' %}
 <main class="page" id="main-content" tabindex="-1">
 {% set has_defaults = email_default_available or library_available %}
-<div class="page-heading"><h2>General</h2><p class="subtitle">Set the duration of temporary Keeps{% if has_defaults %} and defaults for new {{ 'Jellyfin' if jellyfin else 'Plex' }} users{% endif %}.</p></div>
+<div class="page-heading"><h2>General</h2><p class="subtitle">{% if address.current %}Manage your Keep address{{ "," if has_defaults else " and" }} temporary Keeps{% else %}Set the duration of temporary Keeps{% endif %}{% if has_defaults %} and defaults for new {{ 'Jellyfin' if jellyfin else 'Plex' }} users{% endif %}.</p></div>
 {% include 'shared_admin_tabs.html' %}
 {% if error %}<p class="general-feedback is-error" id="general-error" role="alert">{{ error }}</p>
 {% elif defaults_error and not has_defaults %}<p class="general-feedback is-error" role="alert">{{ defaults_error }}</p>
 {% elif notice %}<p id="settings-saved-notice" hidden>{{ notice }}</p>{% endif %}
 <div class="settings-panels">
+{% if address.current %}{% include 'keep_address.html' %}{% endif %}
 <section class="general-panel" aria-labelledby="keep-duration-heading">
   <h2 id="keep-duration-heading">Keep duration</h2>
   <p>Choose how long a temporary Keep protects a title.</p>

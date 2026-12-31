@@ -9,10 +9,10 @@ from concurrent.futures import ThreadPoolExecutor
 from itertools import islice
 from urllib.parse import urlencode, urlsplit
 from onboarding import NotificationEmailVerification, Onboarding, JellyfinRecovery, RecoveryError, DeliveryError, digest as bootstrap_digest
-from deployment_transport import cookie_policy, validate_origin
 from connection_settings import (ConnectionSettings, CONNECTION_FIELDS, EMAIL_FIELDS, SECRETS, PLEX_FIELDS,
                                  SERVICE_URL_PORTS, split_service_url, service_url_from_form,
                                  connection_open_services, validate as validate_setting)
+import deployment_transport as keep_address
 import media_services
 import leaving_forecast
 import plex_watch_history
@@ -133,6 +133,11 @@ def security_headers(response):
     response.headers.setdefault('X-Content-Type-Options', 'nosniff')
     response.headers.setdefault('X-Frame-Options', 'DENY')
     response.headers.setdefault('Referrer-Policy', 'same-origin')
+    if request.path.startswith('/keep-address'):
+        response.headers['Cache-Control'] = 'no-store'
+        # The handoff form must retain its same-origin Origin header.
+        response.headers['Referrer-Policy'] = ('same-origin' if request.endpoint == 'address_start'
+                                              and request.method == 'GET' else 'no-referrer')
     if (request.endpoint == 'static' and response.status_code == 200
             and request.args.get('v') == STATIC_VERSION
             and request.path.endswith(('.css', '.js', '.svg', '.png'))):
@@ -151,8 +156,9 @@ def release_context():
                        plex_user={'username': getattr(g, 'jellyfin_account', {}).get('name', ''), 'thumb': ''})
     context['server_name'] = 'Jellyfin' if context['jellyfin'] else 'Plex'
     context['theme_mode'] = getattr(g, 'keep_theme_mode', 'system')
-    # Detail fragments have no navigation, admin badges or Preferences menu.
-    if request.endpoint in ('get_title_details', 'jellyfin_details'):
+    # Details and the address handoff have no navigation, badges or Preferences menu.
+    if request.endpoint in ('get_title_details', 'jellyfin_details') or (
+            request.endpoint == 'address_start' and request.method == 'GET'):
         return context
     user = current_user()
     if user:
@@ -183,7 +189,7 @@ if len(app.secret_key) < 32:
     raise RuntimeError("FLASK_SECRET_KEY must contain at least 32 random characters")
 KEEP_TRANSPORT_MODE = os.environ.get("KEEP_TRANSPORT_MODE", "https")
 try:
-    secure_session_cookie = cookie_policy(KEEP_TRANSPORT_MODE, os.environ.get("KEEP_URL", ""))
+    secure_session_cookie = keep_address.cookie_policy(KEEP_TRANSPORT_MODE, os.environ.get("KEEP_URL", ""))
 except ValueError as error:
     raise RuntimeError(str(error)) from error
 app.config.update(
@@ -194,8 +200,7 @@ app.config.update(
     SESSION_COOKIE_SAMESITE="Lax",
     PERMANENT_SESSION_LIFETIME=60 * 60 * 24 * 30,
 )
-if KEEP_TRANSPORT_MODE == "lan-http":
-    app.config['TRUSTED_HOSTS'] = [urlsplit(os.environ['KEEP_URL']).hostname, '127.0.0.1', 'localhost']
+app.session_interface = keep_address.AddressSessions()
 
 MAINTAINERR_URL = ""
 SMTP_HOST = ""
@@ -267,12 +272,17 @@ def server_identity(connection):
 
 
 def connection_value(name):
+    if name == 'KEEP_URL' and has_request_context() and 'keep.address' in request.environ:
+        return request.environ['keep.address']['url']
     if name == 'JELLYFIN_SERVER':
         connection = onboarding.jellyfin_connection() if owner_id().startswith('jellyfin:') else None
         return server_identity(connection)
     snapshot = _settings_snapshot.get()
     fallback = globals().get(name, '')
-    return snapshot.get(name, fallback) if snapshot is not None else connection_settings.get(name, fallback)
+    value = snapshot.get(name, fallback) if snapshot is not None else connection_settings.get(name, fallback)
+    if name == 'KEEP_URL':
+        return onboarding.keep_address(value)['url']
+    return value
 
 
 def get_collections():
@@ -334,8 +344,12 @@ def notification_jobs_enabled():
 
 @app.before_request
 def load_settings_snapshot():
-    if request.endpoint == 'static':
-        return
+    # Keep the origin stable for the entire request. Other workers see a
+    # confirmed change on their next read without a process restart.
+    state = onboarding.keep_address(connection_settings.get('KEEP_URL', KEEP_URL))
+    denied = keep_address.guard(state)
+    if denied or request.endpoint in ('static', 'address_probe'):
+        return denied
     onboarding.cleanup()
     # Nested requests can share the application context (g), but not the
     # request. Restore exactly the snapshot each request replaced.
@@ -1530,7 +1544,13 @@ def begin_plex_flow(purpose, extra=None):
     if purpose == "login" and not owner_id():
         return redirect("/setup")
     try:
-        origin = validate_origin(connection_value("KEEP_URL"), app.config['KEEP_TRANSPORT_MODE'])
+        state = request.environ['keep.address']
+        change = (extra or {}).get('change')
+        url = change['target'] if change else connection_value('KEEP_URL')
+        mode = app.config['KEEP_TRANSPORT_MODE']
+        if change or state['managed']:
+            mode = 'https' if url.startswith('https://') else 'lan-http'
+        origin = keep_address.validate_origin(url, mode)
     except ValueError:
         return "Configure KEEP_URL for the selected HTTPS or local HTTP deployment before connecting Plex.", 400
     limited = persistent_rate_limit("plex-login", 10, 60)
@@ -1560,6 +1580,9 @@ def plex_callback():
         return "Plex login session expired or already used. Please try again.", 400
     purpose, payload = flow
     pin_id = payload['pin']
+    change = payload.get('change')
+    if change and not valid_address_login(change):
+        return 'This address change expired. Open your current Keep address.', 409
     if purpose == 'connect' and (not current_owner_session() or payload.get('owner') != owner_id()):
         return "Owner authorization required.", 403
 
@@ -1588,6 +1611,8 @@ def plex_callback():
         session.clear()
         return "Plex authentication could not be verified. Please try again.", 503
 
+    if purpose == 'address' and (not change or str(plex_user['id']) != change['owner']):
+        return 'Sign in with the Keep owner’s Plex account. Your address is unchanged.', 403
     if purpose in ('bootstrap', 'connect'):
         if purpose == 'connect' and str(plex_user['id']) != owner_id():
             return "Sign in with the existing Keep owner's Plex account.", 403
@@ -1596,7 +1621,7 @@ def plex_callback():
             if not resources and purpose == 'bootstrap':
                 return "Plex didn’t return a usable server for this owner. Check the account, server ownership and advertised addresses, then retry.", 400
             if purpose == 'bootstrap':
-                onboarding.claim(payload['bootstrap'], str(plex_user['id']))
+                onboarding.claim(payload['bootstrap'], str(plex_user['id']), change)
                 remember_plex_user(plex_user, access_verified=True)
                 session.clear()
                 session['plex_user'] = plex_user
@@ -1644,11 +1669,20 @@ def plex_callback():
             footnote="Contact the server owner if you think this is a mistake.",
         ), 403
 
+    if purpose == 'address':
+        if not profile or profile['status'] != 'active' or profile['auth_type'] != 'plex':
+            return 'Owner sign-in required.', 403
+        try:
+            onboarding.change_address(change)
+        except ValueError as error:
+            return str(error), 409
     session.clear()
     session.permanent = True
     remembered_user["session_version"] = profile["session_version"] if profile else 0
     session["plex_user"] = remembered_user
     log_activity("login", "Signed in with Plex")
+    if purpose == 'address':
+        return address_saved()
 
     return redirect("/")
 
@@ -1706,9 +1740,11 @@ def plex_user_has_server_access(auth_token):
 
 @app.before_request
 def require_keep_auth():
-    if request.endpoint in ('static', 'health'):
+    if request.endpoint in ('static', 'health', 'address_probe', 'address_start'):
         return None
     installed_owner = owner_id()
+    if request.endpoint == 'edit_address' and not installed_owner:
+        return None
     g.jellyfin_setup = installed_owner.startswith('jellyfin:')
     if g.jellyfin_setup:
         if request.endpoint in ('jellyfin_login', 'verify_jellyfin_setup', 'recover_jellyfin'):
@@ -2438,7 +2474,7 @@ def send_notification_email(to_addresses, subject, html_body, text_body):
 def send_notification_email_test(address):
     subject, body, plain = email_templates.notification_email(
         'Keep test notification', 'Your Keep email notifications are working.',
-        connection_settings.get('KEEP_URL', KEEP_URL))
+        connection_value('KEEP_URL'))
     send_notification_email([address], subject, body, plain)
     return notifications.Outcome('accepted')
 
@@ -6067,6 +6103,7 @@ def settings_general():
         release_checked=bool(request.form.getlist('watch_release')) if error else bool(g.get('watch_release_since')),
         error=error, defaults_error=defaults_error, notice=session.pop('general_notice', None),
         library_available=library_available, email_default_available=email_default_available,
+        address=keep_address.view(request.environ['keep.address']), address_provider=provider,
         user_defaults=defaults, revision=revision), 400 if error or defaults_error else 200))
     response.headers['Cache-Control'] = 'no-store'
     return response
@@ -6805,8 +6842,11 @@ def begin_jellyfin_reconnect(connection, *, recovery=False):
         return jellyfin_recovery_page(None if recovery else connection, message), 400
 
 
-def start_jellyfin_setup(code, *, reconnect=None, address=None, recovery=False):
-    if reconnect:
+def start_jellyfin_setup(code, *, reconnect=None, address=None, recovery=False, setup=None, change=None):
+    if setup:
+        saved = None
+        url = setup['jellyfin_url']
+    elif reconnect:
         saved = reconnect
         url = address
     elif code is None:
@@ -6837,7 +6877,9 @@ def start_jellyfin_setup(code, *, reconnect=None, address=None, recovery=False):
             data['reconnect'] = pairing_revision(saved, connection_value)
             data['recovery'] = recovery
     else:
-        data['bootstrap'] = bootstrap_digest(code)
+        data['bootstrap'] = setup['bootstrap'] if setup else bootstrap_digest(code)
+    if change:
+        data['change'] = change
     message = ''
     try:
         data.update(client.initiate())
@@ -6916,6 +6958,9 @@ def verify_jellyfin_setup():
     elif not flow or flow[0] != 'jellyfin-setup' or not onboarding.valid_digest(flow[1].get('bootstrap', '')):
         return setup_start('This setup session expired. Enter a current setup code.', 'jellyfin'), 400
     data = flow[1]
+    change = data.get('change')
+    if change and not valid_address_login(change):
+        return 'This address change expired. Open your current Keep address.', 409
     reconnect = 'reconnect' in data
     if reconnect:
         # Only a server-side challenge issued with a one-time recovery code can
@@ -6965,6 +7010,24 @@ def verify_jellyfin_setup():
         return setup_start(str(exc), 'jellyfin', data['url']), 400
     if reconnect:
         return finish_jellyfin_reconnect(client, data, result)
+    if returning and change:
+        saved = onboarding.jellyfin_connection()
+        # Keep this verification separate from the server's paired device.
+        if result['token'] != saved['admin']['token']:
+            try:
+                client.logout(result['token'])
+            except JellyfinVerificationError:
+                return 'Jellyfin could not close the verification session. Your address is unchanged.', 400
+        if ('member' in result or 'jellyfin:' + result['id'] != change['owner']
+                or saved['server']['id'] != data['server']['id'] or saved['url'] != data['url']):
+            return 'Sign in with the Keep owner’s Jellyfin account. Your address is unchanged.', 403
+        try:
+            onboarding.change_address(change)
+        except ValueError as error:
+            return str(error), 409
+        session.clear()
+        session['jellyfin_owner'] = owner_id()
+        return address_saved()
     if returning:
         if 'member' in result:
             return jellyfin_member_login(client, data, result)
@@ -7103,6 +7166,9 @@ def pair_maintainerr():
         return redirect('/setup')
     data = flow[1]
     if provider == 'jellyfin':
+        if data.get('change') and not valid_address_login(data['change']):
+            end_jellyfin_session(data)
+            return 'This address change expired. Open your current Keep address.', 409
         if not onboarding.valid_digest(data['bootstrap']):
             end_jellyfin_session(data)
             return setup_start('This setup code expired. Enter a current code.', provider), 400
@@ -7164,6 +7230,94 @@ def pair_maintainerr():
                            maintainerr_url=data['address'], email=email_enabled())
 
 
+@app.get('/keep-address/check/<key>')
+def address_probe(key):
+    return keep_address.probe(onboarding, key)
+
+
+def address_login(setup, change=None):
+    if setup:
+        if not onboarding.valid_digest(setup['bootstrap']):
+            return setup_start('Enter a current setup code to continue.'), 400
+        if setup['provider'] == 'jellyfin':
+            return start_jellyfin_setup(None, setup=setup, change=change)
+        return begin_plex_flow('bootstrap', {'bootstrap': setup['bootstrap'], 'change': change})
+    if owner_id().startswith('jellyfin:'):
+        return start_jellyfin_setup(None, change=change)
+    return begin_plex_flow('address', {'change': change})
+
+
+@app.route('/keep-address/start', methods=['GET', 'POST'])
+def address_start():
+    if request.method == 'GET':
+        # The one-use handoff travels in the fragment, never a request URL.
+        return render_template('keep_address_start.html')
+    flow = keep_address.take_handoff(onboarding, request.environ['keep.address'])
+    if not flow:
+        return 'This address change expired. Start again at your current Keep address.', 400
+    return address_login(flow['setup'], flow['change'])
+
+
+def address_error(message, status):
+    if request.form.get('action') != 'continue':
+        return jsonify(error=message), status
+    installed = bool(owner_id())
+    return render_auth_page(title='Keep address unchanged', message=message,
+                            button_label='Back to General' if installed else 'Back to setup',
+                            button_url='/settings/general' if installed else '/setup', footnote=''), status
+
+
+@app.post('/keep-address')
+def edit_address():
+    denied = require_form_csrf() or persistent_rate_limit('keep-address', 30, 60)
+    if denied:
+        return denied
+    state = request.environ['keep.address']
+    if request.form.get('revision') != state['revision'] or not keep_address.matches_host(state['url']):
+        return address_error('Open the current Keep address and try again.', 409)
+    owner = owner_id()
+    setup = None
+    if owner:
+        if not current_owner_session():
+            return 'Only the Keep owner can change the address.', 403
+    else:
+        flow = onboarding.take_flow(session.get('address_setup', ''), get_csrf_token(), consume=False)
+        if not flow or flow[0] != 'address-setup' or not onboarding.valid_digest(flow[1]['bootstrap']):
+            return address_error('Setup expired. Go back and enter a current setup code.', 403)
+        setup = flow[1]
+    try:
+        target = keep_address.proposed(state, request.form.get('mode'), request.form.get('public_url', ''))
+    except ValueError:
+        return address_error('Enter an HTTPS domain without a path, query or password.', 400)
+    action = request.form.get('action')
+    if action == 'test':
+        return keep_address.challenge(onboarding, state, target, get_csrf_token())
+    current = keep_address.view(state)['current']
+    if setup and target == current and action == 'continue':
+        return address_login(setup)
+    if action not in ('verify', 'continue') or not keep_address.verified(
+            onboarding, state, target, get_csrf_token(), consume=action == 'continue'):
+        return address_error('Test this address again before continuing.', 400)
+    if action == 'verify':
+        return jsonify(target=target)
+    if target == current:
+        return redirect('/settings/general')
+    return keep_address.handoff(onboarding, state, target, owner, setup)
+
+
+def valid_address_login(change):
+    state = request.environ['keep.address']
+    return (change == session.get('address_pending') and change['owner'] == owner_id()
+            and change['revision'] == state['revision'] and change['base'] == state['base']
+            and change['expires'] > time.time() and keep_address.matches_host(change['target']))
+
+
+def address_saved():
+    log_activity('configuration-updated', 'Changed the Keep address')
+    session['general_notice'] = 'Keep address updated.'
+    return redirect('/settings/general')
+
+
 @app.route('/setup', methods=['GET', 'POST'])
 def setup():
     if owner_id():
@@ -7222,6 +7376,13 @@ def setup():
     if not onboarding.valid_code(code):
         return setup_start('That setup code is invalid or expired. Generate a new code locally.', provider)
     cancel_jellyfin_pairing()
+    if app.config['KEEP_TRANSPORT_MODE'] == 'lan-http':
+        data = dict(bootstrap=bootstrap_digest(code), provider=provider,
+                    jellyfin_url=request.form.get('jellyfin_url', '').strip())
+        session['address_setup'] = onboarding.put_flow(get_csrf_token(), 'address-setup', data)
+        return render_template('setup.html', mode='address', csrf_token=get_csrf_token(),
+                               address=keep_address.view(request.environ['keep.address']),
+                               address_provider='Jellyfin' if provider == 'jellyfin' else 'Plex')
     if provider == 'jellyfin':
         return start_jellyfin_setup(code)
     session.pop('jellyfin_binding', None)

@@ -60,14 +60,18 @@ irm https://raw.githubusercontent.com/brspoon/keep/3.0.0-beta.1/install.ps1 | ie
 The installer checks prerequisites, downloads the release files into your home
 directory's `keep` folder (`~/keep` on Linux/macOS, `$HOME\keep` on Windows),
 generates signing and webhook secrets, and saves a private `.env` file. It
-detects the server's private IPv4 address and uses port 5000. It validates the
+detects the server's private IPv4 address and tries port 5000. On a new install,
+if another service is using 5000, Keep picks the first free port from 15000
+through 15099 and saves it. An explicit `--port` and a saved port always stay
+fixed. If none is available, choose a free port with `--port`. Keep validates the
 Compose configuration, pulls the image, starts both services, and waits for
-both to become healthy. It then prints a setup address such as
+both to become healthy. It then prints the local address, a setup link such as
 `http://192.168.1.100:5000/setup` and a temporary owner setup code.
 
 ### Finish setup in your browser
 
 1. Open the printed `/setup` address on a computer or phone on the same network. Choose one media server and enter the setup code printed by the installer.
+   On **Keep address**, choose **Local network** to get started. If your HTTPS domain already routes to Keep, choose **Public address** and select **Test connection**. You can add a [public address](#optional-https) later.
 2. Verify the account that will own Keep.
    - **Plex** — Sign in as the server owner. Choose the server that Maintainerr uses and select **Verify and continue**. Remote Access can stay off. Keep tries HTTPS first. If Plex offers a local HTTP address instead, confirm the address and select **Connect using local HTTP** only on a trusted network. HTTP sends the Plex token without encryption. If discovery finds no usable address, retry or choose **Enter Plex settings manually**.
    - **Jellyfin** — Enter the server address, including any base path. Approve the Quick Connect code from a signed-in Jellyfin administrator account or choose **Password**. Keep saves a Jellyfin device access token in its database. It never saves your Jellyfin password.
@@ -237,8 +241,47 @@ to the selected container image.
 
 ## Optional HTTPS
 
-You can install behind an existing HTTPS reverse proxy instead of using LAN
-HTTP. Replace the example hostname with the hostname configured in your proxy.
+### Add a public address
+
+You can start on your local network and add a domain whenever you're ready.
+In **Admin → General → Keep address**, select **Change address** and choose
+**Public address**. Use the same steps during initial setup if you already have
+a domain. Keep doesn't create DNS records, install certificates or configure
+your proxy or tunnel.
+
+Choose one upstream for your reverse proxy or Cloudflare Tunnel.
+
+| Where the proxy or tunnel runs | Address to use |
+| --- | --- |
+| On the same Docker network as Keep | `http://keep-app:5000` with the supplied Compose file |
+| On the host or elsewhere on your LAN | The host address shown by Keep, for example `http://192.168.1.100:15000` |
+| On the host with a loopback-only installation | The printed loopback address, for example `http://127.0.0.1:5000` |
+
+On a shared Docker network, the proxy can reach the **keep-app** service
+directly by name. Keep listens on port 5000 inside the container even if
+the host publishes another port. A proxy in a separate Compose project must
+join the same network to use that name. The host address must be reachable
+from wherever the proxy runs. Loopback in another container points to that
+container itself.
+
+Forward the whole site, preserve the public Host header including any custom
+port, and use a valid HTTPS certificate. In Keep, enter the address people
+will open, such as `https://keep.example.com`, without a path or `/setup`.
+Select **Test connection**. Your browser checks that the address reaches this
+installation. A proxy sign-in page, redirect or rewritten host can interrupt
+the check. It only verifies access from that browser.
+
+Select **Continue** during setup or **Review change** in General. Sign in at
+the new address with your Plex or Jellyfin owner account. Keep uses the new
+address for sign-in, invitations, password resets and notification links.
+Update bookmarks, webhook destinations and API clients, and resend outstanding
+invitations or password reset links. A failed check or canceled sign-in leaves
+the current address in place.
+
+### Install with an existing HTTPS address
+
+Pass `--url` to skip the browser address choice. Replace the example hostname
+with the hostname configured in your proxy.
 
 **Linux / macOS**
 
@@ -252,26 +295,28 @@ curl -fsSL https://raw.githubusercontent.com/brspoon/keep/3.0.0-beta.1/install.s
 & ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/brspoon/keep/3.0.0-beta.1/install.ps1'))) --url https://keep.example.com
 ```
 
-HTTPS mode binds the app to `127.0.0.1:5000` by default and uses secure session
-cookies. Configure a proxy on the host to forward to that address. For a proxy
-in another container, attach it to Keep's Docker network and forward to
-`keep-app:5000`. Set the hostname and certificate in your proxy before opening
-the printed HTTPS address. Keep does not install or configure a proxy.
+With `--url`, Keep binds to loopback by default. All public addresses use
+secure session cookies. Upgrades keep your existing address. Changing it in
+General saves a setting shared by the web app and worker without editing
+`.env` or recreating containers. The installer still controls the host
+binding and port. A change in General does not close the published port.
+Keep it on a trusted network and restrict direct access to the proxy as needed.
 
-To move an existing LAN installation to HTTPS, back up the database and
-deployment files, prepare the proxy, and edit these values in the installation's `.env`:
+### Change or recover the address
 
-```dotenv
-KEEP_URL=https://keep.example.com
-KEEP_TRANSPORT_MODE=https
-KEEP_BIND_ADDRESS=127.0.0.1
+To change domains, leave the old route working until you confirm the new one.
+To return to a local address, open General from your trusted network, choose
+**Local network**, test the address and confirm with the owner account.
+A loopback-only binding needs a reachable private host binding first. Remove
+the external route separately if it is no longer needed.
+
+If you lose access after a change, run this from the installation directory
+to restore the address configured in `KEEP_URL`. This leaves the owner,
+connections and library data intact.
+
+```sh
+docker compose exec keep-app python -m onboarding reset-address
 ```
-
-From the installation directory, run `docker compose up -d` to recreate both
-services with the new configuration. Sign in again at the new address. Update Maintainerr's webhook
-URL if you use media notifications, and reissue any outstanding account setup or
-reset links. `KEEP_URL` controls browser callbacks and generated links, so it
-must match the address users will open.
 
 Enable HTTPS, reject arbitrary Host headers, and avoid logging
 `/auth/local/setup/` paths, which contain short-lived setup credentials. Keep

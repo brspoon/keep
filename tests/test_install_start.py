@@ -8,7 +8,7 @@ import stat
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -113,6 +113,51 @@ class InstallStartTests(unittest.TestCase):
             self.assertEqual(command[command.index("--project-name") + 1], "keep")
         self.assertLess(next(i for i, call in enumerate(self.runner.calls) if call[0][:2] == ["docker", "inspect"]),
                         next(i for i, call in enumerate(self.runner.calls) if "exec" in call[0]))
+
+    def test_new_default_skips_busy_ports_and_saves_the_selected_address(self):
+        def check(address, port):
+            self.ports.append(port)
+            if port in (5000, 15000):
+                raise install_keep.PortInUse("busy")
+        result = self.start(port_checker=check)
+        self.assertEqual(self.ports, [5000, 15000, 15001])
+        self.assertEqual(result["local_url"], "http://192.168.1.10:15001")
+        self.assertEqual(result["url"], result["local_url"])
+        self.assertIn("KEEP_PORT=15001", (self.directory / ".env").read_text())
+        self.assertTrue(any("15001" in message for message in self.progress))
+        self.assertEqual(self.start()["url"], result["url"])
+
+    def test_busy_explicit_or_existing_port_does_not_move(self):
+        def busy(address, port):
+            self.ports.append(port)
+            raise install_keep.PortInUse("busy")
+        for port in (5000, 8788):
+            with self.assertRaises(install_keep.PortInUse):
+                self.start(port=port, port_checker=busy)
+        self.assertFalse((self.directory / ".env").exists())
+        self.start(port_checker=lambda *_: None)
+        self.runner.started = False
+        with self.assertRaises(install_keep.PortInUse):
+            self.start(port_checker=busy)
+        self.assertEqual(self.ports, [5000, 8788, 5000])
+
+    def test_new_https_install_keeps_domain_and_prints_alternate_upstream(self):
+        def check(address, port):
+            if port == 5000:
+                raise install_keep.PortInUse("busy")
+        result = self.start(requested_url="https://keep.example.org", port_checker=check)
+        output = io.StringIO()
+        with patch.object(install_keep, "start_installation", return_value=result), redirect_stdout(output):
+            install_keep.main(["--start"])
+        self.assertIn("Local address: http://127.0.0.1:15000\n", output.getvalue())
+        self.assertIn("Open https://keep.example.org/setup", output.getvalue())
+
+    def test_auto_selection_stops_when_the_range_is_full(self):
+        def busy(address, port):
+            raise install_keep.PortInUse("busy")
+        with self.assertRaisesRegex(install_keep.InstallError, "choose a free --port"):
+            self.start(port_checker=busy)
+        self.assertFalse((self.directory / ".env").exists())
 
     def test_https_start_preserves_secure_mode_and_loopback_default(self):
         result = self.start(requested_url="https://keep.example.org/", port=8788)
@@ -442,7 +487,7 @@ class InstallStartTests(unittest.TestCase):
                     self.skipTest("the local sandbox disallows binding sockets; native CI runs this probe")
                 raise
             listener.listen()
-            with self.assertRaisesRegex(install_keep.InstallError, "unavailable"):
+            with self.assertRaisesRegex(install_keep.PortInUse, "unavailable"):
                 install_keep.check_port("127.0.0.1", listener.getsockname()[1])
 
     def test_candidate_skip_pull_requires_local_image_and_never_contacts_registry(self):

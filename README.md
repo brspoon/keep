@@ -87,9 +87,9 @@ curl -fsSL https://raw.githubusercontent.com/brspoon/keep/3.0.0-beta.1/install.s
 irm https://raw.githubusercontent.com/brspoon/keep/3.0.0-beta.1/install.ps1 | iex
 ```
 
-The installer downloads the release files into a `keep` folder in your home directory, creates private configuration and secrets, pulls the prebuilt image, and starts the web app and background worker. Once both services are healthy, it prints a local setup address and a temporary owner setup code.
+The installer downloads the release files into a `keep` folder in your home directory, creates private configuration and secrets, pulls the prebuilt image, and starts the web app and background worker. Once both services are healthy, it prints the local address, setup link and a temporary owner setup code. New installations use port 5000 when available and automatically select a free alternative if it is in use.
 
-1. Open the printed `/setup` address on your phone or computer on the same network. Choose your media server and enter the setup code.
+1. Open the printed `/setup` address on your phone or computer on the same network. Choose your media server and enter the setup code. Choose **Local network** or test your [public HTTPS address](docs/INSTALLATION.md#optional-https). You can change it later in **Admin → General → Keep address**.
 2. For Plex, sign in as the server owner and select your server. For Jellyfin, enter the server address and sign in as an administrator using Quick Connect or a password.
 3. On **Connect Maintainerr**, enter the address of the instance connected to that server. Select **Find collections** and choose at least one collection.
 4. Select **Verify and finish setup**, then **Open Keep**.

@@ -1,7 +1,7 @@
 """Local operator bootstrap and short-lived, server-side sign-in flow storage.
 
 Run `python -m onboarding bootstrap` in the application's runtime environment.
-No Flask import is needed and no Plex credentials are printed.
+No application startup is needed and no Plex credentials are printed.
 """
 import hashlib
 import hmac
@@ -14,6 +14,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 import helper_retirement
+from deployment_transport import validate_origin
 
 TTL = 600
 JELLYFIN_RECOVERY = 'jellyfin-recovery'
@@ -96,11 +97,54 @@ class Onboarding:
                                    'AND NOT EXISTS (SELECT 1 FROM installation)',
                                    (code_digest, time.time())).fetchone())
 
-    def claim(self, code_digest, verified_owner):
+    @staticmethod
+    def _keep_address(db, base):
+        row = db.execute("SELECT value FROM installation_metadata WHERE name='keep_address'").fetchone()
+        record = json.loads(row[0]) if row else {}
+        url = base
+        managed = record.get('base') == base and bool(record.get('url'))
+        if managed:
+            url = record['url']
+            validate_origin(url, 'https' if url.startswith('https://') else 'lan-http')
+        return dict(base=base, url=url, managed=managed, revision=record.get('revision', ''))
+
+    def keep_address(self, base):
+        with self.db(write=False) as db:
+            return self._keep_address(db, base)
+
+    @staticmethod
+    def _save_address(db, change):
+        if not change:
+            return
+        current = Onboarding._keep_address(db, change['base'])
+        owner = db.execute('SELECT owner FROM installation WHERE id=1').fetchone()
+        if (current['revision'] != change['revision'] or change['expires'] <= time.time()
+                or (owner[0] if owner else '') != change['owner']):
+            raise ValueError('Address change expired. Start again at the current Keep address.')
+        url = change['target']
+        validate_origin(url, 'https' if url.startswith('https://') else 'lan-http')
+        record = dict(url=url, base=change['base'], revision=secrets.token_urlsafe(16))
+        db.execute("INSERT OR REPLACE INTO installation_metadata VALUES ('keep_address', ?)",
+                   (json.dumps(record),))
+
+    def change_address(self, change):
+        if not change['owner']:
+            raise ValueError('Owner sign-in required.')
+        with self.db(authority=True) as db:
+            self._save_address(db, change)
+
+    def reset_address(self):
+        with self.db(authority=True) as db:
+            # Rotate the revision so outstanding flows cannot undo recovery.
+            db.execute("INSERT OR REPLACE INTO installation_metadata VALUES ('keep_address', ?)",
+                       (json.dumps(dict(revision=secrets.token_urlsafe(16))),))
+
+    def claim(self, code_digest, verified_owner, change=None):
         if not re.fullmatch(r'[1-9][0-9]*', verified_owner):
             raise ValueError('Invalid verified Plex identity')
         with self.db(authority=True) as db:
             self._consume_setup_code(db, code_digest)
+            self._save_address(db, change)
             db.execute('INSERT INTO installation VALUES (1, ?, 0)', (verified_owner,))
 
     @staticmethod
@@ -184,6 +228,7 @@ class Onboarding:
         if provider != 'jellyfin':
             raise ValueError('Unknown provider')
         self._consume_setup_code(db, data['bootstrap'])
+        self._save_address(db, data.get('change'))
         admin = data['admin']
         owner = 'jellyfin:' + admin['id']
         connection = {key: data[key] for key in ('server', 'url', 'device', 'admin')}
@@ -206,7 +251,7 @@ class Onboarding:
         return key
 
     def take_flow(self, key, binding, *, consume=True):
-        with self.db() as db:
+        with self.db(write=consume) as db:
             row = db.execute('SELECT purpose, payload FROM plex_flows WHERE digest=? AND binding=? AND expires>?',
                              (digest(key), digest(binding), time.time())).fetchone()
             if row and consume:
@@ -462,13 +507,16 @@ class DeliveryError(RecoveryError):
 if __name__ == '__main__':
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['bootstrap', 'recover-jellyfin'])
+    parser.add_argument('command', choices=['bootstrap', 'recover-jellyfin', 'reset-address'])
     args = parser.parse_args()
     os.umask(0o077)
     path = os.environ.get('KEEP_DB_PATH', '/app/data/keep.sqlite3')
     try:
         helper_retirement.check_retired_helper_state(root=helper_retirement.FIXED_ROOT)
-        if args.command == 'recover-jellyfin':
+        if args.command == 'reset-address':
+            Onboarding(path, initialize=False).reset_address()
+            print('Keep is using the installation address again.')
+        elif args.command == 'recover-jellyfin':
             print(Onboarding(path, initialize=False).issue_jellyfin_recovery())
         else:
             os.makedirs(os.path.dirname(os.path.abspath(path)),exist_ok=True)
