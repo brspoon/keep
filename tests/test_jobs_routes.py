@@ -79,7 +79,8 @@ class JobsActionTests(TestCase):
         jobs = self.visible_jobs()
         self.assertEqual(set(jobs), {'onboarding-cleanup', 'release-check', 'plex-access-sync',
             'keep-expiry', 'connection-monitor', 'probe-plex', 'probe-maintainerr'})
-        for job in ('probe-sonarr', 'probe-email', 'reminder-scan', 'seerr-history'):
+        for job in ('probe-sonarr', 'probe-email', 'reminder-scan', 'seerr-history',
+                    'probe-jellyfin', 'jellyfin-access-sync'):
             self.assertEqual(self.action(job).status_code, 404)
             self.assertEqual(self.action(job, 'schedule', interval='900').status_code, 404)
         self.assertEqual(self.store.pending(), {})
@@ -163,6 +164,16 @@ class JobsActionTests(TestCase):
         snapshot = self.client.get('/settings/jobs?format=json').json
         row = next(row for row in snapshot['jobs'] if row['id'] == 'plex-access-sync')
         self.assertEqual(row['schedule'], 'Every 30 minutes')
+
+    def test_queued_plex_job_distinguishes_retry_from_new_request(self):
+        name = 'plex-access-sync'
+        self.assertEqual(self.action(name).status_code, 202)
+        self.assertEqual(self.visible_jobs()[name]['label'], 'Queued')
+        self.store.run(name, lambda: None, result_fn=lambda _: ('failed', 'Connection unavailable'))
+        self.assertEqual(self.visible_jobs()[name]['label'], 'Retrying')
+        self.assertIn('data-run-label>Retrying</span>', self.client.get('/settings/jobs').text)
+        self.store.run(name, lambda: True)
+        self.assertTrue(self.visible_jobs()[name]['can_run'])
 
     @patch.dict(keep.os.environ, SEERR_URL='https://seerr.example', SEERR_API_KEY='sample')
     def test_seerr_manual_refresh_is_available_in_jobs_when_worker_is_offline(self):

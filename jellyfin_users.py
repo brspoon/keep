@@ -13,6 +13,16 @@ MAX_AGE = 900
 RETRY = 60
 
 
+def next_sync(db, server, interval, now):
+    """Use the last directory check, including a refresh from the Users page."""
+    row = db.execute('SELECT attempted, verified FROM jellyfin_directory WHERE server=?',
+                     (server,)).fetchone()
+    if not row or not 0 < row[0] <= now:
+        return None
+    attempted, verified = row
+    return attempted + (min(interval, REFRESH) if attempted == verified else RETRY)
+
+
 def init_schema(db):
     db.execute("""CREATE TABLE IF NOT EXISTS jellyfin_directory (
         server TEXT PRIMARY KEY, attempted REAL NOT NULL DEFAULT 0,

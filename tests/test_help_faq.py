@@ -57,6 +57,8 @@ class HelpFaqTests(unittest.TestCase):
                 owner = self.client.get('/help').text
                 basic = member.get('/help').text
                 self.assertIn('Connect / Reconnect Plex', owner)
+                self.assertIn('faq-job-retries', owner)
+                self.assertNotIn('faq-job-retries', basic)
                 self.assertIn('Tautulli', owner)
                 self.assertNotIn('Jellyfin', owner + basic)
                 services = owner.split('class="faq-service-list">')[1].split('</ul>')[0]

@@ -63,6 +63,7 @@ class SharedPagesTests(unittest.TestCase):
                     self.assertNotIn(text, page.text)
                 for text in ('data-faq-topic="account-recovery"', 'id="account-recovery"',
                              'faq-jellyfin-owner', 'faq-jellyfin-names', 'faq-recovery-device',
+                             'faq-job-retries', 'Jellyfin account access runs every 5 or 10 minutes',
                              '/settings/notifications#account-recovery', 'Verify and save',
                              'Save Jellyfin', 'Server moved? Update address', 'original owner account',
                              'follow the Docker instructions', '10 minutes', 'private Telegram chat'):

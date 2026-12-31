@@ -74,7 +74,10 @@
         {% endif %}
         <form method="post" action="/settings/jobs/{{ job.id }}/run" data-run-job{% if job.manual_refresh %} hidden{% endif %}>
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button type="submit" class="job-button job-run" {% if not job.can_run %}disabled{% endif %} aria-label="Run {{ job.title }} now" aria-describedby="job-reason-{{ job.id }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 4 12 8-12 8z"/></svg><span data-run-label>{{ 'Queued' if job.queued else 'Running' if job.status == 'running' else 'Run now' }}</span></button>
+          <button type="submit" class="job-button job-run" {% if not job.can_run %}disabled{% endif %} aria-labelledby="job-{{ job.id }} job-run-{{ job.id }}" aria-describedby="job-reason-{{ job.id }}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 4 12 8-12 8z"/></svg>
+            <span id="job-run-{{ job.id }}" data-run-label>{{ job.label if job.status in ('running', 'queued') else 'Run now' }}</span>
+          </button>
         </form>
       </div>
       <p id="job-reason-{{ job.id }}" class="job-action-reason" data-action-reason {% if not job.action_reason %}hidden{% endif %}>{{ job.action_reason or '' }}</p>

@@ -15,6 +15,7 @@ import time
 import uuid
 
 from connection_settings import AUTO_INTERVALS
+import jellyfin_users
 import release_updates
 import seerr
 
@@ -39,6 +40,7 @@ RESULT_MESSAGES = frozenset((
     'Waiting for the next scheduled check', 'Result unavailable',
     'Release information checked', 'Release check unavailable', 'Release check rate limited',
     'Waiting for the next release check',
+    'Seerr is already syncing availability',
 ))
 COUNT_RESULT = re.compile(
     r'(?:Checked|Removed|Released|Queued|Updated|Processed) [0-9]{1,12} '
@@ -48,16 +50,25 @@ PROBES = (
     ('plex', 'Plex'), ('maintainerr', 'Maintainerr'), ('radarr', 'Radarr'),
     ('sonarr', 'Sonarr'), ('tautulli', 'Tautulli'), ('email', 'Email'),
 )
-JELLYFIN_JOBS = ('jellyfin-access-sync', 'probe-jellyfin')
+JELLYFIN_ACCESS = ('jellyfin-access-sync', 'Jellyfin account access',
+                   'Discover server users and refresh their Jellyfin access.')
+JELLYFIN_JOBS = (JELLYFIN_ACCESS[0], 'probe-jellyfin')
 PLEX_JOB_IDS = frozenset(row[0] for row in JOBS) | frozenset('probe-' + row[0] for row in PROBES)
 JOB_IDS = PLEX_JOB_IDS | frozenset(JELLYFIN_JOBS)
+JELLYFIN_JOB_IDS = JOB_IDS - {'plex-access-sync', 'probe-plex', 'probe-tautulli'}
 NOTIFICATION_JOBS = frozenset(('reminder-scan', 'reminder-reconcile', 'queue-cleanup', 'email-digest'))
 EDITABLE_JOBS = frozenset(JELLYFIN_JOBS) | frozenset(('plex-access-sync', 'reminder-scan', 'seerr-history')) | frozenset(
     'probe-' + row[0] for row in PROBES)
 INTERVAL_SECONDS = (300, 600, 900, 1200, 1800, 3600, 7200, 21600, 43200, 86400)
 
 
-def job_issues(db, settings, getter, connections, providers, *, heartbeat_path, grace, notifications_enabled):
+def valid_interval(job_id, seconds):
+    return (type(seconds) is int and seconds in INTERVAL_SECONDS
+            and (job_id != 'jellyfin-access-sync' or seconds <= jellyfin_users.REFRESH))
+
+
+def job_issues(db, settings, getter, connections, providers, *, heartbeat_path, grace, notifications_enabled,
+               jellyfin=False):
     # Don't signal during first startup. Once established, a stalled worker
     # needs one intervention, regardless of how many checks become overdue.
     try:
@@ -73,9 +84,12 @@ def job_issues(db, settings, getter, connections, providers, *, heartbeat_path, 
               AND t.scope=coalesce(b.scope, '')
         WHERE b.status='review' OR (b.status IN ('failed','running','interrupted')
               AND (t.state='failed' OR b.finished-b.first_failure>=?))""", (grace,))
+    server_jobs = JELLYFIN_JOB_IDS if jellyfin else PLEX_JOB_IDS
     active = set()
     for name, scope, status, result in rows:
-        if name.startswith('probe-') or (name == 'connection-monitor' and result != 'Failed; will retry'):
+        if name not in server_jobs or name.startswith('probe-'):
+            continue
+        if name == 'connection-monitor' and result != 'Failed; will retry':
             continue
         if name in NOTIFICATION_JOBS and not notifications_enabled():
             continue
@@ -197,6 +211,9 @@ class Store:
         return True
 
     def pending(self, *, scopes=None, read_only=False):
+        return {job_id: token for job_id, (token, _) in self._pending_requests(scopes, read_only).items()}
+
+    def _pending_requests(self, scopes, read_only):
         if not read_only:
             self._retry_controls()
         def read():
@@ -205,9 +222,11 @@ class Store:
                     return {}
                 columns = {row[1] for row in db.execute('PRAGMA table_info(background_job_requests)')}
                 scope_column = 'scope' if 'scope' in columns else 'NULL'
-                return {job_id: token for job_id, token, scope in db.execute(
-                    f'SELECT job_id,request_token,{scope_column} FROM background_job_requests') if job_id in JOB_IDS
-                    and (scope is None or scopes is None or scope == scopes.get(job_id))}
+                attempted_column = 'attempted' if 'attempted' in columns else '0'
+                requests = db.execute(f'SELECT job_id,request_token,{scope_column},{attempted_column} '
+                                      'FROM background_job_requests')
+                return {job_id: (token, bool(attempted)) for job_id, token, scope, attempted in requests
+                        if job_id in JOB_IDS and (scope is None or scopes is None or scope == scopes.get(job_id))}
         return read() if read_only else self._observe(read) or {}
 
     def requested(self, job_id, *, first_attempt=False, scope=None):
@@ -362,14 +381,14 @@ class Store:
                     return default
                 row = db.execute('SELECT interval_seconds FROM background_job_settings WHERE job_id=?',
                                  (job_id,)).fetchone()
-                return row[0] if row and row[0] in INTERVAL_SECONDS else default
+                return row[0] if row and valid_interval(job_id, row[0]) else default
         value = read() if read_only else self._observe(read)
         return default if value is None else value
 
     def set_interval(self, job_id, seconds):
         if job_id not in EDITABLE_JOBS:
             raise ValueError('This job has a fixed schedule')
-        if type(seconds) is not int or seconds not in INTERVAL_SECONDS:
+        if not valid_interval(job_id, seconds):
             raise ValueError('Choose a supported job frequency')
         if not self._initialized:
             self._initialize()
@@ -446,7 +465,7 @@ class Store:
         if status != 'failed' and job_id in EDITABLE_JOBS:
             saved = db.execute('SELECT interval_seconds FROM background_job_settings WHERE job_id=?',
                                (job_id,)).fetchone()
-            if saved and saved[0] in INTERVAL_SECONDS:
+            if saved and valid_interval(job_id, saved[0]):
                 interval = saved[0]
         next_run = finished + interval if interval is not None and status != 'disabled' else None
         db.execute('''UPDATE background_jobs SET finished=?,duration=?,status=?,result=?,
@@ -496,7 +515,8 @@ class Store:
             self._observe(lambda: self._finish(
                 job_id, token, time.time(), max(0, time.monotonic() - clock_started),
                 status, summary, interval))
-            if status == 'failed':
+            # A busy Seerr sync leaves the availability request in its native queue.
+            if status == 'failed' or (job_id == 'seerr-availability' and status == 'waiting'):
                 self._release(job_id, request_token)
             else:
                 self.acknowledge(job_id, request_token)
@@ -546,7 +566,8 @@ class Store:
                       for service in (*dict(probes), 'seerr')}
         maintainerr = bool(getter('MAINTAINERR_URL'))
         intervals = {job_id: 30 for job_id in JOB_IDS}
-        intervals.update({'plex-access-sync': plex_interval, 'jellyfin-access-sync': 600, 'reminder-scan': reminder_interval,
+        intervals.update({'plex-access-sync': plex_interval, 'jellyfin-access-sync': jellyfin_users.REFRESH,
+                          'reminder-scan': reminder_interval,
                           'seerr-history': seerr.REFRESH_INTERVAL,
                           'release-check': release_updates.CHECK_INTERVAL})
         intervals = {job_id: self.interval(job_id, seconds, read_only=read_only) for job_id, seconds in intervals.items()}
@@ -555,8 +576,7 @@ class Store:
         job_rows = []
         for job_id, title, description in JOBS:
             if jellyfin and job_id == 'plex-access-sync':
-                job_id, title = 'jellyfin-access-sync', 'Jellyfin account access'
-                description = 'Discover server users and refresh their Jellyfin access.'
+                job_id, title, description = JELLYFIN_ACCESS
             if jellyfin and job_id == 'onboarding-cleanup':
                 description = 'Remove expired setup codes and Jellyfin sign-in attempts.'
             record = records.get(job_id)
@@ -585,6 +605,10 @@ class Store:
             # Manual refreshes use the same durable Seerr schedule. Ignore records
             # for previous settings rather than attributing them to the new service.
             tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            directory_due = None
+            if jellyfin and configured['jellyfin'] and 'jellyfin_directory' in tables:
+                directory_due = jellyfin_users.next_sync(db, getter('JELLYFIN_SERVER')[0],
+                                                         intervals['jellyfin-access-sync'], now)
             checks = ({row['service']: dict(row) for row in db.execute('SELECT * FROM automatic_connection_checks')}
                       if not read_only or 'automatic_connection_checks' in tables else {})
             history = (db.execute('SELECT next_attempt,failures FROM seerr_refresh WHERE scope=?', (scope,)).fetchone()
@@ -594,6 +618,8 @@ class Store:
             cache = (db.execute('SELECT updated,failed FROM seerr_cache WHERE scope=?', (scope,)).fetchone()
                      if 'seerr_cache' in tables else None)
         for row in job_rows:
+            if row['id'] == 'jellyfin-access-sync' and row['status'] != 'running':
+                row['next_run'] = timestamp(directory_due)
             if row['id'] == 'release-check':
                 row['next_run'] = releases['next_attempt_at']
                 row['last_success'] = releases['last_success_at']
@@ -663,7 +689,7 @@ class Store:
         scopes = {'seerr-history': scope, 'seerr-availability': scope}
         scopes.update({'probe-' + service: connection_settings.connection_fingerprint(service, getter)
                        for service, _ in probes})
-        pending = self.pending(scopes=scopes, read_only=read_only)
+        pending = self._pending_requests(scopes, read_only)
         for row in job_rows:
             disabled = row['status'] == 'disabled'
             queued = row['id'] in pending
@@ -671,14 +697,17 @@ class Store:
             row.update(interval=intervals[row['id']] if row['id'] != 'seerr-availability' else None,
                        editable=row['id'] in EDITABLE_JOBS and not disabled,
                        queued=queued, can_run=available and not disabled and not queued and not running,
-                       interval_options=list(INTERVAL_OPTIONS) if row['id'] in EDITABLE_JOBS else [])
-            if row['id'] == 'jellyfin-access-sync':
-                row['interval_options'] = [choice for choice in row['interval_options'] if choice['seconds'] <= 600]
-            row['action_reason'] = (row['result'] if disabled else 'Already queued' if queued else
-                                    'Already running' if running else
+                       interval_options=[choice for choice in INTERVAL_OPTIONS
+                                         if valid_interval(row['id'], choice['seconds'])]
+                       if row['id'] in EDITABLE_JOBS else [])
+            row['action_reason'] = (row['result'] if disabled else
                                     'Jobs are temporarily unavailable' if not available else None)
             if queued and not disabled and not running:
                 row.update(status='queued', label='Queued')
+                if not available:
+                    row['action_reason'] = 'Waiting for the worker to reconnect.'
+                elif pending[row['id']][1] and row['last_attempt_status'] == 'failed':
+                    row.update(label='Retrying', action_reason='Keep will retry automatically.')
             if row['id'] == 'release-check' and not queued and not running and not releases['can_check']:
                 row.update(can_run=False, action_reason='GitHub release checks are temporarily rate limited.'
                            if releases['status'] == 'rate_limited' else 'Wait briefly before checking again.')

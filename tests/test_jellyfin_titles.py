@@ -395,12 +395,13 @@ class TitleTests(unittest.TestCase):
         data = snapshot()
         data['users'][0].update(plex_id='', jellyfin_id=accounts.UID)
         self.items[MOVIE]['ProviderIds'] = {'Tmdb': '100'}
-        with patch.object(keep, 'process_seerr_availability', side_effect=AssertionError), \
+        with patch.object(keep.seerr.Client, 'sync_availability') as availability, \
              patch.object(keep.seerr.Client, 'snapshot', return_value=data) as refresh:
             keep.seerr_worker_once()
             refresh.assert_not_called()
             with patch.dict(keep.os.environ, SEERR_URL='http://requests.test', SEERR_API_KEY='sample'):
                 keep.seerr_worker_once()
+                availability.assert_not_called()
                 refresh.assert_called_once()
                 self.assertIn('Requested by Avery', self.owner.get(DETAIL).text)
 

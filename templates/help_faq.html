@@ -231,6 +231,12 @@
             </ul><a href="/settings/connections">Go to Connections <span aria-hidden="true">↗</span></a></div></details>
             <details class="faq-question"><summary>Do I need every connection?</summary><div class="faq-answer"><p>{{ server_name }} and Maintainerr are needed for Keep’s core browsing and protection. The others enable the features above. Manage Library needs Radarr for movies or Sonarr for shows; request history and requester-based deletion access also need Seerr.</p></div></details>
             <details class="faq-question"><summary>What is the difference between Save and Test?</summary><div class="faq-answer"><p>Save stores settings for future use.{% if jellyfin %} When you change the Jellyfin address, Keep asks you to sign in before saving it.{% endif %} Test checks the saved settings and records the result. A passed test shows what worked when you ran it. Connection tests do not change your media.</p></div></details>
+            <details class="faq-question" id="faq-job-retries"><summary>Why does a job say Queued or Retrying?</summary><div class="faq-answer">
+              <p>When you choose <strong>Run now</strong>, the job stays <strong>Queued</strong> until the background worker starts it. <strong>Retrying</strong> means the last attempt failed. Keep will try again automatically. Check <strong>Next run</strong> for the countdown.</p>
+              <p>If the worker is unavailable, check that it’s running and can access Keep’s data. Queued requests survive a restart.</p>
+              {% if jellyfin %}<p>Jellyfin account access runs every 5 or 10 minutes. Refreshing the directory in Users also resets that countdown.</p>{% endif %}
+              <a href="/settings/jobs">Go to Jobs <span aria-hidden="true">↗</span></a>
+            </div></details>
             {% if not jellyfin %}
             <details class="faq-question" id="faq-plex-reconnect"><summary>How do I reconnect Plex after the server address changes?</summary><div class="faq-answer">
               <p>In Admin → Connections → Plex, choose Connect / Reconnect Plex. Sign in with the owner account and confirm the server, even if only one appears. Keep verifies the connection before replacing the saved settings.</p>

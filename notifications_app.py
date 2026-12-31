@@ -25,11 +25,11 @@ import pushover
 
 
 CONNECTION_LABELS = {
-    'plex': 'Plex', 'maintainerr': 'Maintainerr', 'radarr': 'Radarr',
+    'plex': 'Plex', 'jellyfin': 'Jellyfin', 'maintainerr': 'Maintainerr', 'radarr': 'Radarr',
     'sonarr': 'Sonarr', 'seerr': 'Seerr', 'tautulli': 'Tautulli',
     'email': 'Email', 'pushover': 'Pushover',
 }
-JOB_LABELS = {row[0]: row[1] for row in background_jobs.JOBS}
+JOB_LABELS = {row[0]: row[1] for row in (*background_jobs.JOBS, background_jobs.JELLYFIN_ACCESS)}
 SELF_JOBS = frozenset(('email-digest', 'notification-delivery', 'notification-digest'))
 
 

@@ -197,6 +197,20 @@ test('Run now sends CSRF once, prevents duplicates and follows queued work to co
   assert.equal(f.row.nodes['[data-job-announcement]'].textContent, 'Plex account access: Completed. Updated 3 accounts');
 });
 
+test('a durable request shows running and retry progress until the worker finishes', async () => {
+  const f = fixture();
+  for (const [status, label] of [['queued', 'Queued'], ['running', 'Running'], ['queued', 'Retrying']]) {
+    f.setJob({status, label, queued: true, can_run: false});
+    await f.poll();
+    assert.equal(f.row.nodes['[data-run-label]'].textContent, label);
+    assert.equal(f.runButton.disabled, true);
+  }
+  f.setJob({status: 'success', label: 'Completed', queued: false, can_run: true});
+  await f.poll();
+  assert.equal(f.row.nodes['[data-run-label]'].textContent, 'Run now');
+  assert.equal(f.runButton.disabled, false);
+});
+
 test('polling reserves badges for problems while keeping routine status text accessible', async () => {
   const f = fixture(), status = f.row.nodes['[data-job-status]'];
   for (const [state, label] of [

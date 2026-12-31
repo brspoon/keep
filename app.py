@@ -1157,7 +1157,8 @@ def owner_review_summary():
         review.activity = notifications.activity_review_count(db, owner)
         review.jobs = background_jobs.job_issues(db, connection_settings, connection_value,
             review.connections, review.notifications, heartbeat_path=DIGEST_WORKER_HEARTBEAT_PATH,
-            grace=notifications.JOB_FAILURE_GRACE_SECONDS, notifications_enabled=notification_jobs_enabled)
+            grace=notifications.JOB_FAILURE_GRACE_SECONDS, notifications_enabled=notification_jobs_enabled,
+            jellyfin=owner.startswith('jellyfin:'))
     request.environ['keep.review'] = review
     return review
 
@@ -7795,7 +7796,8 @@ def settings_job_run(job_id):
         scope = (seerr.namespace(connection_value) if job_id.startswith('seerr-') else
             connection_settings.connection_fingerprint(job_id.removeprefix('probe-'), connection_value)
             if job_id.startswith('probe-') else None)
-        job_store().request_run(job_id, scope=scope)
+        if not job_store().request_run(job_id, scope=scope):
+            return jobs_action_response(f"{row['title']} is already queued.", 202, last_run=row['last_run'])
     except (sqlite3.Error, OSError):
         return jobs_action_response('Keep could not queue the job. Try again shortly.', 503)
     log_activity('job-requested', f"Queued {row['title']}")
@@ -7818,8 +7820,6 @@ def settings_job_schedule(job_id):
         value = request.form.get('interval', '')
         if not re.fullmatch(r'[0-9]{1,5}', value):
             return jobs_action_response('Choose a frequency from the list.', 400)
-        if job_id == 'jellyfin-access-sync' and int(value) > jellyfin_users.REFRESH:
-            raise ValueError('The access check must run before the directory expires.')
         job_store().set_interval(job_id, int(value))
     except ValueError:
         return jobs_action_response('Choose a frequency from the list.', 400)
@@ -9066,12 +9066,11 @@ def _background_maintenance_once(state):
     if jellyfin:
         # Access can never outlive a verified directory. A manual run bypasses
         # the refresh interval, not verification or the connection checks.
-        interval = min(interval, jellyfin_users.REFRESH)
+        now = time.time()
         with closing(attribution_db()) as db:
             connection = onboarding.jellyfin_connection()
-            directory = jellyfin_users.read(db, connection['server']['id'])
-        age = time.time() - directory['attempted']
-        due = jobs.requested(sync_job) or not 0 <= age < (interval if directory['fresh'] else jellyfin_users.RETRY)
+            next_sync = jellyfin_users.next_sync(db, connection['server']['id'], interval, now)
+        due = jobs.requested(sync_job, first_attempt=True) or next_sync is None or now >= next_sync
     else:
         due = jobs.due(sync_job, time.monotonic() - state.get('plex_sync', 0) >= interval)
     if due:
@@ -9600,12 +9599,16 @@ def notification_runtime():
 
 def observe_notification_status():
     settings = connection_settings.snapshot()
+    jellyfin = owner_id().startswith('jellyfin:')
+    if jellyfin:
+        settings['JELLYFIN_SERVER'] = server_identity(onboarding.jellyfin_connection())
     getter = lambda name: settings.get(name, globals().get(name, ''))
+    inactive = {'plex', 'tautulli'} if jellyfin else {'jellyfin'}
     scopes = {service: connection_settings.connection_fingerprint(service, getter)
               for service in notifications.CONNECTIONS
-              if service != 'pushover' and connection_settings.configured(service, getter)
+              if service != 'pushover' and service not in inactive and connection_settings.configured(service, getter)
               and (service != 'email' or getter('EMAIL_ENABLED') == 'true')}
-    job_scopes = {job_id: None for job_id in background_jobs.JOB_IDS}
+    job_scopes = dict.fromkeys(background_jobs.JELLYFIN_JOB_IDS if jellyfin else background_jobs.PLEX_JOB_IDS)
     if connection_settings.configured('seerr', getter):
         job_scopes.update({job_id: seerr.namespace(getter)
                            for job_id in ('seerr-history', 'seerr-availability')})
@@ -9949,8 +9952,7 @@ def queue_seerr_availability():
 
 
 def seerr_worker_once():
-    if not owner_id().startswith('jellyfin:'):
-        process_seerr_availability()
+    process_seerr_availability()
     refresh_seerr_history()
 
 
@@ -9966,7 +9968,7 @@ def process_seerr_availability():
                 getter, **({'force': True} if force_availability else {})),
             scope=seerr.namespace(getter),
             result_fn=lambda result: ('success', 'Completed') if result
-                else ('failed', 'Connection unavailable') if jobs.requested('seerr-availability')
+                else ('waiting', 'Seerr is already syncing availability') if result is False
                 else ('waiting', 'Waiting for queued work')) if force_availability or seerr_job_due('availability', getter)
             else store.process_availability(getter))
         if availability is None and force_availability:
