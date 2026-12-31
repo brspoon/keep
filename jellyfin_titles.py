@@ -55,6 +55,31 @@ def memberships(base, cid, deadline):
     return leaving, kept
 
 
+def _file_bytes(rows):
+    """Count distinct versions once, including a file shared by several episodes."""
+    files = {}
+    for row in rows:
+        if row.get('PartCount', 1) != 1:
+            raise ValueError('Incomplete multipart title')
+        sources = row.get('MediaSources')
+        if not isinstance(sources, list) or not sources:
+            raise ValueError('Missing file information')
+        for source in sources:
+            if (not isinstance(source, dict) or source.get('Protocol', 'File') != 'File'
+                    or source.get('IsRemote')):
+                raise ValueError('Unknown file source')
+            size, path = source.get('Size'), source.get('Path')
+            if not path and row.get('Type') == 'Movie' and len(sources) == 1:
+                path = row['Id']
+            if type(size) is not int or size <= 0 or not isinstance(path, str) or not path.strip():
+                raise ValueError('Missing file size or identity')
+            if files.setdefault(path, size) != size:
+                raise ValueError('Conflicting file sizes')
+    if not files:
+        raise ValueError('No files')
+    return sum(files.values())
+
+
 class Catalog:
     """Request-local inventory. Never share viewer permissions or metadata across requests."""
 
@@ -168,6 +193,45 @@ class Catalog:
         rows = self.rows(cid, target=key, fields='Overview,Genres,ProviderIds' if details else '')
         matches = rows[1] if source == 'kept' else rows[0]
         return matches[0] if matches else None
+
+    def _episodes(self, key):
+        """Read complete, viewer-scoped episode pages, including specials."""
+        seen = set()
+        total = None
+        limit = 30
+        while time.monotonic() < self.deadline:
+            params = dict(userId=self.user, parentId=key, recursive=True, includeItemTypes='Episode',
+                          fields='MediaSources', enableImages=False, enableUserData=False,
+                          startIndex=len(seen), limit=limit)
+            page = self.client._request('GET', '/Items', token=self.admin['token'], params=params)
+            count, rows = page.get('TotalRecordCount'), page.get('Items')
+            if (type(count) is not int or not 0 < count <= 10000 or total not in (None, count)
+                    or not isinstance(rows, list) or len(rows) != min(limit, count - len(seen))):
+                raise ValueError('Incomplete episode inventory')
+            total = count
+            for row in rows:
+                if (not isinstance(row, dict) or row.get('Type') != 'Episode'
+                        or _jellyfin_id(row.get('ServerId')) != self.server
+                        or _jellyfin_id(row.get('SeriesId')) != key):
+                    raise ValueError('Episode identity changed')
+                episode = _jellyfin_id(row.get('Id'))
+                if episode in seen:
+                    raise ValueError('Duplicate episode')
+                seen.add(episode)
+                yield row
+            if len(seen) == count:
+                return
+        raise ValueError('Episode inventory timed out')
+
+    def storage_bytes(self, item):
+        key = item['mediaServerId']
+        try:
+            if item['mediaData']['type'] == 'show':
+                return _file_bytes(self._episodes(key))
+            return _file_bytes([item['native']])
+        except (JellyfinUnavailable, ValueError, requests.RequestException):
+            # Don't report a partial series or discard unrelated titles' known sizes.
+            return None
 
     def seasons(self, key):
         payload = self.client._request('GET', f'/Shows/{key}/Seasons', token=self.admin['token'],

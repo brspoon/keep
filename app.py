@@ -3064,7 +3064,7 @@ def current_lists(*, migrate=False, storage=None):
         leaving, kept = browse_lists(**options)
         return leaving, kept, None
     try:
-        return jellyfin_lists(sizes=bool(storage))
+        return jellyfin_lists(storage=storage)
     except PairingError as exc:
         raise BrowseUnavailable(str(exc) if is_owner() else '') from exc
     except (JellyfinVerificationError, ValueError, requests.RequestException, OSError, RecursionError) as exc:
@@ -5322,7 +5322,8 @@ def browse_storage(view):
     leaving, kept, _ = current_lists(storage=view)
     visible = kept if view == 'kept' else leaving
     if getattr(g, 'jellyfin_setup', False):
-        sizes = jellyfin_sizes(visible)
+        sizes = {item['mediaServerId']: item['bytes'] for group in visible.values()
+                 for item in group if item['bytes'] is not None}
     else:
         keys = {str(item.get('mediaServerId')) for group in visible.values() for item in group}
         sizes = plex_watch_history.browse_sizes(connection_value, keys, time.monotonic() + 15)
@@ -6476,7 +6477,7 @@ def jellyfin_catalog():
                                    get_collections(), g.jellyfin_account)
 
 
-def jellyfin_lists(*, sizes=False):
+def jellyfin_lists(*, storage=None):
     catalog = jellyfin_catalog()
     leaving, kept, schedules = {}, {}, {}
     for cid in get_collections():
@@ -6484,22 +6485,16 @@ def jellyfin_lists(*, sizes=False):
             leaving[cid], kept[cid] = [], []
             continue
         schedules[cid] = catalog.collections[cid]['days']
-        leaving[cid], kept[cid] = catalog.rows(cid, fields='MediaSources' if sizes else '')
+        fields = 'MediaSources' if storage and catalog.collections[cid]['type'] == 'movie' else ''
+        leaving[cid], kept[cid] = catalog.rows(cid, fields=fields)
+    if storage:
+        visible = kept if storage == 'kept' else leaving
+        for group in visible.values():
+            for item in group:
+                item['bytes'] = catalog.storage_bytes(item)
     if not jellyfin_viewer_current(g.jellyfin_connection, g.jellyfin_account):
         raise JellyfinVerificationError('Library access changed.')
     return leaving, kept, schedules
-
-
-def jellyfin_sizes(rows):
-    values = {}
-    for group in rows.values():
-        for item in group:
-            sources = item['native'].get('MediaSources')
-            if (item['mediaData']['type'] == 'movie' and isinstance(sources, list) and len(sources) == 1
-                    and isinstance(sources[0], dict) and type(sources[0].get('Size')) is int
-                    and sources[0]['Size'] > 0):
-                values[item['mediaServerId']] = sources[0]['Size']
-    return values
 
 
 @app.get('/api/title-details/<source>/jellyfin/<item_id>', endpoint='jellyfin_details')

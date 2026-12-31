@@ -74,6 +74,11 @@ class TitleTests(unittest.TestCase):
             return setup.reply(dict(Items=self.seasons))
         if path == '/Items':
             self.assertFalse(params['enableUserData'])
+            if params.get('includeItemTypes') == 'Episode':
+                self.assertEqual(params['fields'], 'MediaSources')
+                self.assertEqual(params['userId'], setup.ADMIN)
+                self.assertTrue(params['recursive'])
+                return self.episodes(params)
             self.assertEqual(params['parentId'], self.t.rows[0]['libraryId'])
             return setup.reply(dict(Items=[self.items[k] for k in params['ids'].split(',') if k in self.items]))
         key = path.split('/')[2]
@@ -187,6 +192,49 @@ class TitleTests(unittest.TestCase):
         self.assertEqual(self.owner.get(DETAIL).status_code, 404)
         with closing(keep.attribution_db()) as db:
             self.assertEqual(db.execute('SELECT COUNT(*) FROM keep_schedules').fetchone()[0], 0)
+
+    def test_movie_storage_totals_unique_local_versions_only(self):
+        sources = self.items[MOVIE]['MediaSources']
+        sources.extend([dict(sources[0]), dict(Path='/private/another.mkv', Size=1024, Protocol='File')])
+        for client in (self.owner, self.member):
+            result = client.get('/api/browse/storage/leaving')
+            self.assertEqual(result.json, {'sizes': {MOVIE: 3072}})
+            self.assertTrue(result.cache_control.no_store)
+        for change in [dict(Size=False), dict(Size=-1), dict(Size=0), dict(Protocol='Http'),
+                       dict(Path=None), dict(Path=sources[0]['Path'])]:
+            with self.subTest(change=change), patch.dict(sources[-1], change):
+                self.assertEqual(self.member.get('/api/browse/storage/leaving').json, {'sizes': {}})
+        self.items[MOVIE]['MediaSources'] = [dict(Size=123)]
+        self.assertEqual(self.owner.get('/api/browse/storage/leaving').json, {'sizes': {MOVIE: 123}})
+
+    def test_series_storage_checks_pages_and_counts_a_shared_episode_file_once(self):
+        self.t.rows[0].update(type='show', libraryId=accounts.SHOWS)
+        for key in self.items:
+            self.items[key]['Type'] = 'Series'
+            self.folders[key] = accounts.SHOWS
+        rows = [dict(Type='Episode', Id=f'{n + 1:032x}', ServerId=setup.SERVER, SeriesId=MOVIE,
+                     MediaSources=[dict(Path=f'/private/{min(n, 29)}.mkv', Size=128)]) for n in range(31)]
+        pages = []
+
+        def episodes(params):
+            start = params['startIndex']
+            pages.append((params['parentId'], start))
+            return setup.reply(dict(TotalRecordCount=len(rows), Items=rows[start:start + params['limit']]))
+
+        self.episodes = episodes
+        self.assertEqual(self.member.get('/api/browse/storage/leaving').json, {'sizes': {}})
+        self.assertEqual(self.owner.get('/').status_code, 200)
+        self.assertFalse(pages)
+        self.assertEqual(self.owner.get('/api/browse/storage/leaving').json, {'sizes': {MOVIE: 30 * 128}})
+        self.assertEqual(pages, [(MOVIE, 0), (MOVIE, 30)])
+        for change in [dict(Type='Movie'), dict(ServerId=KEPT), dict(SeriesId=KEPT), dict(Id=rows[0]['Id']),
+                       dict(MediaSources=[]), dict(MediaSources=[dict(Path='/private/29.mkv', Size=999)])]:
+            with self.subTest(change=change), patch.dict(rows[-1], change):
+                self.assertEqual(self.owner.get('/api/browse/storage/leaving').json, {'sizes': {}})
+        self.episodes = lambda params: setup.reply(dict(TotalRecordCount=2, Items=rows[:1]))
+        self.assertEqual(self.owner.get('/api/browse/storage/leaving').json, {'sizes': {}})
+        self.episodes = lambda params: setup.reply({}, status=503)
+        self.assertEqual(self.owner.get('/api/browse/storage/kept').json, {'sizes': {}})
 
     def test_series_details_and_movie_only_member(self):
         self.t.rows[0].update(type='show', libraryId=accounts.SHOWS)

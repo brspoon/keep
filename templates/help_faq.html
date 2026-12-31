@@ -84,6 +84,10 @@
         <section class="faq-section" id="library-account" aria-labelledby="library-account-heading">
           <div class="faq-section-head"><h2 id="library-account-heading">Library &amp; account</h2><p>Library access, title status and account permissions.</p></div>
           <div class="faq-questions">
+            <details class="faq-question"><summary>How does Keep calculate storage on Leaving and Kept?</summary><div class="faq-answer">
+              <p>Keep adds up the files {{ server_name }} reports for the titles shown. Separate movie versions count toward the total. If two episodes share a file, Keep counts it once.</p>
+              <p>“Size N/A” means Keep couldn’t verify the full total. Try narrowing your search to see sizes for the other titles.</p>
+            </div></details>
             {% if jellyfin and g.keep_account_type == 'jellyfin' %}
             <details class="faq-question" id="faq-quick-connect"><summary>How do I sign in with Jellyfin Quick Connect?</summary><div class="faq-answer">
               <p>Choose Sign in with Jellyfin. In Jellyfin, open your profile, select Quick Connect and enter the code shown in Keep. Return to Keep and leave the tab open. It checks for approval automatically.</p>
