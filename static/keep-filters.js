@@ -60,7 +60,7 @@ window.KeepLibraryFilters = (applySearch) => {
 
   function metadata() {
     const notices = [], missing = [];
-    for (const [key, label] of [['unseen','watch history'], ['personal','your Plex watch status'], ['resolution','resolutions']]) {
+    for (const [key, label] of [['unseen','watch history'], ['personal','your watch status'], ['resolution','resolutions']]) {
       const entry = data.get(key);
       if (!needed(key)) {
         if (entry && (entry.pending || key !== 'resolution')) {

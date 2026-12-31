@@ -996,6 +996,10 @@ def user_capabilities(user=None):
             can_delete_media, can_delete_any FROM user_profiles WHERE plex_id = ?""", (user_id,)).fetchone()
         automatic = (automatic_plex_library_keys(db, user_id)
                      if profile and not owner and not installation_owner.startswith('jellyfin:') else set())
+    if (profile and not owner and installation_owner.startswith('jellyfin:')
+            and has_request_context() and getattr(g, 'jellyfin_account', None)
+            and user_id == g.jellyfin_account['uid']):
+        automatic = granted_library_keys(user)
     manage_any = owner or bool(profile and profile["can_remove_any"])
     return {
         "owner": owner,
@@ -1279,8 +1283,12 @@ def media_libraries():
 
 def granted_library_keys(user=None, *, capabilities=None):
     if owner_id().startswith('jellyfin:'):
-        # Manager roots require a verified server binding, never Plex grants.
-        return set()
+        if not has_request_context() or not getattr(g, 'jellyfin_account', None):
+            return set()
+        if user and user.get('id') != g.jellyfin_account['uid']:
+            return set()
+        access = jellyfin_manager_access()
+        return set(access.roots) if access else set()
     user = user or current_user()
     user_id = str(user.get("id") or "")
     capabilities = capabilities or user_capabilities(user)
@@ -1782,7 +1790,8 @@ def require_keep_auth():
         if request.path.startswith('/settings') and not is_owner():
             return owner_denied()
         # Legacy numeric routes resolve Plex rating keys, even for the owner.
-        if request.endpoint in ('media', 'kept_artwork', 'leaving_artwork', 'get_title_details'):
+        if request.endpoint in ('media', 'kept_artwork', 'leaving_artwork') or (
+                request.endpoint == 'get_title_details' and request.view_args['source'] not in media_services.SERVICES):
             return 'This endpoint requires a Plex media ID.', 403
         if request.endpoint in ('delete_library_media', 'library_filter', 'library_forecasts',
                                 'prepare_library', 'library_seasons', 'library_artwork'):
@@ -4325,7 +4334,14 @@ def leaving_membership():
     if not connection_value('MAINTAINERR_URL'):
         return {}
     matches = {}
-    leaving, kept = browse_lists()
+    schedules = {}
+    if has_request_context() and getattr(g, 'jellyfin_setup', False):
+        try:
+            leaving, kept, schedules = jellyfin_lists(providers=True)
+        except JellyfinVerificationError as exc:
+            raise ValueError('Could not verify Jellyfin membership.') from exc
+    else:
+        leaving, kept = browse_lists()
     if has_request_context() and request.endpoint == 'library_management':
         # These lists have already been filtered for this viewer.
         request.environ['keep.browse_counts'] = dict(total_items=sum(map(len, leaving.values())),
@@ -4349,6 +4365,8 @@ def leaving_membership():
                             matches[key] = None  # Ambiguous across selected libraries.
                         elif key not in matches:
                             matches[key] = {'state': state, 'collection_id': cid, 'row': row}
+                            if cid in schedules:
+                                matches[key]['days'] = schedules[cid]
     return matches
 
 
@@ -4587,8 +4605,37 @@ def render_title_details(details, source, item_id, collection_id, view, status, 
     return response
 
 
+def jellyfin_manager_status():
+    result = dict(state=None, days=None)
+    label = 'Keep status unavailable'
+    try:
+        catalog = jellyfin_catalog()
+        folder, key = g.jellyfin_target
+        with closing(attribution_db()) as db:
+            protected = catalog.protected(db, key)
+        label = 'Kept' if protected else 'Not kept'
+        candidates = catalog.matching_collections(folder)
+        if len(candidates) == 1:
+            cid = candidates[0]
+            leaving, kept = catalog.rows(cid, target=key)
+            if kept:
+                result['state'] = 'kept'
+                kept_title_status(cid, kept[0], result)
+            elif protected:
+                return label, result
+            elif leaving:
+                result.update(state='leaving', days=calculate_days_left(
+                    leaving[0].get('addDate'), catalog.collections[cid]['days']))
+            catalog.status(cid, key, result)
+    except (JellyfinVerificationError, ValueError, TypeError, KeyError, requests.RequestException, OSError):
+        pass
+    return label, result
+
+
 def title_details_status(details, source, item_id, collection_id=None, arr_data=None, membership_row=None):
     """Optional live context, separate from the dialog's opening response."""
+    if has_request_context() and getattr(g, 'jellyfin_setup', False) and source in media_services.SERVICES:
+        return jellyfin_manager_status()
     keep_status = 'Kept' if source == 'kept' else 'Keep status unavailable'
     if source not in media_services.SERVICES:
         # Leaving and Kept already have an authorized membership row.
@@ -4658,6 +4705,10 @@ def maintainerr_provider_id(service, row):
 
 
 def remove_deleted_from_leaving(service, item):
+    if has_request_context() and getattr(g, 'jellyfin_setup', False):
+        if not g.get('jellyfin_target'):
+            raise ValueError('Unverified Jellyfin title')
+        return jellyfin_catalog().remove_deleted(*g.jellyfin_target)
     identifier = str(item.get('tmdbId' if service == 'radarr' else 'tvdbId') or '')
     if not identifier:
         raise ValueError('Missing title identity for Leaving cleanup')
@@ -4695,6 +4746,12 @@ def remove_deleted_from_leaving(service, item):
 
 
 def media_matches_active_keep(service, item, *, budget=20):
+    if has_request_context() and getattr(g, 'jellyfin_setup', False):
+        if not g.get('jellyfin_target'):
+            raise ValueError('Unverified Jellyfin title')
+        catalog = jellyfin_catalog()
+        with closing(attribution_db()) as db:
+            return catalog.protected(db, g.jellyfin_target[1])
     title = str(item.get("title") or "").casefold()
     year = item.get("year")
     external_field = "tmdbId" if service == "radarr" else "tvdbId"
@@ -4762,14 +4819,29 @@ def library_deletion_access(service, item, snapshot=None, identities=None, *, ca
         return True, 'You can delete titles in this library. Kept titles must be unprotected first.'
     if service == 'sonarr':
         allowed = any(seerr.season_deletion_access(snapshot or {}, identities or {}, item.get('tvdbId'), n,
-                       (session.get('plex_user') or {}).get('id'))[0]
+                       current_user().get('id'))[0]
                       for n in media_services.downloaded_seasons(item))
         return allowed, ''
     return seerr.movie_deletion_access(snapshot or {}, identities or {}, item.get('tmdbId'),
-                                       (session.get('plex_user') or {}).get('id'))
+                                       current_user().get('id'))
 
 
 def within_library_visibility(service, library, item, *, fresh=False, only_id=None):
+    if getattr(g, 'jellyfin_setup', False):
+        access = jellyfin_manager_access(fresh=fresh)
+        try:
+            key = access.confirm(service, library['library_key'], item) if access else None
+            if not key or not current_account_session():
+                return False
+            if fresh and not jellyfin_management_current():
+                return False
+            target = (access.roots[library['library_key']][1], key)
+            if 'jellyfin_target' in g and g.jellyfin_target != target:
+                return False
+            g.jellyfin_target = target
+            return True
+        except JellyfinVerificationError:
+            return False
     # Local management is already bounded by explicit Keep library grants.
     if getattr(g, 'keep_account_type', None) == 'local':
         return True
@@ -4839,7 +4911,7 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None, prepare=F
         refresh = not prepare and (request.cache_control.no_cache or request.cache_control.max_age == 0)
         for service, roots in by_service.items():
             if connection_settings.configured(service, connection_value):
-                scopes[service] = (str(KEEP_DB_PATH), session['plex_user']['id'],
+                scopes[service] = (str(KEEP_DB_PATH), current_user()['id'],
                                    artwork_cache.namespace(service, connection_value),
                                    tuple((row['library_key'], row['path']) for row in roots))
 
@@ -4877,7 +4949,11 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None, prepare=F
         # Verify Plex access once per inventory while the services load.
         # Local accounts are scoped by their mapped roots in granted_library_keys.
         access = None
-        if by_service and not capabilities.get('owner') and getattr(g, 'keep_account_type', None) != 'local':
+        if by_service and getattr(g, 'jellyfin_setup', False):
+            access = jellyfin_manager_access()
+            if not access:
+                return []
+        elif by_service and not capabilities.get('owner') and getattr(g, 'keep_account_type', None) != 'local':
             access = title_access()
         status_unavailable = False
         try:
@@ -4898,13 +4974,13 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None, prepare=F
     snapshot, identities = None, None
     requested = None
     if not unrestricted or (render_cards and
-                            (session.get('plex_user') or {}).get('id') is not None and
+                            current_user().get('id') is not None and
                             connection_value('SEERR_URL') and connection_value('SEERR_API_KEY')):
         store = seerr_store()
         snapshot = store.read(connection_value)
         identities = store.identities(connection_value, snapshot, seerr_profiles())
         if unrestricted:
-            requested = seerr.requested_titles(snapshot, identities, session['plex_user'].get('id'))
+            requested = seerr.requested_titles(snapshot, identities, current_user().get('id'))
     for service, service_libraries in by_service.items():
         try:
             inventory = inventories[service].result()
@@ -4919,13 +4995,23 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None, prepare=F
             library = media_item_library(item, roots)
             if not library or library['library_key'] not in grouped or not media_has_files(service, item):
                 continue
-            if access is not None and not access.allows_item(service, library['library_key'], item):
-                continue
+            try:
+                if access is not None and not access.allows_item(service, library['library_key'], item):
+                    continue
+            except JellyfinVerificationError:
+                error = 'Could not verify Jellyfin library access.'
+                break
             can_delete = library_deletion_access(service, item, snapshot, identities, capabilities=capabilities)[0]
             if not unrestricted and not can_delete:
                 continue
             if filter_items is not None:
-                filter_items[f'{service}:{item["id"]}'] = item
+                media_key = f'{service}:{item["id"]}'
+                if getattr(g, 'jellyfin_setup', False) and request.view_args.get('field') in ('personal', 'unseen'):
+                    folder = access.roots[library['library_key']][1]
+                    native = access.item_key(service, library['library_key'], item)
+                    filter_items.setdefault(folder, {})[native] = media_key
+                else:
+                    filter_items[media_key] = item
                 continue
             kind = 'movie' if service == 'radarr' else 'tv'
             external_id = item.get('tmdbId' if service == 'radarr' else 'tvdbId')
@@ -4933,6 +5019,11 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None, prepare=F
                 # Visibility and membership must be current on every poll. The
                 # page already has the dates for Leaving and Kept titles.
                 if external_id and (kind, str(external_id)) not in membership:
+                    if getattr(g, 'jellyfin_setup', False):
+                        folder = access.roots[library['library_key']][1]
+                        key = access.item_key(service, library['library_key'], item)
+                        forecast_inputs.append((service, item['id'], folder, key))
+                        continue
                     tmdb_id = item.get('tmdbId') if kind == 'tv' else None
                     forecast_inputs.append((service, item['id'], kind, str(external_id), item.get('added'),
                                             tmdb_id if type(tmdb_id) in (str, int) else None))
@@ -4940,6 +5031,9 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None, prepare=F
             stats = item.get("statistics") or {}
             match = membership.get((kind, str(external_id))) if external_id else None
             ambiguous = match is None and (kind, str(external_id)) in membership
+            if match and getattr(g, 'jellyfin_setup', False) and (
+                    match['row']['mediaServerId'] != access.item_key(service, library['library_key'], item)):
+                match, ambiguous = None, True
             badge = None
             sort_time = None
             if match:
@@ -4947,7 +5041,7 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None, prepare=F
                 if match['state'] == 'leaving':
                     if cid not in retention:
                         try:
-                            retention[cid] = get_collection_delete_after_days(cid)
+                            retention[cid] = match['days'] if 'days' in match else get_collection_delete_after_days(cid)
                         except (ValueError, requests.RequestException):
                             retention[cid] = None
                     days = calculate_days_left(row.get('addDate'), retention[cid])
@@ -4996,7 +5090,7 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None, prepare=F
         return []
 
     def label(name):
-        return name.replace(" Leaving Plex Soon", "").replace("TV Shows", "Shows").casefold()
+        return name.replace(" Leaving Plex Soon", "").replace(" Leaving Jellyfin Soon", "").replace("TV Shows", "Shows").casefold()
     order = {label(name): index for index, name in enumerate(get_collections().values())}
     return sorted(sections, key=lambda section: (order.get(label(section["name"]), len(order)), label(section["name"])))
 
@@ -5064,10 +5158,14 @@ def library_forecasts():
     libraries = granted_library_keys()
     if not capabilities['delete_media'] or not libraries:
         return '', 403
-    config = {key: connection_value(key) for key in (
-        'TAUTULLI_URL', 'TAUTULLI_API_KEY', 'MAINTAINERR_URL', 'PLEX_SERVER_URL', 'PLEX_ADMIN_TOKEN')}
+    jellyfin = getattr(g, 'jellyfin_setup', False)
+    if jellyfin:
+        config = dict(MAINTAINERR_URL=connection_value('MAINTAINERR_URL'), server=g.jellyfin_verified['server']['id'])
+    else:
+        config = {key: connection_value(key) for key in (
+            'TAUTULLI_URL', 'TAUTULLI_API_KEY', 'MAINTAINERR_URL', 'PLEX_SERVER_URL', 'PLEX_ADMIN_TOKEN')}
     collections = get_collections()
-    scope = (str(session['plex_user']['id']), tuple(sorted(libraries)), capabilities['delete_any'],
+    scope = (str(current_user()['id']), tuple(sorted(libraries)), capabilities['delete_any'],
              hashlib.sha256(repr((config, collections)).encode()).digest())
 
     def reply(state, dates=None):
@@ -5075,7 +5173,7 @@ def library_forecasts():
         response.headers['Cache-Control'] = 'private, no-store'
         return response
 
-    if not all(config[key] for key in ('MAINTAINERR_URL', 'PLEX_SERVER_URL', 'PLEX_ADMIN_TOKEN')):
+    if not config['MAINTAINERR_URL'] or (not jellyfin and not (config['PLEX_SERVER_URL'] and config['PLEX_ADMIN_TOKEN'])):
         return reply('unavailable')
     with _forecast_lock:
         for key, (started, job, _) in list(_forecast_jobs.items()):
@@ -5091,9 +5189,15 @@ def library_forecasts():
         build_library_sections(forecast_inputs=inputs)
         if not inputs:
             return reply('ready')
-        rules = leaving_forecast.read_rules(config.get, collections)
-        thresholds = leaving_forecast.thresholds_for(rules, config.get)
-    except (ValueError, requests.RequestException):
+        if jellyfin:
+            rules = jellyfin_catalog().forecast_groups()
+            thresholds = {}
+            if not rules or not current_account_session():
+                return reply('unavailable')
+        else:
+            rules = leaving_forecast.read_rules(config.get, collections)
+            thresholds = leaving_forecast.thresholds_for(rules, config.get)
+    except (ValueError, JellyfinVerificationError, requests.RequestException):
         return reply('unavailable')
     # Reuse the expensive per-title history only for the same visible inventory
     # and policy. Playback changes still expire at the five-minute limit.
@@ -5110,7 +5214,10 @@ def library_forecasts():
                     del _forecast_jobs[oldest]
             if sum(not job.done() for _, job, _ in _forecast_jobs.values()) >= 3:
                 return reply('busy')
-            job = _forecast_pool.submit(library_estimates, inputs, config.get, rules, thresholds)
+            if jellyfin:
+                job = _forecast_pool.submit(jellyfin_titles.manager_estimates, inputs, config.get, rules)
+            else:
+                job = _forecast_pool.submit(library_estimates, inputs, config.get, rules, thresholds)
             _forecast_jobs[scope] = (time.monotonic(), job, fingerprint)
             return reply('pending')
         job = cached[1]
@@ -5133,8 +5240,10 @@ _filter_jobs = {}
 
 def personal_viewer():
     """Normal browsing checks only the authenticated profile and local configuration."""
-    user = session.get('plex_user') or {}
+    user = current_user()
     uid = str(user.get('id', ''))
+    if getattr(g, 'jellyfin_setup', False):
+        return uid if user.get('auth_type') == 'jellyfin' else None
     if (getattr(g, 'keep_account_type', None) == 'plex' and not g.get('keep_identity_review', True)
             and user.get('auth_type') != 'local'
             and re.fullmatch('[1-9][0-9]*', uid) and all(connection_value(k) for k in PLEX_FIELDS)):
@@ -5227,6 +5336,23 @@ def library_filter(field):
 
     config = {key: connection_value(key) for key in (
         'RADARR_URL', 'RADARR_API_KEY', 'SONARR_URL', 'SONARR_API_KEY', 'PLEX_SERVER_URL', 'PLEX_ADMIN_TOKEN')}
+    if getattr(g, 'jellyfin_setup', False) and field != 'resolution':
+        if field == 'personal' and not personal_viewer():
+            return '', 403
+        targets = {}
+        sections = build_library_sections(filter_items=targets)
+        access = jellyfin_manager_access()
+        if not access:
+            return reply('unavailable')
+        try:
+            values = access.unwatched(targets, personal=field == 'personal')
+        except JellyfinVerificationError:
+            return reply('unavailable')
+        if not current_account_session():
+            return '', 403
+        incomplete = any(s['error'] or s['access_unavailable'] for s in sections)
+        incomplete |= len(values) != sum(len(items) for items in targets.values())
+        return reply('partial' if incomplete else 'ready', values)
     if field == 'unseen':
         config.update({key: connection_value(key) for key in (
             'PLEX_MACHINE_IDENTIFIER', 'TAUTULLI_URL', 'TAUTULLI_API_KEY')})
@@ -5235,7 +5361,7 @@ def library_filter(field):
         if not uid:
             return '', 403
         config.update(_plex_sync_connection(), viewer=uid)
-    scope = (field, str(session['plex_user']['id']), tuple(sorted(libraries)), capabilities['delete_any'],
+    scope = (field, str(current_user()['id']), tuple(sorted(libraries)), capabilities['delete_any'],
              hashlib.sha256(repr(config).encode()).digest())
     with _filter_lock:
         for key, (started, job, _) in list(_filter_jobs.items()):
@@ -5342,13 +5468,16 @@ def library_management():
             button_label="Back to Keep", button_url=url_for("home"),
         ), 403
     all_sections = build_library_sections()
+    if getattr(g, 'jellyfin_setup', False):
+        if not current_account_session():
+            return jellyfin_unavailable()
     sections = [section for section in all_sections if section["items"]]
     library_errors = [section["name"] for section in all_sections if section.get("error")]
     access_unavailable = any(section.get("access_unavailable") for section in all_sections)
     response = app.make_response(render_template(
         "library.html", sections=sections, library_errors=library_errors,
         can_filter_requests=any(section.get('can_filter_requests') for section in sections),
-        access_unavailable=access_unavailable, plex_user=session["plex_user"],
+        access_unavailable=access_unavailable, plex_user=current_user(),
         owner=is_owner(), csrf_token=get_csrf_token(), capabilities=capabilities,
         **request.environ.get('keep.browse_counts', {}),
     ))
@@ -5369,7 +5498,7 @@ def library_artwork(service, item_id):
     try:
         cache = library_artwork_cache()
         key = artwork_cache.namespace(service, connection_value) + ':' + str(item_id)
-        metadata = cache.get(key + ':metadata')
+        metadata = None if getattr(g, 'jellyfin_setup', False) else cache.get(key + ':metadata')
         item = json.loads(metadata[0]) if metadata else media_services.get_media(service, item_id, connection_value)
         if metadata and (('tmdbId' if service == 'radarr' else 'seasons') not in item) and not capabilities['delete_any']:
             # Old cache entries predate requester-based artwork authorization.
@@ -5393,8 +5522,9 @@ def library_artwork(service, item_id):
 
 
 def season_plan_identity(item, library_key):
-    user = session['plex_user']
+    user = current_user()
     return {'user': str(user['id']), 'session': user.get('session_version'), 'library': library_key,
+            **({'jellyfin': list(g.jellyfin_target)} if getattr(g, 'jellyfin_setup', False) else {}),
             'scope': artwork_cache.namespace('sonarr', connection_value),
             'request_scope': seerr.namespace(connection_value),
             'target': {key: item.get(key) for key in ('id', 'tvdbId', 'path', 'rootFolderPath')}}
@@ -5406,7 +5536,7 @@ def season_plan_signer():
 
 def selected_seasons_allowed(item, seasons, snapshot, identities):
     return all(seerr.season_deletion_access(snapshot, identities, item.get('tvdbId'), n,
-               session['plex_user']['id'])[0] for n in seasons)
+               current_user()['id'])[0] for n in seasons)
 
 
 def season_context_current(item, library_key, seasons, live_snapshot):
@@ -5415,16 +5545,15 @@ def season_context_current(item, library_key, seasons, live_snapshot):
     if any(current.get(key, globals().get(key, '')) != connection_value(key) for key in
            ('SEERR_URL', 'SEERR_API_KEY', 'SONARR_URL', 'SONARR_API_KEY', 'MAINTAINERR_URL', 'KEEP_COLLECTIONS')):
         return False
-    user = session['plex_user']
-    profile = current_profile()
-    if not profile or profile['status'] != 'active' or profile['session_version'] != user.get('session_version') \
-            or not plex_account_access_active(profile):
+    if not current_account_session():
         return False
     cap = user_capabilities()
     library = media_item_library(item, [r for r in media_libraries() if r['service'] == 'sonarr'])
     if not cap['delete_media'] or library_key not in granted_library_keys() or not library or library['library_key'] != library_key:
         return False
     if not within_library_visibility('sonarr', library, item, fresh=True):
+        return False
+    if getattr(g, 'jellyfin_setup', False) and cap != user_capabilities():
         return False
     if cap['delete_any']:
         return True
@@ -5461,7 +5590,7 @@ def library_seasons(item_id):
                                     for n, row in sorted(eligible.items())])
         response.headers['Cache-Control'] = 'private, no-store'
         return response
-    except (ValueError, requests.RequestException):
+    except (ValueError, JellyfinVerificationError, requests.RequestException):
         return jsonify(error='Could not load seasons. Please try again.'), 502
 
 
@@ -5578,13 +5707,13 @@ def perform_library_deletion():
                 return jsonify(error="Whole-series deletion requires Delete any title permission"), 403
             try:
                 live_snapshot = {**seerr.Client(connection_value, timeout=20).snapshot(), 'state': 'current'}
-            except (ValueError, requests.RequestException):
+            except (ValueError, JellyfinVerificationError, requests.RequestException):
                 log_activity('media-delete-blocked', 'Request verification unavailable; no media deleted')
                 return jsonify(error="Cannot verify your request right now. Nothing was deleted. Try again shortly."), 503
             identities = seerr_store().identities(connection_value, live_snapshot, seerr_profiles())
             allowed, reason = ((selected_seasons_allowed(item, seasons, live_snapshot, identities),
                                 'One or more selected seasons are no longer requested exclusively by you.') if season_mode else
-                               seerr.movie_deletion_access(live_snapshot, identities, item.get('tmdbId'), session['plex_user']['id']))
+                               seerr.movie_deletion_access(live_snapshot, identities, item.get('tmdbId'), current_user()['id']))
             if not allowed:
                 log_activity('media-delete-blocked', f'Request permission denied for movie {item_id}')
                 return jsonify(error=reason), 403
@@ -5606,10 +5735,8 @@ def perform_library_deletion():
                      'SONARR_URL', 'SONARR_API_KEY', 'MAINTAINERR_URL', 'KEEP_COLLECTIONS'):
             if fresh_settings.get(name, globals().get(name, '')) != connection_value(name):
                 return jsonify(error="Connection settings changed. Reload before deleting."), 409
-        profile = current_profile()
-        user = session['plex_user']
-        if not profile or profile['status'] != 'active' or not plex_account_access_active(profile) \
-                or profile['session_version'] != user.get('session_version'):
+        user = current_user()
+        if not current_account_session():
             return jsonify(error="Account access changed. Sign in again."), 403
         if not user_capabilities()['delete_media'] or library_key not in granted_library_keys():
             return jsonify(error="Library permission changed. Reload before deleting."), 403
@@ -5618,6 +5745,11 @@ def perform_library_deletion():
             return jsonify(error="Library configuration changed. Reload before deleting."), 409
         if not within_library_visibility(service, resolved, fresh_item, fresh=True):
             return jsonify(error="Title not available"), 404
+        if getattr(g, 'jellyfin_setup', False) and not season_mode:
+            if media_matches_active_keep(service, fresh_item):
+                return jsonify(error='Remove this title from Kept before deleting it'), 409
+            if not current_account_session() or not within_library_visibility(service, resolved, fresh_item, fresh=True):
+                return jsonify(error='Library access changed. Reload and try again.'), 403
         if not user_capabilities()['delete_any']:
             if live_snapshot is None:
                 return jsonify(error="Deletion permission changed. Reload before deleting."), 403
@@ -5684,7 +5816,7 @@ def perform_library_deletion():
         try:
             media_services.wait_for_file_removal(service, fresh_item.get('path'), connection_value)
             remove_deleted_from_leaving(service, fresh_item)
-        except (ValueError, requests.RequestException):
+        except (ValueError, JellyfinVerificationError, requests.RequestException):
             library_artwork_cache().forget(artwork_cache.namespace(service, connection_value) + ':' + str(item_id) + ':')
             queue_seerr_availability()
             log_activity('media-delete-unconfirmed', f'Deletion needs review for {title} from {library["name"]}')
@@ -5701,7 +5833,7 @@ def perform_library_deletion():
         log_activity("media-delete-failed",
                      f"Failed to delete {service.title()} item {item_id} from {library['name']}")
         return jsonify(error="The media service could not complete this deletion. Some files may have been removed. Reload the library before trying again.", refreshRequired=True), 502
-    except (ValueError, requests.RequestException):
+    except (ValueError, JellyfinVerificationError, requests.RequestException):
         log_activity("media-delete-failed",
                      f"Failed to delete {service.title()} item {item_id} from {library['name']}")
         return jsonify(error="The media service could not complete this deletion. Some files may have been removed. Reload the library before trying again.", refreshRequired=True), 502
@@ -6477,7 +6609,7 @@ def jellyfin_catalog():
                                    get_collections(), g.jellyfin_account)
 
 
-def jellyfin_lists(*, storage=None):
+def jellyfin_lists(*, storage=None, providers=False):
     catalog = jellyfin_catalog()
     leaving, kept, schedules = {}, {}, {}
     for cid in get_collections():
@@ -6486,7 +6618,7 @@ def jellyfin_lists(*, storage=None):
             continue
         schedules[cid] = catalog.collections[cid]['days']
         fields = 'MediaSources' if storage and catalog.collections[cid]['type'] == 'movie' else ''
-        leaving[cid], kept[cid] = catalog.rows(cid, fields=fields)
+        leaving[cid], kept[cid] = catalog.rows(cid, fields='ProviderIds' if providers else fields)
     if storage:
         visible = kept if storage == 'kept' else leaving
         for group in visible.values():
@@ -6627,6 +6759,59 @@ def jellyfin_management_services():
             for name in ('radarr', 'sonarr') if connection_settings.configured(name, connection_value)}
 
 
+def jellyfin_management_current():
+    """Reject local permission or root changes during remote title checks."""
+    current = connection_settings.snapshot()
+    if any(current.get(key, globals().get(key, '')) != connection_value(key) for key in
+           ('SEERR_URL', 'SEERR_API_KEY', 'RADARR_URL', 'RADARR_API_KEY', 'SONARR_URL',
+            'SONARR_API_KEY', 'MAINTAINERR_URL', 'KEEP_COLLECTIONS')):
+        return False
+    viewer = g.jellyfin_account
+    folders, original = g.manager_policy
+    with closing(attribution_db()) as db:
+        profile = db.execute('SELECT * FROM user_profiles WHERE plex_id=?', (viewer['uid'],)).fetchone()
+        policy = jellyfin_users.management_policy(db, jellyfin_management_services(), folders)
+        return bool(profile and original == jellyfin_users.management_state(db, profile, viewer, policy))
+
+
+def jellyfin_manager_access(*, fresh=False):
+    """Resolve manager roots independently of Plex and only for this signed-in viewer."""
+    if not fresh and 'manager_access' in g:
+        return g.manager_access
+    g.manager_access = None
+    viewer = g.jellyfin_account
+    services = jellyfin_management_services()
+    if not services:
+        return None
+    connection = g.jellyfin_connection
+    verified = dict(g.jellyfin_verified)
+    try:
+        if fresh:
+            refresh_jellyfin(verified)
+            if verified['admin']['libraries'] != g.jellyfin_verified['admin']['libraries']:
+                return None
+        if not jellyfin_viewer_current(connection, viewer):
+            return None
+        with closing(attribution_db()) as db:
+            if not any(row[0] in services for row in db.execute('SELECT DISTINCT service FROM media_libraries')):
+                return None
+            client = JellyfinClient(connection['url'], APP_VERSION, connection['device'])
+            folders = client.management_sections(verified['admin'])
+            policy = jellyfin_users.management_policy(db, services, folders)
+            profile = db.execute('SELECT * FROM user_profiles WHERE plex_id=?', (viewer['uid'],)).fetchone()
+            if not profile or profile['auth_type'] != ('local' if viewer['local'] else 'jellyfin'):
+                return None
+            state = jellyfin_users.management_state(db, profile, viewer, policy)
+        access = jellyfin_titles.ManagerAccess(verified, APP_VERSION, viewer, state)
+        if jellyfin_viewer_current(connection, viewer):
+            g.manager_policy = folders, state
+            g.manager_access = access
+    except (JellyfinVerificationError, ValueError, sqlite3.Error):
+        # An optional manager or unverified folder must not block browsing.
+        return None
+    return g.manager_access
+
+
 def refresh_directory(db):
     server = g.jellyfin_connection['server']['id']
     verified = g.jellyfin_verified['admin']
@@ -6702,11 +6887,14 @@ def jellyfin_user_settings():
         accounts = [jellyfin_editor(db, profile, directory, owner, policy) for profile in profiles]
     sections = {k: dict(library_key=k, name=v['name'], service='Jellyfin')
                 for k, v in directory['libraries'].items()} if directory['fresh'] else {}
+    seerr_enabled = connection_settings.configured('seerr', connection_value)
     return render_admin_list(section='users', section_title='Users', owner_plex_id=owner,
-        admin_active_path='/settings/users', users=accounts, policy=dict(sections=sections, services=services),
+        admin_active_path='/settings/users', users=accounts,
+        policy=dict(sections=sections, services=services, matches=policy['matches'], seerr=seerr_enabled),
+        requester=local_requester_options() if seerr_enabled else None,
         checked_label=relative_timestamp(datetime.fromtimestamp(directory['verified'], timezone.utc).isoformat())
                       if directory['fresh'] else '',
-        directory=directory, revision=jellyfin_users.revision(directory),
+        directory=directory, revision=jellyfin_users.revision(directory, management=policy if services else None),
         notice=message if status == 200 else '', settings_error=message if status != 200 else '',
         email_delivery_enabled=email_enabled(), csrf_token=get_csrf_token()), status
 
@@ -6731,13 +6919,11 @@ def jellyfin_editor(db, profile, directory, owner, policy):
                 invite_label=invite, expired=profile['status']=='pending' and invite=='Setup link expired',
                 access_label=profile['status'].title(), access_tone='on' if profile['status']=='active' else 'off',
                 editable=account['state']=='active' and directory['fresh'])
-    if management:
+    if management and not account['local']:
         user['management_libraries'] = management['libraries']
-        automatic = management['mode'] == 'auto' and bool(management['mapped'])
-        user['library_auto'] = automatic
-        user['library_grants'] = set(management['grants']).intersection(management['mapped'])
-        if automatic and not (management['grants'] or management['manage'] or management['any_title']):
-            user['library_grants'] = set(management['mapped'])
+        user['library_grants'] = set(jellyfin_users.management_grants(management))
+        user['library_auto'] = management['mode'] == 'auto' and bool(user['library_grants'])
+        if user['library_auto']:
             user['can_delete_media'] = True
     if account['state'] != 'active' and not account['owner'] and profile['status'] != 'disabled':
         user['access_tone'] = 'warn'
@@ -6765,7 +6951,7 @@ def edit_jellyfin_users(db, owner, directory, policy):
         if action == 'invite':
             action = 'reset'
     if action == 'invite':
-        if form.get('revision') != jellyfin_users.revision(directory):
+        if form.get('revision') != jellyfin_users.revision(directory, management=policy if policy['services'] else None):
             raise ValueError('Settings changed. Review the latest selections and try again.')
         name = ' '.join(form.get('full_name', '').split())
         address = form.get('email', '').strip().lower()
@@ -6790,7 +6976,12 @@ def edit_jellyfin_users(db, owner, directory, policy):
         if len(full) > 120 or len(display) > 60 or (action == 'invite' and not display):
             raise ValueError('Enter a valid name and display name.')
         if not account['owner']:
-            jellyfin_users.save(db, directory, account, form, management)
+            linked = False
+            if account['local'] and connection_settings.configured('seerr', connection_value):
+                save_local_requester(db, seerr_store(), uid)
+                linked = bool(db.execute('SELECT 1 FROM seerr_links WHERE keep_id=? AND scope=?',
+                                         (uid, seerr.namespace(connection_value))).fetchone())
+            jellyfin_users.save(db, directory, account, form, management, linked=linked)
         db.execute('UPDATE user_profiles SET full_name=?, display_name=? WHERE plex_id=?', (full, display, uid))
         return uid if action == 'invite' else None, 'Permissions saved.'
     if action in ('enable', 'disable'):
@@ -8640,9 +8831,10 @@ def local_requester_options():
     snapshot = store.read(connection_value)
     with closing(attribution_db()) as db:
         links = dict(db.execute("SELECT keep_id,seerr_id FROM seerr_links WHERE scope=?", (scope,)))
-        plex = {row[0] for row in db.execute("SELECT plex_id FROM user_profiles WHERE auth_type='plex'")}
+        native = {row[0] for row in db.execute("SELECT plex_id FROM user_profiles WHERE auth_type IN ('plex','jellyfin')")}
     current = snapshot['state'] == 'current'
-    options = {str(u['id']): u['label'] for u in snapshot['users'] if current and u['plex_id'] not in plex}
+    options = {str(u['id']): u['label'] for u in snapshot['users'] if current
+               and u['plex_id'] not in native and u.get('jellyfin_id') not in native}
     return dict(scope=scope, current=current, links=links, options=options,
                 assigned={str(value) for value in links.values()})
 
@@ -8670,8 +8862,8 @@ def save_local_requester(db, store, uid):
         match = next((u for u in snapshot['users'] if str(u['id']) == selected), None)
         if snapshot['state'] != 'current' or not match:
             raise RequesterError('Refresh Seerr request history in Jobs before linking this account.')
-        if db.execute("SELECT 1 FROM user_profiles WHERE auth_type='plex' AND plex_id=?",
-                      (match['plex_id'],)).fetchone() or db.execute(
+        if db.execute("SELECT 1 FROM user_profiles WHERE auth_type IN ('plex','jellyfin') AND plex_id IN (?,?)",
+                      (match['plex_id'], match.get('jellyfin_id'))).fetchone() or db.execute(
                 "SELECT 1 FROM seerr_links WHERE scope=? AND seerr_id=?", (scope, match['id'])).fetchone():
             raise RequesterError('This Seerr account is already linked to another user.')
     db.execute("DELETE FROM seerr_links WHERE scope=? AND keep_id=?", (scope, uid))

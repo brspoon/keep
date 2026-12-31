@@ -163,11 +163,15 @@ def management_policy(db, services, sections):
 
 
 def management_state(db, profile, account, policy):
-    if account['local'] or not policy['services']:
+    if not policy['services']:
         return None
-    available = set(account['allowed']) if account['follow'] else account['selected']
+    available = set(account['effective'])
     mapped = {key: folder for key, folder in policy['matches'].items() if folder in available}
     roots = [root for root in policy['roots'] if root['library_key'] in mapped]
+    if account['local']:
+        return dict(mode='local', libraries=roots, mapped=mapped, services=policy['services'],
+                    available=policy['matches'], grants=sorted(mapped), manage=bool(profile['can_delete_media']),
+                    any_title=bool(profile['can_delete_any']))
     if account['owner']:
         return dict(libraries=roots, mapped=mapped, mode='owner', grants=sorted(mapped),
                     manage=True, any_title=True)
@@ -175,8 +179,21 @@ def management_state(db, profile, account, policy):
     mode = plex_user_defaults.user_modes(db, uid)['library']
     grants = [row[0] for row in db.execute(
         'SELECT library_key FROM user_library_permissions WHERE user_id=? ORDER BY library_key', (uid,))]
+    if grants or profile['can_delete_media'] or profile['can_delete_any']:
+        mode = 'manual'
     return dict(mode=mode, libraries=roots, mapped=mapped, services=policy['services'],
                 grants=grants, manage=bool(profile['can_delete_media']), any_title=bool(profile['can_delete_any']))
+
+
+def management_grants(management):
+    """Use the same directory and owner choices in the editor and on title requests."""
+    if not management:
+        return {}
+    if management['mode'] in ('owner', 'auto'):
+        return dict(management['mapped'])
+    if not management['manage']:
+        return {}
+    return {key: folder for key, folder in management['mapped'].items() if key in management['grants']}
 
 
 def revision(directory, account=None, management=None):
@@ -193,7 +210,7 @@ def revision(directory, account=None, management=None):
     return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()
 
 
-def save(db, directory, account, form, management=None):
+def save(db, directory, account, form, management=None, *, linked=False):
     """Called only in the owner's transaction after a fresh directory read."""
     selected = set(form.getlist('library_key'))
     if account['owner'] or account['state'] != 'active' or not directory['fresh'] or 'follow' in form:
@@ -203,8 +220,21 @@ def save(db, directory, account, form, management=None):
         raise ValueError('Choose valid library permissions.')
     uid = account['uid']
     if account['local']:
-        if not selected or not selected.issubset(account['allowed']) or any(k in form for k in flags):
+        if not selected or not selected.issubset(account['allowed']) or flags[0] in form:
             raise ValueError('Select only libraries available to this account.')
+        manage = 'can_delete_media' in form
+        any_title = 'can_delete_any' in form
+        if management and management['available']:
+            if any_title and not manage:
+                raise ValueError('Enable Manage Library access before granting Delete any title.')
+            if manage and not selected.intersection(management['available'].values()):
+                raise ValueError('Select a Jellyfin library mapped to Radarr or Sonarr.')
+            if manage and not (linked or any_title):
+                raise ValueError('Link a Seerr account or enable Delete any title to grant Manage Library access.')
+            db.execute('UPDATE user_profiles SET can_delete_media=?, can_delete_any=? WHERE plex_id=?',
+                       (manage, any_title, uid))
+        elif manage or any_title:
+            raise ValueError('No verified management libraries are available.')
         db.execute('UPDATE user_profiles SET local_sections=? WHERE plex_id=?',
                    (json.dumps(sorted(selected)), uid))
     elif not management or not management['mapped']:
@@ -220,6 +250,13 @@ def save(db, directory, account, form, management=None):
         any_title = 'can_delete_any' in form
         if not selected.issubset(management['mapped']) or (not manage and (selected or any_title)):
             raise ValueError('Select only verified management libraries for this user.')
+        # A partial mapping hides some checkboxes. Saving the visible ones
+        # must not revoke those choices or silently give them broader powers.
+        hidden = set(management['grants']).difference(management['mapped'])
+        if manage and hidden and management['manage']:
+            if any_title and not management['any_title']:
+                raise ValueError('Verify all previously selected libraries before enabling Delete any title.')
+            selected.update(hidden)
         plex_user_defaults.manual_library_override(db, uid)
         db.execute('UPDATE user_profiles SET can_delete_media=?, can_delete_any=? WHERE plex_id=?',
                    (manage, any_title, uid))

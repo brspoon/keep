@@ -207,6 +207,34 @@ class DirectoryTests(unittest.TestCase):
         self.assertNotIn('Follow Jellyfin library access', self.card(self.owner.get('/settings/users')))
         self.assertEqual(users.view(self.profile(), self.read(), OWNER)['effective'], [SHOWS])
 
+    def test_an_unavailable_root_survives_unrelated_edits_without_expanding_access(self):
+        self.member['Policy']['EnableAllFolders'] = True
+        self.managers(automatic=False)
+        both = ['radarr:1', 'sonarr:2']
+        form = self.member_form(can_delete_media='1', library_key=both)
+        self.assertEqual(self.submit(form).status_code, 302)
+        folders = self.t.responses['/Library/VirtualFolders']
+        folders.append(dict(ItemId='4'*32, CollectionType='movies', Locations=['/media/movies/shared']))
+        card = self.card(self.owner.get('/settings/users'))
+        self.assertNotIn('radarr:1', card)
+        self.assertIn('sonarr:2', card)
+        form = self.member_form(display_name='Al', can_delete_media='1', library_key='sonarr:2')
+        self.assertEqual(self.submit(form).status_code, 302)
+        with closing(keep.attribution_db()) as db:
+            grants = {r[0] for r in db.execute('SELECT library_key FROM user_library_permissions WHERE user_id=?', (UID,))}
+        self.assertEqual(grants, set(both))
+        # Permission to delete other people's titles must never carry over to a hidden root.
+        form = self.member_form(can_delete_media='1', can_delete_any='1', library_key='sonarr:2')
+        self.assertEqual(self.submit(form).status_code, 400)
+        self.assertFalse(self.profile()['can_delete_any'])
+        folders.pop()
+        self.assertRegex(self.card(self.owner.get('/settings/users')), r'value="radarr:1"[^>]*checked')
+        folders.append(dict(ItemId='4'*32, CollectionType='movies', Locations=['/media/movies/shared']))
+        self.assertEqual(self.submit(self.member_form()).status_code, 302)
+        self.assertFalse(self.profile()['can_delete_media'])
+        with closing(keep.attribution_db()) as db:
+            self.assertIsNone(db.execute('SELECT 1 FROM user_library_permissions WHERE user_id=?', (UID,)).fetchone())
+
     def test_unknown_manager_mapping_never_widens_or_erases_permissions(self):
         self.managers(automatic=False)
         self.assertEqual(self.submit(self.member_form(can_delete_media='1', library_key='radarr:1')).status_code, 302)

@@ -112,6 +112,25 @@ def _contains(parent, child):
     return parent[:2] == child[:2] and child[2][:len(parent[2])] == parent[2]
 
 
+def manager_directory(value, *, movie_file=False):
+    """Return a comparable media directory on the server, independent of the host OS."""
+    platform, anchor, parts = _path(value)
+    if movie_file:
+        _require(parts and not value.endswith(('/', '\\')))
+        parts = parts[:-1]
+    return platform, anchor, parts
+
+
+def manager_item_path(root, item):
+    """Require a proper child folder and agreement with the manager's root if supplied."""
+    parent = _path(root)
+    folder = _path(item.get('path'))
+    _require(_contains(parent, folder) and parent != folder)
+    if item.get('rootFolderPath') is not None:
+        _require(_path(item['rootFolderPath']) == parent)
+    return folder
+
+
 def _catalog(root):
     sections, known, location_count = {}, {}, 0
     for directory in root:

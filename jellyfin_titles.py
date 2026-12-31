@@ -7,7 +7,9 @@ import time
 
 import requests
 
+import jellyfin_users
 import leaving_forecast
+import plex_library_access
 import service_discovery
 from service_discovery import (JellyfinClient, JellyfinUnavailable, PairingError, _jellyfin_id,
                                _jellyfin_text, paired_collections)
@@ -78,6 +80,170 @@ def _file_bytes(rows):
     if not files:
         raise ValueError('No files')
     return sum(files.values())
+
+
+def _unwatched(row, key, movie):
+    data = row.get('UserData')
+    if not isinstance(data, dict) or _jellyfin_id(data.get('ItemId')) != key:
+        return None
+    played, count = data.get('Played'), data.get('PlayCount')
+    if type(played) is not bool or type(count) is not int or count < 0:
+        return None
+    if played or count:
+        return False
+    if movie:
+        return True
+    total, left = row.get('RecursiveItemCount'), data.get('UnplayedItemCount')
+    if type(total) is int and total > 0 and type(left) is int and 0 <= left <= total:
+        return left == total
+    return None
+
+
+class ManagerAccess:
+    """Request-local title identities from verified Jellyfin shares and manager roots."""
+
+    def __init__(self, connection, version, viewer, management):
+        self.client = JellyfinClient(connection['url'], version, connection['device'])
+        self.server = connection['server']['id']
+        self.admin = connection['admin']
+        self.user = self.admin['id'] if viewer['local'] else viewer['uid'].removeprefix('jellyfin:')
+        self.deadline = time.monotonic() + 20
+        self.roots = {}
+        self.index = {}
+        grants = jellyfin_users.management_grants(management)
+        if not grants:
+            return
+        folders = set(viewer['effective']).intersection(self.admin['libraries'])
+        if self.user != self.admin['id']:
+            folders.intersection_update(self.client.user_folders(self.server, self.admin, self.user))
+        for root in management['libraries']:
+            key = root['library_key']
+            if grants.get(key) in folders:
+                self.roots[key] = (root, grants[key])
+
+    def _rows(self, folder, movie):
+        """Never use a partial page set as proof that an identity is unique."""
+        expected = 'Movie' if movie else 'Series'
+        seen = set()
+        total = None
+        limit = 100
+        while time.monotonic() < self.deadline:
+            params = dict(userId=self.user, parentId=folder, recursive=True, includeItemTypes=expected,
+                          fields='ProviderIds,Path', enableUserData=False, enableImages=False,
+                          startIndex=len(seen), limit=limit)
+            page = self.client._request('GET', '/Items', token=self.admin['token'], params=params)
+            count, rows = page.get('TotalRecordCount'), page.get('Items')
+            if (type(count) is not int or not 0 <= count <= 100000 or total not in (None, count)
+                    or not isinstance(rows, list) or len(rows) != min(limit, count - len(seen))):
+                raise JellyfinUnavailable()
+            total = count
+            for row in rows:
+                if (not isinstance(row, dict) or row.get('Type') != expected
+                        or _jellyfin_id(row.get('ServerId')) != self.server):
+                    raise JellyfinUnavailable()
+                native = _jellyfin_id(row.get('Id'))
+                if native in seen:
+                    raise JellyfinUnavailable()
+                seen.add(native)
+                yield native, row
+            if len(seen) == total:
+                return
+        raise JellyfinUnavailable()
+
+    def _load(self, folder, movie):
+        by_id = {}
+        for native, row in self._rows(folder, movie):
+            ids = row.get('ProviderIds')
+            external = ids.get('Tmdb' if movie else 'Tvdb') if isinstance(ids, dict) else None
+            if not isinstance(external, str) or not re.fullmatch(r'[1-9][0-9]{0,19}', external):
+                continue
+            if external in by_id or row.get('IsVirtualItem') or row.get('LocationType') in ('Remote', 'Virtual'):
+                by_id[external] = None
+                continue
+            try:
+                directory = plex_library_access.manager_directory(row.get('Path'), movie_file=movie)
+            except ValueError:
+                by_id[external] = None
+            else:
+                by_id[external] = (native, directory)
+        self.index[folder] = by_id
+
+    def item_key(self, service, library_key, item):
+        if library_key not in self.roots:
+            return None
+        root, folder = self.roots[library_key]
+        if service != root['service'] or service not in ('radarr', 'sonarr'):
+            return None
+        movie = service == 'radarr'
+        external = item.get('tmdbId' if movie else 'tvdbId')
+        if type(external) is not int or not 0 < external < 10**20:
+            return None
+        try:
+            directory = plex_library_access.manager_item_path(root['path'], item)
+        except ValueError:
+            return None
+        if folder not in self.index:
+            self._load(folder, movie)
+        found = self.index[folder].get(str(external))
+        return found[0] if found and found[1] == directory else None
+
+    def allows_item(self, service, library_key, item):
+        return self.item_key(service, library_key, item) is not None
+
+    def unwatched(self, targets, *, personal):
+        """Return only proven booleans for the already-authorized manager inventory."""
+        if personal:
+            viewers = {self.user: set(self.admin['libraries'])}
+        else:
+            users = self.client.users(self.server, self.admin)
+            viewers = {uid.removeprefix('jellyfin:'): service_discovery.jellyfin_folders(profile, self.admin['libraries'])
+                       for uid, profile in users.items()}
+        if not viewers:
+            return {}
+        results = {}
+        for folder, entries in targets.items():
+            if folder not in {root[1] for root in self.roots.values()}:
+                continue
+            movie = self.admin['libraries'][folder]['type'] == 'movies'
+            seen = {key: [] for key in entries}
+            for user, allowed in viewers.items():
+                if folder not in allowed:
+                    continue
+                for offset in range(0, len(entries), 50):
+                    if time.monotonic() >= self.deadline:
+                        raise JellyfinUnavailable()
+                    batch = list(entries)[offset:offset+50]
+                    params = dict(userId=user, parentId=folder, ids=','.join(batch), recursive=True,
+                                  enableImages=False, enableUserData=True, fields='RecursiveItemCount')
+                    page = self.client._request('GET', '/Items', token=self.admin['token'], params=params)
+                    rows = page.get('Items')
+                    if not isinstance(rows, list) or len(rows) > len(batch):
+                        raise JellyfinUnavailable()
+                    returned = set()
+                    for row in rows:
+                        if (not isinstance(row, dict) or row.get('Type') != ('Movie' if movie else 'Series')
+                                or _jellyfin_id(row.get('ServerId')) != self.server):
+                            raise JellyfinUnavailable()
+                        key = _jellyfin_id(row.get('Id'))
+                        if key not in batch or key in returned:
+                            raise JellyfinUnavailable()
+                        returned.add(key)
+                        flag = _unwatched(row, key, movie)
+                        if flag is not None:
+                            seen[key].append(flag)
+            for key, flags in seen.items():
+                if False in flags or len(flags) == len(viewers):
+                    results[entries[key]] = all(flags)
+        return results
+
+    def confirm(self, service, library_key, item):
+        """Recheck physical membership for an individual title on a fresh request."""
+        key = self.item_key(service, library_key, item)
+        if not key or time.monotonic() >= self.deadline:
+            return None
+        if self.client.in_library(self.server, self.admin['token'], self.user, key, self.roots[library_key][1]):
+            return key
+        return None
 
 
 class Catalog:
@@ -254,9 +420,47 @@ class Catalog:
         return self.client._request('GET', f'/Items/{key}/Images/Primary', token=self.admin['token'],
                                     params=dict(maxWidth=500, format='Jpg', quality=90), poster=True)
 
-    def group(self, cid):
+    def protected(self, db, key):
+        """Check the exact title, including Keeps outside today's selected collections."""
+        key = _jellyfin_id(key)
+        saved = db.execute("""SELECT 1 FROM keep_schedules WHERE media_id=?
+                              UNION ALL SELECT 1 FROM keep_attribution WHERE media_id=?
+                              UNION ALL SELECT 1 FROM jellyfin_keep_bindings WHERE media_id=? LIMIT 1""",
+                           (key, key, key)).fetchone()
+        if saved:
+            return True
+        # Global and unselected rule groups can protect the title too.
+        raw = service_discovery.read_service(self.base + '/api/rules/exclusion?mediaServerId=' + key,
+                                             deadline=self.deadline)
+        if json.loads(raw) != []:
+            return True
+        for cid in self.collections:
+            if any(native == key for native, _ in inventory(self.base, cid, 'exclusions', self.deadline)):
+                return True
+        return False
+
+    def matching_collections(self, folder):
+        return [cid for cid, info in self.collections.items() if info['library'] == folder]
+
+    def remove_deleted(self, folder, key):
+        """Only remove matching native memberships after the manager confirmed file removal."""
+        for cid in self.matching_collections(folder):
+            current, kept = memberships(self.base, cid, self.deadline)
+            if key in kept:
+                raise ValueError('Keep protection changed')
+            if key not in current:
+                continue
+            response = requests.delete(self.base + '/api/collections/media',
+                                       params=dict(mediaId=key, collectionId=cid),
+                                       timeout=10, allow_redirects=False)
+            if (response.status_code not in (200, 204)
+                    or any(k == key for k, _ in inventory(self.base, cid, 'media', self.deadline))):
+                raise ValueError('Leaving membership still present')
+
+    def group(self, cid, *, groups=None):
         """Manual collections can have inactive rules and still support scoped Keeps."""
-        groups = json.loads(service_discovery.read_service(self.base + '/api/rules', deadline=self.deadline))
+        if groups is None:
+            groups = json.loads(service_discovery.read_service(self.base + '/api/rules', deadline=self.deadline))
         if not isinstance(groups, list) or len(groups) > 200 or not all(isinstance(g, dict) for g in groups):
             raise ValueError('Invalid rules')
         matches = [g for g in groups if str(g.get('collectionId')) == str(cid)]
@@ -326,6 +530,23 @@ class Catalog:
         if self.exclusion(group, key) is not None:
             raise ValueError('Protection still present')
 
+    def forecast_groups(self):
+        """Only a unique active rule for the exact physical library can supply a date."""
+        groups = json.loads(service_discovery.read_service(self.base + '/api/rules', deadline=self.deadline))
+        verified = {}
+        for cid, info in self.collections.items():
+            folder = info['library']
+            if len(self.matching_collections(folder)) != 1:
+                continue
+            try:
+                raw = self.group(cid, groups=groups)
+                if raw.get('isActive') is True and raw.get('useRules') is True:
+                    leaving_forecast.parse_group(raw, jellyfin=True)
+                    verified[folder] = raw
+            except (ValueError, TypeError, KeyError, AttributeError):
+                continue
+        return verified
+
     def status(self, cid, key, result):
         """Only display dates and counts supported by this collection's actual comparisons."""
         raw = self.group(cid)
@@ -336,8 +557,33 @@ class Catalog:
         values = leaving_forecast.jellyfin_values(group, key, stats, datetime.now(timezone.utc))
         if values.get('jf_last'):
             result['jellyfin_played'] = values['jf_last']
-        if result['state'] == 'kept':
+        if result['state'] != 'leaving':
             result['forecast'] = leaving_forecast.estimate(group, values)
+
+
+def manager_estimates(inputs, settings, rules):
+    """Run bounded rule comparisons without retaining credentials or raw playback data."""
+    dates = {}
+    deadline = time.monotonic() + 90
+    for row in inputs:
+        if time.monotonic() >= deadline:
+            break
+        _, _, folder, key = row
+        raw = rules.get(folder)
+        if not raw:
+            continue
+        try:
+            group = leaving_forecast.parse_group(raw, jellyfin=True)
+            stats = leaving_forecast.rule_test(settings, raw, key)
+            values = leaving_forecast.jellyfin_values(group, key, stats, datetime.now(timezone.utc))
+            forecast = leaving_forecast.estimate(group, values)
+            if forecast:
+                dates[row] = forecast['eligible_at'].timestamp()
+        except (requests.RequestException, OSError):
+            break
+        except (ValueError, KeyError, TypeError, OverflowError):
+            continue
+    return dates
 
 
 def confirm_change(response):

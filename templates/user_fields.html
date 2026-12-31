@@ -29,7 +29,7 @@
 <fieldset class="permissions"><legend>Permissions</legend>
 {% set local = user.auth_type == 'local' %}
 {% set automatic = user.library_auto if jellyfin else user.plex_library_auto %}
-{% set management = policy.services if not (jellyfin and local) else [] %}
+{% set management = policy.services if not (jellyfin and local) or policy.matches else [] %}
 {% if jellyfin and not local %}{% set libraries = user.management_libraries %}{% endif %}
 {% set unavailable = jellyfin and not local and not libraries %}
 {% if automatic %}
