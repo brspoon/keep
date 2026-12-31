@@ -13,6 +13,33 @@ import test_keep
 keep = test_keep.keep
 
 
+def check_reminder_recovery(case, rows):
+    """Exercise the owner-visible retry and the next regular worker pass."""
+    name = 'reminder-scan'
+    store = keep.job_store()
+    case.assertIn('email', keep.notification_enabled_providers())
+    case.assertEqual(case.action(name).status_code, 202)
+    state = {}
+    # Keep unrelated maintenance and delivery out of the scan.
+    with patch.object(keep, 'get_collection_details', side_effect=keep.requests.Timeout()) as details, \
+         patch.object(keep, 'run_maintenance_job', side_effect=lambda *a, **kw: kw.get('fallback')), \
+         patch.object(keep, 'observe_notification_status'), patch.object(keep.release_store(), 'due', return_value=False):
+        keep.background_maintenance_once(state)
+        case.assertEqual(rows()[name]['label'], 'Retrying')
+        details.side_effect = lambda cid: dict(id=cid, arrAction=4, deleteAfterDays=None)
+        keep.background_maintenance_once(state)
+        row = rows()[name]
+        case.assertEqual(row['label'], 'Completed')
+        case.assertFalse(row['queued'])
+        case.assertEqual(row['result'], 'Queued 0 reminders')
+        record = store.records()[name]
+        case.assertIsNone(record['first_failure'])
+        case.assertEqual(record['next_run'], record['finished'] + row['interval'])
+        details.reset_mock()
+        keep.background_maintenance_once(state)
+        details.assert_not_called()
+
+
 class JobsRouteTests(TestCase):
     setUp = test_keep.KeepTests.setUp
 
@@ -73,6 +100,10 @@ class JobsActionTests(TestCase):
         jobs = self.client.get('/settings/jobs?format=json').json['jobs']
         self.assertEqual(re.findall(r'data-job-id="([^"]+)"', page.text), [job['id'] for job in jobs])
         return {job['id']: job for job in jobs}
+
+    @patch.dict('os.environ', MAINTAINERR_URL='http://maintainerr', EMAIL_ENABLED='true')
+    def test_reminder_scan_recovers_with_no_removal_schedule(self):
+        check_reminder_recovery(self, self.visible_jobs)
 
     @patch.dict('os.environ', MAINTAINERR_URL='http://maintainerr', EMAIL_ENABLED='false')
     def test_minimal_installation_only_offers_core_jobs(self):

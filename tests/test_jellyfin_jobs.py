@@ -35,6 +35,12 @@ class JellyfinJobsTests(unittest.TestCase):
         from test_about_routes import check_owner_retry
         check_owner_retry(self, self.owner, self.csrf, limited=True)
 
+    def test_reminder_scan_recovers_with_no_removal_schedule(self):
+        from test_jobs_routes import check_reminder_recovery
+        keep.connection_settings.save(dict(EMAIL_ENABLED='true', SMTP_HOST='smtp.test', SMTP_PORT='465',
+                                           SMTP_SECURITY='ssl', SMTP_FROM='keep@example.test'))
+        check_reminder_recovery(self, self.rows)
+
     def test_minimal_owner_view_and_direct_requests(self):
         rows = self.rows()
         self.assertEqual(set(rows), {'jellyfin-access-sync', 'probe-jellyfin', 'probe-maintainerr',

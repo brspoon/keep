@@ -2,7 +2,7 @@
 import unittest
 from contextlib import closing
 from datetime import datetime, timezone
-from unittest.mock import patch
+from unittest.mock import call, patch
 from test_keep import keep
 
 
@@ -23,7 +23,8 @@ class ReminderTests(unittest.TestCase):
         self.items = {}
         self.settings = patch.object(keep, 'get_collections', return_value={1: 'Movies Leaving Plex Soon', 3: 'Shows Leaving Plex Soon'})
         self.current = patch.object(keep, 'digest_collection_items', side_effect=lambda cid: self.items.get(cid, {}))
-        self.retention = patch.object(keep, 'get_collection_delete_after_days', return_value=30)
+        self.details = {cid: {'id': cid, 'deleteAfterDays': 30} for cid in (1, 3)}
+        self.retention = patch.object(keep, 'get_collection_details', side_effect=lambda cid: self.details[cid])
         self.enabled = patch.object(keep, 'notification_enabled_providers', return_value={'email'})
         for name in ('settings', 'current', 'retention', 'enabled'):
             patcher = getattr(self, name)
@@ -105,12 +106,40 @@ class ReminderTests(unittest.TestCase):
         self.assertEqual([(row['destination_id'], row['state']) for row in held], [('legacy-held', 'review')])
         self.assertEqual(len(self.rows('notification_reminders')), 1)
 
+    def test_unscheduled_collections_skip_only_leaving_deadlines(self):
+        self.items = {1: {'movie': self.item(4)}, 3: {'show': self.item(2)}}
+        self.details = {cid: dict(id=cid, arrAction=4, deleteAfterDays=None) for cid in (1, 3)}
+        self.assertEqual(keep.queue_due_reminders(self.now), 0)
+        self.current.assert_not_called()
+        self.details[3].update(arrAction=0, deleteAfterDays=30)
+        self.assertEqual(keep.queue_due_reminders(self.now), 1)
+        self.assertEqual(self.current.call_args_list, [call(3)])
+        self.assertEqual([r['media_id'] for r in self.rows()], ['show'])
+        self.assertEqual(keep.queue_due_reminders(self.now + 60), 0)
+
     def test_retention_failure_does_not_partially_enqueue_a_scan(self):
         self.items = {1: {'movie': self.item(4)}}
-        self.retention.side_effect = [30, None]
-        with self.assertRaises(ValueError):
+        invalid = [None, {}, {'id': 3, 'arrAction': 4}, {'id': 3, 'deleteAfterDays': None},
+                   {'id': 3, 'arrAction': 0, 'deleteAfterDays': None},
+                   {'id': 3, 'arrAction': '4', 'deleteAfterDays': None},
+                   {'id': 1, 'arrAction': 4, 'deleteAfterDays': None}]
+        invalid.extend(dict(id=3, arrAction=4, deleteAfterDays=value)
+                       for value in (False, 0, -1, '30', float('nan'), float('inf')))
+        for details in invalid:
+            with self.subTest(details=details):
+                self.details[3] = details
+                with self.assertRaises(ValueError):
+                    keep.queue_due_reminders(self.now)
+                self.assertEqual(self.rows(), [])
+                self.assertEqual(self.rows('notification_reminders'), [])
+
+    def test_offline_collection_retries_without_partial_claims(self):
+        self.items = {1: {'movie': self.item(4)}}
+        self.retention.side_effect = [self.details[1], keep.requests.Timeout()]
+        with self.assertRaises(keep.requests.Timeout):
             keep.queue_due_reminders(self.now)
         self.assertEqual(self.rows(), [])
+        self.assertEqual(self.rows('notification_reminders'), [])
 
     def test_missing_timestamp_warning_cannot_send_untracked(self):
         self.items = {1: {'movie': {'mediaData': {'title': 'Movie'}}}}

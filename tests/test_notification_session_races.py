@@ -148,7 +148,7 @@ class NotificationSessionRaceTests(TestCase):
             self.assertEqual(keep.notification_runtime().enabled_providers(), {'email'})
             self.assertEqual(keep.notification_enabled_providers(), {'email'})
             with patch.object(keep, 'digest_collection_items', return_value={}) as items, \
-                 patch.object(keep, 'get_collection_delete_after_days', return_value=30):
+                 patch.object(keep, 'reminder_retention', return_value=30):
                 self.assertEqual(keep.queue_due_reminders(now=1000), 0)
                 items.assert_called()
             keep.queue_notifications(self.cid, {'one'}, notifications.ADDED, now=1000)

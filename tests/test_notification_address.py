@@ -96,8 +96,10 @@ class AddressTests(unittest.TestCase):
                            titles.KEPT, UID, keep.db_timestamp(now - timedelta(days=3)))
         self.directory.sql("INSERT INTO keep_schedules VALUES ('1', ?, ?, NULL, ?)",
                            titles.KEPT, keep.db_timestamp(now + timedelta(days=1)), keep.db_timestamp(now))
-        with patch.object(keep, 'get_collection_delete_after_days', return_value=20):
-            keep.queue_due_reminders(now.timestamp())
+        with patch.object(keep, 'get_collection_details',
+                          side_effect=lambda cid: dict(id=cid, arrAction=4, deleteAfterDays=None)):
+            self.assertEqual(keep.queue_due_reminders(now.timestamp()), 1)
+            self.assertEqual(keep.queue_due_reminders(now.timestamp()), 0)
         with closing(keep.attribution_db()) as db:
             event = db.execute("SELECT payload_json FROM notification_operational_events WHERE kind='KEEP_EXPIRING'").fetchone()
             self.assertIsNotNone(event)

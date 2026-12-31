@@ -2751,13 +2751,17 @@ def change_maintainerr_exclusion(media_id, collection_id, action):
     return response
 
 
-def get_collection_delete_after_days(collection_id):
+def get_collection_details(collection_id):
     response = requests.get(
         f"{connection_value('MAINTAINERR_URL')}/api/collections/collection/{collection_id}",
         timeout=10,
     )
     response.raise_for_status()
-    return response.json().get("deleteAfterDays")
+    return response.json()
+
+
+def get_collection_delete_after_days(collection_id):
+    return get_collection_details(collection_id).get("deleteAfterDays")
 
 
 def calculate_days_left(add_date, delete_after_days):
@@ -9803,6 +9807,22 @@ def upcoming_keep_reminders(now, enabled):
     return pending
 
 
+def reminder_retention(cid):
+    """Return days until removal, or None only for an explicitly unscheduled collection."""
+    collection = get_collection_details(cid)
+    if (not isinstance(collection, dict) or type(collection.get('id')) is not int
+            or collection['id'] != cid or 'deleteAfterDays' not in collection):
+        raise ValueError("Reminder scan needs a matching collection and retention setting")
+    days = collection['deleteAfterDays']
+    # Maintainerr's Do nothing action has no Leaving deadline.
+    action = collection.get('arrAction')
+    if days is None and type(action) is int and action == 4:
+        return None
+    if type(days) not in (int, float) or not math.isfinite(days) or days <= 0:
+        raise ValueError("Reminder scan needs a valid collection retention")
+    return days
+
+
 def queue_due_reminders(now=None):
     """Catch up seven-day Leaving reminders and three-day temporary Keep alerts.
 
@@ -9818,9 +9838,7 @@ def queue_due_reminders(now=None):
     reminders = []
     candidates = []
     for cid, label in get_collections().items():
-        retention = get_collection_delete_after_days(cid)
-        if isinstance(retention, bool) or not isinstance(retention, (int, float)) or not math.isfinite(retention) or retention <= 0:
-            raise ValueError("Reminder scan needs a valid collection retention")
+        retention = reminder_retention(cid)
         if cid in upcoming:
             if owner_id().startswith('jellyfin:'):
                 connection, viewer, catalog = jellyfin_mail_catalog(owner_id())
@@ -9838,8 +9856,11 @@ def queue_due_reminders(now=None):
                 if row['media_id'] in kept:
                     item = keep_notification_item(cid, label, row, kept[row['media_id']])
                     reminders.append((target, account, item))
-        else:
+        elif retention is not None:
             active = digest_collection_items(cid)
+        # Temporary Keeps have their own expiry, independent of collection removal.
+        if retention is None:
+            continue
         for media_id, item in active.items():
             episode = reminder_episode(item)
             if episode is None:
