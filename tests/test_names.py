@@ -756,8 +756,12 @@ class SettingsTests(unittest.TestCase):
                  ('Kitchen; scopes: read; never expires',)])
         for headers in ({}, {'X-Keep-History': 'activity'}):
             html = self.client.get('/settings/activity', headers=headers).get_data(as_text=True)
-            self.assertIn('datetime="2025-12-01T02:10:22+00:00" data-local-time="exact"', html)
-            self.assertIn('<summary title="2025-12-01 02:10:22 UTC">', html)
+            self.assertEqual(html.count('<table class="activity-table"'), 1)
+            for heading in ('Timestamp', 'User or service', 'Activity'):
+                self.assertIn(f'<th scope="col" role="columnheader">{heading}</th>', html)
+            self.assertIn('datetime="2025-12-01T02:10:22+00:00" data-local-time="activity"', html)
+            self.assertIn('>2025-12-01 02:10:22 UTC</time></td>', html)
+            self.assertNotIn('<details class="activity-when"', html)
             self.assertIn('“&lt;Kitchen&gt;”; scopes: read; expires <time datetime="2026-01-01T02:10:00+00:00"', html)
             self.assertIn('Older key; scopes: read; expires unknown', html)
             self.assertIn('Kitchen; scopes: read; never expires', html)

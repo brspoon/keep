@@ -158,7 +158,9 @@ class AboutRoutesTests(TestCase):
                 page = self.client.get('/settings/about').get_data(as_text=True)
                 installed = re.search(r'<div><dt>Installed</dt><dd>(.*?)</dd></div>', page, re.S).group(1)
                 latest = re.search(r'<div><dt>Latest stable</dt><dd>(.*?)</dd></div>', page, re.S).group(1)
-                self.assertIn(f'<span id="about-installed">{keep.APP_VERSION}</span>', installed)
+                self.assertIn(f'<strong id="about-installed">{keep.APP_VERSION}</strong>', installed)
+                self.assertIn('<strong id="about-latest">', latest)
+                self.assertIn('<strong id="about-last-check">', page)
                 self.assertNotIn('about-comparison', latest)
                 self.assertNotIn('about-latest-stale', installed)
                 badge = re.search(r'<span id="about-comparison".*?</span>', installed, re.S).group()
@@ -175,16 +177,16 @@ class AboutRoutesTests(TestCase):
                     self.assertIn('is-error', feedback)
                     self.assertNotIn('hidden', feedback)
 
-    def test_server_check_badge_reports_success_even_when_release_data_is_stale(self):
+    def test_server_check_badge_only_shows_progress_and_errors(self):
         original = keep.about_snapshot()
         for status, stale, check_state, label, tone in (
-            ('success', False, 'idle', 'Checked', 'ok'),
-            ('success', True, 'idle', 'Checked', 'ok'),
+            ('success', False, 'idle', '', 'neutral'),
+            ('success', True, 'idle', '', 'neutral'),
             ('success', True, 'queued', 'Queued', 'neutral'),
             ('success', True, 'running', 'Checking', 'neutral'),
             ('failed', True, 'idle', 'Failed', 'error'),
             ('rate_limited', True, 'idle', 'Rate limited', 'warn'),
-            ('never', True, 'idle', 'Not checked', 'neutral'),
+            ('never', True, 'idle', '', 'neutral'),
         ):
             with self.subTest(status=status, stale=stale, check_state=check_state), patch.object(
                     keep, 'about_snapshot', return_value={**original, 'latest_version': keep.APP_VERSION,
@@ -193,6 +195,7 @@ class AboutRoutesTests(TestCase):
                 badge = re.search(r'<span id="about-check-state".*?</span>', page, re.S).group()
                 self.assertIn(f'data-status="{tone}"', badge)
                 self.assertIn(f'>{label}</span>', badge)
+                self.assertEqual('hidden' in badge, not bool(label))
                 if stale:
                     comparison = re.search(r'<span id="about-comparison".*?</span>', page, re.S).group()
                     self.assertIn('hidden', comparison)

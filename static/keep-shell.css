@@ -156,14 +156,10 @@ body.preferences-ui { display:block; padding:0; }
 .service-summary .help { display:block; margin:4px 0 0; font-size:13px; }
 .service-editor { border-top:1px solid var(--border); margin-top:20px; padding-top:16px; }
 .service-panel[open] > summary .creation-chevron { transform:rotate(180deg); }
-.admin-ui .activity-row { grid-template-columns:150px 160px minmax(0,1fr); padding:16px 0; }
-.admin-ui .activity-when, .admin-ui .activity-actor { color:var(--muted); font-size:13px; }
 @media(max-width:700px) {
   .admin-ui .panel { padding:18px; }
   .admin-toolbar { flex-direction:column-reverse; gap:12px; }
   .admin-toolbar .creation-panel, .admin-toolbar .creation-panel[open], .admin-toolbar .admin-list-search { width:100%; }
-  .admin-ui .activity-row { display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; }
-  .admin-ui .activity-row > :last-child { grid-column:1/-1; grid-row:1; }
 }
 .unsaved-dialog { width:min(440px,calc(100% - 32px)); box-sizing:border-box; padding:28px; border:1px solid var(--border); border-radius:20px; background:var(--surface); color:var(--text); box-shadow:0 24px 80px #0008; }
 .unsaved-dialog::backdrop { background:#0009; backdrop-filter:blur(4px); }

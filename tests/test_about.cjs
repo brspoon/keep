@@ -57,6 +57,15 @@ test('idle About renders installed/current/latest facts without fetching or exec
   const f=fixture();assert.equal(f.calls.length,0);assert.equal(f.ids['about-installed'].textContent,'2.25.0');assert.equal(f.ids['about-comparison'].textContent,'Up to date');assert.equal(f.ids['about-check'].disabled,false);
   assert.match(f.ids['about-releases'].textContent,/CurrentLatest/);assert.doesNotMatch(f.ids['about-last-check'].textContent,/T12:/);
 });
+test('installed preview versions survive rendering without qualifying as stable releases',()=>{
+  for (const version of ['3.0.0-beta.1','3.0.0-rc.2']) {
+    const f=fixture({snapshot:baseline({installed_version:version, latest_version:version})});
+    assert.equal(f.ids['about-installed'].textContent,version);
+    assert.equal(f.ids['about-latest'].textContent,'Not checked');
+  }
+  const invalid=fixture({snapshot:baseline({installed_version:'3.0.0-beta.0'})});
+  assert.equal(invalid.ids['about-installed'].textContent,'Unknown');
+});
 test('a new installed version watches the worker refresh through status GETs without queueing a manual check',async()=>{
   const f=fixture({snapshot:baseline({installed_version:'2.26.0',latest_version:'2.25.0',stale:true,comparison:'unknown',version_refresh_pending:true})});
   assert.equal(f.ids['about-comparison'].hidden,true);assert.equal(f.ids['about-latest-stale'].hidden,false);assert.equal(f.calls.length,0);
@@ -206,21 +215,28 @@ test('missing fetch or malformed initial JSON preserves ordinary form fallback a
 });
 
 
-test('completed successful checks stay green while stale release data and pending checks remain distinct',()=>{
-  const ready=fixture();assert.equal(ready.ids['about-comparison'].attrs['data-status'],'ok');assert.equal(ready.ids['about-check-state'].attrs['data-status'],'ok');
+test('last check only shows a badge during progress or on failure, independently of version freshness',async()=>{
+  const ready=fixture();
+  assert.equal(ready.ids['about-comparison'].attrs['data-status'],'ok');
+  assert.equal(ready.ids['about-check-state'].hidden,true);
+  await ready.queue();
+  assert.equal(ready.ids['about-check-state'].hidden,false);
+  await ready.poll(baseline());
+  assert.equal(ready.ids['about-check-state'].hidden,true);
   for (const [changes,label,tone] of [
-    [{},'Checked','ok'],
+    [{},'','neutral'],
     [{check_state:'queued',can_check:false},'Queued','neutral'],
     [{check_state:'running',can_check:false},'Checking','neutral'],
     [{status:'failed'},'Failed','error'],
     [{status:'rate_limited'},'Rate limited','warn'],
-    [{status:'never'},'Not checked','neutral']
+    [{status:'never'},'','neutral']
   ]) {
     const stale=fixture({snapshot:baseline({stale:true,...changes})});
     assert.equal(stale.ids['about-comparison'].hidden,true);
     assert.equal(stale.ids['about-latest-stale'].attrs['data-status'],'neutral');
     assert.equal(stale.ids['about-latest-stale'].hidden,false);
     assert.equal(stale.ids['about-check-state'].textContent,label);
+    assert.equal(stale.ids['about-check-state'].hidden,!label);
     assert.equal(stale.ids['about-check-state'].attrs['data-status'],tone);
   }
 });

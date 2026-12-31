@@ -8120,11 +8120,6 @@ def render_admin_list(**context):
         .subscriptions.invalid .subscription { border-color:rgba(255,118,118,.72);
             background:rgba(255,118,118,.08); }
         .subscriptions.invalid .subscription-error { display:block; }
-        .activity-list { display:grid; }
-        .activity-row { display:grid; grid-template-columns:120px 150px 1fr; gap:14px;
-            padding:13px 0; border-top:1px solid var(--border); font-size:13px; }
-        .activity-row:first-child { border-top:0; }
-        .activity-when,.activity-actor { color:var(--muted); }
         .add-form { display:grid; grid-template-columns:1fr auto; gap:12px; margin-top:16px; }
         .add-form input { margin:0; }
         .account-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
@@ -8149,7 +8144,6 @@ def render_admin_list(**context):
             .recipient-actions button { width:100%; } .add-form { grid-template-columns:1fr; }
             .add-user-form { grid-template-columns:1fr; }
             .library-permissions { grid-template-columns:1fr; margin-left:0; }
-            .activity-row { grid-template-columns:1fr; gap:3px; }
         }
     </style>
 <link rel="stylesheet" href="/static/keep-ui.css?v={{ app_version }}">
@@ -8284,7 +8278,7 @@ def render_admin_list(**context):
         <a class="secondary" href="/settings/activity?filter=review">Review activity</a>
     </div>
     {% endif %}
-    <section class="panel">
+    <section class="panel activity-panel">
         {% include 'activity_filters.html' %}
         {% include 'activity_history.html' %}
     </section>

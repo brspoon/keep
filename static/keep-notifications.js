@@ -191,10 +191,20 @@
       try {
         const next = await historyPage(link.href, list.dataset.history);
         if (!list.contains(link)) return;
-        const first = next.firstElementChild;
         next.querySelectorAll('[data-delivery-review]').forEach(bindReview);
         const focus = document.activeElement === link;
-        link.parentElement.replaceWith(...next.children);
+        let first = next.firstElementChild;
+        if (list.dataset.history === 'activity') {
+          // Keep a single table and header as older pages arrive.
+          const rows = next.querySelector('tbody');
+          first = rows?.firstElementChild;
+          if (rows) list.querySelector('tbody').append(...rows.children);
+          const more = next.querySelector('.history-more');
+          if (more) link.parentElement.replaceWith(more);
+          else link.parentElement.remove();
+        } else {
+          link.parentElement.replaceWith(...next.children);
+        }
         if (focus && first) {
           first.tabIndex = -1;
           first.focus({ preventScroll: true });

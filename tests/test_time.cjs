@@ -9,7 +9,7 @@ function viewer(timeZone, locale = 'en-US') {
   const intl = timeZone && {DateTimeFormat: function(_, options) {
     return new Intl.DateTimeFormat(locale, {...options, timeZone});
   }};
-  vm.runInNewContext(script, {window, Intl:intl, document:{querySelectorAll:() => []}});
+  vm.runInNewContext(script, {window, Intl:intl, document:{querySelectorAll:() => [], createElement:() => ({})}});
   return window.KeepTime;
 }
 
@@ -32,19 +32,21 @@ test('use the offset of each event across the skipped and repeated hours', () =>
   assert.match(format('2026-11-01T07:30:00Z'), /1:30 AM CST$/);
 });
 
-test('new rows retain relative labels and expose local details and tooltips', () => {
+test('activity shows the date and precise local time while relative labels retain their tooltips', () => {
   const {localize} = viewer('America/Chicago');
   const dateTime = '2026-03-08T08:00:12+00:00';
   const exact = 'Mar 8, 2026, 3:00:12 AM CDT';
-  const summary = {tagName:'SUMMARY', title:'UTC'};
-  const activity = {dataset:{localTime:'exact'}, dateTime, previousElementSibling:summary};
+  const activity = {dataset:{localTime:'activity'}, dateTime,
+    replaceChildren(...nodes) { this.nodes = nodes; }};
   const relative = {dataset:{localTime:'relative'}, dateTime, textContent:'1 hr ago',
     setAttribute(name, value) { this[name] = value; }};
   const root = {querySelectorAll:() => [activity, relative]};
   localize(root);
   localize(root);
-  assert.equal(summary.title, exact);
-  assert.equal(activity.textContent, exact);
+  assert.equal(activity.title, exact);
+  assert.deepEqual(activity.nodes, ['Mar 8, 2026 ', {className:'activity-clock', textContent:'3:00:12 AM CDT'}]);
+  viewer(null).localize({querySelectorAll:() => [activity]});
+  assert.equal(activity.textContent, '2026-03-08 08:00:12 UTC');
   assert.equal(relative.textContent, '1 hr ago');
   assert.equal(relative.title, exact);
   assert.equal(relative['aria-label'], '1 hr ago, ' + exact);

@@ -69,7 +69,7 @@
     </div>
   </details>
   <details class="panel service-panel notification-provider" id="notification-pushover" {% if "pushover" in issues %}data-review-target{% endif %} aria-labelledby="notification-pushover-title" {% if expanded_provider == 'pushover' %}open{% endif %}>
-    {{ provider_summary('pushover', 'Pushover', 'Push alerts for the Keep owner.', pushover_installation,
+    {{ provider_summary('pushover', 'Pushover', 'Push alerts sent directly to your devices.', pushover_installation,
                         owner_push.enabled and not owner_push.configured) }}
     <div class="notification-provider-editor">
     {% if pushover_installation.configuration_error %}<p class="review-note" role="alert">{{ pushover_installation.configuration_error }}</p>

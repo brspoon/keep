@@ -183,13 +183,33 @@ function activityFixture() {
     fetch: (url, options) => new Promise(resolve => requests.push({url, options,
       finish: body => resolve({ok:!!body,text:async()=>body})})),
     DOMParser:class {
-      parseFromString(body) { return {querySelector: () => ({
+      parseFromString(body) { return {querySelector: () => typeof body === 'object' ? body : ({
         dataset:{history:'activity'}, children:[body], querySelectorAll:()=>[]
       })}; }
     }
   });
   return {search, filters, clear, all, toggle, status, list, urls, submit, requests, run:()=>queued()};
 }
+
+test('older activity appends only rows to the existing table and updates the pager', async () => {
+  const f = activityFixture();
+  const rows = ['recent'];
+  f.list.hasAttribute = () => false;
+  f.list.contains = () => true;
+  f.list.querySelector = key => key === 'tbody' && {append: (...items) => rows.push(...items)};
+  let pager;
+  const link = {textContent:'Load older activity', href:'/settings/activity?before=2', setAttribute() {},
+    parentElement:{replaceWith(node) { pager = node; }, remove() { pager = null; }}};
+  for (const [i,more] of [{},null].entries()) {
+    const pending = f.list.click({target:{closest:() => link}, preventDefault() {}});
+    const children = ['older ' + i, 'delivery ' + i];
+    f.requests[i].finish({dataset:{history:'activity'}, querySelectorAll:() => [],
+      querySelector:key => key === 'tbody' ? {firstElementChild:children[0], children} : more});
+    await pending;
+    assert.equal(pager, more);
+  }
+  assert.deepEqual(rows, ['recent', 'older 0', 'delivery 0', 'older 1', 'delivery 1']);
+});
 
 test('activity combines categories and escapes values in a local URL without the old cursor', async () => {
   const f = activityFixture();

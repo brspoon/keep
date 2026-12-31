@@ -201,7 +201,9 @@ class SharedNavigationTests(unittest.TestCase):
 
     def test_connections_and_activity_render_final_controls_without_javascript(self):
         page = self.client.get('/settings/connections').get_data(as_text=True)
-        for service in ('plex', 'radarr', 'sonarr', 'maintainerr'):
+        self.assertIn('Playback history for the Never watched filter and watched percentages for Maintainerr rules.', page)
+        self.assertNotIn('Optional. Supplies playback history', page)
+        for service in ('plex', 'radarr', 'sonarr', 'maintainerr', 'tautulli'):
             self.assertIn(f'/static/service-icons/{service}.svg', page)
         page = self.client.get('/settings/activity').get_data(as_text=True)
         self.assertIn('class="activity-tools"', page)

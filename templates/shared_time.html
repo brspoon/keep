@@ -8,12 +8,3 @@
     {{ label or (value if value is calendar_date else fallback) }}
   {%- endif -%}
 {%- endmacro %}
-
-{% macro activity_time(value, label) -%}
-  {%- set instant = value|ui_instant -%}
-  {%- if instant -%}
-    <details class="activity-when"><summary title="{{ instant.strftime('%Y-%m-%d %H:%M:%S UTC') }}">{{ label }}</summary>{{ local_time(instant, 'exact') }}</details>
-  {%- else -%}
-    <span class="activity-when">{{ label }}</span>
-  {%- endif -%}
-{%- endmacro %}

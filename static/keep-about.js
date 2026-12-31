@@ -37,13 +37,15 @@
   const states = new Set(['idle', 'queued', 'running']);
   const versionPattern = /^(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})$/;
   const validVersion = value => typeof value === 'string' && versionPattern.exec(value)?.[0] === value;
+  // Only the installed build can be a preview, as in installed_release on the server.
+  const validInstalled = value => typeof value === 'string' && validVersion(value.replace(/-(?:beta|rc)\.[1-9][0-9]{0,8}$/, ''));
   const releaseUrl = tag => typeof tag === 'string' && validVersion(tag.replace(/^v/, ''))
     ? `https://github.com/brspoon/keep/releases/tag/${encodeURIComponent(tag)}` : null;
   const normalize = value => {
     if (!value || !statuses.has(value.status) || !comparisons.has(value.comparison) || !states.has(value.check_state)
       || typeof value.can_check !== 'boolean' || typeof value.worker_available !== 'boolean') throw new Error('Invalid release status');
     const latest = validVersion(value.latest_version) ? value.latest_version : null;
-    return {...value, installed_version:validVersion(value.installed_version) ? value.installed_version : 'Unknown',
+    return {...value, installed_version:validInstalled(value.installed_version) ? value.installed_version : 'Unknown',
       latest_version:latest, comparison:value.status === 'success' && value.stale === false && latest ? value.comparison : 'unknown',
       version_refresh_pending:value.version_refresh_pending === true,
       stale:value.stale !== false, reason:typeof value.reason === 'string' ? value.reason : '',
@@ -146,10 +148,15 @@
     const stale = byId('about-latest-stale');
     if (stale) stale.hidden = !snapshot.stale || !snapshot.latest_version;
     formatTime(byId('about-last-check'), snapshot.last_attempt_at);
-    text(byId('about-check-state'), snapshot.check_state === 'queued' ? 'Queued' : snapshot.check_state === 'running' ? 'Checking'
-      : ({never:'Not checked', success:'Checked', failed:'Failed', rate_limited:'Rate limited'})[snapshot.status]);
-    byId('about-check-state')?.setAttribute('data-status', busy() ? 'neutral' : snapshot.status === 'failed' ? 'error'
-      : snapshot.status === 'rate_limited' ? 'warn' : snapshot.status === 'success' ? 'ok' : 'neutral');
+    const check = byId('about-check-state');
+    if (check) {
+      const label = snapshot.check_state === 'queued' ? 'Queued' : busy() ? 'Checking'
+        : ({failed:'Failed', rate_limited:'Rate limited'})[snapshot.status] || '';
+      text(check, label);
+      check.hidden = !label;
+      check.setAttribute('data-status', busy() ? 'neutral' : snapshot.status === 'failed' ? 'error'
+        : snapshot.status === 'rate_limited' ? 'warn' : 'neutral');
+    }
     const reason = byId('about-check-reason'); text(reason, snapshot.reason);
     if (reason) reason.hidden = !snapshot.reason || busy() && snapshot.worker_available;
     renderReleases(); controls();

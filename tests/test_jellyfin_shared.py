@@ -34,6 +34,10 @@ class SharedPagesTests(unittest.TestCase):
                 self.assertIn('id="preferences-dialog"', result.text)
                 self.assertIn('href="/help"', result.text)
                 self.assertIn('/static/keep-loading.js', result.text)
+                if tab == 'connections':
+                    self.assertNotIn('Tautulli', result.text)
+                if tab == 'notifications':
+                    self.assertIn('Push alerts sent directly to your devices.', result.text)
                 self.assertEqual(self.member.get(path).status_code, 403)
         for client in (self.owner, self.member):
             for path in ('/', '/kept', '/preferences', '/help'):

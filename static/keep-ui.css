@@ -218,8 +218,6 @@ body.auth-ui, body.setup-ui, body.preferences-ui {
 .admin-ui .subscriptions.disabled { opacity: .6; }
 .admin-ui .add-user-form { grid-template-columns: repeat(3,minmax(0,1fr)); }
 .admin-ui .add-user-form .permission { grid-column: span 2; }
-.admin-ui .activity-row { grid-template-columns: 150px 160px minmax(0,1fr); padding: 18px 0; line-height: 1.6; overflow-wrap: anywhere; }
-.admin-ui .activity-filters { margin-top: 20px; }
 .admin-ui .stat { padding: 22px; }
 .admin-ui .stat-value { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
 @media(max-width:1100px) {
@@ -257,7 +255,6 @@ body.auth-ui, body.setup-ui, body.preferences-ui {
   .admin-ui .fields.local-fields .permission, .admin-ui .add-user-form .permission { grid-column: auto; }
   .admin-ui .identity { grid-template-columns: 1fr; }
   .admin-ui .recipient-row { display: flex; }
-  .admin-ui .activity-row { grid-template-columns: 1fr; gap: 4px; }
   .admin-ui .account-actions form { flex: 1 1 100%; }
   .admin-ui .account-actions button { width: 100%; }
   .admin-ui .summary { gap: 10px; }
