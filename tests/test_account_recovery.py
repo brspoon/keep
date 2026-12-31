@@ -134,6 +134,7 @@ class RecoveryTests(unittest.TestCase):
         result = self.guest.post('/setup/jellyfin', data=dict(flow=key, csrf_token=self.csrf, action='check'))
         self.assertEqual(result.status_code, 302)
         self.assertEqual(self.store.jellyfin_connection()['url'], address)
+        self.assertEqual(self.test.device_calls, ['GET', 'DELETE', 'GET'])
 
     def test_switch_requires_proof_and_invalidates_the_old_code(self):
         self.enable_email()
@@ -152,6 +153,26 @@ class RecoveryTests(unittest.TestCase):
         self.settings.save_preferences(self.actor, enabled=True, key_mode='replace', user_key='C'*30,
             device='phone', collections={1}, events=notifications.MEDIA_EVENTS, available_collections={1})
         self.assertIn('onboarding recover-jellyfin', self.guest.get(self.public).text)
+
+    def test_clearing_pushover_key_before_removing_recovery(self):
+        self.connect_push()
+        self.assertEqual(self.post('select', method='pushover').status_code, 302)
+        self.assertEqual(self.post('verify', code=self.code(self.push.call_args.args[2])).status_code, 302)
+        self.assertEqual(self.guest_post().status_code, 302)
+        pending = self.code(self.push.call_args.args[2])
+
+        result = self.owner.post(ADMIN + '/pushover/preferences',
+                                 data=dict(csrf_token=self.test.csrf, key_mode='clear'))
+        self.assertEqual(result.status_code, 303)
+        page = self.owner.get(ADMIN)
+        self.assertIn('Your recovery method is unavailable.', page.text)
+        self.assertIn('Remove recovery method', page.text)
+        self.assertIn('onboarding recover-jellyfin', self.guest.get(self.public).text)
+        self.assertEqual(self.guest_post('save-jellyfin', recovery_code=pending).status_code, 403)
+        self.connect_push()
+        self.assertIn('onboarding recover-jellyfin', self.guest.get(self.public).text)
+        self.assertEqual(self.post('disable').status_code, 302)
+        self.assertNotIn('Remove recovery method', self.owner.get(ADMIN).text)
 
     def test_email_destination_validation_and_cancel(self):
         self.connect_email()

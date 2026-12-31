@@ -91,3 +91,27 @@ test('email collections are required only for active media notifications',()=>{
   media=false;events.change({target:toggle});
   assert.ok(!group.invalid && !submit());
 });
+
+test('Pushover marks the event group until an event is selected or delivery is off',()=>{
+  const {events,form,field,submit,messages}=fixture();
+  const group=field(), first=field(), system=field(), toggle=field(), includeOwn=field();
+  group.matches=s=>s.includes('div');
+  group.querySelector=()=>first;
+  form.matches=s=>s==='.notification-owner-preferences';
+  form.querySelector=s=>({
+    '#push-events':group,
+    '[name="receive_pushover"]:checked':toggle.checked,
+    '[name="pushover_event"]:checked':includeOwn.checked,
+    '[name="pushover_event"]:checked:not([value="INCLUDE_OWN_KEEPS"])':system.checked
+  })[s];
+  toggle.checked=true;
+  assert.ok(submit() && group.invalid && first.focused && !first.invalid);
+  assert.deepEqual(messages,[['Select at least one notification event or turn off Pushover.','error']]);
+  includeOwn.checked=true;events.change({target:includeOwn});
+  assert.ok(group.invalid);
+  system.checked=true;events.change({target:system});
+  assert.ok(!group.invalid && !submit());
+  system.checked=false;assert.ok(submit() && group.invalid);
+  toggle.checked=false;events.change({target:toggle});
+  assert.ok(!group.invalid && !submit());
+});

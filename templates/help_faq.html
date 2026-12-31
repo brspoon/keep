@@ -45,6 +45,7 @@
         <a href="#leaving" data-faq-topic="leaving">Leaving &amp; watching</a>
         <a href="#keeps" data-faq-topic="keeps">Keeps</a>
         <a href="#library-account" data-faq-topic="library-account">Library &amp; account</a>
+        {% if owner or email_configured %}<a href="#notifications" data-faq-topic="notifications">Notifications</a>{% endif %}
         {% if owner %}
         {% if jellyfin %}<a href="#account-recovery" data-faq-topic="account-recovery">Account recovery</a>{% endif %}
         <a href="#api" data-faq-topic="api">API access</a>
@@ -81,7 +82,7 @@
           </div>
         </section>
         <section class="faq-section" id="library-account" aria-labelledby="library-account-heading">
-          <div class="faq-section-head"><h2 id="library-account-heading">Library &amp; account</h2><p>Your library access, title status, and email preferences.</p></div>
+          <div class="faq-section-head"><h2 id="library-account-heading">Library &amp; account</h2><p>Library access, title status and account permissions.</p></div>
           <div class="faq-questions">
             {% if jellyfin and g.keep_account_type == 'jellyfin' %}
             <details class="faq-question" id="faq-quick-connect"><summary>How do I sign in with Jellyfin Quick Connect?</summary><div class="faq-answer">
@@ -100,23 +101,83 @@
             <details class="faq-question"><summary>What do the badges mean in Manage Library?</summary><div class="faq-answer"><p>Leaving and Kept show a title’s current status. A day badge on Leaving counts down to possible removal; on Kept, it counts down to Keep expiry. ∞ means the Keep does not expire.</p><a href="/library">Go to Manage Library <span aria-hidden="true">↗</span></a></div></details>
             <details class="faq-question"><summary>What can I remove from Manage Library?</summary><div class="faq-answer"><p>{% if capabilities.delete_any %}You can permanently delete titles or selected TV seasons and their files from libraries you can access.{% else %}You can permanently delete movies and TV seasons requested only by you from libraries you can access.{% endif %} These deletions cannot be undone.</p></div></details>
             {% endif %}
-            <details class="faq-question"><summary>When will Keep remind me about titles that are leaving?</summary><div class="faq-answer"><p>Keep emails you when titles enter Leaving and reminds you when they have seven days or less remaining. If an update was missed, the reminder can arrive later. Titles you keep are excluded, and each reminder is sent once per Leaving entry.</p></div></details>
-            <details class="faq-question"><summary>Can I choose which emails arrive?</summary><div class="faq-answer"><p>{% if owner %}In Preferences, choose the events and collections you want updates about. The Keep owner can also receive connection alerts, job alerts, and update notices.{% else %}In Preferences, turn emails on or off and choose which Leaving lists to follow. Select summaries, seven-day reminders, or both.{% endif %} For your own temporary Keeps in those collections, choose a reminder three days before protection expires, an email when it ends automatically, or both. Your account needs an email address to receive these emails. Automatically added {{ server_name }} recipients receive only titles in their verified shared libraries, and turning email off is remembered.</p><a href="/preferences">Go to Preferences <span aria-hidden="true">↗</span></a></div></details>
-            <details class="faq-question"><summary>What access do new {{ server_name }} users receive?</summary><div class="faq-answer"><p>The owner can automatically enable email and Manage Library for new {{ server_name }} users, limited to their verified shared libraries. Manage Library keeps its exclusive-request deletion rules and protects Kept titles. Indefinite Keeps, management of other people's Keeps, and Delete any title remain separate owner-granted permissions. Existing permissions and email opt-outs are preserved.</p></div></details>
+            <details class="faq-question"><summary>What access do new {{ server_name }} users receive?</summary><div class="faq-answer">
+              <p>New {{ server_name }} users can see titles in their verified shared libraries.{% if library_available %} The owner can give new users Manage Library access for titles they requested exclusively. Kept titles stay protected.{% endif %}</p>
+              <p>Keeping titles indefinitely, managing other people’s Keeps and deleting any title each require separate permission from the owner.</p>
+            </div></details>
           </div>
         </section>
+        {% if owner or email_configured %}
+        <section class="faq-section" id="notifications" aria-labelledby="notifications-heading">
+          <div class="faq-section-head"><h2 id="notifications-heading">Notifications</h2><p>{% if owner %}Set up delivery services and choose which alerts to receive.{% else %}Choose which alerts and reminders to receive.{% endif %}</p></div>
+          <div class="faq-questions">
+            {% if owner %}
+            <details class="faq-question" id="faq-email-delivery"><summary>What changes when I turn email on or off?</summary><div class="faq-answer">
+              <p><strong>With email on,</strong> Keep emails local users their setup and password reset links. Subscribers can also receive Leaving summaries and reminders.</p>
+              <p><strong>With email off,</strong> local users need your help to reset a password. In Admin → Users, copy a private, single-use setup or reset link and share it with them directly.</p>
+              <p>Turning email off pauses delivery without deleting subscriptions. Queued messages may go out when you turn email back on. Other notification services continue to work.</p>
+              {% if jellyfin %}<p>If you use email for Jellyfin recovery, verify another method before turning email off.</p>{% endif %}
+              <a href="/settings/notifications?provider=email#notification-email">Go to Email settings <span aria-hidden="true">↗</span></a>
+            </div></details>
+            {% if email_configured %}
+            <details class="faq-question" id="faq-email-test"><summary>How do I test email delivery?</summary><div class="faq-answer">
+              <p>In Admin → Notifications → Email, select Test SMTP to check the saved mail server settings without sending a message.</p>
+              <p>To check inbox delivery, choose Send me a test. This requires a saved notification address for your account.{% if jellyfin %} A recovery email address alone won’t enable this test.{% endif %}</p>
+              <p>A failed SMTP test leaves email delivery enabled. Keep only shows setup and reset links for you to share when email delivery is turned off.</p>
+              <a href="/settings/notifications?provider=email#notification-email">Go to Email settings <span aria-hidden="true">↗</span></a>
+            </div></details>
+            <details class="faq-question" id="faq-email-recipients"><summary>Who receives Leaving email summaries?</summary><div class="faq-answer">
+              <p>Keep sends summaries to people who have email notifications and Leaving summaries turned on for the selected collections. Each person receives only titles from libraries they can access.</p>
+              <p>Connection alerts, job alerts, and update notices are available only to the Keep owner.</p>
+              <a href="/settings/notifications">Go to Notifications <span aria-hidden="true">↗</span></a>
+            </div></details>
+            {% else %}
+            <details class="faq-question" id="faq-email-setup"><summary>How do I set up email notifications?</summary><div class="faq-answer">
+              <p>In Admin → Notifications → Email, enter your SMTP host, port, encryption and sender email address. Add your username and password if your mail provider requires them.</p>
+              <p>Check Enable email delivery, choose Save email, then select Test SMTP to check the saved settings.</p>
+              <a href="/settings/notifications?provider=email#notification-email">Go to Email settings <span aria-hidden="true">↗</span></a>
+            </div></details>
+            {% endif %}
+            {% endif %}
+            {% if email_configured %}
+            <details class="faq-question" id="faq-email-preferences"><summary>Can I choose which emails arrive?</summary><div class="faq-answer">
+              <p>Email appears in Preferences when your account has an email address and access to at least one eligible collection. Turn on Receive email notifications, then choose Events and Collections.</p>
+              <p>Select <strong>Leaving summaries</strong>, <strong>Seven-day reminders</strong> or both. For your own temporary Keeps, choose <strong>3-day Keep reminders</strong> for advance notice or <strong>My Keeps expired</strong> for an email after they expire automatically.</p>
+              <a href="/preferences">Go to Preferences <span aria-hidden="true">↗</span></a>
+            </div></details>
+            <details class="faq-question" id="faq-email-reminders"><summary>When will Keep email me about titles that are leaving?</summary><div class="faq-answer">
+              <p>Leaving summaries cover new titles in the collections you follow. Seven-day reminders arrive once per Leaving entry when a title has seven days or less left. A missed update can delay the reminder. Kept titles are excluded.</p>
+            </div></details>
+            {% endif %}
+            {% if owner %}
+            <details class="faq-question"><summary>How do I set up Pushover notifications?</summary><div class="faq-answer">
+              <p>Pushover is available only to the Keep owner. In Admin → Notifications → Pushover, enable notifications, add your app token and choose Save provider.</p>
+              <p>Under Your notifications, turn on Receive Pushover notifications and add your user key. You can also specify a device. Choose at least one event and select the collections to follow for library or Keep activity.</p>
+              <p>Turn on Include my own Keep actions for alerts about changes you make. Temporary Keep reminders and expiration alerts already include your own Keeps.</p>
+              <p>Choose Save delivery settings, then Send me a test.</p>
+              <a href="/settings/notifications?provider=pushover#notification-pushover">Go to Pushover settings <span aria-hidden="true">↗</span></a>
+            </div></details>
+            <details class="faq-question"><summary>How do I send notifications to ntfy?</summary><div class="faq-answer"><p>In Admin → Notifications → ntfy, add a topic with a display name, server URL and the topic you subscribe to. Choose a priority, events and collections. Save and send a test.</p><p>Anyone who knows a public topic can read or send alerts. Restrict access in ntfy before sending private details.</p><a href="/settings/notifications?provider=ntfy">Go to ntfy settings <span aria-hidden="true">↗</span></a></div></details>
+            <details class="faq-question"><summary>How do I send notifications to Telegram?</summary><div class="faq-answer"><p>Create a bot with /newbot in @BotFather. Start a chat or add the bot to a group or channel. In Admin → Notifications → Telegram, add the bot token and the numeric chat ID or public @channelname. Choose events and collections, save and test the chat.</p><a href="/settings/notifications?provider=telegram">Go to Telegram settings <span aria-hidden="true">↗</span></a></div></details>
+            <details class="faq-question"><summary>How do I send notifications to Gotify?</summary><div class="faq-answer"><p>In Gotify, create an application under Apps. In Admin → Notifications → Gotify, add the server URL and application token. Set priorities for routine alerts and failures, choose events and collections, then save and send a test.</p><a href="/settings/notifications?provider=gotify">Go to Gotify settings <span aria-hidden="true">↗</span></a></div></details>
+            <details class="faq-question"><summary>How do I send notifications to webhooks?</summary><div class="faq-answer"><p>In Admin → Notifications → Webhooks, add a trusted destination URL. Choose events and collections, then save the webhook and send a test. Keep shows the HTTP status when available. Set authentication headers and customize the JSON body if your app requires them.</p><a href="/settings/notifications?provider=webhook">Go to webhooks settings <span aria-hidden="true">↗</span></a></div></details>
+            <details class="faq-question"><summary>How do I send notifications to Discord?</summary><div class="faq-answer"><p>In Discord, open Edit Channel → Integrations → Webhooks and copy the webhook URL. In Admin → Notifications → Discord, add a channel, paste its URL and choose events and collections. Save the channel, then select Send test to channel.</p><p>Everyone in the channel can see those alerts. Usernames stay hidden unless you turn on Show usernames. Each channel has its own settings.</p><a href="/settings/notifications?provider=discord">Go to Discord settings <span aria-hidden="true">↗</span></a></div></details>
+            {% endif %}
+          </div>
+        </section>
+        {% endif %}
         {% if owner %}
         {% if jellyfin %}
         <section class="faq-section" id="account-recovery" aria-labelledby="account-recovery-heading">
           <div class="faq-section-head"><h2 id="account-recovery-heading">Account recovery</h2><p>How to reconnect Keep if your Jellyfin server moves.</p></div>
           <div class="faq-questions">
             <details class="faq-question" id="faq-recovery-setup"><summary>How do I set up a recovery method?</summary><div class="faq-answer">
-              <p>In Admin → Notifications → Account recovery, choose a private destination. For Email, enter the address where you want to receive codes. Select Send verification code, enter the 8-digit code within 10 minutes and choose Verify and save.</p>
+              <p>In Admin → Notifications → Account recovery, choose a private destination.{% if email_configured %} If you choose Email, enter your recovery address.{% endif %} Select Send verification code, enter the 8-digit code within 10 minutes and choose Verify and save.</p>
               <p>Keep uses one method at a time. If you change it, the current method stays active until you verify the new one.</p>
               <a href="/settings/notifications#account-recovery">Go to Account recovery <span aria-hidden="true">↗</span></a>
             </div></details>
             <details class="faq-question" id="faq-recovery-services"><summary>Why isn’t my notification service listed?</summary><div class="faq-answer">
-              <p>Keep lists only enabled services that can deliver codes privately. You can use email with encrypted SMTP, your Pushover devices, a private Telegram chat or a personal Gotify application over HTTPS.</p>
+              <p>Keep lists only enabled services that can deliver codes privately. You can use {% if email_configured %}email with encrypted SMTP, {% endif %}your Pushover devices, a private Telegram chat or a personal Gotify application over HTTPS.</p>
               <p>If the list is empty, set up a service in Notifications first. You can also recover from the Docker host without setting up notifications.</p>
             </div></details>
             <details class="faq-question" id="faq-jellyfin-address"><summary>How do I update my Jellyfin server’s IP address?</summary><div class="faq-answer">
@@ -129,9 +190,9 @@
               <p>Enter the new server address, including http:// or https://, the port and any base path.</p>
               <p>The code lets you start reconnecting. Choose Continue with Jellyfin and sign in with the original owner account. Keep checks that it’s the same server and verifies your selected Maintainerr collections before saving the address.</p>
             </div></details>
-            <details class="faq-question" id="faq-recovery-docker"><summary>What if I can’t get a recovery code?</summary><div class="faq-answer">
-              <p>If you haven’t verified a method or delivery fails, Keep shows a Docker command. If the message never arrives, open <code>/login/jellyfin/recover?method=docker</code> on your Keep site while signed out.</p>
-              <p>Run the command shown there from Keep’s installation folder on the Docker host. Enter the one-time code and new server address in Keep within 10 minutes, then sign in with the original Jellyfin owner account.</p>
+            <details class="faq-question" id="faq-recovery-device"><summary>Do I need to remove the old Keep device in Jellyfin?</summary><div class="faq-answer">
+              <p>Usually, no. After reconnecting, Keep uses the new address to sign out its previous session and checks that the new session is still active. The old address can be offline.</p>
+              <p>If Keep asks you to review Devices, the new connection is saved, but Keep couldn’t confirm the previous session signed out. In Jellyfin, open Dashboard → Devices. Remove an entry only if you’re sure it’s the previous Keep session.</p>
             </div></details>
           </div>
         </section>
@@ -148,7 +209,7 @@
           </div>
         </section>
         <section class="faq-section" id="admin-connections" aria-labelledby="admin-connections-heading">
-          <div class="faq-section-head"><h2 id="admin-connections-heading">Admin &amp; connections</h2><p>Accounts, notifications, connected services, and activity.</p></div>
+          <div class="faq-section-head"><h2 id="admin-connections-heading">Admin &amp; connections</h2><p>Accounts, connected services and activity.</p></div>
           <div class="faq-questions">
             <details class="faq-question"><summary>How do I control access?</summary><div class="faq-answer"><p>Manage accounts, Keep permissions, and access to specific libraries here. A user’s permissions also determine which pages and FAQ sections they can see.</p><a href="/settings/users">Go to Users <span aria-hidden="true">↗</span></a></div></details>
             {% if jellyfin %}
@@ -160,21 +221,13 @@
               <a href="/settings/users">Go to Users <span aria-hidden="true">↗</span></a>
             </div></details>
             {% endif %}
-            <details class="faq-question"><summary>Who receives Leaving email summaries?</summary><div class="faq-answer"><p>Each user can opt in or out and choose eligible lists, Leaving summaries and seven-day reminders in Preferences. Connection alerts, job alerts, and update notices are available only to the Keep owner.</p><a href="/settings/notifications">Go to Notifications <span aria-hidden="true">↗</span></a></div></details>
-            <details class="faq-question"><summary>How do I send notifications to ntfy?</summary><div class="faq-answer"><p>In Admin → Notifications → ntfy, add a topic with a display name, server URL and the topic you subscribe to. Choose a priority, events and collections. Save and send a test.</p><p>Anyone who knows a public topic can read or send alerts. Restrict access in ntfy before sending private details.</p><a href="/settings/notifications?provider=ntfy">Go to ntfy settings <span aria-hidden="true">↗</span></a></div></details>
-            <details class="faq-question"><summary>How do I send notifications to Telegram?</summary><div class="faq-answer"><p>Create a bot with /newbot in @BotFather. Start a chat or add the bot to a group or channel. In Admin → Notifications → Telegram, add the bot token and the numeric chat ID or public @channelname. Choose events and collections, save and test the chat.</p><a href="/settings/notifications?provider=telegram">Go to Telegram settings <span aria-hidden="true">↗</span></a></div></details>
-            <details class="faq-question"><summary>How do I send notifications to Gotify?</summary><div class="faq-answer"><p>In Gotify, create an application under Apps. In Admin → Notifications → Gotify, add the server URL and application token. Set priorities for routine alerts and failures, choose events and collections, then save and send a test.</p><a href="/settings/notifications?provider=gotify">Go to Gotify settings <span aria-hidden="true">↗</span></a></div></details>
-            <details class="faq-question"><summary>How do I send notifications to webhooks?</summary><div class="faq-answer"><p>In Admin → Notifications → Webhooks, add a trusted destination URL. Choose events and collections, then save the webhook and send a test. Keep shows the HTTP status when available. Set authentication headers and customize the JSON body if your app requires them.</p><a href="/settings/notifications?provider=webhook">Go to webhooks settings <span aria-hidden="true">↗</span></a></div></details>
-            <details class="faq-question"><summary>How do I send notifications to Discord?</summary><div class="faq-answer"><p>In Discord, open Edit Channel → Integrations → Webhooks and copy the webhook URL. In Admin → Notifications → Discord, add a channel, paste its URL and choose events and collections. Save the channel, then select Send test to channel.</p><p>Everyone in the channel can see those alerts. Usernames stay hidden unless you turn on Show usernames. Each channel has its own settings.</p><a href="/settings/notifications?provider=discord">Go to Discord settings <span aria-hidden="true">↗</span></a></div></details>
-            <details class="faq-question"><summary>How do I set up Pushover notifications?</summary><div class="faq-answer"><p>Pushover is available only to the Keep owner. In Admin → Notifications, enable Pushover and add your application token and user key. Choose which events and collections to follow, and optionally a device. Select at least one collection for library or Keep activity alerts. Under Keep activity, choose alerts for new Keeps, removals, extensions or indefinite Keeps in selected collections. Turn on Include my own Keep actions to receive alerts about your own changes. Under Temporary Keeps, choose a reminder three days before protection expires, an alert when it ends automatically, or both. These alerts include your own Keeps and start off. Save your settings, then use Send me a test to check delivery to your saved destination.</p><a href="/settings/notifications">Go to Notifications <span aria-hidden="true">↗</span></a></div></details>
             <details class="faq-question"><summary>What does each connection do?</summary><div class="faq-answer"><ul class="faq-service-list">
               <li><strong>{{ server_name }}</strong> provides {{ server_name }} sign-in, media identity, and access to your selected server.</li>
               <li><strong>Maintainerr</strong> provides Leaving and Kept lists, their rules, and Keep protection.</li>
               <li><strong>Radarr</strong> provides movies and movie libraries for Manage Library.</li>
               <li><strong>Sonarr</strong> provides shows and seasons for Manage Library.</li>
               <li><strong>Seerr</strong> provides request history and helps Keep identify who requested a title. It also helps limit deletion access for users without broader permission.</li>
-{% if not jellyfin %}              <li><strong>Tautulli</strong> provides watch history and watched percentages for rules that use Tautulli. Plex rules can provide Leaving estimates without it.</li>{% endif %}
-              <li><strong>Email delivery</strong> sends invitations, password resets, and Leaving email summaries when enabled.</li>
+{% if not jellyfin %}              <li><strong>Tautulli</strong> adds playback history to the Never watched filter and supplies watched percentages for rules that use Tautulli. Plex rules can provide Leaving estimates without it.</li>{% endif %}
             </ul><a href="/settings/connections">Go to Connections <span aria-hidden="true">↗</span></a></div></details>
             <details class="faq-question"><summary>Do I need every connection?</summary><div class="faq-answer"><p>{{ server_name }} and Maintainerr are needed for Keep’s core browsing and protection. The others enable the features above. Manage Library needs Radarr for movies or Sonarr for shows; request history and requester-based deletion access also need Seerr.</p></div></details>
             <details class="faq-question"><summary>What is the difference between Save and Test?</summary><div class="faq-answer"><p>Save stores settings for future use.{% if jellyfin %} When you change the Jellyfin address, Keep asks you to sign in before saving it.{% endif %} Test checks the saved settings and records the result. A passed test shows what worked when you ran it. Connection tests do not change your media.</p></div></details>
@@ -186,7 +239,7 @@
             </div></details>
             {% endif %}
             <details class="faq-question"><summary>Why is information missing when a connection passed its test?</summary><div class="faq-answer"><p>Some features need more than one service or a matching title in a selected {{ server_name }} library. For a missing Leaving estimate, check the active collection rules and the title’s {{ server_name }} match. Only watch-based conditions need watch data.{% if not jellyfin %} If a rule uses Tautulli, check its connection and make sure the collection’s watched percentage matches Tautulli’s setting.{% endif %}</p></div></details>
-            <details class="faq-question"><summary>What does choosing Maintainerr collections do?</summary><div class="faq-answer"><p>Only selected collections appear on Keep’s Leaving and Kept pages. Changing the selection does not erase existing Keeps or email subscriptions.</p></div></details>
+            <details class="faq-question"><summary>What does choosing Maintainerr collections do?</summary><div class="faq-answer"><p>Only selected collections appear on Keep’s Leaving and Kept pages. Changing the selection preserves existing Keeps{% if email_configured %} and email subscriptions{% endif %}.</p></div></details>
             {% if seerr_configured %}
             <details class="faq-question"><summary>How does Keep refresh Seerr request history?</summary><div class="faq-answer">
               <p>Keep saves request history for browsing. After a deletion, Keep asks Seerr to update availability. Your request history stays intact.</p>
@@ -196,7 +249,7 @@
             </div></details>
             {% endif %}
             <details class="faq-question"><summary>Why link Seerr accounts?</summary><div class="faq-answer"><p>Keep discovers users with access to your {{ server_name }} server and matches them to Seerr by their exact {{ server_name }} ID, even before their first Keep sign-in. {% if jellyfin %}Choose Sync Jellyfin users in Admin → Users to refresh the user list.{% else %}Sync Plex users in Admin → Users to queue a check. Choose a Seerr account for each local Keep user so their request history can be identified.{% endif %} Linking an account does not grant deletion permission by itself.</p></div></details>
-            <details class="faq-question"><summary>How do I configure {{ server_name }} user defaults?</summary><div class="faq-answer"><p>In Admin → General, choose the email and Manage Library defaults for new {{ server_name }} users. Both start enabled; changing a default affects future users. Keep matches verified shared libraries automatically. Existing manual permissions, disabled accounts, and email opt-outs are preserved. Automatic access waits when {{ server_name }} sharing or a library match cannot be verified.</p><a href="/settings/general">Go to General <span aria-hidden="true">↗</span></a></div></details>
+            <details class="faq-question"><summary>How do I configure {{ server_name }} user defaults?</summary><div class="faq-answer"><p>In Admin → General → {{ server_name }} users, choose whether new users automatically receive email notifications. Delivery requires email setup in Admin → Notifications.{% if library_available %} You can also enable Manage Library by default.{% endif %} Changes apply to new users. Keep respects existing permissions and opt-outs.</p><a href="/settings/general">Go to General <span aria-hidden="true">↗</span></a></div></details>
             <details class="faq-question"><summary>What is recorded in Activity?</summary><div class="faq-answer"><p>Review account changes, library actions and notification deliveries. Search by name, action, title or recipient. Select multiple categories to see entries from any of them. All activity clears the categories and keeps your search.</p><a href="/settings/activity">Go to Activity <span aria-hidden="true">↗</span></a></div></details>
           </div>
         </section>

@@ -288,6 +288,10 @@ def email_enabled():
     return connection_value('EMAIL_ENABLED') == 'true'
 
 
+def email_delivery_configured():
+    return email_enabled() and all((connection_value(key) or '').strip() for key in ('SMTP_HOST', 'SMTP_FROM'))
+
+
 def notification_actor():
     profile = current_profile()
     user = current_user()
@@ -4185,6 +4189,7 @@ def announcement_seen(user_id):
 @app.get('/help')
 def help_faq():
     response = app.make_response(render_template('help_faq.html',
+        email_configured=email_delivery_configured(), library_available=management_configured(),
         seerr_configured=connection_settings.configured('seerr', connection_value)))
     response.headers['Cache-Control'] = 'private, no-store'
     return response
@@ -5621,7 +5626,7 @@ def email_preferences_page():
         account = email_account(db,email_address)
         eligible = email_scope(db,account)
     choices = {cid:name for cid,name in available_collections.items() if cid in (eligible or set())}
-    mail_ready = email_enabled() and all((connection_value(key) or '').strip() for key in ('SMTP_HOST', 'SMTP_FROM'))
+    mail_ready = email_delivery_configured()
     show_email = bool(mail_ready and choices and account and account['plex_id']==str(user.get('id')))
     theme = profile['theme_mode'] if profile else 'system'
     error = None
@@ -6714,8 +6719,12 @@ def finish_jellyfin_reconnect(client, data, result):
         return reconnect_notice(str(exc) if isinstance(exc, PairingError) else
                                 'Jellyfin settings could not be saved. Try again.')
     notice = 'Jellyfin reconnected. Keep verified your selected collections.'
-    if previous['admin']['token'] != result['token'] and not end_jellyfin_session(previous):
-        notice = 'Jellyfin reconnected. Keep couldn’t sign out the old device. Review Keep sessions in Jellyfin Devices.'
+    if previous['admin']['token'] != result['token']:
+        try:
+            client.retire_previous_device(data['server']['id'], result, previous.get('device'))
+        except JellyfinVerificationError:
+            app.logger.warning('Could not confirm sign-out of the previous Keep device. Review Jellyfin Devices.')
+            notice = 'Jellyfin reconnected. Keep couldn’t confirm the old device signed out. Review Devices in Jellyfin.'
     if data.get('recovery'):
         session.clear()
         session['jellyfin_owner'] = data['owner']
@@ -6751,7 +6760,7 @@ def verify_jellyfin_setup():
     data = flow[1]
     reconnect = 'reconnect' in data
     if reconnect:
-        # Only a server-side challenge issued with a one-time host code can
+        # Only a server-side challenge issued with a one-time recovery code can
         # finish without an existing owner session. Login switches cancel it.
         if data.get('recovery'):
             authorized = not (session.get('jellyfin_owner') or session.get('jellyfin_member') or session.get('plex_user'))

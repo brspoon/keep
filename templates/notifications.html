@@ -111,27 +111,31 @@
         </div>
       </div>
       <div class="notification-field"><label for="notification-device">Device <span class="help">(optional)</span></label><input id="notification-device" name="device" pattern="[A-Za-z0-9_\-]{0,25}" value="{{ push_form.device }}" maxlength="25" autocomplete="off" spellcheck="false"></div>
-      {% for group, choices in push_groups.items() %}
-      <fieldset class="notification-topics" data-channel-options {% if not push_form.enabled %}disabled{% endif %}>
-        <legend>{{ group }}</legend>
-        {% for event, label in choices.items() %}
-        <label class="subscription"><input type="checkbox" name="pushover_event" value="{{ event }}" {% if event in keep_events %}data-collection-event="keep" {% elif event in media_events %}data-collection-event="media" {% endif %}{% if event in push_form.events %}checked{% endif %}>{{ label }}</label>
+      <div class="preference-section" id="push-events" role="group" aria-label="Notification events">
+        {% for group, choices in push_groups.items() %}
+        <fieldset class="notification-topics" data-channel-options {% if not push_form.enabled %}disabled{% endif %}>
+          <legend>{{ group }}</legend>
+          {% for event, label in choices.items() %}
+          <label class="subscription"><input type="checkbox" name="pushover_event" value="{{ event }}" {% if event in keep_events %}data-collection-event="keep" {% elif event in media_events %}data-collection-event="media" {% endif %}{% if event in push_form.events %}checked{% endif %}>{{ label }}</label>
+          {% endfor %}
+          {% if group == 'Temporary Keeps' %}
+          <p class="help">Reminders arrive three days before expiration. Both alerts include your own Keeps.</p>
+          {% elif group == 'Keep activity' %}
+          <label class="subscription"><input type="checkbox" name="pushover_event" value="{{ include_own }}" {% if include_own in push_form.events %}checked{% endif %}>Include my own Keep actions</label>
+          {% endif %}
+        </fieldset>
         {% endfor %}
-        {% if group == 'Temporary Keeps' %}
-        <p class="help">Reminders arrive three days before expiration. Both alerts include your own Keeps.</p>
-        {% elif group == 'Keep activity' %}
-        <label class="subscription"><input type="checkbox" name="pushover_event" value="{{ include_own }}" {% if include_own in push_form.events %}checked{% endif %}>Include my own Keep actions</label>
-        {% endif %}
-      </fieldset>
-      {% endfor %}
-      <fieldset class="notification-topics" id="push-collections" data-channel-options
-                aria-describedby="push-collections-error" {% if collection_error %}aria-invalid="true"{% endif %}
-                {% if not push_form.enabled %}disabled{% endif %}>
-        <legend>Collections</legend>
-        <p id="push-collections-error" role="alert" data-keep="{{ collection_errors.keep }}"
-           data-media="{{ collection_errors.media }}" {% if not collection_error %}hidden{% endif %}>{{ collection_error or '' }}</p>
-        {% for collection_id, collection_name in collections.items() %}<label class="subscription"><input type="checkbox" name="pushover_collection_id" value="{{ collection_id }}" {% if collection_id in push_form.collections %}checked{% endif %}>{{ collection_name.replace(' Leaving ' ~ server_name ~ ' Soon', '') }}</label>{% else %}<p class="help">No collections available.</p>{% endfor %}
-      </fieldset>
+      </div>
+      <div class="preference-section">
+        <fieldset class="notification-topics" id="push-collections" data-channel-options
+                  aria-describedby="push-collections-error" {% if collection_error %}aria-invalid="true"{% endif %}
+                  {% if not push_form.enabled %}disabled{% endif %}>
+          <legend>Collections</legend>
+          <p id="push-collections-error" role="alert" data-keep="{{ collection_errors.keep }}"
+             data-media="{{ collection_errors.media }}" {% if not collection_error %}hidden{% endif %}>{{ collection_error or '' }}</p>
+          {% for collection_id, collection_name in collections.items() %}<label class="subscription"><input type="checkbox" name="pushover_collection_id" value="{{ collection_id }}" {% if collection_id in push_form.collections %}checked{% endif %}>{{ collection_name.replace(' Leaving ' ~ server_name ~ ' Soon', '') }}</label>{% else %}<p class="help">No collections available.</p>{% endfor %}
+        </fieldset>
+      </div>
       <button class="notification-button save-button" data-save-state="pristine" type="submit">Save delivery settings</button>
     </form>
     {% set push_can_test = owner_push.can_test|default(owner_push.configured and pushover_installation.ready) %}

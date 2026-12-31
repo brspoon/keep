@@ -53,14 +53,44 @@ class SharedPagesTests(unittest.TestCase):
                 self.assertIn('Jellyfin Quick Connect', page.text)
                 self.assertIn('Check approval', page.text)
                 for text in ('Plex', 'Tautulli', 'watched percentage', 'faq-plex-reconnect',
+                             'faq-recovery-unavailable', 'faq-recovery-docker', 'recover?method=docker',
+                             'What if I remove my Pushover key', 'What if I can’t get a recovery code?',
                              'Choose a Seerr account for each local Keep user'):
                     self.assertNotIn(text, page.text)
                 for text in ('data-faq-topic="account-recovery"', 'id="account-recovery"',
-                             'faq-jellyfin-owner', 'faq-jellyfin-names',
+                             'faq-jellyfin-owner', 'faq-jellyfin-names', 'faq-recovery-device',
                              '/settings/notifications#account-recovery', 'Verify and save',
                              'Save Jellyfin', 'Server moved? Update address', 'original owner account',
-                             '/login/jellyfin/recover?method=docker', '10 minutes', 'private Telegram chat'):
+                             'follow the Docker instructions', '10 minutes', 'private Telegram chat'):
                     self.assertEqual(text in page.text, client is self.owner, text)
+
+    def test_jellyfin_email_faq_matches_saved_notification_settings(self):
+        for enabled in (False, True, False):
+            keep.connection_settings.save(dict(EMAIL_ENABLED='true' if enabled else 'false',
+                SMTP_HOST='mail.test', SMTP_PORT='465', SMTP_SECURITY='ssl', SMTP_FROM='keep@example.test'))
+            with self.subTest(enabled=enabled):
+                owner = self.owner.get('/help').text
+                member = self.member.get('/help').text
+                self.assertNotIn('Plex', owner + member)
+                services = owner.split('class="faq-service-list">')[1].split('</ul>')[0]
+                self.assertIn('<strong>Jellyfin</strong>', services)
+                self.assertNotIn('email', services.lower())
+                self.assertIn('href="/settings/notifications?provider=email#notification-email"', owner)
+                self.assertIn('With email on,', owner)
+                self.assertIn('With email off,', owner)
+                self.assertIn('verify another method before turning email off', owner)
+                self.assertEqual('faq-email-setup' in owner, not enabled)
+                for topic in ('faq-email-test', 'faq-email-recipients', 'enter your recovery address',
+                              'email with encrypted SMTP'):
+                    self.assertEqual(topic in owner, enabled, topic)
+                for topic in ('faq-email-preferences', 'faq-email-reminders'):
+                    self.assertEqual(topic in owner, enabled)
+                    self.assertEqual(topic in member, enabled)
+                self.assertEqual('data-faq-topic="notifications"' in member, enabled)
+                self.assertEqual('id="notifications"' in member, enabled)
+                for topic in ('faq-email-delivery', 'faq-email-setup', 'faq-email-test',
+                              'faq-email-recipients', '/settings/notifications', 'SMTP', 'Account recovery'):
+                    self.assertNotIn(topic, member)
 
     def test_faq_rules_use_jellyfin_fields_and_only_visible_libraries(self):
         self.fixture.t.rows[0]['title'] = 'Movies Leaving Jellyfin Soon'

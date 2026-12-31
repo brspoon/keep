@@ -257,6 +257,8 @@ class JellyfinClient:
                         raise JellyfinVerificationError('Jellyfin couldn’t sign you in. Check your username and password.')
                     if path == '/Sessions/Logout' and response.status_code in (200, 204):
                         return
+                    if method == 'DELETE' and path == '/Devices' and response.status_code == 204:
+                        return
                     if response.status_code in (502, 503, 504):
                         raise JellyfinUnreachable()
                     if response.status_code != 200:
@@ -324,6 +326,40 @@ class JellyfinClient:
             self._request('POST', '/Sessions/Logout', token=token)
         except JellyfinVerificationError:
             raise JellyfinVerificationError('Keep couldn’t sign out. Revoke this Keep session in Jellyfin’s Devices list.') from None
+
+    def retire_previous_device(self, server_id, admin, previous_device):
+        """Use the new owner session only, after committing a verified reconnect."""
+        if (not isinstance(previous_device, str) or not re.fullmatch('[0-9a-f]{32}', previous_device)
+                or previous_device == self.device or self.identify()['id'] != server_id):
+            raise JellyfinUnavailable()
+
+        def previous_present():
+            listing = self._request('GET', '/Devices', token=admin['token'])
+            devices = listing.get('Items')
+            count = listing.get('TotalRecordCount')
+            if not isinstance(devices, list) or type(count) is not int or count != len(devices):
+                raise JellyfinUnavailable()
+            # Jellyfin signs out all sessions sharing the supplied device ID.
+            # Require a unique owner match for each of our two devices.
+            found = set()
+            for device in devices:
+                if not isinstance(device, dict) or not isinstance(device.get('Id'), str):
+                    raise JellyfinUnavailable()
+                key = device['Id']
+                if key not in (self.device, previous_device):
+                    continue
+                if (key in found or device.get('AppName') != 'Keep'
+                        or _jellyfin_id(device.get('LastUserId')) != admin['id']):
+                    raise JellyfinUnavailable()
+                found.add(key)
+            if self.device not in found:
+                raise JellyfinUnavailable()
+            return previous_device in found
+
+        if previous_present():
+            self._request('DELETE', '/Devices', token=admin['token'], params={'id': previous_device})
+            if previous_present():
+                raise JellyfinUnavailable()
 
     def _identity(self, server_id, user_id, token):
         me = self._request('GET', '/Users/Me', token=token)

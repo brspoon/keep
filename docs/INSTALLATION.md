@@ -777,8 +777,11 @@ Confirm the change with the original Jellyfin owner using Quick Connect or a
 password. Keep checks the server identity, administrator account and selected
 Maintainerr collections before saving. If a check fails, the saved connection
 stays in place. Update Maintainerr separately if its Jellyfin address also
-changed. If Keep could not sign out the previous device, review the old Keep
-session in Jellyfin Devices.
+changed. After saving, Keep uses the new owner session to sign out its
+previous device by ID and verify that the current device remains. The old
+address can be offline. If Keep cannot confirm sign-out, the new connection
+stays saved. Review **Dashboard → Devices** in Jellyfin and remove only an
+entry you can identify as the previous Keep session.
 
 ## Automatic Plex connection and recovery
 

@@ -37,8 +37,49 @@ class HelpFaqTests(unittest.TestCase):
         self.assertIn('href="/settings/connections?open=plex#plex"', html)
         self.assertIn('Tautulli', html)
         for text in ('Jellyfin', 'Quick Connect', 'Account recovery', 'account-recovery',
-                     'Server moved?', 'recover?method=docker'):
+                     'Server moved?', 'recover?method=docker', 'faq-recovery-device'):
             self.assertNotIn(text, html)
+
+    def test_plex_email_help_tracks_delivery_settings_for_owners_and_members(self):
+        member = keep.app.test_client()
+        with closing(keep.attribution_db()) as db, db:
+            db.execute("""INSERT INTO user_profiles(plex_id, plex_username, email, plex_checked_at)
+                          VALUES ('8', 'Basic', 'basic@example.test', CURRENT_TIMESTAMP)""")
+        with member.session_transaction() as session:
+            session['plex_user'] = {'id': 8, 'username': 'Basic'}
+        for enabled, host, sender, ready in (
+                ('false', 'mail.test', 'keep@example.test', False),
+                ('true', '', 'keep@example.test', False),
+                ('true', 'mail.test', '', False),
+                ('true', 'mail.test', 'keep@example.test', True)):
+            with self.subTest(enabled=enabled, host=host, sender=sender), patch.dict(
+                    'os.environ', EMAIL_ENABLED=enabled, SMTP_HOST=host, SMTP_FROM=sender):
+                owner = self.client.get('/help').text
+                basic = member.get('/help').text
+                self.assertIn('Connect / Reconnect Plex', owner)
+                self.assertIn('Tautulli', owner)
+                self.assertNotIn('Jellyfin', owner + basic)
+                services = owner.split('class="faq-service-list">')[1].split('</ul>')[0]
+                self.assertIn('<strong>Plex</strong>', services)
+                self.assertNotIn('email', services.lower())
+                self.assertIn('href="/settings/notifications?provider=email#notification-email"', owner)
+                settings = self.client.get('/settings/notifications?provider=email')
+                self.assertRegex(settings.text, r'<details [^>]*id="notification-email"[^>]* open>')
+                self.assertIn('With email on,', owner)
+                self.assertIn('With email off,', owner)
+                self.assertIn('single-use setup or reset link', owner)
+                self.assertIn('Other notification services continue to work.', owner)
+                self.assertEqual('faq-email-setup' in owner, not ready)
+                for topic in ('faq-email-test', 'faq-email-recipients', 'A failed SMTP test'):
+                    self.assertEqual(topic in owner, ready)
+                for topic in ('faq-email-preferences', 'faq-email-reminders'):
+                    self.assertEqual(topic in owner, ready)
+                    self.assertEqual(topic in basic, ready)
+                self.assertEqual('data-faq-topic="notifications"' in basic, ready)
+                self.assertEqual('id="notifications"' in basic, ready)
+                for topic in ('faq-email-delivery', 'faq-email-setup', 'faq-email-test',
+                              'faq-email-recipients', '/settings/notifications', 'SMTP'):
+                    self.assertNotIn(topic, basic)
 
     def test_plex_faq_rules_keep_plex_history_and_ignore_jellyfin(self):
         group = dict(collectionId=1, name='Movies Leaving Plex Soon', libraryId=7, dataType='movie',
@@ -167,9 +208,9 @@ class HelpFaqTests(unittest.TestCase):
         for page in ('users', 'notifications', 'connections', 'activity'):
             self.assertNotIn(f'href="/settings/{page}">Go to', basic)
         self.assertNotIn('Pushover', basic)
-        self.assertNotIn('The Keep owner can also receive connection alerts', basic)
-        self.assertIn('turn emails on or off and choose which Leaving lists to follow', basic)
-        self.assertIn('Select summaries, seven-day reminders, or both.', basic)
+        self.assertIn('Receive email notifications', basic)
+        self.assertIn('Seven-day reminders', basic)
+        self.assertNotIn('Connection alerts, job alerts', basic)
         self.assertNotIn('href="/library">Go to Manage Library', basic)
         self.assertIn('href="/preferences">Go to Preferences', basic)
         self.assertIn('<h2 id="keeps-heading">Keeps</h2>', basic)

@@ -26,7 +26,10 @@
     // Wait for newly opened disclosures to lay out before positioning focus.
     requestAnimationFrame(() => {
       if (target.isConnected && marked.has(target)) {
-        (target.closest('.preference-section') || focus || target).scrollIntoView({block:'center'});
+        const section = target.closest('.preference-section');
+        // On small screens a long event list can extend past both edges when centered.
+        const block = section && section.offsetHeight > window.innerHeight ? 'start' : 'center';
+        (section || focus || target).scrollIntoView({block});
       }
     });
     window.showToast(message, 'error');
@@ -137,7 +140,7 @@
       check(mode && mode.value === 'clear' ? visibleControl(mode) : key, () => !push() || has('[name="key_mode"] option:checked[value="keep"]') ||
         (has('[name="key_mode"] option:checked[value="replace"]') && !!key.value.trim()),
         'Choose a user key or turn off Pushover.');
-      check(find('.notification-topics'), () => !push() || has('[name="pushover_event"]:checked:not([value="INCLUDE_OWN_KEEPS"])'),
+      check(find('#push-events'), () => !push() || has('[name="pushover_event"]:checked:not([value="INCLUDE_OWN_KEEPS"])'),
         'Select at least one notification event or turn off Pushover.');
     }
     const retry = find('[data-review-confirm]');

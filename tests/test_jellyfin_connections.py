@@ -7,9 +7,60 @@ from unittest.mock import patch
 
 import requests
 
+import service_discovery
 import test_jellyfin as setup
 import test_jellyfin_users as users
 from test_keep import keep
+
+
+class DeviceCleanupTests(unittest.TestCase):
+    def setUp(self):
+        self.client = service_discovery.JellyfinClient(setup.BASE, 'test')
+        self.admin = dict(id=setup.ADMIN, token='e' * 32)
+        self.current = dict(Id=self.client.device, AppName='Keep', LastUserId=setup.ADMIN)
+        self.old = dict(self.current, Id='8' * 32)
+        self.identity = self.enterContext(patch.object(self.client, 'identify', return_value={'id': setup.SERVER}))
+        self.request = self.enterContext(patch.object(self.client, '_request'))
+
+    def retire(self):
+        self.client.retire_previous_device(setup.SERVER, self.admin, self.old['Id'])
+
+    def test_never_target_current_device_or_unknown_server(self):
+        for bad in (None, '', 'other', self.client.device):
+            with self.subTest(device=bad), self.assertRaises(service_discovery.JellyfinVerificationError):
+                self.client.retire_previous_device(setup.SERVER, self.admin, bad)
+        self.identity.return_value = {'id': 'f' * 32}
+        with self.assertRaises(service_discovery.JellyfinVerificationError):
+            self.retire()
+        self.request.assert_not_called()
+
+    def test_already_removed_requires_no_delete(self):
+        self.request.return_value = dict(Items=[self.current], TotalRecordCount=1)
+        self.retire()
+        self.request.assert_called_once_with('GET', '/Devices', token=self.admin['token'])
+
+    def test_uncertain_or_shared_device_never_deleted(self):
+        for items in ([self.old], [self.current, self.old, self.old], [self.current, self.current, self.old],
+                      [self.current, dict(self.old, LastUserId=users.MEMBER)],
+                      [self.current, dict(self.old, AppName='Another app')],
+                      [dict(self.current, LastUserId=users.MEMBER), self.old],
+                      [self.current, None]):
+            with self.subTest(items=items):
+                self.request.reset_mock()
+                self.request.return_value = dict(Items=items, TotalRecordCount=len(items))
+                with self.assertRaises(service_discovery.JellyfinVerificationError):
+                    self.retire()
+                self.request.assert_called_once_with('GET', '/Devices', token=self.admin['token'])
+
+    def test_recheck_requires_active_pair_and_no_previous_device(self):
+        both = dict(Items=[self.current, self.old], TotalRecordCount=2)
+        for after in (both, dict(Items=[], TotalRecordCount=0), dict(Items=[self.current], TotalRecordCount=2)):
+            with self.subTest(after=after):
+                self.request.reset_mock()
+                self.request.side_effect = [both, None, after]
+                with self.assertRaises(service_discovery.JellyfinVerificationError):
+                    self.retire()
+                self.assertEqual([c.args[0] for c in self.request.call_args_list], ['GET', 'DELETE', 'GET'])
 
 
 class ReconnectTests(unittest.TestCase):
@@ -40,6 +91,26 @@ class ReconnectTests(unittest.TestCase):
         return self.owner.post('/setup/jellyfin', data=dict(flow=key, csrf_token=self.csrf,
                                                            action=action, **values))
 
+    def device_response(self, method, kwargs, replacement):
+        saved = self.t.store.jellyfin_connection()
+        self.assertEqual(saved['url'], self.candidate)
+        self.assertEqual(saved['admin']['token'], replacement)
+        self.assertNotEqual(saved['device'], self.original['device'])
+        self.assertFalse(kwargs['allow_redirects'])
+        auth = kwargs['headers']['Authorization']
+        self.assertIn(f'DeviceId="{saved["device"]}"', auth)
+        self.assertIn(f'Token="{replacement}"', auth)
+        self.device_calls.append(method)
+        if method == 'DELETE':
+            self.assertEqual(kwargs['params'], {'id': self.original['device']})
+            return setup.reply({}, 204)
+        self.assertEqual(method, 'GET')
+        items = [dict(Id=saved['device'], LastUserId=setup.ADMIN, AppName='Keep'),
+                 dict(Id='7' * 32, LastUserId=setup.ADMIN, AppName='Keep')]
+        if 'DELETE' not in self.device_calls:
+            items.append(dict(Id=self.original['device'], LastUserId=setup.ADMIN, AppName='Keep'))
+        return setup.reply(dict(Items=items, TotalRecordCount=len(items)))
+
     def test_reconnect_owner_only_and_bound_to_one_approval(self):
         page = self.owner.get(self.path + '?open=jellyfin')
         self.assertIn('Connect / Reconnect Jellyfin', page.text)
@@ -66,6 +137,7 @@ class ReconnectTests(unittest.TestCase):
     def test_address_edit_never_sends_existing_credential_to_candidate(self):
         replacement = 'e' * 32
         old_calls = []
+        self.device_calls = []
         def respond(method, url, **kwargs):
             if url.startswith(setup.BASE + '/'):
                 old_calls.append(url)
@@ -75,6 +147,8 @@ class ReconnectTests(unittest.TestCase):
             self.assertNotIn(setup.TOKEN, str(kwargs))
             if path == '/Users/AuthenticateByName':
                 return setup.reply(dict(User=dict(Id=setup.ADMIN), ServerId=setup.SERVER, AccessToken=replacement))
+            if path == '/Devices':
+                return self.device_response(method, kwargs, replacement)
             if path in ('/Users/Me', '/Library/MediaFolders'):
                 self.assertIn(replacement, kwargs['headers']['Authorization'])
             return setup.reply(self.t.responses[path])
@@ -87,9 +161,10 @@ class ReconnectTests(unittest.TestCase):
             saved = keep.onboarding.jellyfin_connection()
             self.assertEqual(saved['url'], self.candidate)
             self.assertEqual(saved['admin']['token'], replacement)
-            self.assertIn(setup.BASE + '/Sessions/Logout', old_calls)
+            self.assertNotIn(setup.BASE + '/Sessions/Logout', old_calls)
+            self.assertEqual(self.device_calls, ['GET', 'DELETE', 'GET'])
             page = self.owner.get(result.location)
-            self.assertIn('Jellyfin reconnected.', page.text)
+            self.assertIn('Jellyfin reconnected. Keep verified your selected collections.', page.text)
             self.assertNotIn(replacement, page.text)
             self.assertNotIn(setup.PASSWORD, page.text)
             self.assertEqual(keep.get_collections(), {1: 'Leaving soon'})
@@ -154,9 +229,10 @@ class ReconnectTests(unittest.TestCase):
         self.assertEqual(keep.connection_settings.get('MAINTAINERR_URL'), self.t.address)
         self.assertEqual(keep.get_collections(), {1: 'Leaving soon'})
 
-    def moved_server(self):
+    def moved_server(self, *, refuse_delete=False):
         """The old host is offline. Only the new device token is valid at the new host."""
         calls = []
+        self.device_calls = []
         replacement = 'e' * 32
         def respond(method, url, **kwargs):
             calls.append(url)
@@ -168,6 +244,11 @@ class ReconnectTests(unittest.TestCase):
             self.assertNotIn(setup.TOKEN, str(kwargs))
             if path.startswith('/Users/Authenticate'):
                 return setup.reply(dict(User=dict(Id=setup.ADMIN), ServerId=setup.SERVER, AccessToken=replacement))
+            if path == '/Devices':
+                response = self.device_response(method, kwargs, replacement)
+                if refuse_delete and method == 'DELETE':
+                    return setup.reply({'error': 'private upstream failure'}, 403)
+                return response
             if path in ('/Users/Me', '/Library/MediaFolders', '/Sessions/Logout'):
                 self.assertIn(replacement, kwargs['headers']['Authorization'])
             if path == '/Sessions/Logout':
@@ -202,12 +283,25 @@ class ReconnectTests(unittest.TestCase):
                              JELLYFIN_SERVER_URL_port='8443', JELLYFIN_SERVER_URL_path='media')
         self.assertEqual(self.finish(key, 'poll').status_code, 200)
         self.assertEqual(self.t.store.jellyfin_connection(), self.original)
+        self.assertFalse(self.device_calls)
         result = self.finish(key)
         self.assertEqual(result.status_code, 302)
         self.assertEqual(self.t.store.jellyfin_connection()['url'], self.candidate)
         self.assertEqual(self.t.store.owner(), users.OWNER)
-        self.assertIn('Jellyfin reconnected.', self.owner.get(result.location).text)
+        self.assertEqual(self.device_calls, ['GET', 'DELETE', 'GET'])
+        self.assertIn('Keep verified your selected collections.', self.owner.get(result.location).text)
         self.assertEqual(keep.get_collections(), {1: 'Leaving soon'})
+
+    def test_device_cleanup_failure_keeps_verified_pairing_and_warns_owner(self):
+        self.moved_server(refuse_delete=True)
+        result = self.finish(self.challenge(JELLYFIN_SERVER_URL=self.candidate))
+        self.assertEqual(self.device_calls, ['GET', 'DELETE'])
+        self.assertEqual(self.t.store.jellyfin_connection()['url'], self.candidate)
+        page = self.owner.get(result.location)
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('Review Devices in Jellyfin.', page.text)
+        self.assertNotIn('private upstream failure', page.text)
+        self.assertNotIn(self.original['device'], page.text)
 
     def test_login_distinguishes_unreachable_server_from_changed_identity(self):
         guest = keep.app.test_client()
@@ -256,7 +350,8 @@ class ReconnectTests(unittest.TestCase):
         self.assertEqual(replay.status_code, 400)
         result = self.finish(key, 'password', username='Morgan', password=setup.PASSWORD)
         self.assertEqual(result.status_code, 302)
-        self.assertIn('Jellyfin reconnected.', self.owner.get(result.location).text)
+        self.assertEqual(self.device_calls, ['GET', 'DELETE', 'GET'])
+        self.assertIn('Keep verified your selected collections.', self.owner.get(result.location).text)
         self.assertEqual(self.t.store.jellyfin_connection()['url'], self.candidate)
         self.assertEqual(self.t.store.owner(), users.OWNER)
         self.assertNotIn(setup.BASE + '/Users/Me', calls)
@@ -287,5 +382,6 @@ class ReconnectTests(unittest.TestCase):
             result = self.finish(key)
         self.assertEqual(result.status_code, 400)
         self.assertIn('verify Maintainerr', result.text)
+        self.assertFalse(self.device_calls)
         self.assertEqual(self.t.store.jellyfin_connection(), self.original)
         self.assertEqual(self.owner.get(self.path).location, '/login')
