@@ -11,12 +11,12 @@
     "keep_local_correction": "keep-http-framing-bounds-v1"
   },
   "urllib3.response": {
-    "before_sha256": "0e4559c737914d4f8f941dca9ecfaf6caec6792258302bffec7b8b41dae3c71a",
-    "after_sha256": "f13e6031fbbdba0bc5d25c7ff0376104fc6f0946b1202efffc55ed04d69ffe9e",
+    "before_sha256": "393374bb4b74f9517ad29441f4e03150a7d33ee49f4bbec935ff66db43dcd369",
+    "after_sha256": "f88247f8082300119885d9bf1d94ac251fb92e9271f81574fa8437bd4b1c514e",
     "commits": [
       "5feb993421a48a508bc70c78e745337cc6415265"
     ],
-    "origin": "urllib3 2.8.0 source distribution src/urllib3/response.py",
+    "origin": "urllib3 2.8.1 source distribution src/urllib3/response.py",
     "keep_local_correction": "keep-http-framing-bounds-v1"
   }
 }

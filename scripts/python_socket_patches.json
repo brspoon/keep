@@ -1,9 +1,76 @@
 {
-  "schema": "keep-python-socket-patches-v1",
-  "upstream_version": "3.14.11",
-  "upstream_main_commit": "131a3a66c5f400b588f9fd2732a5ed4e89623ee3",
-  "path": "Modules/socketmodule.c",
+  "after_sha256": "deedb268c8fd3e185232986ca5ef018aa82169ef1c7f3ccea853362879a76857",
   "before_sha256": "114cf51df06f74a03dba855659e971df8ac1e31ca931f7afcaea2d37296ffbfc",
-  "after_sha256": "114cf51df06f74a03dba855659e971df8ac1e31ca931f7afcaea2d37296ffbfc",
-  "hunks": []
+  "hunks": [
+    {
+      "after": "#endif\n}\n\nstatic inline SOCKET_T\nexchange_sock_fd(PySocketSockObject *s, SOCKET_T fd)\n{\n#if SIZEOF_SOCKET_T == SIZEOF_INT\n    return (SOCKET_T)_Py_atomic_exchange_int((int *)&s->sock_fd, (int)fd);\n#elif SIZEOF_SOCKET_T == 8\n    return (SOCKET_T)_Py_atomic_exchange_int64((int64_t *)&s->sock_fd,\n                                               (int64_t)fd);\n#else\n    #error \"Unsupported SIZEOF_SOCKET_T\"\n#endif\n}\n\n#define _PySocketSockObject_CAST(op)    ((PySocketSockObject *)(op))\n\nstatic inline socket_state *\n",
+      "before": "#endif\n}\n\n#define _PySocketSockObject_CAST(op)    ((PySocketSockObject *)(op))\n\nstatic inline socket_state *\n",
+      "commit": "1f75f2b6ddee80eef1cd0c3edc914e00551d2887"
+    },
+    {
+      "after": "    SOCKET_T fd;\n    int res;\n\n    fd = exchange_sock_fd(s, INVALID_SOCKET);\n    if (fd != INVALID_SOCKET) {\n        /* We do not want to retry upon EINTR: see\n           http://lwn.net/Articles/576478/ and\n           http://linux.derkeiler.com/Mailing-Lists/Kernel/2005-09/3000.html\n",
+      "before": "    SOCKET_T fd;\n    int res;\n\n    fd = get_sock_fd(s);\n    if (fd != INVALID_SOCKET) {\n        set_sock_fd(s, INVALID_SOCKET);\n\n        /* We do not want to retry upon EINTR: see\n           http://lwn.net/Articles/576478/ and\n           http://linux.derkeiler.com/Mailing-Lists/Kernel/2005-09/3000.html\n",
+      "commit": "1f75f2b6ddee80eef1cd0c3edc914e00551d2887"
+    },
+    {
+      "after": "sock_detach(PyObject *self, PyObject *Py_UNUSED(ignored))\n{\n    PySocketSockObject *s = _PySocketSockObject_CAST(self);\n    SOCKET_T fd = exchange_sock_fd(s, INVALID_SOCKET);\n    return PyLong_FromSocket_t(fd);\n}\n\n",
+      "before": "sock_detach(PyObject *self, PyObject *Py_UNUSED(ignored))\n{\n    PySocketSockObject *s = _PySocketSockObject_CAST(self);\n    SOCKET_T fd = get_sock_fd(s);\n    set_sock_fd(s, INVALID_SOCKET);\n    return PyLong_FromSocket_t(fd);\n}\n\n",
+      "commit": "1f75f2b6ddee80eef1cd0c3edc914e00551d2887"
+    },
+    {
+      "after": "/* Lock to allow python interpreter to continue, but only allow one\n   thread to be in gethostbyname or getaddrinfo */\n#if defined(USE_GETHOSTBYNAME_LOCK)\nstatic PyMutex netdb_lock = {0};\n#endif\n\n\n",
+      "before": "/* Lock to allow python interpreter to continue, but only allow one\n   thread to be in gethostbyname or getaddrinfo */\n#if defined(USE_GETHOSTBYNAME_LOCK)\nstatic PyThread_type_lock netdb_lock;\n#endif\n\n\n",
+      "commit": "ac79f3d151703cd216fab9d283960adb489310cf"
+    },
+    {
+      "after": "\n#else /* HAVE_GETHOSTBYNAME_R_3_ARG */\n    memset((void *) &data, '\\0', sizeof(data));\n    result = gethostbyname_r(name, &hp_allocated, &data);\n    h = (result != 0) ? NULL : &hp_allocated;\n    h_error = h_errno;\n#endif\n#else /* not HAVE_GETHOSTBYNAME_R */\n#ifdef USE_GETHOSTBYNAME_LOCK\n    PyMutex_Lock(&netdb_lock);\n#endif\n    _Py_COMP_DIAG_PUSH\n    _Py_COMP_DIAG_IGNORE_DEPR_DECLS\n",
+      "before": "\n#else /* HAVE_GETHOSTBYNAME_R_3_ARG */\n    memset((void *) &data, '\\0', sizeof(data));\n    result = gethostbyname_r(name, &hp_allocated, &data);\n    h = (result != 0) ? NULL : &hp_allocated;\n    h_error = h_errno;\n#endif\n#else /* not HAVE_GETHOSTBYNAME_R */\n#ifdef USE_GETHOSTBYNAME_LOCK\n    PyThread_acquire_lock(netdb_lock, 1);\n#endif\n    _Py_COMP_DIAG_PUSH\n    _Py_COMP_DIAG_IGNORE_DEPR_DECLS\n",
+      "commit": "ac79f3d151703cd216fab9d283960adb489310cf"
+    },
+    {
+      "after": "    ret = gethost_common(state, h, SAS2SA(&addr), sizeof(addr),\n                         sa->sa_family, h_error);\n#ifdef USE_GETHOSTBYNAME_LOCK\n    PyMutex_Unlock(&netdb_lock);\n#endif\nfinally:\n    PyMem_Free(name);\n",
+      "before": "    ret = gethost_common(state, h, SAS2SA(&addr), sizeof(addr),\n                         sa->sa_family, h_error);\n#ifdef USE_GETHOSTBYNAME_LOCK\n    PyThread_release_lock(netdb_lock);\n#endif\nfinally:\n    PyMem_Free(name);\n",
+      "commit": "ac79f3d151703cd216fab9d283960adb489310cf"
+    },
+    {
+      "after": "#endif\n#else /* not HAVE_GETHOSTBYNAME_R */\n#ifdef USE_GETHOSTBYNAME_LOCK\n    PyMutex_Lock(&netdb_lock);\n#endif\n    _Py_COMP_DIAG_PUSH\n    _Py_COMP_DIAG_IGNORE_DEPR_DECLS\n",
+      "before": "#endif\n#else /* not HAVE_GETHOSTBYNAME_R */\n#ifdef USE_GETHOSTBYNAME_LOCK\n    PyThread_acquire_lock(netdb_lock, 1);\n#endif\n    _Py_COMP_DIAG_PUSH\n    _Py_COMP_DIAG_IGNORE_DEPR_DECLS\n",
+      "commit": "ac79f3d151703cd216fab9d283960adb489310cf"
+    },
+    {
+      "after": "    Py_END_ALLOW_THREADS\n    ret = gethost_common(state, h, SAS2SA(&addr), sizeof(addr), af, h_error);\n#ifdef USE_GETHOSTBYNAME_LOCK\n    PyMutex_Unlock(&netdb_lock);\n#endif\nfinally:\n    PyMem_Free(ip_num);\n",
+      "before": "    Py_END_ALLOW_THREADS\n    ret = gethost_common(state, h, SAS2SA(&addr), sizeof(addr), af, h_error);\n#ifdef USE_GETHOSTBYNAME_LOCK\n    PyThread_release_lock(netdb_lock);\n#endif\nfinally:\n    PyMem_Free(ip_num);\n",
+      "commit": "ac79f3d151703cd216fab9d283960adb489310cf"
+    },
+    {
+      "after": "#endif\n#endif /* _MSTCPIP_ */\n\n#ifdef MS_WINDOWS\n    /* remove some flags on older version Windows during run-time */\n    if (remove_unusable_flags(m) < 0) {\n",
+      "before": "#endif\n#endif /* _MSTCPIP_ */\n\n    /* Initialize gethostbyname lock */\n#if defined(USE_GETHOSTBYNAME_LOCK)\n    netdb_lock = PyThread_allocate_lock();\n    if (netdb_lock == NULL) {\n        PyErr_NoMemory();\n        goto error;\n    }\n#endif\n\n#ifdef MS_WINDOWS\n    /* remove some flags on older version Windows during run-time */\n    if (remove_unusable_flags(m) < 0) {\n",
+      "commit": "ac79f3d151703cd216fab9d283960adb489310cf"
+    },
+    {
+      "after": "        Py_DECREF(buf);\n        return NULL;\n    }\n    /* With MSG_TRUNC, the result can be larger than the buffer. */\n    if (outlen > recvlen) {\n        outlen = recvlen;\n    }\n    if (outlen != recvlen) {\n        /* We did not read as many bytes as we anticipated, resize the\n           string if possible and be successful. */\n",
+      "before": "        Py_DECREF(buf);\n        return NULL;\n    }\n    if (outlen != recvlen) {\n        /* We did not read as many bytes as we anticipated, resize the\n           string if possible and be successful. */\n",
+      "commit": "7c28a9a3c56ff417c9a620672efbaab902f8e1e4"
+    },
+    {
+      "after": "        goto finally;\n    }\n\n    /* With MSG_TRUNC, the result can be larger than the buffer. */\n    if (outlen > recvlen) {\n        outlen = recvlen;\n    }\n    if (outlen != recvlen) {\n        /* We did not read as many bytes as we anticipated, resize the\n           string if possible and be successful. */\n",
+      "before": "        goto finally;\n    }\n\n    if (outlen != recvlen) {\n        /* We did not read as many bytes as we anticipated, resize the\n           string if possible and be successful. */\n",
+      "commit": "7c28a9a3c56ff417c9a620672efbaab902f8e1e4"
+    },
+    {
+      "after": "    case AF_UNIX:\n    {\n        struct sockaddr_un *a = (struct sockaddr_un *) addr;\n        /* sun_path is not necessarily NUL-terminated: the system call\n           may also report a length larger than the structure (Linux\n           counts the terminator it could not store). */\n        size_t pathlen = 0;\n        if (addrlen > sizeof(struct sockaddr_un)) {\n            addrlen = sizeof(struct sockaddr_un);\n        }\n        if (addrlen > offsetof(struct sockaddr_un, sun_path)) {\n            pathlen = addrlen - offsetof(struct sockaddr_un, sun_path);\n        }\n#ifdef __linux__\n        if (pathlen > 0 && a->sun_path[0] == 0) {  /* Linux abstract namespace */\n            return PyBytes_FromStringAndSize(a->sun_path, pathlen);\n        }\n        else\n#endif /* linux */\n        {\n            /* regular NULL-terminated string */\n            const char *end = memchr(a->sun_path, 0, pathlen);\n            if (end != NULL) {\n                pathlen = end - a->sun_path;\n            }\n            return PyUnicode_DecodeFSDefaultAndSize(a->sun_path, pathlen);\n        }\n    }\n#endif /* AF_UNIX */\n",
+      "before": "    case AF_UNIX:\n    {\n        struct sockaddr_un *a = (struct sockaddr_un *) addr;\n#ifdef __linux__\n        size_t linuxaddrlen = addrlen - offsetof(struct sockaddr_un, sun_path);\n        if (linuxaddrlen > 0 && a->sun_path[0] == 0) {  /* Linux abstract namespace */\n            return PyBytes_FromStringAndSize(a->sun_path, linuxaddrlen);\n        }\n        else\n#endif /* linux */\n        {\n            /* regular NULL-terminated string */\n            return PyUnicode_DecodeFSDefault(a->sun_path);\n        }\n    }\n#endif /* AF_UNIX */\n",
+      "commit": "07e4c00a9a4b50387269a7458d733771b0154441"
+    }
+  ],
+  "path": "Modules/socketmodule.c",
+  "schema": "keep-python-socket-patches-v1",
+  "upstream_commits": [
+    "1f75f2b6ddee80eef1cd0c3edc914e00551d2887",
+    "ac79f3d151703cd216fab9d283960adb489310cf",
+    "7c28a9a3c56ff417c9a620672efbaab902f8e1e4",
+    "07e4c00a9a4b50387269a7458d733771b0154441"
+  ],
+  "upstream_main_commit": "131a3a66c5f400b588f9fd2732a5ed4e89623ee3",
+  "upstream_version": "3.14.11"
 }

@@ -42,9 +42,9 @@ def retain_http_framing_sources(stage, inventory, root):
             or any(actual[name].get('sha256') != row['after_sha256']
                    for name, row in lock.items())):
         raise ValueError('Missing or mismatched loaded HTTP parser source evidence')
-    archive = regular(stage, 'python/urllib3-2.8.0/urllib3-2.8.0.tar.gz')
+    archive = regular(stage, 'python/urllib3-2.8.1/urllib3-2.8.1.tar.gz')
     with tarfile.open(archive) as package:
-        matches = [m for m in package if m.name == 'urllib3-2.8.0/src/urllib3/response.py']
+        matches = [m for m in package if m.name == 'urllib3-2.8.1/src/urllib3/response.py']
         if len(matches) != 1 or not matches[0].isfile() or matches[0].size > 1024 * 1024:
             raise ValueError('Ambiguous urllib3 response source')
         body = package.extractfile(matches[0]).read()
@@ -55,11 +55,11 @@ def retain_http_framing_sources(stage, inventory, root):
         source = apply_hunks(source, patch)
     if hashlib.sha256(source.encode()).hexdigest() != actual['urllib3.response']['sha256']:
         raise ValueError('Patched urllib3 source differs from the installed module')
-    destination = stage / 'python/urllib3-2.8.0/patched/urllib3/response.py'
+    destination = stage / 'python/urllib3-2.8.1/patched/urllib3/response.py'
     destination.parent.mkdir(parents=True)
     destination.write_text(source)
     copy_file(root, 'scripts/urllib3_security_patches.json',
-              stage / 'python/urllib3-2.8.0/security-patches.json')
+              stage / 'python/urllib3-2.8.1/security-patches.json')
     copy_file(root, 'scripts/http_framing_sources.json', stage / 'http-framing-sources.json')
     return actual
 

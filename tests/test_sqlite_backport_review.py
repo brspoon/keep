@@ -57,6 +57,13 @@ class SQLiteReviewTests(unittest.TestCase):
             ('b99c7b6b82f5e628a6617c1c37ddef41fa53cd14', 'src/btree.c'),
             ('534d945ddbd5f51d67d070be11fae55804546566', 'src/pager.c'),
             ('3e50b3e1c40cf9cb8ed81749234eac0a6afcbcf6', 'src/vtab.c'),
+            ('50213e0d8dda34b37a3b9597b7b56b5e356756b3', 'ext/fts5/fts5_index.c'),
+            ('096bf342327e3789a0fce4a043e6291449303791', 'src/pager.c'),
+            ('6b6d055621ce45d7e774b13c5511a08b1d6c8a2b', 'ext/fts3/fts3_snippet.c'),
+            ('974f0c66d7ff5829d1e9dbb3c33f6a3dac7457bd', 'src/auth.c'),
+            ('5bd24afc454e50be2722441aab4a74e5cddd5ab2', 'ext/rtree/geopoly.c'),
+            ('3ecd3abd86aaed03ecb90b7155a79737064a5735', 'src/wal.c'),
+            ('d30fb6519c578b377b473c1430ab1aa448e1b826', 'src/wal.c'),
         ):
             with self.subTest(commit=commit):
                 self.assertIn(source, paths[commit])
@@ -67,7 +74,7 @@ class SQLiteReviewTests(unittest.TestCase):
         commits = [change['commit'] for change in changes]
         self.assertEqual(len(commits), len(set(commits)))
         self.assertEqual(len({change['fossil_commit'] for change in changes}), len(commits))
-        self.assertEqual(len(changes), 115)
+        self.assertEqual(len(changes), 143)
         for change in changes:
             self.assertTrue(change['edits'])
             for edit in change['edits']:
@@ -79,6 +86,12 @@ class SQLiteReviewTests(unittest.TestCase):
         policy = review_image.reviewed_policy(ROOT)['grype_backport_reviews']
         mapped = {finding: [change['commit'] for change in changes if finding in change['advisories']]
                   for finding in {item for change in changes for item in change['advisories']}}
+        # Keep the FTS5 fixes and follow-up pinned after retiring their scanner reviews.
+        self.assertEqual(mapped.pop('CVE-2026-154739'), ['2f98790dd224128726c92a5771334d50fbab5f3a'])
+        self.assertEqual(mapped.pop('CVE-2026-154740'), [
+            '2e21a28e8d6f579abceae3e995797a866e83356e',
+            '152da2a6123ffc311ffdf24a843fe0f3360a43c0',
+        ])
         self.assertEqual(mapped, {finding: rule['commits'] for finding, rule in policy.items()
                                   if rule['component'] == 'sqlite'})
         for index, change in enumerate(changes):
@@ -94,7 +107,7 @@ class SQLiteReviewTests(unittest.TestCase):
             proof = {'build_lock': build.reviewed_spec(), 'build_lock_sha256': manifest['build_lock_sha256'],
                      'manifest': manifest, 'manifest_sha256': build.digest(build.json_bytes(manifest)),
                      'library': {'path': build.VENDOR_LIBRARY, 'sha256': manifest['library']['sha256']}}
-            matches = [match(n, native) for n in (152923, 154739, 154740, 154741, 154742)]
+            matches = [match(n, native) for n in (152923, 154741, 154742)]
             config = 'a' * 64
 
             def assess(rows, replacement=proof, day='2026-12-30', binding='sha256:' + config):
@@ -105,28 +118,39 @@ class SQLiteReviewTests(unittest.TestCase):
                     inventory={'sqlite_replacement': replacement}, root=ROOT,
                     layers={'architecture': arch, 'config_sha256': config}, expected_image_config=binding)
 
-            self.assertEqual(len(assess(matches)['accepted_fixed']), 5)
-            self.assertEqual(len(assess(matches, None)['blocked']), 5)
-            self.assertEqual(len(assess(matches, binding=None)['blocked']), 5)
-            self.assertEqual(len(assess(matches, day='2026-12-29')['blocked']), 5)
-            self.assertEqual(len(assess(matches, day='2027-01-13')['accepted_fixed']), 5)
-            self.assertEqual(len(assess(matches, day='2027-01-14')['blocked']), 5)
-            self.assertEqual(len(assess(matches * 2)['blocked']), 5)
+            retired = [match(n, native) for n in (154739, 154740)]
+            self.assertEqual({x['id'] for x in assess(matches + retired)['blocked']},
+                             {'CVE-2026-154739', 'CVE-2026-154740'})
+            self.assertEqual(len(assess(matches)['accepted_fixed']), len(matches))
+            self.assertEqual(len(assess(matches, None)['blocked']), len(matches))
+            self.assertEqual(len(assess(matches, binding=None)['blocked']), len(matches))
+            self.assertEqual(len(assess(matches, day='2026-12-29')['blocked']), len(matches))
+            self.assertEqual(len(assess(matches, day='2027-01-13')['accepted_fixed']), len(matches))
+            self.assertEqual(len(assess(matches, day='2027-01-14')['blocked']), len(matches))
+            self.assertEqual(len(assess(matches * 2)['blocked']), len(matches))
             old_package = json.loads(json.dumps(matches).replace('3.55.0-r1', '3.55.0-r0'))
-            self.assertEqual(len(assess(old_package)['blocked']), 5)
+            self.assertEqual(len(assess(old_package)['blocked']), len(matches))
             for field in ('library', 'manifest'):
                 changed = copy.deepcopy(proof)
                 changed[field]['sha256' if field == 'library' else 'qualified'] = False
-                self.assertEqual(len(assess(matches, changed)['blocked']), 5)
-            changed = copy.deepcopy(matches)
-            changed[0]['vulnerability']['fix']['state'] = 'fixed'
-            changed[1]['artifact']['version'] = '3.55.0-r0'
-            changed[2]['matchDetails'][0]['matcher'] = 'other'
-            changed[3]['artifact']['metadata']['Arch'] = 'other'
-            changed[4]['vulnerability']['severity'] = 'High'
-            self.assertEqual(len(assess(changed)['blocked']), 5)
-            policy['grype_backport_reviews']['CVE-2026-154740']['commits'].pop()
-            self.assertEqual([x['id'] for x in assess(matches)['blocked']], ['CVE-2026-154740'])
+                self.assertEqual(len(assess(matches, changed)['blocked']), len(matches))
+            for path, value in [
+                (('vulnerability', 'fix', 'state'), 'fixed'),
+                (('artifact', 'version'), '3.55.0-r0'),
+                (('matchDetails', 0, 'matcher'), 'other'),
+                (('artifact', 'metadata', 'Arch'), 'other'),
+                (('vulnerability', 'severity'), 'High'),
+            ]:
+                with self.subTest(arch=arch, path=path):
+                    changed = copy.deepcopy(matches)
+                    for row in changed:
+                        target = row
+                        for key in path[:-1]:
+                            target = target[key]
+                        target[path[-1]] = value
+                    self.assertEqual(len(assess(changed)['blocked']), len(matches))
+            policy['grype_backport_reviews']['CVE-2026-154742']['commits'] = ['a' * 40]
+            self.assertEqual([x['id'] for x in assess(matches)['blocked']], ['CVE-2026-154742'])
 
     def test_partial_or_ambiguous_source_edits_fail_closed(self):
         patch = json.loads((ROOT / build.PATCH_PATH).read_bytes())

@@ -1,15 +1,1227 @@
 {
   "local_patches": [],
   "patched_files": {
-    "lib/entities.h": "ed3546fec0e33f14a99c95753357becfaec7c577965dc442d1cefd437acc5e92",
-    "lib/internal.h": "959b292f428b4ba899a620ae9c214e5a731396982aa445a997705bd8a420a6c8",
+    "lib/entities.h": "a932c25aeec55bb2d3a0e714739d89380c0c0f2b3452063466ad51441d89c4e1",
+    "lib/expat.h": "66fc947b88ffdc38850e1022b049244b53c3b19a06d65190555e89c2dfba39ec",
+    "lib/hash_table.h": "dd3feb4a58be1ec2ec619e7c2bd297d1b7990b43a29d49ec27e1df3f3121bcdb",
+    "lib/internal.h": "90a8dc2dc25711f9470cfabb001869875b86118e74e138d10b437967fdb93606",
+    "lib/random_dev_urandom.c": "09c5165725280b1e286527701a16406e493855406f41e957b201c5c906564500",
     "lib/xcs.c": "ab9228cf9662af965bd2222cae6797c6379ab0408501965294c00ca828f6bcb8",
-    "lib/xmlparse.c": "9fb20afd85f627248e637f150f5f1031bdaaed2ec3b96fd1c99d56a02fda74d9",
+    "lib/xmlparse.c": "f7f37f7912827352d6706063c0fe5b8c78a22cb138c5c6634663fa6ff2326249",
+    "lib/xmltok.c": "2584b098d400d6a6ae14385069f89ae37de26205b77f4a8514b1d4aa094c54b3",
+    "lib/xmltok_impl.c": "c52f54f690412d672a39f8c768b49732336cf95e7f674d7453306a494aabefc5",
     "tests/acc_tests.c": "15452296497c3a241852eea8c03657d8a15a2c78447743951764528658669817",
     "tests/alloc_tests.c": "5772f1a59c60c16ed53982ebbf169a06b6081ca13fd6b87137c75f0eb73261fa",
-    "tests/misc_tests.c": "46f513837611c15cd97b8998abdc1c7b90f1faea0a8533f384b23c0109cf8ee7"
+    "tests/basic_tests.c": "7625b471d0b52f874052157c85d1f808a28445d2c466f1478dce2bfbf4f51d6f",
+    "tests/misc_tests.c": "2e81a4f6171eacbdddaed8013adde2a08bdfe246fe6b081a3949f5f61f74eed2"
   },
-  "patches": [],
+  "patches": [
+    {
+      "commit": "cd97b390fc12d51122cd2740d974d1f454698c5f",
+      "files": [
+        {
+          "after_sha256": "dd3feb4a58be1ec2ec619e7c2bd297d1b7990b43a29d49ec27e1df3f3121bcdb",
+          "before_sha256": "ad93851f86df1f4e8f85488dbac53cab3539e59d701ad747c7beea354d69e0dc",
+          "hunks": [
+            {
+              "after": "\ntypedef const XML_Char *KEY;\n\ntypedef void NAMED;\n\ntypedef struct {\n  NAMED **v;\n",
+              "before": "\ntypedef const XML_Char *KEY;\n\ntypedef struct {\n  KEY name;\n} NAMED;\n\ntypedef struct {\n  NAMED **v;\n"
+            }
+          ],
+          "path": "lib/hash_table.h"
+        },
+        {
+          "after_sha256": "e883eeebd62a2e48712265d71bd1281cbbdb53375c5b2d6fb0c2afd48be8797e",
+          "before_sha256": "9fb20afd85f627248e637f150f5f1031bdaaed2ec3b96fd1c99d56a02fda74d9",
+          "hunks": [
+            {
+              "after": "// This structure allows mapping attribute names to instances of\n// `DEFAULT_ATTRIBUTE`.\ntypedef struct {\n  // Member `name` goes first to allow use of structure\n  // `NAME_AND_DEFAULT_ATTRIBUTE` in a hash table as implemented by function\n  // `lookup` (further down).\n  const XML_Char *name;\n",
+              "before": "// This structure allows mapping attribute names to instances of\n// `DEFAULT_ATTRIBUTE`.\ntypedef struct {\n  // Member `name` goes first to make this structure compatible with structure\n  // `NAMED` (further up), which is needed to support use of structure\n  // `NAME_AND_DEFAULT_ATTRIBUTE` in a hash table as implemented by function\n  // `lookup` (further down).\n  const XML_Char *name;\n"
+            },
+            {
+              "after": "                          : XML_FALSE;\n#  else\n  for (; s1len > 0 && *s1 == *s2; s1len--, s1++, s2++)\n    ; /* no loop body! */\n  return ((s1len == 0) && (*s2 == 0)) ? XML_TRUE : XML_FALSE;\n#  endif\n#else\n  return (strncmp(s1, s2, s1len) == 0 && s2[s1len] == '\\0') ? XML_TRUE\n                                                            : XML_FALSE;\n#endif\n}\n\nXML_NONTESTING_STATIC size_t\nkeylen(KEY s) {\n  return xcslen(s);\n}\n\nstatic void\ncopy_salt_to_sipkey(XML_Parser parser, struct sipkey *key) {\n  const XML_Parser rootParser = getRootParserOf(parser, NULL);\n  assert(! rootParser->m_parentParser);\n\n  *key = rootParser->m_hash_secret_salt_128;\n}\n\nstatic unsigned long\nhash(XML_Parser parser, KEY s, size_t keyLen) {\n  struct siphash state;\n  struct sipkey key;\n  (void)sip24_valid;\n  copy_salt_to_sipkey(parser, &key);\n  sip24_init(&state, &key);\n  sip24_update(&state, s, keyLen * sizeof(XML_Char));\n  return (unsigned long)sip24_final(&state);\n}\n\n// Function `lookupWithLength` can be used to either\u2026\n//\n// a) check whether an element with key `name` exists in the given hash table\n//    (read-only mode where `createSize == 0`) or\n//\n// b) check whether an element with key `name` exists in the given hash table\n//    *and* insert it if missing (i.e. read-write mode where `createSize != 0`.\n//\n// When inserting, a block of `createSize` number of bytes will be allocated\n// and set to zero, and the resulting block of memory will be considered\n// to start with an `XML_CHAR *` member, and it is set to `name`.\n// The fact that all other bytes in the structure are initially zero can\n// be used to tell cases \"existed and found\" and \"newly inserted\" apart\n// with the structure returned.\n",
+              "before": "                          : XML_FALSE;\n#  else\n  for (; s1len > 0 && *s1 == *s2; s1len--, s1++, s2++)\n    ; /* no loop body! */\n  return ((s1len == 0) && (*s2 == 0)) ? XML_TRUE : XML_FALSE;\n#  endif\n#else\n  return (strncmp(s1, s2, s1len) == 0 && s2[s1len] == '\\0') ? XML_TRUE\n                                                            : XML_FALSE;\n#endif\n}\n\nXML_NONTESTING_STATIC size_t\nkeylen(KEY s) {\n  return xcslen(s);\n}\n\nstatic void\ncopy_salt_to_sipkey(XML_Parser parser, struct sipkey *key) {\n  const XML_Parser rootParser = getRootParserOf(parser, NULL);\n  assert(! rootParser->m_parentParser);\n\n  *key = rootParser->m_hash_secret_salt_128;\n}\n\nstatic unsigned long\nhash(XML_Parser parser, KEY s, size_t keyLen) {\n  struct siphash state;\n  struct sipkey key;\n  (void)sip24_valid;\n  copy_salt_to_sipkey(parser, &key);\n  sip24_init(&state, &key);\n  sip24_update(&state, s, keyLen * sizeof(XML_Char));\n  return (unsigned long)sip24_final(&state);\n}\n\n// Function `lookupWithLength` can be used to either\u2026\n//\n// a) check whether an element with key `name` exists in the given hash table\n//    (read-only mode where `createSize == 0`) or\n//\n// b) check whether an element with key `name` exists in the given hash table\n//    *and* insert it if missing (i.e. read-write mode where `createSize != 0`.\n//\n// When inserting, a block of `createSize` number of bytes will be allocated\n// and set to zero, and the resulting block of memory will be considered\n// to start with a `NAMED` structure, and `->name = name;` is performed.\n// The fact that all other bytes in the structure are initially zero can\n// be used to tell cases \"existed and found\" and \"newly inserted\" apart\n// with the structure returned.\n"
+            },
+            {
+              "after": "    unsigned long mask = (unsigned long)table->size - 1;\n    i = h & mask;\n    for (unsigned char step = 0; table->v[i];) {\n      if (keyeq(name, nameLen, *(KEY *)(table->v[i])))\n        return table->v[i];\n      if (! step)\n        step = PROBE_STEP(h, mask, table->power);\n",
+              "before": "    unsigned long mask = (unsigned long)table->size - 1;\n    i = h & mask;\n    for (unsigned char step = 0; table->v[i];) {\n      if (keyeq(name, nameLen, table->v[i]->name))\n        return table->v[i];\n      if (! step)\n        step = PROBE_STEP(h, mask, table->power);\n"
+            },
+            {
+              "after": "      memset(newV, 0, tsize);\n      for (i = 0; i < table->size; i++)\n        if (table->v[i]) {\n          KEY const key = *(KEY *)(table->v[i]);\n          unsigned long newHash = hash(parser, key, keylen(key));\n          size_t j = newHash & newMask;\n          for (unsigned char step = 0; newV[j];) {\n",
+              "before": "      memset(newV, 0, tsize);\n      for (i = 0; i < table->size; i++)\n        if (table->v[i]) {\n          KEY const key = table->v[i]->name;\n          unsigned long newHash = hash(parser, key, keylen(key));\n          size_t j = newHash & newMask;\n          for (unsigned char step = 0; newV[j];) {\n"
+            },
+            {
+              "after": "      }\n    }\n  }\n  assert(createSize >= sizeof(KEY));\n  table->v[i] = MALLOC(table->parser, createSize);\n  if (! table->v[i])\n    return NULL;\n  memset(table->v[i], 0, createSize);\n  *(KEY *)(table->v[i])\n      = name; // NOTE: This requires and assumes zero termination!\n  (table->used)++;\n  return table->v[i];\n}\n",
+              "before": "      }\n    }\n  }\n  assert(createSize >= sizeof(NAMED));\n  table->v[i] = MALLOC(table->parser, createSize);\n  if (! table->v[i])\n    return NULL;\n  memset(table->v[i], 0, createSize);\n  table->v[i]->name = name; // NOTE: This requires and assumes zero termination!\n  (table->used)++;\n  return table->v[i];\n}\n"
+            },
+            {
+              "after": "//\n// When inserting, a block of `createSize` number of bytes will be allocated\n// and set to zero, and the resulting block of memory will be considered\n// to start with an `XML_CHAR *` member, and it is set to `name`.\n// The fact that all other bytes in the structure are initially zero can\n// be used to tell cases \"existed and found\" and \"newly inserted\" apart\n// with the structure returned.\n",
+              "before": "//\n// When inserting, a block of `createSize` number of bytes will be allocated\n// and set to zero, and the resulting block of memory will be considered\n// to start with a `NAMED` structure, and `->name = name;` is performed.\n// The fact that all other bytes in the structure are initially zero can\n// be used to tell cases \"existed and found\" and \"newly inserted\" apart\n// with the structure returned.\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "6341e5240d07cb1635ddf0e18c314915f5a5b249",
+      "files": [
+        {
+          "after_sha256": "47c5f986679b4ed0d38e7269fb1dbca646e929838fe7940a713b373a0957582f",
+          "before_sha256": "46f513837611c15cd97b8998abdc1c7b90f1faea0a8533f384b23c0109cf8ee7",
+          "hunks": [
+            {
+              "after": "}\nEND_TEST\n\n/* Test that XML_ErrorString has a message for every known error code */\nSTART_TEST(test_misc_error_string_known_codes) {\n  if (XML_ErrorString(XML_ERROR_NONE) != NULL)\n    fail(\"XML_ERROR_NONE got a message\");\n\n  for (int i = XML_ERROR_NO_MEMORY; i <= XML_ERROR_NOT_STARTED; i++) {\n    set_subtest(\"error code %d\", i);\n    const XML_LChar *const message = XML_ErrorString((enum XML_Error)i);\n    if (message == NULL)\n      fail(\"Known error code got no message\");\n    if (message[0] == 0)\n      fail(\"Known error code got an empty message\");\n  }\n}\nEND_TEST\n\n/* Test the version information is consistent */\n\n/* Since we are working in XML_LChars (potentially 16-bits), we\n",
+              "before": "}\nEND_TEST\n\n/* Test the version information is consistent */\n\n/* Since we are working in XML_LChars (potentially 16-bits), we\n"
+            },
+            {
+              "after": "  tcase_add_test(tc_misc, test_misc_alloc_create_parser_with_encoding);\n  tcase_add_test(tc_misc, test_misc_null_parser);\n  tcase_add_test(tc_misc, test_misc_error_string);\n  tcase_add_test(tc_misc, test_misc_error_string_known_codes);\n  tcase_add_test(tc_misc, test_misc_version);\n  tcase_add_test(tc_misc, test_misc_features);\n  tcase_add_test(tc_misc, test_misc_attribute_leak);\n",
+              "before": "  tcase_add_test(tc_misc, test_misc_alloc_create_parser_with_encoding);\n  tcase_add_test(tc_misc, test_misc_null_parser);\n  tcase_add_test(tc_misc, test_misc_error_string);\n  tcase_add_test(tc_misc, test_misc_version);\n  tcase_add_test(tc_misc, test_misc_features);\n  tcase_add_test(tc_misc, test_misc_attribute_leak);\n"
+            }
+          ],
+          "path": "tests/misc_tests.c"
+        }
+      ]
+    },
+    {
+      "commit": "accaab524822d6191bc2ddbeeb7f01e0a56c37fc",
+      "files": [
+        {
+          "after_sha256": "b8cd37132b9cd1b71f19e60948ac9908b48feae71e80329f945b6ba35b6261e6",
+          "before_sha256": "e883eeebd62a2e48712265d71bd1281cbbdb53375c5b2d6fb0c2afd48be8797e",
+          "hunks": [
+            {
+              "after": "defineAttribute(ELEMENT_TYPE *type, ATTRIBUTE_ID *attId, bool isCdata,\n                bool isId, const XML_Char *value, XML_Parser parser) {\n  DEFAULT_ATTRIBUTE *att;\n\n  NAMED *const nameFound\n      = lookup(parser, &(type->defaultAttForName), attId->name, 0);\n  if (nameFound)\n    return 1;\n\n  if (isId && ! type->idAtt && ! attId->xmlns)\n    type->idAtt = attId;\n\n  if (type->nDefaultAtts == type->allocDefaultAtts) {\n    /* Detect and prevent integer overflow */\n    if (type->allocDefaultAtts > SIZE_MAX / 2) {\n",
+              "before": "defineAttribute(ELEMENT_TYPE *type, ATTRIBUTE_ID *attId, bool isCdata,\n                bool isId, const XML_Char *value, XML_Parser parser) {\n  DEFAULT_ATTRIBUTE *att;\n  if (value || isId) {\n    /* The handling of default attributes gets messed up if we have\n       a default which duplicates a non-default. */\n    NAMED *const nameFound\n        = lookup(parser, &(type->defaultAttForName), attId->name, 0);\n    if (nameFound)\n      return 1;\n    if (isId && ! type->idAtt && ! attId->xmlns)\n      type->idAtt = attId;\n  }\n  if (type->nDefaultAtts == type->allocDefaultAtts) {\n    /* Detect and prevent integer overflow */\n    if (type->allocDefaultAtts > SIZE_MAX / 2) {\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "e54f3b23382dbe9a6667edc688fa0253423bb4cf",
+      "files": [
+        {
+          "after_sha256": "8a488654bb259efd1e17def3d6c761b90df8b3fc9647ba8fa983002014939dd3",
+          "before_sha256": "b8cd37132b9cd1b71f19e60948ac9908b48feae71e80329f945b6ba35b6261e6",
+          "hunks": [
+            {
+              "after": "    switch (parser->m_parsingStatus.parsing) {\n    case XML_SUSPENDED:\n      *endPtr = next;\n      parser->m_processor = externalEntityContentProcessor;\n      parser->m_tagLevel = 1;\n      return XML_ERROR_NONE;\n    case XML_FINISHED:\n      return XML_ERROR_ABORTED;\n",
+              "before": "    switch (parser->m_parsingStatus.parsing) {\n    case XML_SUSPENDED:\n      *endPtr = next;\n      return XML_ERROR_NONE;\n    case XML_FINISHED:\n      return XML_ERROR_ABORTED;\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "8ee5a2dfffad1349432953e9ba0fce171ec15bfe",
+      "files": [
+        {
+          "after_sha256": "524c169c1331eda883b908db89704855d1d791aa7332f690e3cbe9418eda342c",
+          "before_sha256": "47c5f986679b4ed0d38e7269fb1dbca646e929838fe7940a713b373a0957582f",
+          "hunks": [
+            {
+              "after": "}\nEND_TEST\n\nstruct XmlDeclTestCase {\n  const char *externalDoc;\n  const enum XML_Error expectedError;\n  unsigned handlerCallCount;\n  XML_Parser subParser;\n};\n\nstatic void\nonXmlDeclaration(void *userData, const XML_Char *version,\n                 const XML_Char *encoding, int standalone) {\n  UNUSED_P(version);\n  UNUSED_P(encoding);\n  UNUSED_P(standalone);\n  struct XmlDeclTestCase *const testCase = userData;\n  testCase->handlerCallCount++;\n  XML_StopParser(testCase->subParser, /*resumable=*/XML_TRUE);\n}\n\nSTART_TEST(test_misc_xml_declaration_handler_suspension) {\n  if (g_chunkSize != 0)\n    return; // because the test uses suspension\n\n  struct XmlDeclTestCase testCases[] = {\n      {\"<?xml encoding='utf-8'?><?xml encoding='utf-8'?><e/>\",\n       XML_ERROR_MISPLACED_XML_PI, 0, NULL},\n      {\"<?xml encoding='utf-8'?><e/>\", XML_ERROR_NONE, 0, NULL},\n  };\n\n  for (size_t i = 0; i < sizeof(testCases) / sizeof(testCases[0]); i++) {\n    struct XmlDeclTestCase *const testCase = testCases + i;\n    enum XML_Status expectedStatus\n        = ((testCase->expectedError == XML_ERROR_NONE) ? XML_STATUS_OK\n                                                       : XML_STATUS_ERROR);\n    XML_Parser parentParser = XML_ParserCreate(NULL); // not really used\n    const XML_Char context[] = {'\\0'};\n\n    XML_Parser subParser\n        = XML_ExternalEntityParserCreate(parentParser, context, NULL);\n    XML_SetUserData(subParser, testCase);\n    XML_SetXmlDeclHandler(subParser, onXmlDeclaration);\n    testCase->subParser = subParser;\n\n    enum XML_Status status = XML_Parse64_SINGLE_BYTES(\n        subParser, testCase->externalDoc, strlen(testCase->externalDoc),\n        /*isFinal=*/XML_TRUE);\n    while (status == XML_STATUS_SUSPENDED) {\n      status = XML_ResumeParser(subParser);\n    }\n\n    assert_true(testCase->handlerCallCount == 1);\n    assert_true(status == expectedStatus);\n    assert_true(XML_GetErrorCode(subParser) == testCase->expectedError);\n\n    XML_ParserFree(subParser);\n    XML_ParserFree(parentParser);\n  }\n}\nEND_TEST\n\nvoid\nmake_miscellaneous_test_case(Suite *s) {\n  TCase *tc_misc = tcase_create(\"miscellaneous tests\");\n",
+              "before": "}\nEND_TEST\n\nvoid\nmake_miscellaneous_test_case(Suite *s) {\n  TCase *tc_misc = tcase_create(\"miscellaneous tests\");\n"
+            },
+            {
+              "after": "  tcase_add_test(tc_misc, test_misc_empty_nonfinal_subparser_parse);\n  tcase_add_test(tc_misc, test_misc_getinputcontext_from_handlers_only);\n  tcase_add_test(tc_misc, test_misc_no_proven_strict_aliasing);\n  tcase_add_test(tc_misc, test_misc_xml_declaration_handler_suspension);\n}\n",
+              "before": "  tcase_add_test(tc_misc, test_misc_empty_nonfinal_subparser_parse);\n  tcase_add_test(tc_misc, test_misc_getinputcontext_from_handlers_only);\n  tcase_add_test(tc_misc, test_misc_no_proven_strict_aliasing);\n}\n"
+            }
+          ],
+          "path": "tests/misc_tests.c"
+        }
+      ]
+    },
+    {
+      "commit": "f19730c20dc06c5ae74e0afe79b0a96e8a205a05",
+      "files": [
+        {
+          "after_sha256": "90a8dc2dc25711f9470cfabb001869875b86118e74e138d10b437967fdb93606",
+          "before_sha256": "959b292f428b4ba899a620ae9c214e5a731396982aa445a997705bd8a420a6c8",
+          "hunks": [
+            {
+              "after": "typedef long expat_ssize_t;\n#  define EXPAT_SSIZE_MAX LONG_MAX\n\nvoid trimToCompleteUtf8Characters(const char *from, const char **fromLimRef);\n\n#  if defined(XML_GE) && XML_GE == 1\nunsigned long long testingAccountingGetCountBytesDirect(XML_Parser parser);\n",
+              "before": "typedef long expat_ssize_t;\n#  define EXPAT_SSIZE_MAX LONG_MAX\n\nvoid _INTERNAL_trim_to_complete_utf8_characters(const char *from,\n                                                const char **fromLimRef);\n\n#  if defined(XML_GE) && XML_GE == 1\nunsigned long long testingAccountingGetCountBytesDirect(XML_Parser parser);\n"
+            }
+          ],
+          "path": "lib/internal.h"
+        },
+        {
+          "after_sha256": "0b0a191ee3ac1eca7fe6dcbfce109f35a8be183e84af4e3f4760a879e01d4fda",
+          "before_sha256": "14cc3ff861c70528c7807a1fccf794c7e0c5c00185462e5066092e61e3e1d23c",
+          "hunks": [
+            {
+              "after": "};\n\nvoid\ntrimToCompleteUtf8Characters(const char *from, const char **fromLimRef) {\n  const char *fromLim = *fromLimRef;\n  size_t walked = 0;\n  for (; fromLim > from; fromLim--, walked++) {\n",
+              "before": "};\n\nvoid\n_INTERNAL_trim_to_complete_utf8_characters(const char *from,\n                                           const char **fromLimRef) {\n  const char *fromLim = *fromLimRef;\n  size_t walked = 0;\n  for (; fromLim > from; fromLim--, walked++) {\n"
+            },
+            {
+              "after": "  /* Avoid copying partial characters (from incomplete input). */\n  {\n    const char *const fromLimBefore = fromLim;\n    trimToCompleteUtf8Characters(*fromP, &fromLim);\n    if (fromLim < fromLimBefore) {\n      input_incomplete = true;\n    }\n",
+              "before": "  /* Avoid copying partial characters (from incomplete input). */\n  {\n    const char *const fromLimBefore = fromLim;\n    _INTERNAL_trim_to_complete_utf8_characters(*fromP, &fromLim);\n    if (fromLim < fromLimBefore) {\n      input_incomplete = true;\n    }\n"
+            }
+          ],
+          "path": "lib/xmltok.c"
+        },
+        {
+          "after_sha256": "7625b471d0b52f874052157c85d1f808a28445d2c466f1478dce2bfbf4f51d6f",
+          "before_sha256": "2497fc66434dd9c6824689ec7dfdbd51ff3d819b24fc498cf837b668d86e4ab0",
+          "hunks": [
+            {
+              "after": "    const char *const fromLimInitially = fromLim;\n    ptrdiff_t actualMovementInChars;\n\n    trimToCompleteUtf8Characters(cases[i].input, &fromLim);\n\n    actualMovementInChars = (fromLim - fromLimInitially);\n    if (actualMovementInChars != cases[i].expectedMovementInChars) {\n",
+              "before": "    const char *const fromLimInitially = fromLim;\n    ptrdiff_t actualMovementInChars;\n\n    _INTERNAL_trim_to_complete_utf8_characters(cases[i].input, &fromLim);\n\n    actualMovementInChars = (fromLim - fromLimInitially);\n    if (actualMovementInChars != cases[i].expectedMovementInChars) {\n"
+            }
+          ],
+          "path": "tests/basic_tests.c"
+        }
+      ]
+    },
+    {
+      "commit": "e06b823b1be5120c7537590f4d5be0e74d77ac1d",
+      "files": [
+        {
+          "after_sha256": "da0cfd635bdd39571c3e76f18c6c8981e19c82d7684ca9b07edd79304edfc1de",
+          "before_sha256": "0b0a191ee3ac1eca7fe6dcbfce109f35a8be183e84af4e3f4760a879e01d4fda",
+          "hunks": [
+            {
+              "after": "      if (walked + 1 >= 4) {\n        fromLim += 4 - 1;\n        break;\n      }\n      walked = 0;\n    } else if ((prev & 0xf0u)\n               == 0xe0u) { /* 3-byte character, lead by 0b1110xxxx byte */\n      if (walked + 1 >= 3) {\n        fromLim += 3 - 1;\n        break;\n      }\n      walked = 0;\n    } else if ((prev & 0xe0u)\n               == 0xc0u) { /* 2-byte character, lead by 0b110xxxxx byte */\n      if (walked + 1 >= 2) {\n        fromLim += 2 - 1;\n        break;\n      }\n      walked = 0;\n    } else if ((prev & 0x80u)\n               == 0x00u) { /* 1-byte character, matching 0b0xxxxxxx */\n      break;\n",
+              "before": "      if (walked + 1 >= 4) {\n        fromLim += 4 - 1;\n        break;\n      } else {\n        walked = 0;\n      }\n    } else if ((prev & 0xf0u)\n               == 0xe0u) { /* 3-byte character, lead by 0b1110xxxx byte */\n      if (walked + 1 >= 3) {\n        fromLim += 3 - 1;\n        break;\n      } else {\n        walked = 0;\n      }\n    } else if ((prev & 0xe0u)\n               == 0xc0u) { /* 2-byte character, lead by 0b110xxxxx byte */\n      if (walked + 1 >= 2) {\n        fromLim += 2 - 1;\n        break;\n      } else {\n        walked = 0;\n      }\n    } else if ((prev & 0x80u)\n               == 0x00u) { /* 1-byte character, matching 0b0xxxxxxx */\n      break;\n"
+            }
+          ],
+          "path": "lib/xmltok.c"
+        }
+      ]
+    },
+    {
+      "commit": "c9087a0715f281a00155ceb6f7d7b07e89f82777",
+      "files": [
+        {
+          "after_sha256": "6bc135ce9af487b2987366ae3f1028c6130c4f8ad6345c65ce61d74bd4fec07d",
+          "before_sha256": "da0cfd635bdd39571c3e76f18c6c8981e19c82d7684ca9b07edd79304edfc1de",
+          "hunks": [
+            {
+              "after": "trimToCompleteUtf8Characters(const char *from, const char **fromLimRef) {\n  const char *fromLim = *fromLimRef;\n  size_t walked = 0;\n  for (; fromLim > from; fromLim--) {\n    const unsigned char prev = (unsigned char)fromLim[-1];\n    if ((prev & 0xf8u)\n        == 0xf0u) { /* 4-byte character, lead by 0b11110xxx byte */\n",
+              "before": "trimToCompleteUtf8Characters(const char *from, const char **fromLimRef) {\n  const char *fromLim = *fromLimRef;\n  size_t walked = 0;\n  for (; fromLim > from; fromLim--, walked++) {\n    const unsigned char prev = (unsigned char)fromLim[-1];\n    if ((prev & 0xf8u)\n        == 0xf0u) { /* 4-byte character, lead by 0b11110xxx byte */\n"
+            },
+            {
+              "after": "    } else if ((prev & 0x80u)\n               == 0x00u) { /* 1-byte character, matching 0b0xxxxxxx */\n      break;\n    } else if ((prev & 0xC0u) == 0x80u) { /* continuation byte */\n      walked++;\n    } else {\n      walked = 0;\n    }\n  }\n  *fromLimRef = fromLim;\n",
+              "before": "    } else if ((prev & 0x80u)\n               == 0x00u) { /* 1-byte character, matching 0b0xxxxxxx */\n      break;\n    }\n  }\n  *fromLimRef = fromLim;\n"
+            }
+          ],
+          "path": "lib/xmltok.c"
+        }
+      ]
+    },
+    {
+      "commit": "e1759e34cb9d56c4e487cbd44a2d80dc9a50f331",
+      "files": [
+        {
+          "after_sha256": "2584b098d400d6a6ae14385069f89ae37de26205b77f4a8514b1d4aa094c54b3",
+          "before_sha256": "6bc135ce9af487b2987366ae3f1028c6130c4f8ad6345c65ce61d74bd4fec07d",
+          "hunks": [
+            {
+              "after": "void\ntrimToCompleteUtf8Characters(const char *from, const char **fromLimRef) {\n  const char *fromLim = *fromLimRef;\n  size_t continuationBytes = 0;\n  for (; fromLim > from; fromLim--) {\n    const unsigned char prev = (unsigned char)fromLim[-1];\n    if ((prev & 0xf8u)\n        == 0xf0u) { /* 4-byte character, lead by 0b11110xxx byte */\n      if (continuationBytes + 1 >= 4) {\n        fromLim += 4 - 1;\n        break;\n      }\n      continuationBytes = 0;\n    } else if ((prev & 0xf0u)\n               == 0xe0u) { /* 3-byte character, lead by 0b1110xxxx byte */\n      if (continuationBytes + 1 >= 3) {\n        fromLim += 3 - 1;\n        break;\n      }\n      continuationBytes = 0;\n    } else if ((prev & 0xe0u)\n               == 0xc0u) { /* 2-byte character, lead by 0b110xxxxx byte */\n      if (continuationBytes + 1 >= 2) {\n        fromLim += 2 - 1;\n        break;\n      }\n      continuationBytes = 0;\n    } else if ((prev & 0x80u)\n               == 0x00u) { /* 1-byte character, matching 0b0xxxxxxx */\n      break;\n    } else if ((prev & 0xC0u) == 0x80u) { /* continuation byte */\n      continuationBytes++;\n    } else {\n      continuationBytes = 0;\n    }\n  }\n  *fromLimRef = fromLim;\n",
+              "before": "void\ntrimToCompleteUtf8Characters(const char *from, const char **fromLimRef) {\n  const char *fromLim = *fromLimRef;\n  size_t walked = 0;\n  for (; fromLim > from; fromLim--) {\n    const unsigned char prev = (unsigned char)fromLim[-1];\n    if ((prev & 0xf8u)\n        == 0xf0u) { /* 4-byte character, lead by 0b11110xxx byte */\n      if (walked + 1 >= 4) {\n        fromLim += 4 - 1;\n        break;\n      }\n      walked = 0;\n    } else if ((prev & 0xf0u)\n               == 0xe0u) { /* 3-byte character, lead by 0b1110xxxx byte */\n      if (walked + 1 >= 3) {\n        fromLim += 3 - 1;\n        break;\n      }\n      walked = 0;\n    } else if ((prev & 0xe0u)\n               == 0xc0u) { /* 2-byte character, lead by 0b110xxxxx byte */\n      if (walked + 1 >= 2) {\n        fromLim += 2 - 1;\n        break;\n      }\n      walked = 0;\n    } else if ((prev & 0x80u)\n               == 0x00u) { /* 1-byte character, matching 0b0xxxxxxx */\n      break;\n    } else if ((prev & 0xC0u) == 0x80u) { /* continuation byte */\n      walked++;\n    } else {\n      walked = 0;\n    }\n  }\n  *fromLimRef = fromLim;\n"
+            }
+          ],
+          "path": "lib/xmltok.c"
+        }
+      ]
+    },
+    {
+      "commit": "307189a1aca41873aed81df4640a8f60874fc5e2",
+      "files": [
+        {
+          "after_sha256": "4240a8f5aa468f09ed937cba0f351d56fb827a39e5db3380d2718c7199023737",
+          "before_sha256": "4d2a204c94285b0c459397619acfca5a8f5d690fbd8f419ac45879074e6afebd",
+          "hunks": [
+            {
+              "after": "/* Extract entropy from /dev/urandom */\nbool\nwriteRandomBytes_dev_urandom(void *target, size_t count) {\n  bool success = false; /* full count bytes written? */\n  size_t bytesWrittenTotal = 0;\n\n  const int fd = open(\"/dev/urandom\", O_RDONLY | O_CLOEXEC);\n",
+              "before": "/* Extract entropy from /dev/urandom */\nbool\nwriteRandomBytes_dev_urandom(void *target, size_t count) {\n  int success = false; /* full count bytes written? */\n  size_t bytesWrittenTotal = 0;\n\n  const int fd = open(\"/dev/urandom\", O_RDONLY | O_CLOEXEC);\n"
+            }
+          ],
+          "path": "lib/random_dev_urandom.c"
+        }
+      ]
+    },
+    {
+      "commit": "37ab297fd1a32f6e22192ab881b24cb46b9abf82",
+      "files": [
+        {
+          "after_sha256": "09c5165725280b1e286527701a16406e493855406f41e957b201c5c906564500",
+          "before_sha256": "4240a8f5aa468f09ed937cba0f351d56fb827a39e5db3380d2718c7199023737",
+          "hunks": [
+            {
+              "after": "    return false;\n  }\n\n  ssize_t bytesWrittenMore;\n  do {\n    void *const currentTarget = (char *)target + bytesWrittenTotal;\n    const size_t bytesToWrite = count - bytesWrittenTotal;\n\n    errno = 0;\n\n    bytesWrittenMore = read(fd, currentTarget, bytesToWrite);\n\n    if (bytesWrittenMore > 0) {\n      bytesWrittenTotal += bytesWrittenMore;\n      if (bytesWrittenTotal >= count)\n        success = true;\n    }\n  } while (! success && (bytesWrittenMore > 0 || errno == EINTR));\n\n  close(fd);\n  return success;\n",
+              "before": "    return false;\n  }\n\n  do {\n    void *const currentTarget = (char *)target + bytesWrittenTotal;\n    const size_t bytesToWrite = count - bytesWrittenTotal;\n\n    errno = 0;\n\n    const ssize_t bytesWrittenMore = read(fd, currentTarget, bytesToWrite);\n\n    if (bytesWrittenMore > 0) {\n      bytesWrittenTotal += bytesWrittenMore;\n      if (bytesWrittenTotal >= count)\n        success = true;\n    }\n  } while (! success && (errno == EINTR));\n\n  close(fd);\n  return success;\n"
+            }
+          ],
+          "path": "lib/random_dev_urandom.c"
+        }
+      ]
+    },
+    {
+      "commit": "747f052faee5eea3e87d7be1a295b424e4486177",
+      "files": [
+        {
+          "after_sha256": "05852f120678263c1685b2331786cd84d42de9d152589ff1a18c520efe7b038c",
+          "before_sha256": "8a488654bb259efd1e17def3d6c761b90df8b3fc9647ba8fa983002014939dd3",
+          "hunks": [
+            {
+              "after": "  rootParser->m_hash_secret_salt_128.k[0] = 0;\n  rootParser->m_hash_secret_salt_128.k[1] = hash_salt;\n\n  rootParser->m_hash_secret_salt_set\n      = ((hash_salt != 0) ? XML_TRUE\n                          : XML_FALSE); // to remain backwards compatible\n\n  if (hash_salt != 0) {\n    if (sizeof(unsigned long) == 4)\n      ENTROPY_DEBUG(\"explicit(4)\", rootParser->m_hash_secret_salt_128);\n    else\n",
+              "before": "  rootParser->m_hash_secret_salt_128.k[0] = 0;\n  rootParser->m_hash_secret_salt_128.k[1] = hash_salt;\n\n  if (hash_salt != 0) { // to remain backwards compatible\n    rootParser->m_hash_secret_salt_set = XML_TRUE;\n\n    if (sizeof(unsigned long) == 4)\n      ENTROPY_DEBUG(\"explicit(4)\", rootParser->m_hash_secret_salt_128);\n    else\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "be4e19b03142a2c9a0607cf0d7710fb704a32802",
+      "files": [
+        {
+          "after_sha256": "d4901e9fd590013fa372ad15653558da9176c34d302f13b31176aa7f06345193",
+          "before_sha256": "05852f120678263c1685b2331786cd84d42de9d152589ff1a18c520efe7b038c",
+          "hunks": [
+            {
+              "after": "  if (parserBusy(rootParser))\n    return 0;\n\n  const bool usableSalt = (hash_salt != 0); // to remain backwards compatible\n\n  rootParser->m_hash_secret_salt_128.k[0] = 0;\n  rootParser->m_hash_secret_salt_128.k[1] = hash_salt;\n\n  rootParser->m_hash_secret_salt_set = (usableSalt ? XML_TRUE : XML_FALSE);\n\n  if (usableSalt) {\n    if (sizeof(unsigned long) == 4)\n      ENTROPY_DEBUG(\"explicit(4)\", rootParser->m_hash_secret_salt_128);\n    else\n",
+              "before": "  if (parserBusy(rootParser))\n    return 0;\n\n  rootParser->m_hash_secret_salt_128.k[0] = 0;\n  rootParser->m_hash_secret_salt_128.k[1] = hash_salt;\n\n  rootParser->m_hash_secret_salt_set\n      = ((hash_salt != 0) ? XML_TRUE\n                          : XML_FALSE); // to remain backwards compatible\n\n  if (hash_salt != 0) {\n    if (sizeof(unsigned long) == 4)\n      ENTROPY_DEBUG(\"explicit(4)\", rootParser->m_hash_secret_salt_128);\n    else\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "d6492919dc80934d985f935c304db6383ec40e6c",
+      "files": [
+        {
+          "after_sha256": "033128f1cf8ea921076004ebe7aa2bdae61bb46c88ef3ec4907b4968f26a0562",
+          "before_sha256": "d4901e9fd590013fa372ad15653558da9176c34d302f13b31176aa7f06345193",
+          "hunks": [
+            {
+              "after": "\n  const bool usableSalt = (hash_salt != 0); // to remain backwards compatible\n\n  rootParser->m_hash_secret_salt_set = (usableSalt ? XML_TRUE : XML_FALSE);\n\n  if (usableSalt) {\n    rootParser->m_hash_secret_salt_128.k[0] = 0;\n    rootParser->m_hash_secret_salt_128.k[1] = hash_salt;\n\n    if (sizeof(unsigned long) == 4)\n      ENTROPY_DEBUG(\"explicit(4)\", rootParser->m_hash_secret_salt_128);\n    else\n",
+              "before": "\n  const bool usableSalt = (hash_salt != 0); // to remain backwards compatible\n\n  rootParser->m_hash_secret_salt_128.k[0] = 0;\n  rootParser->m_hash_secret_salt_128.k[1] = hash_salt;\n\n  rootParser->m_hash_secret_salt_set = (usableSalt ? XML_TRUE : XML_FALSE);\n\n  if (usableSalt) {\n    if (sizeof(unsigned long) == 4)\n      ENTROPY_DEBUG(\"explicit(4)\", rootParser->m_hash_secret_salt_128);\n    else\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "e5ba0c5160c7c6a8e6a827bf65add4fd2f97d94a",
+      "files": [
+        {
+          "after_sha256": "d730a2fa5ebdf903ee2d3f22a721fb1c3dacae2e7f59b8d0a970e804e6bae6c6",
+          "before_sha256": "033128f1cf8ea921076004ebe7aa2bdae61bb46c88ef3ec4907b4968f26a0562",
+          "hunks": [
+            {
+              "after": "          = doCdataSection(parser, enc, &next, end, nextPtr, haveMore, account);\n      if (result != XML_ERROR_NONE)\n        return result;\n      if (! next) {\n        parser->m_processor = cdataSectionProcessor;\n        return result;\n      }\n",
+              "before": "          = doCdataSection(parser, enc, &next, end, nextPtr, haveMore, account);\n      if (result != XML_ERROR_NONE)\n        return result;\n      else if (! next) {\n        parser->m_processor = cdataSectionProcessor;\n        return result;\n      }\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "71c726791f8970125d0b9ff3b678039242145b5c",
+      "files": [
+        {
+          "after_sha256": "91cf95d2fe578e7c12f3b4e9f13375f56e806d6daa11d9cb7cc6b8c6250d2f47",
+          "before_sha256": "d730a2fa5ebdf903ee2d3f22a721fb1c3dacae2e7f59b8d0a970e804e6bae6c6",
+          "hunks": [
+            {
+              "after": "\n    if (result != XML_ERROR_NONE)\n      return result;\n\n    assert(next != NULL);\n\n    // Check if entity is complete, if not, mark down how much of it is\n    // processed\n    if (textEnd != next\n",
+              "before": "\n    if (result != XML_ERROR_NONE)\n      return result;\n    // Check if entity is complete, if not, mark down how much of it is\n    // processed\n    if (textEnd != next\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "c30aaa27adb664881d8bb1175c3dcdafa9559265",
+      "files": [
+        {
+          "after_sha256": "a932c25aeec55bb2d3a0e714739d89380c0c0f2b3452063466ad51441d89c4e1",
+          "before_sha256": "ed3546fec0e33f14a99c95753357becfaec7c577965dc442d1cefd437acc5e92",
+          "hunks": [
+            {
+              "after": "  /* An entity can be open while being already completely processed (!hasMore).\n    The reason is the delayed closing of entities until their inner\n    entities are processed and closed */\n  bool insideCdata;\n  bool is_param;\n  bool is_internal; /* true if declared in internal subset outside PE */\n#  if XML_GE == 1\n",
+              "before": "  /* An entity can be open while being already completely processed (!hasMore).\n    The reason is the delayed closing of entities until their inner\n    entities are processed and closed */\n  bool is_param;\n  bool is_internal; /* true if declared in internal subset outside PE */\n#  if XML_GE == 1\n"
+            }
+          ],
+          "path": "lib/entities.h"
+        },
+        {
+          "after_sha256": "3c822db4611b3f4abe5aa72bad5052416570cb25e55b611657605fbe665383c8",
+          "before_sha256": "91cf95d2fe578e7c12f3b4e9f13375f56e806d6daa11d9cb7cc6b8c6250d2f47",
+          "hunks": [
+            {
+              "after": "      if (result != XML_ERROR_NONE)\n        return result;\n      if (! next) {\n        OPEN_INTERNAL_ENTITY *const openEntity = parser->m_openInternalEntities;\n        if (openEntity) {\n          openEntity->entity->insideCdata = true;\n          parser->m_processor = internalEntityProcessor;\n        } else {\n          parser->m_processor = cdataSectionProcessor;\n        }\n        return result;\n      }\n    } break;\n",
+              "before": "      if (result != XML_ERROR_NONE)\n        return result;\n      if (! next) {\n        parser->m_processor = cdataSectionProcessor;\n        return result;\n      }\n    } break;\n"
+            },
+            {
+              "after": "                        tok, next, &next, XML_FALSE, XML_FALSE,\n                        XML_ACCOUNT_ENTITY_EXPANSION);\n    } else {\n      if (entity->insideCdata) {\n        const char *start = textStart;\n        result = doCdataSection(parser, parser->m_internalEncoding, &start,\n                                textEnd, &next, XML_FALSE,\n                                XML_ACCOUNT_ENTITY_EXPANSION);\n        if (start) { // i.e. CDATA end reached\n          entity->insideCdata = false;\n          triggerReenter(parser);\n        }\n      } else\n        result = doContent(parser, openEntity->startTagLevel,\n                           parser->m_internalEncoding, textStart, textEnd,\n                           &next, XML_FALSE, XML_ACCOUNT_ENTITY_EXPANSION);\n    }\n\n    if (result != XML_ERROR_NONE)\n",
+              "before": "                        tok, next, &next, XML_FALSE, XML_FALSE,\n                        XML_ACCOUNT_ENTITY_EXPANSION);\n    } else {\n      result = doContent(parser, openEntity->startTagLevel,\n                         parser->m_internalEncoding, textStart, textEnd, &next,\n                         XML_FALSE, XML_ACCOUNT_ENTITY_EXPANSION);\n    }\n\n    if (result != XML_ERROR_NONE)\n"
+            },
+            {
+              "after": "\n    // Check if entity is complete, if not, mark down how much of it is\n    // processed\n    if ((textEnd != next || entity->insideCdata)\n        && (parser->m_parsingStatus.parsing == XML_SUSPENDED\n            || (parser->m_parsingStatus.parsing == XML_PARSING\n                && parser->m_reenter))) {\n",
+              "before": "\n    // Check if entity is complete, if not, mark down how much of it is\n    // processed\n    if (textEnd != next\n        && (parser->m_parsingStatus.parsing == XML_SUSPENDED\n            || (parser->m_parsingStatus.parsing == XML_PARSING\n                && parser->m_reenter))) {\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "0ee77e3af667f1e3d098cbc7bfe78f173ac0aecb",
+      "files": [
+        {
+          "after_sha256": "2e01e69cf62a760c32d04e8bf96af6bab10851129d0bdeed6bdfdd449c5d8d1e",
+          "before_sha256": "524c169c1331eda883b908db89704855d1d791aa7332f690e3cbe9418eda342c",
+          "hunks": [
+            {
+              "after": "}\nEND_TEST\n\nSTART_TEST(test_misc_cdata_entity_suspend_wellformed) {\n  if (g_chunkSize != 0)\n    return; // because the test uses suspension\n\n  const char *const doc\n      = \"<!DOCTYPE doc [\\n\"\n        \"  <!ENTITY ge 'a<![CDATA[bZ]]>c<![CDATA[d]]>e<![CDATA[fZ]]>g'>\\n\"\n        \"]>\\n\"\n        \"<doc>&ge;</doc>\\n\";\n\n  XML_Parser parser = XML_ParserCreate(NULL);\n\n  CharData storage;\n  CharData_Init(&storage);\n  ParserPlusStorage parserPlusStorage = {parser, &storage};\n  XML_SetUserData(parser, &parserPlusStorage);\n\n  XML_SetCharacterDataHandler(parser, accumulate_char_data_and_suspend);\n\n  enum XML_Status status\n      = XML_Parse(parser, doc, strlen(doc), /*isFinal*/ XML_TRUE);\n  while (status == XML_STATUS_SUSPENDED) {\n    status = XML_ResumeParser(parser);\n  }\n\n  assert_true(status == XML_STATUS_OK);\n\n#if XML_GE == 1\n  const char *const expectedAscii = \"abZcdefZg\";\n#else\n  const char *const expectedAscii = \"&ge;\";\n#endif\n  XML_Char *const expected = xcsdup_str(expectedAscii);\n  assert_true(expected != NULL);\n\n  CharData_CheckXMLChars(&storage, expected);\n\n  free(expected);\n  XML_ParserFree(parser);\n}\nEND_TEST\n\nvoid\nmake_miscellaneous_test_case(Suite *s) {\n  TCase *tc_misc = tcase_create(\"miscellaneous tests\");\n",
+              "before": "}\nEND_TEST\n\nvoid\nmake_miscellaneous_test_case(Suite *s) {\n  TCase *tc_misc = tcase_create(\"miscellaneous tests\");\n"
+            },
+            {
+              "after": "  tcase_add_test(tc_misc, test_misc_getinputcontext_from_handlers_only);\n  tcase_add_test(tc_misc, test_misc_no_proven_strict_aliasing);\n  tcase_add_test(tc_misc, test_misc_xml_declaration_handler_suspension);\n  tcase_add_test(tc_misc, test_misc_cdata_entity_suspend_wellformed);\n}\n",
+              "before": "  tcase_add_test(tc_misc, test_misc_getinputcontext_from_handlers_only);\n  tcase_add_test(tc_misc, test_misc_no_proven_strict_aliasing);\n  tcase_add_test(tc_misc, test_misc_xml_declaration_handler_suspension);\n}\n"
+            }
+          ],
+          "path": "tests/misc_tests.c"
+        }
+      ]
+    },
+    {
+      "commit": "855096f91d9754f5ec6f2a556329c8aa2a56d88d",
+      "files": [
+        {
+          "after_sha256": "32c4312e62edf1628a01e4d182f83bbe30186adcb669e85545a5eaf3e728ee38",
+          "before_sha256": "2e01e69cf62a760c32d04e8bf96af6bab10851129d0bdeed6bdfdd449c5d8d1e",
+          "hunks": [
+            {
+              "after": "}\nEND_TEST\n\n// Idea for this test by Luis Arancibia\nSTART_TEST(test_misc_cdata_entity_suspend_malformed) {\n  if (g_chunkSize != 0)\n    return; // because the test uses suspension\n\n  const char *const doc = \"<!DOCTYPE doc [\\n\"\n                          \"  <!ENTITY ge 'a<![CDATA[bZ'>\\n\"\n                          \"]>\\n\"\n                          \"<doc>&ge;</doc>\\n\";\n\n  XML_Parser parser = XML_ParserCreate(NULL);\n\n  CharData storage;\n  CharData_Init(&storage);\n  ParserPlusStorage parserPlusStorage = {parser, &storage};\n  XML_SetUserData(parser, &parserPlusStorage);\n\n  XML_SetCharacterDataHandler(parser, accumulate_char_data_and_suspend);\n\n  enum XML_Status status\n      = XML_Parse(parser, doc, strlen(doc), /*isFinal*/ XML_TRUE);\n  while (status == XML_STATUS_SUSPENDED) {\n    status = XML_ResumeParser(parser);\n  }\n\n#if XML_GE == 1\n  assert_true(status == XML_STATUS_ERROR);\n  assert_true(XML_GetErrorCode(parser) == XML_ERROR_UNCLOSED_CDATA_SECTION);\n  const char *const expectedAscii = \"abZ\";\n#else\n  assert_true(status == XML_STATUS_OK);\n  const char *const expectedAscii = \"&ge;\";\n#endif\n  XML_Char *const expected = xcsdup_str(expectedAscii);\n  assert_true(expected != NULL);\n\n  CharData_CheckXMLChars(&storage, expected);\n\n  free(expected);\n  XML_ParserFree(parser);\n}\nEND_TEST\n\nvoid\nmake_miscellaneous_test_case(Suite *s) {\n  TCase *tc_misc = tcase_create(\"miscellaneous tests\");\n",
+              "before": "}\nEND_TEST\n\nvoid\nmake_miscellaneous_test_case(Suite *s) {\n  TCase *tc_misc = tcase_create(\"miscellaneous tests\");\n"
+            },
+            {
+              "after": "  tcase_add_test(tc_misc, test_misc_no_proven_strict_aliasing);\n  tcase_add_test(tc_misc, test_misc_xml_declaration_handler_suspension);\n  tcase_add_test(tc_misc, test_misc_cdata_entity_suspend_wellformed);\n  tcase_add_test(tc_misc, test_misc_cdata_entity_suspend_malformed);\n}\n",
+              "before": "  tcase_add_test(tc_misc, test_misc_no_proven_strict_aliasing);\n  tcase_add_test(tc_misc, test_misc_xml_declaration_handler_suspension);\n  tcase_add_test(tc_misc, test_misc_cdata_entity_suspend_wellformed);\n}\n"
+            }
+          ],
+          "path": "tests/misc_tests.c"
+        }
+      ]
+    },
+    {
+      "commit": "8c34d95953889670ac0e43e15a5e7f924e70bd2d",
+      "files": [
+        {
+          "after_sha256": "6636d04b439d59d9fbc1fa164ccd32850d9f6d9683f10ceef93ebe4a4eb45d2c",
+          "before_sha256": "3c822db4611b3f4abe5aa72bad5052416570cb25e55b611657605fbe665383c8",
+          "hunks": [
+            {
+              "after": "  size_t nDefaultAtts;\n  size_t allocDefaultAtts;\n  DEFAULT_ATTRIBUTE *defaultAtts;\n  // Indices into `defaultAtts` of entries that carry a value, so that\n  // storeAtts can skip valueless declarations (e.g. #IMPLIED).\n  // Capacity is `allocDefaultAtts`, same as for `defaultAtts`.\n  size_t nValueDefaultIndex;\n  size_t *valueDefaultIndex;\n  HASH_TABLE defaultAttForName;\n} ELEMENT_TYPE;\n\n",
+              "before": "  size_t nDefaultAtts;\n  size_t allocDefaultAtts;\n  DEFAULT_ATTRIBUTE *defaultAtts;\n  HASH_TABLE defaultAttForName;\n} ELEMENT_TYPE;\n\n"
+            },
+            {
+              "after": "    parser->m_idAttIndex = -1;\n\n  /* do attribute defaulting */\n  for (size_t i = 0; i < elementType->nValueDefaultIndex; i++) {\n    const DEFAULT_ATTRIBUTE *da\n        = elementType->defaultAtts + elementType->valueDefaultIndex[i];\n    if (! (da->id->name)[-1]) {\n      if (da->id->prefix) {\n        if (da->id->xmlns) {\n          enum XML_Error result = addBinding(parser, da->id->prefix, da->id,\n",
+              "before": "    parser->m_idAttIndex = -1;\n\n  /* do attribute defaulting */\n  for (size_t i = 0; i < nDefaultAtts; i++) {\n    const DEFAULT_ATTRIBUTE *da = elementType->defaultAtts + i;\n    if (! (da->id->name)[-1] && da->value) {\n      if (da->id->prefix) {\n        if (da->id->xmlns) {\n          enum XML_Error result = addBinding(parser, da->id->prefix, da->id,\n"
+            },
+            {
+              "after": "      return 0;\n    }\n\n    /* Grow the index list first: if the second allocation fails, the\n     * element type is left with its previous, still consistent capacity\n     * and defineAttribute() can be retried by the next declaration. */\n    size_t *const tempIndex\n        = REALLOC(parser, type->valueDefaultIndex, (count * sizeof(size_t)));\n    if (tempIndex == NULL)\n      return 0;\n    type->valueDefaultIndex = tempIndex;\n\n    DEFAULT_ATTRIBUTE *const temp = REALLOC(\n        parser, type->defaultAtts, (count * sizeof(DEFAULT_ATTRIBUTE)));\n    if (temp == NULL)\n      return 0;\n    type->defaultAtts = temp;\n    type->allocDefaultAtts = count;\n  }\n  att = type->defaultAtts + type->nDefaultAtts;\n  att->id = attId;\n",
+              "before": "      return 0;\n    }\n\n    DEFAULT_ATTRIBUTE *const temp = REALLOC(\n        parser, type->defaultAtts, (count * sizeof(DEFAULT_ATTRIBUTE)));\n    if (temp == NULL)\n      return 0;\n    type->allocDefaultAtts = count;\n    type->defaultAtts = temp;\n  }\n  att = type->defaultAtts + type->nDefaultAtts;\n  att->id = attId;\n"
+            },
+            {
+              "after": "    nameAndDefaultAttribute->initialized = true;\n  }\n\n  if (value)\n    type->valueDefaultIndex[type->nValueDefaultIndex++] = type->nDefaultAtts;\n  type->nDefaultAtts += 1;\n  return 1;\n}\n",
+              "before": "    nameAndDefaultAttribute->initialized = true;\n  }\n\n  type->nDefaultAtts += 1;\n  return 1;\n}\n"
+            },
+            {
+              "after": "      break;\n    hashTableDestroy(&(e->defaultAttForName));\n    FREE(parser, e->defaultAtts);\n    FREE(parser, e->valueDefaultIndex);\n  }\n  hashTableClear(&(p->generalEntities));\n#ifdef XML_DTD\n",
+              "before": "      break;\n    hashTableDestroy(&(e->defaultAttForName));\n    FREE(parser, e->defaultAtts);\n  }\n  hashTableClear(&(p->generalEntities));\n#ifdef XML_DTD\n"
+            },
+            {
+              "after": "      break;\n    hashTableDestroy(&(e->defaultAttForName));\n    FREE(parser, e->defaultAtts);\n    FREE(parser, e->valueDefaultIndex);\n  }\n  hashTableDestroy(&(p->generalEntities));\n#ifdef XML_DTD\n",
+              "before": "      break;\n    hashTableDestroy(&(e->defaultAttForName));\n    FREE(parser, e->defaultAtts);\n  }\n  hashTableDestroy(&(p->generalEntities));\n#ifdef XML_DTD\n"
+            },
+            {
+              "after": "      if (oldE->nDefaultAtts > SIZE_MAX / sizeof(DEFAULT_ATTRIBUTE)) {\n        return 0;\n      }\n      newE->valueDefaultIndex\n          = MALLOC(parser, oldE->nDefaultAtts * sizeof(size_t));\n      if (! newE->valueDefaultIndex) {\n        return 0;\n      }\n      newE->defaultAtts\n          = MALLOC(parser, oldE->nDefaultAtts * sizeof(DEFAULT_ATTRIBUTE));\n      if (! newE->defaultAtts) {\n        FREE(parser, newE->valueDefaultIndex);\n        newE->valueDefaultIndex = NULL;\n        return 0;\n      }\n    }\n    if (oldE->idAtt)\n      newE->idAtt = (ATTRIBUTE_ID *)lookup(oldParser, &(newDtd->attributeIds),\n                                           oldE->idAtt->name, 0);\n    newE->allocDefaultAtts = newE->nDefaultAtts = oldE->nDefaultAtts;\n    newE->nValueDefaultIndex = oldE->nValueDefaultIndex;\n    if (oldE->nValueDefaultIndex)\n      memcpy(newE->valueDefaultIndex, oldE->valueDefaultIndex,\n             oldE->nValueDefaultIndex * sizeof(size_t));\n    if (oldE->prefix)\n      newE->prefix = (PREFIX *)lookup(oldParser, &(newDtd->prefixes),\n                                      oldE->prefix->name, 0);\n",
+              "before": "      if (oldE->nDefaultAtts > SIZE_MAX / sizeof(DEFAULT_ATTRIBUTE)) {\n        return 0;\n      }\n      newE->defaultAtts\n          = MALLOC(parser, oldE->nDefaultAtts * sizeof(DEFAULT_ATTRIBUTE));\n      if (! newE->defaultAtts) {\n        return 0;\n      }\n    }\n    if (oldE->idAtt)\n      newE->idAtt = (ATTRIBUTE_ID *)lookup(oldParser, &(newDtd->attributeIds),\n                                           oldE->idAtt->name, 0);\n    newE->allocDefaultAtts = newE->nDefaultAtts = oldE->nDefaultAtts;\n    if (oldE->prefix)\n      newE->prefix = (PREFIX *)lookup(oldParser, &(newDtd->prefixes),\n                                      oldE->prefix->name, 0);\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "d3f882d685f06d211d10286984e663b3b1108d6b",
+      "files": [
+        {
+          "after_sha256": "9d572ae428858a7330c525c845566f014377f31206e0590a8612b39b3e3a7493",
+          "before_sha256": "6636d04b439d59d9fbc1fa164ccd32850d9f6d9683f10ceef93ebe4a4eb45d2c",
+          "hunks": [
+            {
+              "after": "      }\n      break;\n    case XML_TOK_END_TAG:\n      if (parser->m_tagLevel <= startTagLevel)\n        return XML_ERROR_ASYNC_ENTITY;\n      else {\n        size_t len;\n",
+              "before": "      }\n      break;\n    case XML_TOK_END_TAG:\n      if (parser->m_tagLevel == startTagLevel)\n        return XML_ERROR_ASYNC_ENTITY;\n      else {\n        size_t len;\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "9c315fc015bcd24fa80057bf611a01207c42d9a6",
+      "files": [
+        {
+          "after_sha256": "a1a73fd3fdee79fcda9357aade8929ac0ee53b09b3b0361332ace1d2373f4b8a",
+          "before_sha256": "9d572ae428858a7330c525c845566f014377f31206e0590a8612b39b3e3a7493",
+          "hunks": [
+            {
+              "after": "             && (name[5] == XML_T('\\0') || name[5] == XML_T(ASCII_COLON))) {\n      if (name[5] == XML_T('\\0'))\n        id->prefix = &dtd->defaultPrefix;\n      else {\n        id->prefix = (PREFIX *)lookup(parser, &dtd->prefixes, name + 6,\n                                      sizeof(PREFIX));\n        if (! id->prefix)\n          return NULL;\n      }\n      id->xmlns = true;\n    } else {\n      size_t i;\n",
+              "before": "             && (name[5] == XML_T('\\0') || name[5] == XML_T(ASCII_COLON))) {\n      if (name[5] == XML_T('\\0'))\n        id->prefix = &dtd->defaultPrefix;\n      else\n        id->prefix = (PREFIX *)lookup(parser, &dtd->prefixes, name + 6,\n                                      sizeof(PREFIX));\n      id->xmlns = true;\n    } else {\n      size_t i;\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "9f78c42b030d3804d29099dd48b01ef83d39b5f4",
+      "files": [
+        {
+          "after_sha256": "fac153fec05ba1700c3db810c7684080f7fcc9546f250182fdfe48d0ab6f91f0",
+          "before_sha256": "a1a73fd3fdee79fcda9357aade8929ac0ee53b09b3b0361332ace1d2373f4b8a",
+          "hunks": [
+            {
+              "after": "      for (i = 0; name[i]; i++) {\n        /* attributes without prefix are *not* in the default namespace */\n        if (name[i] == XML_T(ASCII_COLON)) {\n          if (! poolAppendChars(&dtd->pool, name, i)) {\n            poolDiscard(&dtd->pool);\n            return NULL;\n          }\n          if (! poolAppendChar(&dtd->pool, XML_T('\\0'))) {\n            poolDiscard(&dtd->pool);\n            return NULL;\n          }\n          id->prefix = (PREFIX *)lookup(parser, &dtd->prefixes,\n                                        poolStart(&dtd->pool), sizeof(PREFIX));\n          if (! id->prefix) {\n            poolDiscard(&dtd->pool);\n            return NULL;\n          }\n          if (id->prefix->name == poolStart(&dtd->pool))\n            poolFinish(&dtd->pool);\n          else\n",
+              "before": "      for (i = 0; name[i]; i++) {\n        /* attributes without prefix are *not* in the default namespace */\n        if (name[i] == XML_T(ASCII_COLON)) {\n          if (! poolAppendChars(&dtd->pool, name, i))\n            return NULL;\n          if (! poolAppendChar(&dtd->pool, XML_T('\\0')))\n            return NULL;\n          id->prefix = (PREFIX *)lookup(parser, &dtd->prefixes,\n                                        poolStart(&dtd->pool), sizeof(PREFIX));\n          if (! id->prefix)\n            return NULL;\n          if (id->prefix->name == poolStart(&dtd->pool))\n            poolFinish(&dtd->pool);\n          else\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "64ab6bdd20747240db8cc252d3f704df3a1911ac",
+      "files": [
+        {
+          "after_sha256": "0f55c439c3c4767d0449490d4e16a2da258156f2c0296ee06f74bb19c3bb6580",
+          "before_sha256": "fac153fec05ba1700c3db810c7684080f7fcc9546f250182fdfe48d0ab6f91f0",
+          "hunks": [
+            {
+              "after": "               const char *end) {\n  DTD *const dtd = parser->m_dtd; /* save one level of indirection */\n  ATTRIBUTE_ID *id;\n  XML_Char *name;\n  if (! poolAppendChar(&dtd->pool, XML_T('\\0')))\n    return NULL;\n  name = poolStoreString(&dtd->pool, enc, start, end);\n  if (! name)\n    return NULL;\n  /* skip quotation mark - its storage will be reused (like in name[-1]) */\n  ++name;\n\n  // NOTE: We cannot insert a half-made attribute into the table\n  //       and leave it there on out-of-memory later in this function.\n  //       So we work on a temporary `ATTRIBUTE_ID` instance and only\n  //       insert a copy of it into the table in the end when all else\n  //       has worked out already.\n\n  // Does an entry already exist?\n  id = (ATTRIBUTE_ID *)lookup(parser, &dtd->attributeIds, name, 0);\n  if (id != NULL) {\n    poolDiscard(&dtd->pool);\n    return id;\n  }\n  poolFinish(&dtd->pool);\n\n  ATTRIBUTE_ID tempId;\n  memset(&tempId, 0, sizeof(ATTRIBUTE_ID));\n  tempId.name = name;\n\n  if (true) {\n    if (! parser->m_ns)\n      ;\n    else if (name[0] == XML_T(ASCII_x) && name[1] == XML_T(ASCII_m)\n             && name[2] == XML_T(ASCII_l) && name[3] == XML_T(ASCII_n)\n             && name[4] == XML_T(ASCII_s)\n             && (name[5] == XML_T('\\0') || name[5] == XML_T(ASCII_COLON))) {\n      if (name[5] == XML_T('\\0'))\n        tempId.prefix = &dtd->defaultPrefix;\n      else {\n        tempId.prefix = (PREFIX *)lookup(parser, &dtd->prefixes, name + 6,\n                                         sizeof(PREFIX));\n        if (! tempId.prefix)\n          return NULL;\n      }\n      tempId.xmlns = true;\n    } else {\n      size_t i;\n      for (i = 0; name[i]; i++) {\n",
+              "before": "               const char *end) {\n  DTD *const dtd = parser->m_dtd; /* save one level of indirection */\n  ATTRIBUTE_ID *id;\n  const XML_Char *name;\n  if (! poolAppendChar(&dtd->pool, XML_T('\\0')))\n    return NULL;\n  name = poolStoreString(&dtd->pool, enc, start, end);\n  if (! name)\n    return NULL;\n  /* skip quotation mark - its storage will be reused (like in name[-1]) */\n  ++name;\n  id = (ATTRIBUTE_ID *)lookup(parser, &dtd->attributeIds, name,\n                              sizeof(ATTRIBUTE_ID));\n  if (! id)\n    return NULL;\n  if (id->name != name)\n    poolDiscard(&dtd->pool);\n  else {\n    poolFinish(&dtd->pool);\n    if (! parser->m_ns)\n      ;\n    else if (name[0] == XML_T(ASCII_x) && name[1] == XML_T(ASCII_m)\n             && name[2] == XML_T(ASCII_l) && name[3] == XML_T(ASCII_n)\n             && name[4] == XML_T(ASCII_s)\n             && (name[5] == XML_T('\\0') || name[5] == XML_T(ASCII_COLON))) {\n      if (name[5] == XML_T('\\0'))\n        id->prefix = &dtd->defaultPrefix;\n      else {\n        id->prefix = (PREFIX *)lookup(parser, &dtd->prefixes, name + 6,\n                                      sizeof(PREFIX));\n        if (! id->prefix)\n          return NULL;\n      }\n      id->xmlns = true;\n    } else {\n      size_t i;\n      for (i = 0; name[i]; i++) {\n"
+            },
+            {
+              "after": "            poolDiscard(&dtd->pool);\n            return NULL;\n          }\n          tempId.prefix = (PREFIX *)lookup(\n              parser, &dtd->prefixes, poolStart(&dtd->pool), sizeof(PREFIX));\n          if (! tempId.prefix) {\n            poolDiscard(&dtd->pool);\n            return NULL;\n          }\n          if (tempId.prefix->name == poolStart(&dtd->pool)) // i.e. a new entry\n            poolFinish(&dtd->pool);\n          else\n            poolDiscard(&dtd->pool);\n",
+              "before": "            poolDiscard(&dtd->pool);\n            return NULL;\n          }\n          id->prefix = (PREFIX *)lookup(parser, &dtd->prefixes,\n                                        poolStart(&dtd->pool), sizeof(PREFIX));\n          if (! id->prefix) {\n            poolDiscard(&dtd->pool);\n            return NULL;\n          }\n          if (id->prefix->name == poolStart(&dtd->pool))\n            poolFinish(&dtd->pool);\n          else\n            poolDiscard(&dtd->pool);\n"
+            },
+            {
+              "after": "      }\n    }\n  }\n\n  id = (ATTRIBUTE_ID *)lookup(parser, &dtd->attributeIds, name,\n                              sizeof(ATTRIBUTE_ID));\n  if (! id)\n    return NULL;\n\n  assert(id->name == name); // i.e. a new entry, we checked for existence above\n  memcpy(id, &tempId, sizeof(ATTRIBUTE_ID));\n\n  return id;\n}\n\n",
+              "before": "      }\n    }\n  }\n  return id;\n}\n\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "7d19adc1946c2c801dffc6655c8e7cd844596222",
+      "files": [
+        {
+          "after_sha256": "d1d26a7348e1198a1cedb235118ee28f37d61582118e384e291fe555c52fd6fc",
+          "before_sha256": "0f55c439c3c4767d0449490d4e16a2da258156f2c0296ee06f74bb19c3bb6580",
+          "hunks": [
+            {
+              "after": "  memset(&tempId, 0, sizeof(ATTRIBUTE_ID));\n  tempId.name = name;\n\n  if (! parser->m_ns)\n    ;\n  else if (name[0] == XML_T(ASCII_x) && name[1] == XML_T(ASCII_m)\n           && name[2] == XML_T(ASCII_l) && name[3] == XML_T(ASCII_n)\n           && name[4] == XML_T(ASCII_s)\n           && (name[5] == XML_T('\\0') || name[5] == XML_T(ASCII_COLON))) {\n    if (name[5] == XML_T('\\0'))\n      tempId.prefix = &dtd->defaultPrefix;\n    else {\n      tempId.prefix\n          = (PREFIX *)lookup(parser, &dtd->prefixes, name + 6, sizeof(PREFIX));\n      if (! tempId.prefix)\n        return NULL;\n    }\n    tempId.xmlns = true;\n  } else {\n    size_t i;\n    for (i = 0; name[i]; i++) {\n      /* attributes without prefix are *not* in the default namespace */\n      if (name[i] == XML_T(ASCII_COLON)) {\n        if (! poolAppendChars(&dtd->pool, name, i)) {\n          poolDiscard(&dtd->pool);\n          return NULL;\n        }\n        if (! poolAppendChar(&dtd->pool, XML_T('\\0'))) {\n          poolDiscard(&dtd->pool);\n          return NULL;\n        }\n        tempId.prefix = (PREFIX *)lookup(parser, &dtd->prefixes,\n                                         poolStart(&dtd->pool), sizeof(PREFIX));\n        if (! tempId.prefix) {\n          poolDiscard(&dtd->pool);\n          return NULL;\n        }\n        if (tempId.prefix->name == poolStart(&dtd->pool)) // i.e. a new entry\n          poolFinish(&dtd->pool);\n        else\n          poolDiscard(&dtd->pool);\n        break;\n      }\n    }\n  }\n",
+              "before": "  memset(&tempId, 0, sizeof(ATTRIBUTE_ID));\n  tempId.name = name;\n\n  if (true) {\n    if (! parser->m_ns)\n      ;\n    else if (name[0] == XML_T(ASCII_x) && name[1] == XML_T(ASCII_m)\n             && name[2] == XML_T(ASCII_l) && name[3] == XML_T(ASCII_n)\n             && name[4] == XML_T(ASCII_s)\n             && (name[5] == XML_T('\\0') || name[5] == XML_T(ASCII_COLON))) {\n      if (name[5] == XML_T('\\0'))\n        tempId.prefix = &dtd->defaultPrefix;\n      else {\n        tempId.prefix = (PREFIX *)lookup(parser, &dtd->prefixes, name + 6,\n                                         sizeof(PREFIX));\n        if (! tempId.prefix)\n          return NULL;\n      }\n      tempId.xmlns = true;\n    } else {\n      size_t i;\n      for (i = 0; name[i]; i++) {\n        /* attributes without prefix are *not* in the default namespace */\n        if (name[i] == XML_T(ASCII_COLON)) {\n          if (! poolAppendChars(&dtd->pool, name, i)) {\n            poolDiscard(&dtd->pool);\n            return NULL;\n          }\n          if (! poolAppendChar(&dtd->pool, XML_T('\\0'))) {\n            poolDiscard(&dtd->pool);\n            return NULL;\n          }\n          tempId.prefix = (PREFIX *)lookup(\n              parser, &dtd->prefixes, poolStart(&dtd->pool), sizeof(PREFIX));\n          if (! tempId.prefix) {\n            poolDiscard(&dtd->pool);\n            return NULL;\n          }\n          if (tempId.prefix->name == poolStart(&dtd->pool)) // i.e. a new entry\n            poolFinish(&dtd->pool);\n          else\n            poolDiscard(&dtd->pool);\n          break;\n        }\n      }\n    }\n  }\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "8e4c46fdfa51bc142724edc451d77bacd7a740c3",
+      "files": [
+        {
+          "after_sha256": "64ed9df466f6535a7216f4ed95bfa98c315666abdaa58a68efd99d1e1b07ad38",
+          "before_sha256": "d1d26a7348e1198a1cedb235118ee28f37d61582118e384e291fe555c52fd6fc",
+          "hunks": [
+            {
+              "after": "  memset(&tempId, 0, sizeof(ATTRIBUTE_ID));\n  tempId.name = name;\n\n  if (parser->m_ns) {\n    if (name[0] == XML_T(ASCII_x) && name[1] == XML_T(ASCII_m)\n        && name[2] == XML_T(ASCII_l) && name[3] == XML_T(ASCII_n)\n        && name[4] == XML_T(ASCII_s)\n        && (name[5] == XML_T('\\0') || name[5] == XML_T(ASCII_COLON))) {\n      if (name[5] == XML_T('\\0'))\n        tempId.prefix = &dtd->defaultPrefix;\n      else {\n        tempId.prefix = (PREFIX *)lookup(parser, &dtd->prefixes, name + 6,\n                                         sizeof(PREFIX));\n        if (! tempId.prefix)\n          return NULL;\n      }\n      tempId.xmlns = true;\n    } else {\n      size_t i;\n      for (i = 0; name[i]; i++) {\n        /* attributes without prefix are *not* in the default namespace */\n        if (name[i] == XML_T(ASCII_COLON)) {\n          if (! poolAppendChars(&dtd->pool, name, i)) {\n            poolDiscard(&dtd->pool);\n            return NULL;\n          }\n          if (! poolAppendChar(&dtd->pool, XML_T('\\0'))) {\n            poolDiscard(&dtd->pool);\n            return NULL;\n          }\n          tempId.prefix = (PREFIX *)lookup(\n              parser, &dtd->prefixes, poolStart(&dtd->pool), sizeof(PREFIX));\n          if (! tempId.prefix) {\n            poolDiscard(&dtd->pool);\n            return NULL;\n          }\n          if (tempId.prefix->name == poolStart(&dtd->pool)) // i.e. a new entry\n            poolFinish(&dtd->pool);\n          else\n            poolDiscard(&dtd->pool);\n          break;\n        }\n      }\n    }\n  }\n",
+              "before": "  memset(&tempId, 0, sizeof(ATTRIBUTE_ID));\n  tempId.name = name;\n\n  if (! parser->m_ns)\n    ;\n  else if (name[0] == XML_T(ASCII_x) && name[1] == XML_T(ASCII_m)\n           && name[2] == XML_T(ASCII_l) && name[3] == XML_T(ASCII_n)\n           && name[4] == XML_T(ASCII_s)\n           && (name[5] == XML_T('\\0') || name[5] == XML_T(ASCII_COLON))) {\n    if (name[5] == XML_T('\\0'))\n      tempId.prefix = &dtd->defaultPrefix;\n    else {\n      tempId.prefix\n          = (PREFIX *)lookup(parser, &dtd->prefixes, name + 6, sizeof(PREFIX));\n      if (! tempId.prefix)\n        return NULL;\n    }\n    tempId.xmlns = true;\n  } else {\n    size_t i;\n    for (i = 0; name[i]; i++) {\n      /* attributes without prefix are *not* in the default namespace */\n      if (name[i] == XML_T(ASCII_COLON)) {\n        if (! poolAppendChars(&dtd->pool, name, i)) {\n          poolDiscard(&dtd->pool);\n          return NULL;\n        }\n        if (! poolAppendChar(&dtd->pool, XML_T('\\0'))) {\n          poolDiscard(&dtd->pool);\n          return NULL;\n        }\n        tempId.prefix = (PREFIX *)lookup(parser, &dtd->prefixes,\n                                         poolStart(&dtd->pool), sizeof(PREFIX));\n        if (! tempId.prefix) {\n          poolDiscard(&dtd->pool);\n          return NULL;\n        }\n        if (tempId.prefix->name == poolStart(&dtd->pool)) // i.e. a new entry\n          poolFinish(&dtd->pool);\n        else\n          poolDiscard(&dtd->pool);\n        break;\n      }\n    }\n  }\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "1ef196b47c6d41bd603999c52bc39b3c8b316f29",
+      "files": [
+        {
+          "after_sha256": "fad418abe501a692a8a5f494d4bed84bc95b6d369df8e0137f6e1730fa882ac6",
+          "before_sha256": "64ed9df466f6535a7216f4ed95bfa98c315666abdaa58a68efd99d1e1b07ad38",
+          "hunks": [
+            {
+              "after": "  assert(! rootParser->m_parentParser);\n\n  /* block after XML_Parse()/XML_ParseBuffer() has been called */\n  if (rootParser->m_parsingStatus.parsing != XML_INITIALIZED)\n    return 0;\n\n  const bool usableSalt = (hash_salt != 0); // to remain backwards compatible\n",
+              "before": "  assert(! rootParser->m_parentParser);\n\n  /* block after XML_Parse()/XML_ParseBuffer() has been called */\n  if (parserBusy(rootParser))\n    return 0;\n\n  const bool usableSalt = (hash_salt != 0); // to remain backwards compatible\n"
+            },
+            {
+              "after": "  assert(! rootParser->m_parentParser);\n\n  /* block after XML_Parse()/XML_ParseBuffer() has been called */\n  if (rootParser->m_parsingStatus.parsing != XML_INITIALIZED)\n    return XML_FALSE;\n\n  sip_tokey(&(rootParser->m_hash_secret_salt_128), entropy);\n",
+              "before": "  assert(! rootParser->m_parentParser);\n\n  /* block after XML_Parse()/XML_ParseBuffer() has been called */\n  if (parserBusy(rootParser))\n    return XML_FALSE;\n\n  sip_tokey(&(rootParser->m_hash_secret_salt_128), entropy);\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        },
+        {
+          "after_sha256": "cad60a382c30248b821b4d083167908b1eb0ee0ab3f5df208e82f8b5cfda8e7b",
+          "before_sha256": "32c4312e62edf1628a01e4d182f83bbe30186adcb669e85545a5eaf3e728ee38",
+          "hunks": [
+            {
+              "after": "}\nEND_TEST\n\nSTART_TEST(test_props_hash_salt_refused_after_parsing_finished) {\n  // The test does its own complete parse, so a single run\n  // (with `g_chunkSize == 0`) is enough\n  if (g_chunkSize != 0)\n    return;\n\n  const uint8_t entropy[16] = {1};\n  const char *const doc = \"<doc/>\";\n\n  XML_Parser parser = XML_ParserCreate(NULL);\n  assert_true(parser != NULL);\n\n  assert_true(XML_SetHashSalt16Bytes(parser, entropy) == XML_TRUE);\n  assert_true(xmlSetHashSalt(parser, 123) == 1);\n\n  assert_true(XML_Parse(parser, doc, (int)strlen(doc), XML_TRUE)\n              == XML_STATUS_OK);\n\n  XML_ParsingStatus parsingStatus;\n  XML_GetParsingStatus(parser, &parsingStatus);\n  assert_true(parsingStatus.parsing == XML_FINISHED);\n\n  assert_true(XML_SetHashSalt16Bytes(parser, entropy) == XML_FALSE);\n  assert_true(xmlSetHashSalt(parser, 123) == 0);\n\n  XML_ParserFree(parser);\n}\nEND_TEST\n\nvoid\nmake_miscellaneous_test_case(Suite *s) {\n  TCase *tc_misc = tcase_create(\"miscellaneous tests\");\n",
+              "before": "}\nEND_TEST\n\nvoid\nmake_miscellaneous_test_case(Suite *s) {\n  TCase *tc_misc = tcase_create(\"miscellaneous tests\");\n"
+            },
+            {
+              "after": "  tcase_add_test(tc_misc, test_misc_xml_declaration_handler_suspension);\n  tcase_add_test(tc_misc, test_misc_cdata_entity_suspend_wellformed);\n  tcase_add_test(tc_misc, test_misc_cdata_entity_suspend_malformed);\n  tcase_add_test(tc_misc, test_props_hash_salt_refused_after_parsing_finished);\n}\n",
+              "before": "  tcase_add_test(tc_misc, test_misc_xml_declaration_handler_suspension);\n  tcase_add_test(tc_misc, test_misc_cdata_entity_suspend_wellformed);\n  tcase_add_test(tc_misc, test_misc_cdata_entity_suspend_malformed);\n}\n"
+            }
+          ],
+          "path": "tests/misc_tests.c"
+        }
+      ]
+    },
+    {
+      "commit": "3ded53a7ce4e1cc14fc90ea26424d1094de764f1",
+      "files": [
+        {
+          "after_sha256": "fa33923afc07bf947561d5e3d10c22ac410fcad112320f4d74a1f493c654487c",
+          "before_sha256": "fad418abe501a692a8a5f494d4bed84bc95b6d369df8e0137f6e1730fa882ac6",
+          "hunks": [
+            {
+              "after": "  if (! parser)\n    return parser;\n\n  parser->m_parentParser = parentParser;\n\n#if XML_GE == 1\n  // Initialize .m_alloc_tracker\n  memset(&parser->m_alloc_tracker, 0, sizeof(MALLOC_TRACKER));\n",
+              "before": "  if (! parser)\n    return parser;\n\n#if XML_GE == 1\n  // Initialize .m_alloc_tracker\n  memset(&parser->m_alloc_tracker, 0, sizeof(MALLOC_TRACKER));\n"
+            },
+            {
+              "after": "\n    // NOTE: This initialization needs to come this early because these fields\n    //       are read by allocation tracking code\n    parser->m_accounting.countBytesDirect = 0;\n  }\n\n  // Record XML_ParserStruct allocation we did a few lines up before\n",
+              "before": "\n    // NOTE: This initialization needs to come this early because these fields\n    //       are read by allocation tracking code\n    parser->m_parentParser = NULL;\n    parser->m_accounting.countBytesDirect = 0;\n  } else {\n    parser->m_parentParser = parentParser;\n  }\n\n  // Record XML_ParserStruct allocation we did a few lines up before\n"
+            },
+            {
+              "after": "                    rootParser->m_alloc_tracker.bytesAllocated,\n                    rootParser->m_alloc_tracker.peakBytesAllocated, __LINE__);\n  }\n#endif // XML_GE == 1\n\n  parser->m_buffer = NULL;\n",
+              "before": "                    rootParser->m_alloc_tracker.bytesAllocated,\n                    rootParser->m_alloc_tracker.peakBytesAllocated, __LINE__);\n  }\n#else\n  parser->m_parentParser = NULL;\n#endif // XML_GE == 1\n\n  parser->m_buffer = NULL;\n"
+            },
+            {
+              "after": "  parser->m_hash_secret_salt_128 = oldhash_secret_salt_128;\n  parser->m_hash_secret_salt_set = oldhash_secret_salt_set;\n  parser->m_reparseDeferralEnabled = oldReparseDeferralEnabled;\n  // NOTE: `m_parentParser` is initialized by `parserCreate` above.\n#ifdef XML_DTD\n  parser->m_paramEntityParsing = oldParamEntityParsing;\n  parser->m_prologState.inEntityValue = oldInEntityValue;\n",
+              "before": "  parser->m_hash_secret_salt_128 = oldhash_secret_salt_128;\n  parser->m_hash_secret_salt_set = oldhash_secret_salt_set;\n  parser->m_reparseDeferralEnabled = oldReparseDeferralEnabled;\n  parser->m_parentParser = oldParser;\n#ifdef XML_DTD\n  parser->m_paramEntityParsing = oldParamEntityParsing;\n  parser->m_prologState.inEntityValue = oldInEntityValue;\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "d900c1b3b94914301dd543a88eab4b333b377b68",
+      "files": [
+        {
+          "after_sha256": "a002ada2c4dbd65a506d4c291ad1ac3ceef4a458cca9ada763a6b2ae1bdad56c",
+          "before_sha256": "fa33923afc07bf947561d5e3d10c22ac410fcad112320f4d74a1f493c654487c",
+          "hunks": [
+            {
+              "after": "  size_t m_groupSize;\n  XML_Char m_namespaceSeparator;\n  XML_Parser m_parentParser;\n  size_t m_subParserCount;\n  XML_ParsingStatus m_parsingStatus;\n#ifdef XML_DTD\n  XML_Bool m_isParamEntity;\n",
+              "before": "  size_t m_groupSize;\n  XML_Char m_namespaceSeparator;\n  XML_Parser m_parentParser;\n  XML_ParsingStatus m_parsingStatus;\n#ifdef XML_DTD\n  XML_Bool m_isParamEntity;\n"
+            },
+            {
+              "after": "    return parser;\n\n  parser->m_parentParser = parentParser;\n  parser->m_subParserCount = 0;\n\n#if XML_GE == 1\n  // Initialize .m_alloc_tracker\n",
+              "before": "    return parser;\n\n  parser->m_parentParser = parentParser;\n\n#if XML_GE == 1\n  // Initialize .m_alloc_tracker\n"
+            },
+            {
+              "after": "  poolInit(&parser->m_temp2Pool, parser);\n  parserInit(parser, encodingName, /*isReset=*/false);\n\n  // Register as a subparser with the parent\n  // NOTE: This needs to be done before any clean-up code that is calling\n  //       `XML_ParserFree`.\n  if (parentParser)\n    parentParser->m_subParserCount++;\n\n  if (encodingName && ! parser->m_protocolEncodingName) {\n    if (dtd) {\n      // We need to stop the upcoming call to XML_ParserFree from happily\n",
+              "before": "  poolInit(&parser->m_temp2Pool, parser);\n  parserInit(parser, encodingName, /*isReset=*/false);\n\n  if (encodingName && ! parser->m_protocolEncodingName) {\n    if (dtd) {\n      // We need to stop the upcoming call to XML_ParserFree from happily\n"
+            },
+            {
+              "after": "  parser->m_hash_secret_salt_128 = oldhash_secret_salt_128;\n  parser->m_hash_secret_salt_set = oldhash_secret_salt_set;\n  parser->m_reparseDeferralEnabled = oldReparseDeferralEnabled;\n  // NOTE: `m_parentParser` and `m_subParserCount` are initialized by the call\n  //        to `parserCreate` above.\n#ifdef XML_DTD\n  parser->m_paramEntityParsing = oldParamEntityParsing;\n  parser->m_prologState.inEntityValue = oldInEntityValue;\n",
+              "before": "  parser->m_hash_secret_salt_128 = oldhash_secret_salt_128;\n  parser->m_hash_secret_salt_set = oldhash_secret_salt_set;\n  parser->m_reparseDeferralEnabled = oldReparseDeferralEnabled;\n  // NOTE: `m_parentParser` is initialized by `parserCreate` above.\n#ifdef XML_DTD\n  parser->m_paramEntityParsing = oldParamEntityParsing;\n  parser->m_prologState.inEntityValue = oldInEntityValue;\n"
+            },
+            {
+              "after": "  FREE(parser, parser->m_dataBuf);\n  FREE(parser, parser->m_nsAtts);\n  FREE(parser, parser->m_unknownEncodingMem);\n\n  // Unregister from the parent\n  if (parser->m_parentParser) {\n    assert(parser->m_parentParser->m_subParserCount > 0);\n    parser->m_parentParser->m_subParserCount--;\n  }\n\n  FREE(parser, parser);\n}\n\n",
+              "before": "  FREE(parser, parser->m_dataBuf);\n  FREE(parser, parser->m_nsAtts);\n  FREE(parser, parser->m_unknownEncodingMem);\n  FREE(parser, parser);\n}\n\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "995be5c48a1ad391b4caeeef4adf00909e91a984",
+      "files": [
+        {
+          "after_sha256": "0ebc73026226ee2b7962cc925bede1fc8648fda7459df67ece0a638374c584a6",
+          "before_sha256": "a002ada2c4dbd65a506d4c291ad1ac3ceef4a458cca9ada763a6b2ae1bdad56c",
+          "hunks": [
+            {
+              "after": "XML_ParserReset(XML_Parser parser, const XML_Char *encodingName) {\n  TAG *tStk;\n\n  if ((parser == NULL) || isCalledFromInsideHandler(parser)\n      || parser->m_subParserCount > 0)\n    return XML_FALSE;\n\n  if (parser->m_parentParser)\n",
+              "before": "XML_ParserReset(XML_Parser parser, const XML_Char *encodingName) {\n  TAG *tStk;\n\n  if ((parser == NULL) || isCalledFromInsideHandler(parser))\n    return XML_FALSE;\n\n  if (parser->m_parentParser)\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "c76d2e86ec3018e31ad1c1b2be98fc40cca42a83",
+      "files": [
+        {
+          "after_sha256": "187811438350203dd96a3cdeae59599d7e150a6224e9a704cc1f8310f6b9d872",
+          "before_sha256": "0ebc73026226ee2b7962cc925bede1fc8648fda7459df67ece0a638374c584a6",
+          "hunks": [
+            {
+              "after": "void XMLCALL\nXML_ParserFree(XML_Parser parser) {\n  TAG *tagList;\n  if (parser == NULL)\n    return;\n  if (isCalledFromInsideHandler(parser))\n    // Prevent a crash at the cost of leaking memory (by not freeing the\n    // parser). The public API has no error channel for this case.\n    return;\n\n  // The application-defined release callback may access the parser, so it\n  // must run before any parser state is freed.\n  if (parser->m_unknownEncodingRelease)\n",
+              "before": "void XMLCALL\nXML_ParserFree(XML_Parser parser) {\n  TAG *tagList;\n  if ((parser == NULL) || isCalledFromInsideHandler(parser))\n    return;\n  // The application-defined release callback may access the parser, so it\n  // must run before any parser state is freed.\n  if (parser->m_unknownEncodingRelease)\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "a8bde070700f1c17228b73b8bcb120e7dc0d8313",
+      "files": [
+        {
+          "after_sha256": "7b1bec499b2d42019f12c601203cd07538918f8fd1342c7d6d3399e42bf27616",
+          "before_sha256": "187811438350203dd96a3cdeae59599d7e150a6224e9a704cc1f8310f6b9d872",
+          "hunks": [
+            {
+              "after": "  TAG *tagList;\n  if (parser == NULL)\n    return;\n  if (isCalledFromInsideHandler(parser) || parser->m_subParserCount > 0)\n    // Prevent a crash at the cost of leaking memory (by not freeing the\n    // parser). The public API has no error channel for this case.\n    return;\n",
+              "before": "  TAG *tagList;\n  if (parser == NULL)\n    return;\n  if (isCalledFromInsideHandler(parser))\n    // Prevent a crash at the cost of leaking memory (by not freeing the\n    // parser). The public API has no error channel for this case.\n    return;\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "a49fdca3c1bc634a1c1911f72517ffffab70e260",
+      "files": [
+        {
+          "after_sha256": "b02dfcad1da3ec078942f7357d10ad20023199c0c0671f9b25022e10bd18f447",
+          "before_sha256": "7b1bec499b2d42019f12c601203cd07538918f8fd1342c7d6d3399e42bf27616",
+          "hunks": [
+            {
+              "after": "                                         sizeof(ELEMENT_TYPE));\n    if (! elementType)\n      return XML_ERROR_NO_MEMORY;\n    hashTableInit(&(elementType->defaultAttForName), parser);\n    if (parser->m_ns && ! setElementTypePrefix(parser, elementType))\n      return XML_ERROR_NO_MEMORY;\n  }\n",
+              "before": "                                         sizeof(ELEMENT_TYPE));\n    if (! elementType)\n      return XML_ERROR_NO_MEMORY;\n    if (! elementType->defaultAttForName.parser)\n      hashTableInit(&(elementType->defaultAttForName), parser);\n    if (parser->m_ns && ! setElementTypePrefix(parser, elementType))\n      return XML_ERROR_NO_MEMORY;\n  }\n"
+            },
+            {
+              "after": "                               sizeof(ELEMENT_TYPE));\n  if (! ret)\n    return NULL;\n  if (ret->name != name)\n    poolDiscard(&dtd->pool);\n  else {\n    poolFinish(&dtd->pool);\n    hashTableInit(&(ret->defaultAttForName), getRootParserOf(parser, NULL));\n    if (! setElementTypePrefix(parser, ret))\n      return NULL;\n  }\n",
+              "before": "                               sizeof(ELEMENT_TYPE));\n  if (! ret)\n    return NULL;\n  if (! ret->defaultAttForName.parser)\n    hashTableInit(&(ret->defaultAttForName), getRootParserOf(parser, NULL));\n  if (ret->name != name)\n    poolDiscard(&dtd->pool);\n  else {\n    poolFinish(&dtd->pool);\n    if (! setElementTypePrefix(parser, ret))\n      return NULL;\n  }\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "5ebca47cf6e9c4394f5bfe3ec27ad2ba3b82c112",
+      "files": [
+        {
+          "after_sha256": "60f7197b198a90227a540e6a2196a0efc46a547701e37ca322b1412bfaf90f41",
+          "before_sha256": "b02dfcad1da3ec078942f7357d10ad20023199c0c0671f9b25022e10bd18f447",
+          "hunks": [
+            {
+              "after": "      PREFIX *prefix;\n      const XML_Char *s;\n      for (s = elementType->name; s != name; s++) {\n        if (! poolAppendChar(&dtd->pool, *s)) {\n          poolDiscard(&dtd->pool);\n          return 0;\n        }\n      }\n      if (! poolAppendChar(&dtd->pool, XML_T('\\0'))) {\n        poolDiscard(&dtd->pool);\n        return 0;\n      }\n      prefix = (PREFIX *)lookup(parser, &dtd->prefixes, poolStart(&dtd->pool),\n                                sizeof(PREFIX));\n      if (! prefix) {\n        poolDiscard(&dtd->pool);\n        return 0;\n      }\n      if (prefix->name == poolStart(&dtd->pool))\n        poolFinish(&dtd->pool);\n      else\n",
+              "before": "      PREFIX *prefix;\n      const XML_Char *s;\n      for (s = elementType->name; s != name; s++) {\n        if (! poolAppendChar(&dtd->pool, *s))\n          return 0;\n      }\n      if (! poolAppendChar(&dtd->pool, XML_T('\\0')))\n        return 0;\n      prefix = (PREFIX *)lookup(parser, &dtd->prefixes, poolStart(&dtd->pool),\n                                sizeof(PREFIX));\n      if (! prefix)\n        return 0;\n      if (prefix->name == poolStart(&dtd->pool))\n        poolFinish(&dtd->pool);\n      else\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "cf702bd1f0bf283f5cda7d20dce9fb9fd76c9a39",
+      "files": [
+        {
+          "after_sha256": "cb7d52e6900a214cfc8b917516c1248b5666c8db0f0b736b5a84560de63dc982",
+          "before_sha256": "60f7197b198a90227a540e6a2196a0efc46a547701e37ca322b1412bfaf90f41",
+          "hunks": [
+            {
+              "after": "    const XML_Char *name = poolCopyString(&dtd->pool, tagNamePtr->str);\n    if (! name)\n      return XML_ERROR_NO_MEMORY;\n\n    /* Work on a temporary instance so that we do not leave a half-done\n       entry in the table on out-of-memory in setElementTypePrefix. */\n    ELEMENT_TYPE tempElem;\n    memset(&tempElem, 0, sizeof(ELEMENT_TYPE));\n    tempElem.name = name;\n    hashTableInit(&(tempElem.defaultAttForName), parser);\n\n    if (parser->m_ns && ! setElementTypePrefix(parser, &tempElem))\n      return XML_ERROR_NO_MEMORY;\n\n    elementType = (ELEMENT_TYPE *)lookup(parser, &dtd->elementTypes, name,\n                                         sizeof(ELEMENT_TYPE));\n    if (! elementType)\n      return XML_ERROR_NO_MEMORY;\n\n    assert(elementType->name == name); /* i.e. a new element */\n    memcpy(elementType, &tempElem, sizeof(ELEMENT_TYPE));\n  }\n  const size_t nDefaultAtts = elementType->nDefaultAtts;\n\n",
+              "before": "    const XML_Char *name = poolCopyString(&dtd->pool, tagNamePtr->str);\n    if (! name)\n      return XML_ERROR_NO_MEMORY;\n    elementType = (ELEMENT_TYPE *)lookup(parser, &dtd->elementTypes, name,\n                                         sizeof(ELEMENT_TYPE));\n    if (! elementType)\n      return XML_ERROR_NO_MEMORY;\n    hashTableInit(&(elementType->defaultAttForName), parser);\n    if (parser->m_ns && ! setElementTypePrefix(parser, elementType))\n      return XML_ERROR_NO_MEMORY;\n  }\n  const size_t nDefaultAtts = elementType->nDefaultAtts;\n\n"
+            },
+            {
+              "after": "\n  if (! name)\n    return NULL;\n\n  /* Does an entry already exist? */\n  ret = (ELEMENT_TYPE *)lookup(parser, &dtd->elementTypes, name, 0);\n  if (ret != NULL) {\n    poolDiscard(&dtd->pool);\n    return ret;\n  }\n  poolFinish(&dtd->pool);\n\n  /* Work on a temporary instance so that we do not leave a half-done\n     entry in the table on out-of-memory in setElementTypePrefix. */\n  ELEMENT_TYPE tempElem;\n  memset(&tempElem, 0, sizeof(ELEMENT_TYPE));\n  tempElem.name = name;\n  hashTableInit(&(tempElem.defaultAttForName), getRootParserOf(parser, NULL));\n\n  if (! setElementTypePrefix(parser, &tempElem))\n    return NULL;\n\n  ret = (ELEMENT_TYPE *)lookup(parser, &dtd->elementTypes, name,\n                               sizeof(ELEMENT_TYPE));\n  if (! ret)\n    return NULL;\n\n  assert(ret->name == name); /* i.e. a new entry */\n  memcpy(ret, &tempElem, sizeof(ELEMENT_TYPE));\n  return ret;\n}\n\n",
+              "before": "\n  if (! name)\n    return NULL;\n  ret = (ELEMENT_TYPE *)lookup(parser, &dtd->elementTypes, name,\n                               sizeof(ELEMENT_TYPE));\n  if (! ret)\n    return NULL;\n  if (ret->name != name)\n    poolDiscard(&dtd->pool);\n  else {\n    poolFinish(&dtd->pool);\n    hashTableInit(&(ret->defaultAttForName), getRootParserOf(parser, NULL));\n    if (! setElementTypePrefix(parser, ret))\n      return NULL;\n  }\n  return ret;\n}\n\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "db1c5f161b0ba423940ac1fd921d7a51be1c8d3f",
+      "files": [
+        {
+          "after_sha256": "b7b193bdbfa4e926f45a119cbb665bd156143bba0799434a8e87d4d211158423",
+          "before_sha256": "cb7d52e6900a214cfc8b917516c1248b5666c8db0f0b736b5a84560de63dc982",
+          "hunks": [
+            {
+              "after": "  return XML_TRUE;\n}\n\nstatic void\nregisterSubParserTo(XML_Parser parentParser, XML_Parser subParser) {\n  assert(parentParser != NULL);\n  assert(subParser != NULL);\n  assert(subParser->m_parentParser == parentParser);\n  UNUSED_P(subParser);\n  parentParser->m_subParserCount++;\n}\n\nstatic void\nunregisterSubParserFrom(XML_Parser parentParser, XML_Parser subParser) {\n  assert(parentParser != NULL);\n  assert(subParser != NULL);\n  assert(subParser->m_parentParser == parentParser);\n  UNUSED_P(subParser);\n  assert(parentParser->m_subParserCount > 0);\n  parentParser->m_subParserCount--;\n}\n\nXML_Parser XMLCALL\nXML_ParserCreate_MM(const XML_Char *encodingName,\n                    const XML_Memory_Handling_Suite *memsuite,\n",
+              "before": "  return XML_TRUE;\n}\n\nXML_Parser XMLCALL\nXML_ParserCreate_MM(const XML_Char *encodingName,\n                    const XML_Memory_Handling_Suite *memsuite,\n"
+            },
+            {
+              "after": "  poolInit(&parser->m_temp2Pool, parser);\n  parserInit(parser, encodingName, /*isReset=*/false);\n\n  // NOTE: Registering as a subparser with the parent needs to be done\n  //       before any clean-up code that is calling `XML_ParserFree`.\n  if (parentParser)\n    registerSubParserTo(parentParser, parser);\n\n  if (encodingName && ! parser->m_protocolEncodingName) {\n    if (dtd) {\n",
+              "before": "  poolInit(&parser->m_temp2Pool, parser);\n  parserInit(parser, encodingName, /*isReset=*/false);\n\n  // Register as a subparser with the parent\n  // NOTE: This needs to be done before any clean-up code that is calling\n  //       `XML_ParserFree`.\n  if (parentParser)\n    parentParser->m_subParserCount++;\n\n  if (encodingName && ! parser->m_protocolEncodingName) {\n    if (dtd) {\n"
+            },
+            {
+              "after": "\n  // Unregister from the parent\n  if (parser->m_parentParser) {\n    unregisterSubParserFrom(parser->m_parentParser, parser);\n  }\n\n  FREE(parser, parser);\n",
+              "before": "\n  // Unregister from the parent\n  if (parser->m_parentParser) {\n    assert(parser->m_parentParser->m_subParserCount > 0);\n    parser->m_parentParser->m_subParserCount--;\n  }\n\n  FREE(parser, parser);\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "37faaa096edbccd74105bec5fb6252a3044b89e1",
+      "files": [
+        {
+          "after_sha256": "d489e76a4d49d185c9260ce5a9deb4fcec83cc1f1380e6d75ccb71fedf1bb6fe",
+          "before_sha256": "b7b193bdbfa4e926f45a119cbb665bd156143bba0799434a8e87d4d211158423",
+          "hunks": [
+            {
+              "after": "static void parserInit(XML_Parser parser, const XML_Char *encodingName,\n                       bool isReset);\n\nstatic void parserFree(XML_Parser parser, bool unregisterFromParent);\n\nstatic void *internalGetBuffer64(XML_Parser parser, size_t len);\n\n#if XML_GE == 1\n",
+              "before": "static void parserInit(XML_Parser parser, const XML_Char *encodingName,\n                       bool isReset);\n\nstatic void *internalGetBuffer64(XML_Parser parser, size_t len);\n\n#if XML_GE == 1\n"
+            },
+            {
+              "after": "\nvoid XMLCALL\nXML_ParserFree(XML_Parser parser) {\n  parserFree(parser, /*unregister=*/true);\n}\n\nstatic void\nparserFree(XML_Parser parser, bool unregisterFromParent) {\n  TAG *tagList;\n  if (parser == NULL)\n    return;\n",
+              "before": "\nvoid XMLCALL\nXML_ParserFree(XML_Parser parser) {\n  TAG *tagList;\n  if (parser == NULL)\n    return;\n"
+            },
+            {
+              "after": "  FREE(parser, parser->m_unknownEncodingMem);\n\n  // Unregister from the parent\n  if (parser->m_parentParser && unregisterFromParent) {\n    unregisterSubParserFrom(parser->m_parentParser, parser);\n  }\n\n",
+              "before": "  FREE(parser, parser->m_unknownEncodingMem);\n\n  // Unregister from the parent\n  if (parser->m_parentParser) {\n    unregisterSubParserFrom(parser->m_parentParser, parser);\n  }\n\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "3b9032821f870fb2a2609786d99baa0f1b1a0980",
+      "files": [
+        {
+          "after_sha256": "a42faa47ece3d93f313896229ff657b16c9f01f8769f46bffc5a7ce6ce84f998",
+          "before_sha256": "d489e76a4d49d185c9260ce5a9deb4fcec83cc1f1380e6d75ccb71fedf1bb6fe",
+          "hunks": [
+            {
+              "after": "  poolInit(&parser->m_tempPool, parser);\n  poolInit(&parser->m_temp2Pool, parser);\n  parserInit(parser, encodingName, /*isReset=*/false);\n  const bool parserInitFailed\n      = (encodingName && ! parser->m_protocolEncodingName);\n\n  // NOTE: Registering as a subparser with the parent needs to be done\n  //       before any clean-up code that is calling `XML_ParserFree`.\n  if (parentParser)\n    registerSubParserTo(parentParser, parser);\n\n  if (parserInitFailed) {\n    if (dtd) {\n      // We need to stop the upcoming call to XML_ParserFree from happily\n      // destroying parser->m_dtd because the DTD is shared with the parent\n",
+              "before": "  poolInit(&parser->m_tempPool, parser);\n  poolInit(&parser->m_temp2Pool, parser);\n  parserInit(parser, encodingName, /*isReset=*/false);\n\n  // NOTE: Registering as a subparser with the parent needs to be done\n  //       before any clean-up code that is calling `XML_ParserFree`.\n  if (parentParser)\n    registerSubParserTo(parentParser, parser);\n\n  if (encodingName && ! parser->m_protocolEncodingName) {\n    if (dtd) {\n      // We need to stop the upcoming call to XML_ParserFree from happily\n      // destroying parser->m_dtd because the DTD is shared with the parent\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "7ddf8b0369296cba31b67c8a90769713c80d4510",
+      "files": [
+        {
+          "after_sha256": "488cd92646079921d6f1c4bd4cf2b2dbe4ab198b61a0ee6b0953251fec9b9948",
+          "before_sha256": "a42faa47ece3d93f313896229ff657b16c9f01f8769f46bffc5a7ce6ce84f998",
+          "hunks": [
+            {
+              "after": "\n  poolInit(&parser->m_tempPool, parser);\n  poolInit(&parser->m_temp2Pool, parser);\n\n  parserInit(parser, encodingName, /*isReset=*/false);\n  const bool parserInitFailed\n      = (encodingName && ! parser->m_protocolEncodingName);\n",
+              "before": "\n  poolInit(&parser->m_tempPool, parser);\n  poolInit(&parser->m_temp2Pool, parser);\n  parserInit(parser, encodingName, /*isReset=*/false);\n  const bool parserInitFailed\n      = (encodingName && ! parser->m_protocolEncodingName);\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "1923f564f7b5de224a7a4b8c82fcdcef0af796fd",
+      "files": [
+        {
+          "after_sha256": "1967c51e102a24444748675dfa6a5303ec6c74eaae128375133f6dfa1f60120f",
+          "before_sha256": "488cd92646079921d6f1c4bd4cf2b2dbe4ab198b61a0ee6b0953251fec9b9948",
+          "hunks": [
+            {
+              "after": "  XML_Char m_namespaceSeparator;\n  XML_Parser m_parentParser;\n  size_t m_subParserCount;\n  XML_Parser *m_subParsers;\n  XML_ParsingStatus m_parsingStatus;\n#ifdef XML_DTD\n  XML_Bool m_isParamEntity;\n",
+              "before": "  XML_Char m_namespaceSeparator;\n  XML_Parser m_parentParser;\n  size_t m_subParserCount;\n  XML_ParsingStatus m_parsingStatus;\n#ifdef XML_DTD\n  XML_Bool m_isParamEntity;\n"
+            },
+            {
+              "after": "  return XML_TRUE;\n}\n\nstatic bool\nregisterSubParserTo(XML_Parser parentParser, XML_Parser subParser) {\n  assert(parentParser != NULL);\n  assert(subParser != NULL);\n  assert(subParser->m_parentParser == parentParser);\n\n  // Detect and prevent integer overflow\n  if (parentParser->m_subParserCount > SIZE_MAX / sizeof(XML_Parser) - 1)\n    return false;\n\n  XML_Parser *const subParsers = REALLOC(\n      parentParser, parentParser->m_subParsers,\n      (parentParser->m_subParserCount + 1) * sizeof(XML_Parser /*pointers!*/));\n\n  if (! subParsers)\n    return false;\n\n  subParsers[parentParser->m_subParserCount++] = subParser;\n  parentParser->m_subParsers = subParsers;\n\n  return true;\n}\n\nstatic void\nunregisterSubParserFrom(XML_Parser parentParser, XML_Parser subParser) {\n  assert(parentParser != NULL);\n  assert(subParser != NULL);\n  assert(subParser->m_parentParser == parentParser);\n  assert(parentParser->m_subParserCount > 0);\n\n  bool found = false;\n  size_t i = 0;\n\n  for (; i < parentParser->m_subParserCount; i++) {\n    if (parentParser->m_subParsers[i] == subParser) {\n      found = true;\n      break;\n    }\n  }\n  assert(found);\n\n  // Avoid a gap in the array once\n  for (size_t j = i; j < parentParser->m_subParserCount - 1; j++) {\n    parentParser->m_subParsers[j] = parentParser->m_subParsers[j + 1];\n  }\n  parentParser->m_subParsers[--parentParser->m_subParserCount] = NULL;\n\n  if (! parentParser->m_subParserCount) {\n    FREE(parentParser, parentParser->m_subParsers);\n    parentParser->m_subParsers = NULL;\n  }\n}\n\nXML_Parser XMLCALL\n",
+              "before": "  return XML_TRUE;\n}\n\nstatic void\nregisterSubParserTo(XML_Parser parentParser, XML_Parser subParser) {\n  assert(parentParser != NULL);\n  assert(subParser != NULL);\n  assert(subParser->m_parentParser == parentParser);\n  UNUSED_P(subParser);\n  parentParser->m_subParserCount++;\n}\n\nstatic void\nunregisterSubParserFrom(XML_Parser parentParser, XML_Parser subParser) {\n  assert(parentParser != NULL);\n  assert(subParser != NULL);\n  assert(subParser->m_parentParser == parentParser);\n  UNUSED_P(subParser);\n  assert(parentParser->m_subParserCount > 0);\n  parentParser->m_subParserCount--;\n}\n\nXML_Parser XMLCALL\n"
+            },
+            {
+              "after": "    return parser;\n\n  parser->m_parentParser = parentParser;\n  parser->m_subParsers = NULL;\n  parser->m_subParserCount = 0;\n\n#if XML_GE == 1\n",
+              "before": "    return parser;\n\n  parser->m_parentParser = parentParser;\n  parser->m_subParserCount = 0;\n\n#if XML_GE == 1\n"
+            },
+            {
+              "after": "  const bool parserInitFailed\n      = (encodingName && ! parser->m_protocolEncodingName);\n\n  bool registrationFailed = false;\n  if (parentParser) {\n    if (! registerSubParserTo(parentParser, parser))\n      registrationFailed = true;\n  }\n\n  if (parserInitFailed || registrationFailed) {\n    if (dtd) {\n      // We need to stop the upcoming call to XML_ParserFree from happily\n      // destroying parser->m_dtd because the DTD is shared with the parent\n",
+              "before": "  const bool parserInitFailed\n      = (encodingName && ! parser->m_protocolEncodingName);\n\n  // NOTE: Registering as a subparser with the parent needs to be done\n  //       before any clean-up code that is calling `XML_ParserFree`.\n  if (parentParser)\n    registerSubParserTo(parentParser, parser);\n\n  if (parserInitFailed) {\n    if (dtd) {\n      // We need to stop the upcoming call to XML_ParserFree from happily\n      // destroying parser->m_dtd because the DTD is shared with the parent\n"
+            },
+            {
+              "after": "      // XML_TRUE only later in XML_ExternalEntityParserCreate (or not at all).\n      parser->m_dtd = NULL;\n    }\n    parserFree(parser, /*unregisterFromParent=*/! registrationFailed);\n    return NULL;\n  }\n\n",
+              "before": "      // XML_TRUE only later in XML_ExternalEntityParserCreate (or not at all).\n      parser->m_dtd = NULL;\n    }\n    XML_ParserFree(parser);\n    return NULL;\n  }\n\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "a48e73953efc997508b5e5bdc2788c8ad125fce2",
+      "files": [
+        {
+          "after_sha256": "02da481efb894d96a5551d8440b21bb1f2b1928d0441435dbb72903986a002f1",
+          "before_sha256": "1967c51e102a24444748675dfa6a5303ec6c74eaae128375133f6dfa1f60120f",
+          "hunks": [
+            {
+              "after": "  const bool parserInitFailed\n      = (encodingName && ! parser->m_protocolEncodingName);\n\n  const bool registrationFailed\n      = (parentParser && ! registerSubParserTo(parentParser, parser));\n\n  if (parserInitFailed || registrationFailed) {\n    if (dtd) {\n",
+              "before": "  const bool parserInitFailed\n      = (encodingName && ! parser->m_protocolEncodingName);\n\n  bool registrationFailed = false;\n  if (parentParser) {\n    if (! registerSubParserTo(parentParser, parser))\n      registrationFailed = true;\n  }\n\n  if (parserInitFailed || registrationFailed) {\n    if (dtd) {\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "9744d5a849cbecc17f3e81bb19a3bbb72e9167a3",
+      "files": [
+        {
+          "after_sha256": "9b29630ce8ed94127c95ce647cf0c6273a91888c40da8353ddea705b8b2c93b4",
+          "before_sha256": "02da481efb894d96a5551d8440b21bb1f2b1928d0441435dbb72903986a002f1",
+          "hunks": [
+            {
+              "after": "unsigned int g_bytesScanned = 0; // used for testing only\n#endif\n\ntypedef struct parser_plus_links ParserPlusLinks;\n\nstruct parser_plus_links {\n  XML_Parser parser;\n  struct parser_plus_links *prev;\n  struct parser_plus_links *next;\n};\n\nstruct XML_ParserStruct {\n  /* The first member must be m_userData so that the XML_GetUserData\n     macro works. */\n",
+              "before": "unsigned int g_bytesScanned = 0; // used for testing only\n#endif\n\nstruct XML_ParserStruct {\n  /* The first member must be m_userData so that the XML_GetUserData\n     macro works. */\n"
+            },
+            {
+              "after": "  size_t m_groupSize;\n  XML_Char m_namespaceSeparator;\n  XML_Parser m_parentParser;\n  ParserPlusLinks *m_registrationWithParent;\n  ParserPlusLinks *m_subParsers;\n  XML_ParsingStatus m_parsingStatus;\n#ifdef XML_DTD\n  XML_Bool m_isParamEntity;\n",
+              "before": "  size_t m_groupSize;\n  XML_Char m_namespaceSeparator;\n  XML_Parser m_parentParser;\n  size_t m_subParserCount;\n  XML_Parser *m_subParsers;\n  XML_ParsingStatus m_parsingStatus;\n#ifdef XML_DTD\n  XML_Bool m_isParamEntity;\n"
+            },
+            {
+              "after": "  assert(parentParser != NULL);\n  assert(subParser != NULL);\n  assert(subParser->m_parentParser == parentParser);\n  assert(subParser->m_registrationWithParent == NULL);\n\n  // Insert a new single-linked list element at the front\n  ParserPlusLinks *const parserPlusLinks\n      = MALLOC(parentParser, sizeof(ParserPlusLinks));\n  if (! parserPlusLinks)\n    return false;\n  parserPlusLinks->parser = subParser;\n  parserPlusLinks->prev = NULL;                       // i.e. new HEAD\n  parserPlusLinks->next = parentParser->m_subParsers; // NULL is okay\n  if (parentParser->m_subParsers)\n    parentParser->m_subParsers->prev = parserPlusLinks;\n  parentParser->m_subParsers = parserPlusLinks;\n\n  // Cache location into the list to turn deletion effort from O(n) into O(1)\n  subParser->m_registrationWithParent = parserPlusLinks;\n\n  return true;\n}\n",
+              "before": "  assert(parentParser != NULL);\n  assert(subParser != NULL);\n  assert(subParser->m_parentParser == parentParser);\n\n  // Detect and prevent integer overflow\n  if (parentParser->m_subParserCount > SIZE_MAX / sizeof(XML_Parser) - 1)\n    return false;\n\n  XML_Parser *const subParsers = REALLOC(\n      parentParser, parentParser->m_subParsers,\n      (parentParser->m_subParserCount + 1) * sizeof(XML_Parser /*pointers!*/));\n\n  if (! subParsers)\n    return false;\n\n  subParsers[parentParser->m_subParserCount++] = subParser;\n  parentParser->m_subParsers = subParsers;\n\n  return true;\n}\n"
+            },
+            {
+              "after": "  assert(parentParser != NULL);\n  assert(subParser != NULL);\n  assert(subParser->m_parentParser == parentParser);\n  assert(parentParser->m_subParsers != NULL);\n  assert(subParser->m_registrationWithParent != NULL);\n\n  ParserPlusLinks *const registration = subParser->m_registrationWithParent;\n\n  if (registration->next)\n    registration->next->prev = registration->prev; // NULL is okay\n\n  if (registration->prev)\n    registration->prev->next = registration->next; // NULL is okay\n  else {\n    parentParser->m_subParsers = registration->next; // NULL is okay\n  }\n\n  FREE(parentParser, subParser->m_registrationWithParent);\n  subParser->m_registrationWithParent = NULL;\n}\n\nXML_Parser XMLCALL\n",
+              "before": "  assert(parentParser != NULL);\n  assert(subParser != NULL);\n  assert(subParser->m_parentParser == parentParser);\n  assert(parentParser->m_subParserCount > 0);\n\n  bool found = false;\n  size_t i = 0;\n\n  for (; i < parentParser->m_subParserCount; i++) {\n    if (parentParser->m_subParsers[i] == subParser) {\n      found = true;\n      break;\n    }\n  }\n  assert(found);\n\n  // Avoid a gap in the array once\n  for (size_t j = i; j < parentParser->m_subParserCount - 1; j++) {\n    parentParser->m_subParsers[j] = parentParser->m_subParsers[j + 1];\n  }\n  parentParser->m_subParsers[--parentParser->m_subParserCount] = NULL;\n\n  if (! parentParser->m_subParserCount) {\n    FREE(parentParser, parentParser->m_subParsers);\n    parentParser->m_subParsers = NULL;\n  }\n}\n\nXML_Parser XMLCALL\n"
+            },
+            {
+              "after": "    return parser;\n\n  parser->m_parentParser = parentParser;\n  parser->m_registrationWithParent = NULL;\n  parser->m_subParsers = NULL;\n\n#if XML_GE == 1\n  // Initialize .m_alloc_tracker\n",
+              "before": "    return parser;\n\n  parser->m_parentParser = parentParser;\n  parser->m_subParsers = NULL;\n  parser->m_subParserCount = 0;\n\n#if XML_GE == 1\n  // Initialize .m_alloc_tracker\n"
+            },
+            {
+              "after": "  TAG *tStk;\n\n  if ((parser == NULL) || isCalledFromInsideHandler(parser)\n      || parser->m_subParsers)\n    return XML_FALSE;\n\n  if (parser->m_parentParser)\n",
+              "before": "  TAG *tStk;\n\n  if ((parser == NULL) || isCalledFromInsideHandler(parser)\n      || parser->m_subParserCount > 0)\n    return XML_FALSE;\n\n  if (parser->m_parentParser)\n"
+            },
+            {
+              "after": "  parser->m_hash_secret_salt_128 = oldhash_secret_salt_128;\n  parser->m_hash_secret_salt_set = oldhash_secret_salt_set;\n  parser->m_reparseDeferralEnabled = oldReparseDeferralEnabled;\n  // NOTE: `m_parentParser`, `m_registrationWithParent` and `m_subParsers`\n  //        are initialized by the call to `parserCreate` above.\n#ifdef XML_DTD\n  parser->m_paramEntityParsing = oldParamEntityParsing;\n  parser->m_prologState.inEntityValue = oldInEntityValue;\n",
+              "before": "  parser->m_hash_secret_salt_128 = oldhash_secret_salt_128;\n  parser->m_hash_secret_salt_set = oldhash_secret_salt_set;\n  parser->m_reparseDeferralEnabled = oldReparseDeferralEnabled;\n  // NOTE: `m_parentParser` and `m_subParserCount` are initialized by the call\n  //        to `parserCreate` above.\n#ifdef XML_DTD\n  parser->m_paramEntityParsing = oldParamEntityParsing;\n  parser->m_prologState.inEntityValue = oldInEntityValue;\n"
+            },
+            {
+              "after": "  TAG *tagList;\n  if (parser == NULL)\n    return;\n  if (isCalledFromInsideHandler(parser) || parser->m_subParsers)\n    // Prevent a crash at the cost of leaking memory (by not freeing the\n    // parser). The public API has no error channel for this case.\n    return;\n",
+              "before": "  TAG *tagList;\n  if (parser == NULL)\n    return;\n  if (isCalledFromInsideHandler(parser) || parser->m_subParserCount > 0)\n    // Prevent a crash at the cost of leaking memory (by not freeing the\n    // parser). The public API has no error channel for this case.\n    return;\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "09e8e60993555ba3036af4577b9fffcff53cf3f5",
+      "files": [
+        {
+          "after_sha256": "e24d804b925befe260a4c45bfc26652cacb860eb3527b856c2e99f0d6bf99206",
+          "before_sha256": "2e0e61c0125f165c98b310888c642e36b49068a33b93662e5989a07094cb20bc",
+          "hunks": [
+            {
+              "after": "static int\nPREFIX(contentTok)(const ENCODING *enc, const char *ptr, const char *end,\n                   const char **nextTokPtr) {\n  bool partialCharacterRemoved = false;\n  if (ptr >= end)\n    return XML_TOK_NONE;\n  if (MINBPC(enc) > 1) {\n",
+              "before": "static int\nPREFIX(contentTok)(const ENCODING *enc, const char *ptr, const char *end,\n                   const char **nextTokPtr) {\n  if (ptr >= end)\n    return XML_TOK_NONE;\n  if (MINBPC(enc) > 1) {\n"
+            },
+            {
+              "after": "      n &= ~(MINBPC(enc) - 1);\n      if (n == 0)\n        return XML_TOK_PARTIAL;\n      partialCharacterRemoved = true;\n      end = ptr + n;\n    }\n  }\n  switch (BYTE_TYPE(enc, ptr)) {\n  case BT_LT:\n    return PREFIX(scanLt)(enc, ptr + MINBPC(enc), end, nextTokPtr);\n  case BT_AMP:\n",
+              "before": "      n &= ~(MINBPC(enc) - 1);\n      if (n == 0)\n        return XML_TOK_PARTIAL;\n      end = ptr + n;\n    }\n  }\n  switch (BYTE_TYPE(enc, ptr)) {\n  case BT_LT:\n    return PREFIX(scanLt)(enc, ptr + MINBPC(enc), end, nextTokPtr);\n  case BT_AMP:\n"
+            },
+            {
+              "after": "    return PREFIX(scanRef)(enc, ptr + MINBPC(enc), end, nextTokPtr);\n  case BT_CR:\n    ptr += MINBPC(enc);\n    if (! HAS_CHAR(enc, ptr, end)) {\n      if (partialCharacterRemoved)\n        return XML_TOK_PARTIAL;\n      else\n        return XML_TOK_TRAILING_CR;\n    }\n    if (BYTE_TYPE(enc, ptr) == BT_LF)\n      ptr += MINBPC(enc);\n    *nextTokPtr = ptr;\n",
+              "before": "    return PREFIX(scanRef)(enc, ptr + MINBPC(enc), end, nextTokPtr);\n  case BT_CR:\n    ptr += MINBPC(enc);\n    if (! HAS_CHAR(enc, ptr, end))\n      return XML_TOK_TRAILING_CR;\n    if (BYTE_TYPE(enc, ptr) == BT_LF)\n      ptr += MINBPC(enc);\n    *nextTokPtr = ptr;\n"
+            },
+            {
+              "after": "    return XML_TOK_DATA_NEWLINE;\n  case BT_RSQB:\n    ptr += MINBPC(enc);\n    if (! HAS_CHAR(enc, ptr, end)) {\n      if (partialCharacterRemoved)\n        return XML_TOK_PARTIAL;\n      else\n        return XML_TOK_TRAILING_RSQB;\n    }\n    if (! CHAR_MATCHES(enc, ptr, ASCII_RSQB))\n      break;\n    ptr += MINBPC(enc);\n    if (! HAS_CHAR(enc, ptr, end)) {\n      if (partialCharacterRemoved)\n        return XML_TOK_PARTIAL;\n      else\n        return XML_TOK_TRAILING_RSQB;\n    }\n    if (! CHAR_MATCHES(enc, ptr, ASCII_GT)) {\n      ptr -= MINBPC(enc);\n      break;\n",
+              "before": "    return XML_TOK_DATA_NEWLINE;\n  case BT_RSQB:\n    ptr += MINBPC(enc);\n    if (! HAS_CHAR(enc, ptr, end))\n      return XML_TOK_TRAILING_RSQB;\n    if (! CHAR_MATCHES(enc, ptr, ASCII_RSQB))\n      break;\n    ptr += MINBPC(enc);\n    if (! HAS_CHAR(enc, ptr, end))\n      return XML_TOK_TRAILING_RSQB;\n    if (! CHAR_MATCHES(enc, ptr, ASCII_GT)) {\n      ptr -= MINBPC(enc);\n      break;\n"
+            }
+          ],
+          "path": "lib/xmltok_impl.c"
+        }
+      ]
+    },
+    {
+      "commit": "c0bb70209db17ecd55a04ad5aa735c9d8d5144b5",
+      "files": [
+        {
+          "after_sha256": "009daa3775b56cfda0ac5ed576c28c3bf0cd9a2ed7684ca2266767ea0b289b71",
+          "before_sha256": "9b29630ce8ed94127c95ce647cf0c6273a91888c40da8353ddea705b8b2c93b4",
+          "hunks": [
+            {
+              "after": "        dtd->scaffLevel--;\n        dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel]].quant = quant;\n        if (dtd->scaffLevel == 0) {\n          if (! handleDefault && dtd->scaffCount > 0) {\n            XML_Content *model = build_model(parser);\n            if (! model)\n              return XML_ERROR_NO_MEMORY;\n",
+              "before": "        dtd->scaffLevel--;\n        dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel]].quant = quant;\n        if (dtd->scaffLevel == 0) {\n          if (! handleDefault) {\n            XML_Content *model = build_model(parser);\n            if (! model)\n              return XML_ERROR_NO_MEMORY;\n"
+            },
+            {
+              "after": "  XML_Content *ret;\n  XML_Char *str; /* the current string writing location */\n\n  assert(dtd->scaffCount > 0);\n\n  /* Detect and prevent integer overflow.\n   * The preprocessor guard addresses the \"always false\" warning\n   * from -Wtype-limits on platforms where\n",
+              "before": "  XML_Content *ret;\n  XML_Char *str; /* the current string writing location */\n\n  /* Detect and prevent integer overflow.\n   * The preprocessor guard addresses the \"always false\" warning\n   * from -Wtype-limits on platforms where\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "324b19d9397475121eb6e9a76661434feb1a628f",
+      "files": [
+        {
+          "after_sha256": "da72573f5596944a13379d8c32dc38513a6331097c25fc678b9b93d9b519fb0a",
+          "before_sha256": "009daa3775b56cfda0ac5ed576c28c3bf0cd9a2ed7684ca2266767ea0b289b71",
+          "hunks": [
+            {
+              "after": "  return result;\n}\n\nstatic enum XML_Status\ncallExternalEntityRefHandler(XML_Parser parser, const XML_Char *context,\n                             ENTITY *entity) {\n  assert(parser != NULL);\n  // NOTE: `context` is non-NULL in case of an external entity\n  assert(entity != NULL);\n  assert(parser->m_externalEntityRefHandler != NULL);\n\n  beforeHandler(parser);\n  const int status = parser->m_externalEntityRefHandler(\n      parser->m_externalEntityRefHandlerArg, context, entity->base,\n      entity->systemId, entity->publicId);\n  afterHandler(parser);\n\n  return status;\n}\n\nstatic enum XML_Error\ndoContent(XML_Parser parser, int startTagLevel, const ENCODING *enc,\n          const char *s, const char *end, const char **nextPtr,\n",
+              "before": "  return result;\n}\n\nstatic enum XML_Error\ndoContent(XML_Parser parser, int startTagLevel, const ENCODING *enc,\n          const char *s, const char *end, const char **nextPtr,\n"
+            },
+            {
+              "after": "        entity->open = false;\n        if (! context)\n          return XML_ERROR_NO_MEMORY;\n        const int status\n            = callExternalEntityRefHandler(parser, context, entity);\n        if (! status)\n          return XML_ERROR_EXTERNAL_ENTITY_HANDLING;\n        poolDiscard(&parser->m_tempPool);\n",
+              "before": "        entity->open = false;\n        if (! context)\n          return XML_ERROR_NO_MEMORY;\n        beforeHandler(parser);\n        const int status = parser->m_externalEntityRefHandler(\n            parser->m_externalEntityRefHandlerArg, context, entity->base,\n            entity->systemId, entity->publicId);\n        afterHandler(parser);\n        if (! status)\n          return XML_ERROR_EXTERNAL_ENTITY_HANDLING;\n        poolDiscard(&parser->m_tempPool);\n"
+            },
+            {
+              "after": "          if (parser->m_useForeignDTD)\n            entity->base = parser->m_curBase;\n          dtd->paramEntityRead = false;\n          const int status\n              = callExternalEntityRefHandler(parser, /*context=*/NULL, entity);\n          if (! status)\n            return XML_ERROR_EXTERNAL_ENTITY_HANDLING;\n          if (dtd->paramEntityRead) {\n",
+              "before": "          if (parser->m_useForeignDTD)\n            entity->base = parser->m_curBase;\n          dtd->paramEntityRead = false;\n          beforeHandler(parser);\n          const int status = parser->m_externalEntityRefHandler(\n              parser->m_externalEntityRefHandlerArg, NULL, entity->base,\n              entity->systemId, entity->publicId);\n          afterHandler(parser);\n          if (! status)\n            return XML_ERROR_EXTERNAL_ENTITY_HANDLING;\n          if (dtd->paramEntityRead) {\n"
+            },
+            {
+              "after": "            return XML_ERROR_NO_MEMORY;\n          entity->base = parser->m_curBase;\n          dtd->paramEntityRead = false;\n          const int status\n              = callExternalEntityRefHandler(parser, /*context=*/NULL, entity);\n          if (! status)\n            return XML_ERROR_EXTERNAL_ENTITY_HANDLING;\n          if (dtd->paramEntityRead) {\n",
+              "before": "            return XML_ERROR_NO_MEMORY;\n          entity->base = parser->m_curBase;\n          dtd->paramEntityRead = false;\n          beforeHandler(parser);\n          const int status = parser->m_externalEntityRefHandler(\n              parser->m_externalEntityRefHandlerArg, NULL, entity->base,\n              entity->systemId, entity->publicId);\n          afterHandler(parser);\n          if (! status)\n            return XML_ERROR_EXTERNAL_ENTITY_HANDLING;\n          if (dtd->paramEntityRead) {\n"
+            },
+            {
+              "after": "          dtd->paramEntityRead = false;\n          entity->open = true;\n          entityTrackingOnOpen(parser, entity, __LINE__);\n          const int status\n              = callExternalEntityRefHandler(parser, /*context=*/NULL, entity);\n          if (! status) {\n            entityTrackingOnClose(parser, entity, __LINE__);\n            entity->open = false;\n",
+              "before": "          dtd->paramEntityRead = false;\n          entity->open = true;\n          entityTrackingOnOpen(parser, entity, __LINE__);\n          beforeHandler(parser);\n          const int status = parser->m_externalEntityRefHandler(\n              parser->m_externalEntityRefHandlerArg, NULL, entity->base,\n              entity->systemId, entity->publicId);\n          afterHandler(parser);\n          if (! status) {\n            entityTrackingOnClose(parser, entity, __LINE__);\n            entity->open = false;\n"
+            },
+            {
+              "after": "            dtd->paramEntityRead = false;\n            entity->open = true;\n            entityTrackingOnOpen(parser, entity, __LINE__);\n            const int status = callExternalEntityRefHandler(\n                parser, /*context=*/NULL, entity);\n            if (! status) {\n              entityTrackingOnClose(parser, entity, __LINE__);\n              entity->open = false;\n",
+              "before": "            dtd->paramEntityRead = false;\n            entity->open = true;\n            entityTrackingOnOpen(parser, entity, __LINE__);\n            beforeHandler(parser);\n            const int status = parser->m_externalEntityRefHandler(\n                parser->m_externalEntityRefHandlerArg, NULL, entity->base,\n                entity->systemId, entity->publicId);\n            afterHandler(parser);\n            if (! status) {\n              entityTrackingOnClose(parser, entity, __LINE__);\n              entity->open = false;\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "3aee17c3d68889d04b6ac4d7829e4cfae6b70602",
+      "files": [
+        {
+          "after_sha256": "d9136ce64781b894e71e8f2f908400a411a793f2089064b01885bc8ac9cb0c01",
+          "before_sha256": "da72573f5596944a13379d8c32dc38513a6331097c25fc678b9b93d9b519fb0a",
+          "hunks": [
+            {
+              "after": "  assert(entity != NULL);\n  assert(parser->m_externalEntityRefHandler != NULL);\n\n  const bool inElDeclBackup = parser->m_dtd->in_eldecl;\n  const size_t scaffLevelBackup = parser->m_dtd->scaffLevel;\n\n  beforeHandler(parser);\n  const int status = parser->m_externalEntityRefHandler(\n      parser->m_externalEntityRefHandlerArg, context, entity->base,\n      entity->systemId, entity->publicId);\n  afterHandler(parser);\n\n  if (context == NULL) { // i.e. the DTD is shared across parsers\n    // Did the subparser break shared DTD state?\n    if (parser->m_dtd->in_eldecl != inElDeclBackup\n        || parser->m_dtd->scaffLevel != scaffLevelBackup) {\n      // Restore previous state\n      parser->m_dtd->in_eldecl = inElDeclBackup;\n      parser->m_dtd->scaffLevel = scaffLevelBackup;\n      return XML_STATUS_ERROR;\n    }\n  }\n\n  return status;\n}\n\n",
+              "before": "  assert(entity != NULL);\n  assert(parser->m_externalEntityRefHandler != NULL);\n\n  beforeHandler(parser);\n  const int status = parser->m_externalEntityRefHandler(\n      parser->m_externalEntityRefHandlerArg, context, entity->base,\n      entity->systemId, entity->publicId);\n  afterHandler(parser);\n\n  return status;\n}\n\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "75e4d8659a9f1990bb800fbce64ad0c47572af0c",
+      "files": [
+        {
+          "after_sha256": "c1f2ec688090b66a6796f1f68683754bc99531df726ddd0e89f540b646d1753a",
+          "before_sha256": "d9136ce64781b894e71e8f2f908400a411a793f2089064b01885bc8ac9cb0c01",
+          "hunks": [
+            {
+              "after": "      if (parser->m_groupConnector[parser->m_prologState.level] == ASCII_COMMA)\n        return XML_ERROR_SYNTAX;\n      if (dtd->in_eldecl\n          && ! parser->m_groupConnector[parser->m_prologState.level]) {\n        if (dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel - 1]].type\n            != XML_CTYPE_MIXED) {\n          dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel - 1]].type\n              = XML_CTYPE_CHOICE;\n          if (parser->m_elementDeclHandler)\n            handleDefault = XML_FALSE;\n        }\n      }\n      parser->m_groupConnector[parser->m_prologState.level] = ASCII_PIPE;\n      break;\n",
+              "before": "      if (parser->m_groupConnector[parser->m_prologState.level] == ASCII_COMMA)\n        return XML_ERROR_SYNTAX;\n      if (dtd->in_eldecl\n          && ! parser->m_groupConnector[parser->m_prologState.level]\n          && (dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel - 1]].type\n              != XML_CTYPE_MIXED)) {\n        dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel - 1]].type\n            = XML_CTYPE_CHOICE;\n        if (parser->m_elementDeclHandler)\n          handleDefault = XML_FALSE;\n      }\n      parser->m_groupConnector[parser->m_prologState.level] = ASCII_PIPE;\n      break;\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "0bdbc30831d80b70a02d55502b6985389920bcc8",
+      "files": [
+        {
+          "after_sha256": "49eafca332147788f712e6b66579c2cc0418cb822bc68095a68cf7a273a2dff5",
+          "before_sha256": "c1f2ec688090b66a6796f1f68683754bc99531df726ddd0e89f540b646d1753a",
+          "hunks": [
+            {
+              "after": "        return XML_ERROR_SYNTAX;\n      if (dtd->in_eldecl\n          && ! parser->m_groupConnector[parser->m_prologState.level]) {\n        if (dtd->scaffLevel == 0)\n          return XML_ERROR_SYNTAX;\n        if (dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel - 1]].type\n            != XML_CTYPE_MIXED) {\n          dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel - 1]].type\n",
+              "before": "        return XML_ERROR_SYNTAX;\n      if (dtd->in_eldecl\n          && ! parser->m_groupConnector[parser->m_prologState.level]) {\n        if (dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel - 1]].type\n            != XML_CTYPE_MIXED) {\n          dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel - 1]].type\n"
+            },
+            {
+              "after": "\n    case XML_ROLE_CONTENT_PCDATA:\n      if (dtd->in_eldecl) {\n        if (dtd->scaffLevel == 0)\n          return XML_ERROR_SYNTAX;\n        dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel - 1]].type\n            = XML_CTYPE_MIXED;\n        if (parser->m_elementDeclHandler)\n",
+              "before": "\n    case XML_ROLE_CONTENT_PCDATA:\n      if (dtd->in_eldecl) {\n        dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel - 1]].type\n            = XML_CTYPE_MIXED;\n        if (parser->m_elementDeclHandler)\n"
+            },
+            {
+              "after": "      if (dtd->in_eldecl) {\n        if (parser->m_elementDeclHandler)\n          handleDefault = XML_FALSE;\n        if (dtd->scaffLevel == 0)\n          return XML_ERROR_SYNTAX;\n        dtd->scaffLevel--;\n        dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel]].quant = quant;\n        if (dtd->scaffLevel == 0) {\n",
+              "before": "      if (dtd->in_eldecl) {\n        if (parser->m_elementDeclHandler)\n          handleDefault = XML_FALSE;\n        dtd->scaffLevel--;\n        dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel]].quant = quant;\n        if (dtd->scaffLevel == 0) {\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "20937920d83da6910cc02071f5316ad61baf0fa3",
+      "files": [
+        {
+          "after_sha256": "66fc947b88ffdc38850e1022b049244b53c3b19a06d65190555e89c2dfba39ec",
+          "before_sha256": "8dfdb5b7d0392391e74cd9cdb74455fcbebfdcfa75c5d7c6ac59fb5855af31fe",
+          "hunks": [
+            {
+              "after": "  XML_ERROR_AMPLIFICATION_LIMIT_BREACH,\n  /* Added in 2.6.4. */\n  XML_ERROR_NOT_STARTED,\n  /* Added in 2.12.0. */\n  XML_ERROR_NOT_SAFE_TO_START,\n",
+              "before": "  XML_ERROR_AMPLIFICATION_LIMIT_BREACH,\n  /* Added in 2.6.4. */\n  XML_ERROR_NOT_STARTED,\n"
+            }
+          ],
+          "path": "lib/expat.h"
+        },
+        {
+          "after_sha256": "1ffc56828c2348495703a6680f099747c9827c0abbd0e0bfda54d341307f67f6",
+          "before_sha256": "49eafca332147788f712e6b66579c2cc0418cb822bc68095a68cf7a273a2dff5",
+          "hunks": [
+            {
+              "after": "  return XML_TRUE;\n}\n\n// For a given parser `givenParser`, try to find whether there are any parsers\n// that are \"in the same family\", share the parent directly or indirectly, share\n// the DTD, and are in the middle of parsing. We're asking this question to be\n// sure that we can start parsing on `givenParser` without risk of breaking the\n// shared DTD.\n// The function leans towards `true` for its return value, meaning that it only\n// returns `false` if it is sure that it saw everything that it needed to see.\n// Even in an out-of-memory situation, `true` is returned.\nstatic bool\nisAnyParserSharingTheDtdBusy(XML_Parser givenParser) {\n  assert(givenParser != NULL);\n\n  // Is this parser worthy of a closer look?\n  if (givenParser->m_dtd == NULL || givenParser->m_parentParser == NULL\n      || (givenParser->m_registrationWithParent->prev == NULL\n          && givenParser->m_registrationWithParent->next == NULL))\n    return false;\n\n  // Create a queue and initialize it\n  ParserPlusLinks *const initTask\n      = MALLOC(givenParser, sizeof(ParserPlusLinks));\n  if (! initTask)\n    return true;\n  initTask->parser = givenParser->m_parentParser;\n  initTask->prev = NULL;\n  initTask->next = NULL;\n  ParserPlusLinks *queueHead = initTask;\n  ParserPlusLinks *queueTail = initTask;\n\n  // Use the queue to do a breadth-first search (over a tree)\n  bool result = true;\n  while (queueHead) {\n    // Drop item off the queue\n    ParserPlusLinks *const task = queueHead;\n    const XML_Parser currentParser = task->parser;\n    if (queueHead->next)\n      queueHead->next->prev = NULL;\n    queueHead = queueHead->next;\n    if (! queueHead)\n      queueTail = NULL;\n    FREE(givenParser, task);\n\n    // Inspect this parser for being active and sharing a DTD\n    if (currentParser != givenParser\n        && currentParser != givenParser->m_parentParser\n        && (uintptr_t)currentParser->m_dtd == (uintptr_t)givenParser->m_dtd\n        && parserBusy(currentParser)) {\n      // An active parser was found, we can save looking for more\n      goto clean_queue;\n    }\n\n    // Push subparsers onto the queue\n    for (ParserPlusLinks *walker = currentParser->m_subParsers; walker;\n         walker = walker->next) {\n      ParserPlusLinks *const newTask\n          = MALLOC(givenParser, sizeof(ParserPlusLinks));\n      if (! newTask)\n        goto clean_queue;\n      if (! queueHead)\n        queueHead = newTask;\n      newTask->parser = walker->parser;\n      newTask->prev = queueTail;\n      newTask->next = NULL;\n      if (queueTail)\n        queueTail->next = newTask;\n      queueTail = newTask;\n    }\n  }\n\n  // We proceseds the whole queue without finding any active shared-DTD parsers\n  result = false;\n\nclean_queue:\n  // Wind down the queue\n  for (ParserPlusLinks *walker = queueHead; walker;) {\n    ParserPlusLinks *nextBackup = walker->next;\n    FREE(givenParser, walker);\n    walker = nextBackup;\n  }\n\n  return result;\n}\n\nstatic bool\nisInsideEntity(XML_Parser parser) {\n  return parser->m_openInternalEntities || parser->m_openAttributeEntities\n",
+              "before": "  return XML_TRUE;\n}\n\nstatic bool\nisInsideEntity(XML_Parser parser) {\n  return parser->m_openInternalEntities || parser->m_openAttributeEntities\n"
+            },
+            {
+              "after": "    parser->m_errorCode = XML_ERROR_FINISHED;\n    return XML_STATUS_ERROR;\n  case XML_INITIALIZED:\n    if (isAnyParserSharingTheDtdBusy(parser)) {\n      parser->m_errorCode = XML_ERROR_NOT_SAFE_TO_START;\n      return XML_STATUS_ERROR;\n    }\n    if (parser->m_parentParser == NULL && ! startParsing(parser)) {\n      parser->m_errorCode = XML_ERROR_NO_MEMORY;\n      return XML_STATUS_ERROR;\n",
+              "before": "    parser->m_errorCode = XML_ERROR_FINISHED;\n    return XML_STATUS_ERROR;\n  case XML_INITIALIZED:\n    if (parser->m_parentParser == NULL && ! startParsing(parser)) {\n      parser->m_errorCode = XML_ERROR_NO_MEMORY;\n      return XML_STATUS_ERROR;\n"
+            },
+            {
+              "after": "      return XML_STATUS_ERROR;\n    }\n\n    if (isAnyParserSharingTheDtdBusy(parser)) {\n      parser->m_errorCode = XML_ERROR_NOT_SAFE_TO_START;\n      return XML_STATUS_ERROR;\n    }\n\n    if (parser->m_parentParser == NULL && ! startParsing(parser)) {\n      parser->m_errorCode = XML_ERROR_NO_MEMORY;\n      return XML_STATUS_ERROR;\n",
+              "before": "      return XML_STATUS_ERROR;\n    }\n\n    if (parser->m_parentParser == NULL && ! startParsing(parser)) {\n      parser->m_errorCode = XML_ERROR_NO_MEMORY;\n      return XML_STATUS_ERROR;\n"
+            },
+            {
+              "after": "  /* Added in 2.6.4. */\n  case XML_ERROR_NOT_STARTED:\n    return XML_L(\"parser not started\");\n  /* Added in 2.12.0. */\n  case XML_ERROR_NOT_SAFE_TO_START:\n    return XML_L(\"parser not safe to start\");\n  }\n  return NULL;\n}\n",
+              "before": "  /* Added in 2.6.4. */\n  case XML_ERROR_NOT_STARTED:\n    return XML_L(\"parser not started\");\n  }\n  return NULL;\n}\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        },
+        {
+          "after_sha256": "2e81a4f6171eacbdddaed8013adde2a08bdfe246fe6b081a3949f5f61f74eed2",
+          "before_sha256": "cad60a382c30248b821b4d083167908b1eb0ee0ab3f5df208e82f8b5cfda8e7b",
+          "hunks": [
+            {
+              "after": "  if (XML_ErrorString(XML_ERROR_NONE) != NULL)\n    fail(\"XML_ERROR_NONE got a message\");\n\n  for (int i = XML_ERROR_NO_MEMORY; i <= XML_ERROR_NOT_SAFE_TO_START; i++) {\n    set_subtest(\"error code %d\", i);\n    const XML_LChar *const message = XML_ErrorString((enum XML_Error)i);\n    if (message == NULL)\n",
+              "before": "  if (XML_ErrorString(XML_ERROR_NONE) != NULL)\n    fail(\"XML_ERROR_NONE got a message\");\n\n  for (int i = XML_ERROR_NO_MEMORY; i <= XML_ERROR_NOT_STARTED; i++) {\n    set_subtest(\"error code %d\", i);\n    const XML_LChar *const message = XML_ErrorString((enum XML_Error)i);\n    if (message == NULL)\n"
+            }
+          ],
+          "path": "tests/misc_tests.c"
+        }
+      ]
+    },
+    {
+      "commit": "03bc42aa0d8ed5f630d0a8acba75b34c0e68f9f0",
+      "files": [
+        {
+          "after_sha256": "af66638328638a63617d341bd9d97a1ef4d6ebf0280e104f6a3be7c88737f2f5",
+          "before_sha256": "1ffc56828c2348495703a6680f099747c9827c0abbd0e0bfda54d341307f67f6",
+          "hunks": [
+            {
+              "after": "      /* Element declaration stuff */\n\n    case XML_ROLE_ELEMENT_NAME:\n      // NOTE: `<!ELEMENT ...>` does not nest\n      if (dtd->in_eldecl)\n        return XML_ERROR_SYNTAX;\n      if (parser->m_elementDeclHandler) {\n        parser->m_declElementType = getElementType(parser, enc, s, next);\n        if (! parser->m_declElementType)\n",
+              "before": "      /* Element declaration stuff */\n\n    case XML_ROLE_ELEMENT_NAME:\n      if (parser->m_elementDeclHandler) {\n        parser->m_declElementType = getElementType(parser, enc, s, next);\n        if (! parser->m_declElementType)\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "898e041cc1ba18863516588ac016e2d626b003d0",
+      "files": [
+        {
+          "after_sha256": "3b9e283fceb5a1a98527d6cdf69d774922ca5604300b7a1d023d11f3b050d9a9",
+          "before_sha256": "af66638328638a63617d341bd9d97a1ef4d6ebf0280e104f6a3be7c88737f2f5",
+          "hunks": [
+            {
+              "after": "        parser->m_declElementType = getElementType(parser, enc, s, next);\n        if (! parser->m_declElementType)\n          return XML_ERROR_NO_MEMORY;\n        handleDefault = XML_FALSE;\n      }\n      dtd->scaffLevel = 0;\n      dtd->scaffCount = 0;\n      dtd->in_eldecl = true;\n      break;\n\n    case XML_ROLE_CONTENT_ANY:\n",
+              "before": "        parser->m_declElementType = getElementType(parser, enc, s, next);\n        if (! parser->m_declElementType)\n          return XML_ERROR_NO_MEMORY;\n        dtd->scaffLevel = 0;\n        dtd->scaffCount = 0;\n        dtd->in_eldecl = true;\n        handleDefault = XML_FALSE;\n      }\n      break;\n\n    case XML_ROLE_CONTENT_ANY:\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "26d9e1f0b1ecde26427f53ec1a99837ffb2f6af6",
+      "files": [
+        {
+          "after_sha256": "c52f54f690412d672a39f8c768b49732336cf95e7f674d7453306a494aabefc5",
+          "before_sha256": "e24d804b925befe260a4c45bfc26652cacb860eb3527b856c2e99f0d6bf99206",
+          "hunks": [
+            {
+              "after": "            return XML_TOK_IGNORE_SECT;\n          }\n          --level;\n        } else {\n          /* The second ']' could be the start of \"]]>\", e.g. with \"]]]>\" */\n          ptr -= MINBPC(enc);\n        }\n      }\n      break;\n",
+              "before": "            return XML_TOK_IGNORE_SECT;\n          }\n          --level;\n        }\n      }\n      break;\n"
+            }
+          ],
+          "path": "lib/xmltok_impl.c"
+        }
+      ]
+    },
+    {
+      "commit": "4375331888d664f97abcc176691f28ddb84539d4",
+      "files": [
+        {
+          "after_sha256": "495cdbec34c824328bba560ea3b7d0fca8ae9456b1b6255528709ae23f0c0cc6",
+          "before_sha256": "3b9e283fceb5a1a98527d6cdf69d774922ca5604300b7a1d023d11f3b050d9a9",
+          "hunks": [
+            {
+              "after": "        if (parser->m_parsingStatus.parsing == XML_FINISHED)\n          return XML_ERROR_ABORTED;\n      }\n      s = next;\n      continue;\n    case XML_TOK_NONE:\n      *nextPtr = s;\n      return XML_ERROR_NONE;\n",
+              "before": "        if (parser->m_parsingStatus.parsing == XML_FINISHED)\n          return XML_ERROR_ABORTED;\n      }\n      *nextPtr = next;\n      return XML_ERROR_NONE;\n    case XML_TOK_NONE:\n      *nextPtr = s;\n      return XML_ERROR_NONE;\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "8a45359a7c7f962ee7b8e902903e0333a0441a1e",
+      "files": [
+        {
+          "after_sha256": "05c490e92cca30d8009d511bce7c3aef69dd7967f3900418d1262eec5d9b27ca",
+          "before_sha256": "495cdbec34c824328bba560ea3b7d0fca8ae9456b1b6255528709ae23f0c0cc6",
+          "hunks": [
+            {
+              "after": "        break;\n      }\n      /* found end of entity value - can store it now */\n      return callStoreEntityValue(parser, parser->m_encoding, s, end,\n                                  XML_ACCOUNT_DIRECT);\n    } else if (tok == XML_TOK_XML_DECL) {\n      enum XML_Error result;\n      result = processXmlDecl(parser, 0, start, next);\n",
+              "before": "        break;\n      }\n      /* found end of entity value - can store it now */\n      return storeEntityValue(parser, parser->m_encoding, s, end,\n                              XML_ACCOUNT_DIRECT, NULL);\n    } else if (tok == XML_TOK_XML_DECL) {\n      enum XML_Error result;\n      result = processXmlDecl(parser, 0, start, next);\n"
+            },
+            {
+              "after": "        break;\n      }\n      /* found end of entity value - can store it now */\n      return callStoreEntityValue(parser, enc, s, end, XML_ACCOUNT_DIRECT);\n    }\n    /* If we get this token, we have the start of what might be a\n       normal tag, but not a declaration (i.e. it doesn't begin with\n",
+              "before": "        break;\n      }\n      /* found end of entity value - can store it now */\n      return storeEntityValue(parser, enc, s, end, XML_ACCOUNT_DIRECT, NULL);\n    }\n    /* If we get this token, we have the start of what might be a\n       normal tag, but not a declaration (i.e. it doesn't begin with\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    },
+    {
+      "commit": "8d073ab0667ba734dc4bef2273b35f530a730144",
+      "files": [
+        {
+          "after_sha256": "f7f37f7912827352d6706063c0fe5b8c78a22cb138c5c6634663fa6ff2326249",
+          "before_sha256": "05c490e92cca30d8009d511bce7c3aef69dd7967f3900418d1262eec5d9b27ca",
+          "hunks": [
+            {
+              "after": "XML_StopParser(XML_Parser parser, XML_Bool resumable) {\n  if (parser == NULL)\n    return XML_STATUS_ERROR;\n\n  if (! isCalledFromInsideHandler(parser) && resumable) {\n    parser->m_errorCode = XML_ERROR_NOT_STARTED;\n    return XML_STATUS_ERROR;\n  }\n\n  switch (parser->m_parsingStatus.parsing) {\n  case XML_INITIALIZED:\n    parser->m_errorCode = XML_ERROR_NOT_STARTED;\n",
+              "before": "XML_StopParser(XML_Parser parser, XML_Bool resumable) {\n  if (parser == NULL)\n    return XML_STATUS_ERROR;\n  switch (parser->m_parsingStatus.parsing) {\n  case XML_INITIALIZED:\n    parser->m_errorCode = XML_ERROR_NOT_STARTED;\n"
+            }
+          ],
+          "path": "lib/xmlparse.c"
+        }
+      ]
+    }
+  ],
   "schema": "keep-expat-patches-v1",
   "upstream_release": {
     "commit": "bbdb35e85b68284cb20ad8876c56e9b80175babb",

@@ -704,8 +704,11 @@ class PatchedExpatNoticeTests(unittest.TestCase):
                          {'keep-build/build-tools/make/AUTHORS', 'keep-build/build-tools/bash/AUTHORS'})
         headers = [notice for notice in report['notices']
                    if notice['discovery'] == 'reviewed-public-source-copyright']
-        self.assertEqual(len(headers), 17)
-        self.assertEqual(sum(notice['path'].startswith('keep-build/expat-2.11.0/') for notice in headers), 7)
+        import build_patched_expat as build
+        prefix = 'keep-build/' + build.SOURCE_DIRECTORY + '/'
+        self.assertCountEqual((notice['path'] for notice in headers if notice['path'].startswith(prefix)),
+                              (prefix + name for name in build.PATCHED_FILES))
+        self.assertEqual(len(headers), len(build.PATCHED_FILES) + 10)
         fortify = [notice for notice in headers if notice['path'].startswith('keep-build/fortify/include/')]
         self.assertEqual(len(fortify), 10)
 

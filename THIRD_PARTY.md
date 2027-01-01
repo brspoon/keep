@@ -50,10 +50,10 @@ Its upstream MIT notice is retained in `static/service-icons/seerr-LICENSE.txt`.
 The mark identifies the integration; Keep is not affiliated with Seerr.
 
 The Dockerfile includes Alpine software, exact CPython security patches identified
-in scripts/python_security_patches.json, and the signed Alpine zlib 1.3.2-r1
+in scripts/python_security_patches.json, and the signed Alpine zlib 1.4-r0
 package. Python's license is retained in docs/PYTHON_LICENSE.txt; zlib's complete
 license is retained with its verified upstream sources and OS notices.
-The pinned urllib3 2.8.0 includes upstream response-framing correction
+The pinned urllib3 2.8.1 includes upstream response-framing correction
 `5feb993421a48a508bc70c78e745337cc6415265`. Its original MIT notices and
 source archive remain included, together with the exact patch, patched module
 and a source hash checked against the installed module. Package version metadata
@@ -64,22 +64,19 @@ The separately attributed Keep correction `keep-http-framing-bounds-v1`
 limits padding to HTTP whitespace and preserves Python's handling of decimal
 lengths exceeding its conversion limit. It is retained with the exact source
 patches and is not attributed to an upstream commit.
-The native Python `_socket` extension is rebuilt from Python 3.14.8 with the
+The native Python `_socket` extension is rebuilt from Python 3.14.11 with the
 null-byte correction from upstream `131a3a66c5f400b588f9fd2732a5ed4e89623ee3`,
-adapted in the reviewed Python 3.14 backport head recorded in
+and the descriptor lifetime and receive fixes recorded in
 scripts/python_socket_patches.json. The complete original and patched preferred
 sources, generated configuration header, build recipe, compiler provenance,
 Fortify headers and full Python license accompany the matching-source archive.
 Its independent native build record is docs/python-socket-build.json; the
 original signed DHI package identity is preserved and does not authenticate the
 replacement extension.
-The separately identified Expat build includes the exact upstream security
-patches, the Keep-local literal-markup accounting correction, and the complete
-MIT notice and source-header attributions. The local correction has its own
-source identity in the retained patch manifest and source replay record; it is
-not attributed to an upstream commit. Its build uses Alpine's verified Fortify
-headers; their full 0BSD license, header attributions and matching source and
-patch are included with the source materials and notices.
+The separate Expat 2.11.0 build includes the upstream fixes recorded in
+scripts/expat_security_patches.json, the complete MIT notice and source-header
+attributions. Alpine's verified Fortify headers, full 0BSD license, header
+attributions and matching source and patch accompany the build materials.
 The build-only GNU Make and Bash inputs retain their complete GPL notices,
 bundled component attributions, matching sources and Alpine recipes too.
 

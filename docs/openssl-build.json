@@ -1,11 +1,19 @@
 {
   "build_image": "dhi.io/python:3.14-alpine3.24-dev@sha256:b718c87cdd7bb7dc88d6bbe347f81123b9cf6f2dac6eec6d4828c2cd8262582d",
-  "build_script_sha256": "1d75c8e89fd847291cbc6b069762642b688b24e5b04c04e42795e0ab9cb96f08",
+  "build_script_sha256": "16a19b87103d2559ad172505b5ce4530d8e1c71ed0bf61a3d144ca966eb6bd38",
   "commits": [
     "7b8b76968ed09e0d9b9e4a920f269c4b639953f9",
-    "efa1372d949a1ceb61063aa4cd9fb89caeca1257"
+    "efa1372d949a1ceb61063aa4cd9fb89caeca1257",
+    "344c76691a613d6019de002e18236902e716dc13",
+    "40e7fd9d61594a24aa546d4b25033aabbcff3d58",
+    "2703386aefcaa08c2cf3e29f002978fe3418cf49",
+    "1de0360563458bbcef1f0411bef00824f04601e1",
+    "9174ab1d126ac2b10b38c9ca825fa7330f4250f1",
+    "26ab2fde0146d0322f46081d9473ea4a83b5bf51",
+    "f89bf3e87a0927178b054f1de40df9b84c83b2f2",
+    "03ac1828829ae7f5cc5a382cf91856ec474dd3b0"
   ],
-  "compiler_profile_sha256": "e2e447d0692ad253132e242220ac83689a571036909b43abb2af44159d1e798f",
+  "compiler_profile_sha256": "5f7c4f97630d34755d17fe80ec173c706021ddc1de5df5f8bd027f3b6303b318",
   "configure_options": [
     "--prefix=/usr",
     "--libdir=lib",
@@ -62,7 +70,7 @@
     "usr/lib/engines-3/padlock.so",
     "usr/lib/ossl-modules/legacy.so"
   ],
-  "identity": "keep-openssl-3.5.10-december-backports-v1",
+  "identity": "keep-openssl-3.5.10-december-backports-v2",
   "native": {
     "amd64": {
       "abi": {
@@ -84,8 +92,8 @@
         "usr/lib/engines-3/capi.so": "21b01c3c5f53f80536c7bd72d62016a57131e0526eeecd77ebb935ab84cfaf15",
         "usr/lib/engines-3/loader_attic.so": "c2f64d30b5143faf5bfc374ee7ec99396809f923bc84002a358b8582788be741",
         "usr/lib/engines-3/padlock.so": "061ac4520b6035a2e76b975d2fe6dd3cae0b862ee4c43486ab9f272b5584f114",
-        "usr/lib/libcrypto.so.3": "df573a17f1a7e54347ebef069efaf00f66b61b34c303cc29d07a9dc1c5c555ee",
-        "usr/lib/libssl.so.3": "d313c0fe01149ebdaa981eaf606a769cca94b81874ff1da838428cf7df9476f5",
+        "usr/lib/libcrypto.so.3": "f4a7773d0c786898bbde60107da9bb723bb73f1bb2754e31c1497fe6aac9d0c3",
+        "usr/lib/libssl.so.3": "55f5ec3b496d771916b6e313ffe5a224519685299560778d501c9a4051f783b5",
         "usr/lib/ossl-modules/legacy.so": "e85f908b6b887ed4b8ced63e192013ae4354c5b64435cf7d04f81d9ccdc83491"
       },
       "vendor_files": {
@@ -119,8 +127,8 @@
         "usr/lib/engines-3/capi.so": "36a045b795d5427759570f0e361fcfd12b3088ee3a9e7d639d531827852f8571",
         "usr/lib/engines-3/loader_attic.so": "b51fe98f7716f8332b8edb3bc9ef71be45b67efc7a0081f5863f58b4b968e3c7",
         "usr/lib/engines-3/padlock.so": "c007ba8e8451aeccb0d19262532e97ca6ddc7e12db32d721318d7ccd9be9b520",
-        "usr/lib/libcrypto.so.3": "b04c2b17dfa5f1ca139489d662e8fe248cf4b439cfb5c62e1b8e1c34a9db6f12",
-        "usr/lib/libssl.so.3": "d76e1f4d99fd9e7d6051c4aa1a2184fd762ff1c4b13ee27d26cac473f25d4fb5",
+        "usr/lib/libcrypto.so.3": "f2aca48cd30d8a65b57c27b378cf09a1fb83c0003892aaa87b859e7c41d147d4",
+        "usr/lib/libssl.so.3": "b58a8c0ff0e8185d68ccd02f27746531447c6326ba2201848adc431c6d8050bf",
         "usr/lib/ossl-modules/legacy.so": "11c9d7c68a801ea6e5836c27bf1b3d758e6367a8e4f9a82b05655a15ee465a07"
       },
       "vendor_files": {
@@ -135,7 +143,7 @@
       }
     }
   },
-  "patch_sha256": "c16551604c2fd74b1e34d17d7852306a9cc83218fdd77d8136345cfd7b134305",
+  "patch_sha256": "3018a648b98314e5ef4144d8bfd36c95a9aeb857b09dfeb2b86959342f45225f",
   "perl_helper_sha256": "cb9af504166f17799475d79e71ca89d449a78d87682d3fcd78faa463db26de26",
   "perl_lock_sha256": "ab1c9835a194ff22f161d9498268fa34e1b12e731cad548cd12941cf74b32cc8",
   "schema": "keep-openssl-build-v1",
