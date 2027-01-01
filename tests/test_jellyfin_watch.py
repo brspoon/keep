@@ -116,6 +116,17 @@ class JellyfinReleaseTests(unittest.TestCase):
         self.data['LastPlayedDate'] = self.events[-1]['Date']
         self.assertEqual(keep.release_watched_keeps(self.now), (1, 0))
 
+    def test_last_view_comparison_uses_maintainerr_millisecond_precision(self):
+        self.group['rules'] = [rule([6, 7], 5, 86400, 0, None, 1)]
+        second = self.play.strftime('%Y-%m-%dT%H:%M:%S')
+        self.data['LastPlayedDate'] = second + '.0583625Z'
+        self.check.update(action='before', secondValue=(self.now - timedelta(days=1)).isoformat())
+        for stale in ('057', '058361', '000'):
+            self.check['firstValue'] = f'{second}.{stale}Z'
+            self.hold()
+        self.check['firstValue'] = second + '.058Z'
+        self.assertEqual(keep.release_watched_keeps(self.now), (1, 0))
+
     def test_short_movie_can_look_complete_after_a_partial_play(self):
         for ticks in (None, True, '650000000', 0, 65 * 10_000_000):
             with self.subTest(ticks=ticks), patch.dict(self.item, RunTimeTicks=ticks):

@@ -59,7 +59,8 @@ class SharedPagesTests(unittest.TestCase):
                 self.assertIn('Jellyfin Quick Connect', page.text)
                 self.assertIn('Check approval', page.text)
                 self.assertIn('another viewer’s watch can move the Leaving estimate', page.text)
-                self.assertIn('Marking it as watched in Jellyfin', page.text)
+                self.assertIn('Watching an episode can change the estimate for the whole show', page.text)
+                self.assertIn('Marking a movie as watched in Jellyfin', page.text)
                 self.assertEqual('Jellyfin can mark a short video' in page.text, client is self.owner)
                 for text in ('Plex', 'Tautulli', 'watched percentage', 'faq-plex-reconnect',
                              'faq-recovery-unavailable', 'faq-recovery-docker', 'recover?method=docker',

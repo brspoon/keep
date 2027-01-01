@@ -79,7 +79,7 @@ both to become healthy. It then prints the local address, a setup link such as
 3. Review the movie and TV libraries under your server name. Use **Change server** if you chose the wrong one. Under **Connect Maintainerr**, enter the address Keep can reach and select **Find collections**. Keep checks that Maintainerr reports the same server type and server ID.
 4. Choose at least one collection. Jellyfin setup lists movie and show collections in libraries the administrator can access. If none appear, check the libraries and collections in Maintainerr. Setup only reads from Maintainerr.
 5. Select **Verify and finish setup**. Keep rechecks the server and your selection. If email is enabled, Keep tests the SMTP connection and configured authentication without sending an email.
-6. On **Setup verified**, select **Open Keep**. Keep opens on **Leaving**. Choose **Admin → Users** from the account menu to review access. In this preview, Jellyfin title data and Keep actions are still in development.
+6. On **Setup verified**, select **Open Keep**. Keep opens on **Leaving**. Choose **Admin → Users** from the account menu to review access.
 
 Radarr, Sonarr, Seerr, Tautulli and all notification services are optional.
 See the [Maintainerr webhook](#maintainerr-webhook-for-notifications) for Leaving notifications.

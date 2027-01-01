@@ -595,7 +595,13 @@ def release_verdict(group, key, stats, plays, now):
                     return False
                 if field in ('plex_last', 'jf_last', 'last_viewed') and not passed:
                     play = plays.get(source)
-                    if not play or not boundary < play <= date:
+                    if not play or not boundary < play <= now:
+                        return False
+                    # Maintainerr serializes Jellyfin's higher precision timestamps
+                    # as UTC milliseconds. Match that exact representation only.
+                    if play > date and not (
+                            field == 'jf_last' and date > boundary and
+                            actual == play.isoformat(timespec='milliseconds').replace('+00:00', 'Z')):
                         return False
                     watched = True
     return watched
