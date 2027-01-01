@@ -110,6 +110,7 @@ class ManagerAccess:
         self.deadline = time.monotonic() + 20
         self.roots = {}
         self.index = {}
+        self.pending = {}
         grants = jellyfin_users.management_grants(management)
         if not grants:
             return
@@ -166,7 +167,16 @@ class ManagerAccess:
                 by_id[external] = None
             else:
                 by_id[external] = (native, directory)
-        self.index[folder] = by_id
+        return by_id
+
+    def prepare_folders(self, pool, keys):
+        """Overlap verified folder reads for this page only. Never share a viewer's index."""
+        for key in keys:
+            if key not in self.roots:
+                continue
+            root, folder = self.roots[key]
+            if folder not in self.index and folder not in self.pending:
+                self.pending[folder] = pool.submit(self._load, folder, root['service'] == 'radarr')
 
     def item_key(self, service, library_key, item):
         if library_key not in self.roots:
@@ -183,7 +193,8 @@ class ManagerAccess:
         except ValueError:
             return None
         if folder not in self.index:
-            self._load(folder, movie)
+            pending = self.pending.get(folder)
+            self.index[folder] = pending.result() if pending else self._load(folder, movie)
         found = self.index[folder].get(str(external))
         return found[0] if found and found[1] == directory else None
 
@@ -267,7 +278,7 @@ class Catalog:
         self.collections = {cid: current[str(cid)] for cid in selected
                             if current[str(cid)]['library'] in viewer['effective']}
 
-    def _native(self, collection, keys, fields):
+    def _native(self, collection, keys, fields, *, workers=4):
         """Constrain the query by user and folder, then prove physical membership."""
         library = collection['library']
         expected = 'Series' if collection['type'] == 'show' else 'Movie'
@@ -301,7 +312,7 @@ class Catalog:
 
         if len(result) <= 1:
             return {key: row for key, row in result.items() if belongs(key)}
-        with ThreadPoolExecutor(max_workers=4) as pool:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
             return {key: result[key] for key, allowed in zip(result, pool.map(belongs, result)) if allowed}
 
     def visible_email_items(self, items):
@@ -321,13 +332,32 @@ class Catalog:
                 result.append(item)
         return result
 
-    def rows(self, cid, *, target=None, fields=''):
+    def browse(self, *, storage=None, providers=False):
+        """Overlap independent collections within the existing four-read budget."""
+        workers = 2 if len(self.collections) > 1 else 1
+
+        def load(cid):
+            fields = 'ProviderIds' if providers else ''
+            if storage and self.collections[cid]['type'] == 'movie':
+                fields = 'MediaSources'
+            leaving, kept = self.rows(cid, fields=fields, workers=4 // workers)
+            if storage:
+                for item in kept if storage == 'kept' else leaving:
+                    item['bytes'] = self.storage_bytes(item)
+            return cid, (leaving, kept)
+
+        if workers == 1:
+            return dict(map(load, self.collections))
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix='jellyfin-browse') as pool:
+            return dict(pool.map(load, self.collections))
+
+    def rows(self, cid, *, target=None, fields='', workers=4):
         collection = self.collections[cid]
         leaving, kept = memberships(self.base, cid, self.deadline)
         keys = [key for key in (*leaving, *kept) if target is None or target == key]
         if not keys:
             return [], []
-        native = self._native(collection, keys, fields)
+        native = self._native(collection, keys, fields, workers=workers)
 
         def visible(rows):
             for key in keys:

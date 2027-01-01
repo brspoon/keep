@@ -3,6 +3,7 @@ from contextlib import closing
 from datetime import datetime, timedelta, timezone
 import json
 import re
+from threading import Barrier
 import time
 import unittest
 from unittest.mock import patch
@@ -99,6 +100,24 @@ class TitleTests(unittest.TestCase):
                     page = self.owner.get(path).text
                     self.assertIn('<a href="#collection-1">Kids Movies</a>', page)
                     self.assertRegex(page, rf'<h2>\s*{heading}\s*</h2>')
+
+    def test_browse_overlaps_only_visible_collections_and_rejects_partial_results(self):
+        selected = {row['id']: row['title'] for row in reversed(self.t.rows)}
+        original = jellyfin_titles.memberships
+        started = Barrier(2, timeout=3)
+
+        def together(base, cid, deadline):
+            started.wait()
+            return original(base, cid, deadline)
+
+        with patch.object(keep, 'get_collections', return_value=selected):
+            with patch.object(jellyfin_titles, 'memberships', side_effect=together):
+                self.assertEqual(self.owner.get('/api/counts').json, dict(leaving=1, kept=1))
+            with patch.object(jellyfin_titles, 'memberships', wraps=original) as reads:
+                self.assertEqual(self.member.get('/api/counts').json, dict(leaving=1, kept=1))
+                self.assertEqual([call.args[1] for call in reads.call_args_list], [1])
+            self.t.api[EXCLUSIONS.replace('/1/content', '/2/content')]['totalSize'] = 1
+            self.assertEqual(self.owner.get('/api/counts').status_code, 503)
 
     def test_owner_member_and_full_length_ids_use_the_shared_views(self):
         for client, uid in ((self.owner, setup.ADMIN), (self.member, accounts.MEMBER)):

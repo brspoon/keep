@@ -1,4 +1,5 @@
 """Keep and Jellyfin must agree on the viewer, manager root, path and title identity."""
+from threading import Barrier
 import unittest
 from unittest.mock import patch
 
@@ -67,6 +68,45 @@ class LibraryTests(unittest.TestCase):
         directory = self.fixture.directory
         form = directory.member_form(can_delete_media='1', library_key='radarr:1', **values)
         self.assertEqual(directory.submit(form).status_code, 302)
+
+    def test_folder_reads_overlap_and_skip_unavailable_managers(self):
+        self.fixture.directory.managers()
+        both = Barrier(2, timeout=3)
+        original = keep.jellyfin_titles.ManagerAccess._load
+
+        def load(access, folder, movie):
+            both.wait()
+            return original(access, folder, movie)
+
+        with patch.object(keep.jellyfin_titles.ManagerAccess, '_load', load):
+            page = self.owner.get('/library')
+            self.assertIn('North Shore', page.text)
+            self.assertIn('Island', page.text)
+        self.assertCountEqual([q['parentId'] for q in self.queries], [accounts.MOVIES, accounts.SHOWS])
+        self.queries.clear()
+
+        def offline(service, _):
+            if service == 'sonarr':
+                raise requests.Timeout()
+            return self.rows[service]
+
+        self.inventory.side_effect = offline
+        page = self.owner.get('/library', headers={'Cache-Control': 'no-cache'})
+        self.assertIn('Could not load Shows', page.text)
+        self.assertIn('North Shore', page.text)
+        self.assertEqual([q['parentId'] for q in self.queries], [accounts.MOVIES])
+
+    def test_poster_rechecks_access_without_saving_unusable_manager_metadata(self):
+        self.fixture.directory.managers()
+        with patch.object(keep.artwork_cache.ArtworkCache, 'remember_inventory') as inventory, \
+                patch.object(keep.artwork_cache.ArtworkCache, 'remember_item') as item:
+            self.assertIn('North Shore', self.owner.get('/library').text)
+            url = '/library/artwork/radarr/7'
+            self.assertEqual(self.owner.get(url).status_code, 200)
+            self.pages[accounts.MOVIES] = []
+            self.assertEqual(self.owner.get(url).status_code, 404)
+            inventory.assert_not_called()
+            item.assert_not_called()
 
     def test_owner_and_member_grants_are_independent(self):
         self.assertEqual(self.owner.get('/library').status_code, 403)

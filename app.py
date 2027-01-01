@@ -5,7 +5,7 @@ def get_client_ip():
 import requests
 import threading
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from itertools import islice
 from urllib.parse import urlencode, urlsplit
 from onboarding import NotificationEmailVerification, Onboarding, JellyfinRecovery, RecoveryError, DeliveryError, digest as bootstrap_digest
@@ -4888,7 +4888,9 @@ def prepare_library():
 
 def build_library_sections(*, forecast_inputs=None, filter_items=None, prepare=False):
     render_cards = forecast_inputs is None and filter_items is None
-    cache = library_artwork_cache() if render_cards else None
+    # Jellyfin always checks current manager metadata before serving artwork.
+    # Its poster cache needs the image only, never a saved inventory.
+    cache = library_artwork_cache() if render_cards and not getattr(g, 'jellyfin_setup', False) else None
     capabilities = user_capabilities()
     if prepare and not capabilities.get('owner'):
         return []
@@ -4963,6 +4965,17 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None, prepare=F
             status_unavailable = True
             if forecast_inputs is not None:
                 raise
+        if render_cards and by_service and getattr(g, 'jellyfin_setup', False):
+            # Reuse the two inventory workers. A slow manager need not delay
+            # checking another manager's folders. Hints never grant access.
+            sources = {future: service for service, future in inventories.items()}
+            for future in as_completed(sources):
+                if future.exception() is not None:
+                    continue  # Report the service failure below.
+                roots = {item.get('rootFolderPath') for item in future.result()
+                         if isinstance(item, dict) and isinstance(item.get('rootFolderPath'), str)}
+                access.prepare_folders(pool, (row['library_key'] for row in by_service[sources[future]]
+                                              if row['path'] in roots))
 
     retention = {}
     if render_cards:
@@ -5498,13 +5511,14 @@ def library_artwork(service, item_id):
     try:
         cache = library_artwork_cache()
         key = artwork_cache.namespace(service, connection_value) + ':' + str(item_id)
-        metadata = None if getattr(g, 'jellyfin_setup', False) else cache.get(key + ':metadata')
+        use_metadata = not getattr(g, 'jellyfin_setup', False)
+        metadata = cache.get(key + ':metadata') if use_metadata else None
         item = json.loads(metadata[0]) if metadata else media_services.get_media(service, item_id, connection_value)
         if metadata and (('tmdbId' if service == 'radarr' else 'seasons') not in item) and not capabilities['delete_any']:
             # Old cache entries predate requester-based artwork authorization.
             item = media_services.get_media(service, item_id, connection_value)
             cache.remember_item(key, item)
-        if not metadata:
+        if use_metadata and not metadata:
             cache.remember_item(key, item)
         # Resolve against all roots once so a more specific ungranted folder wins.
         if not library_item_visible(service, item, only_id=request.args.get("plex_id"), capabilities=capabilities):
@@ -6611,19 +6625,14 @@ def jellyfin_catalog():
 
 def jellyfin_lists(*, storage=None, providers=False):
     catalog = jellyfin_catalog()
+    rows = catalog.browse(storage=storage, providers=providers)
     leaving, kept, schedules = {}, {}, {}
     for cid in get_collections():
         if cid not in catalog.collections:
             leaving[cid], kept[cid] = [], []
             continue
         schedules[cid] = catalog.collections[cid]['days']
-        fields = 'MediaSources' if storage and catalog.collections[cid]['type'] == 'movie' else ''
-        leaving[cid], kept[cid] = catalog.rows(cid, fields='ProviderIds' if providers else fields)
-    if storage:
-        visible = kept if storage == 'kept' else leaving
-        for group in visible.values():
-            for item in group:
-                item['bytes'] = catalog.storage_bytes(item)
+        leaving[cid], kept[cid] = rows[cid]
     if not jellyfin_viewer_current(g.jellyfin_connection, g.jellyfin_account):
         raise JellyfinVerificationError('Library access changed.')
     return leaving, kept, schedules
