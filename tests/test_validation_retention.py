@@ -20,6 +20,7 @@ class ValidationRetentionTests(unittest.TestCase):
         self.planner = retention.plan
         self.now = dt.datetime(2026, 10, 15, 12, tzinfo=dt.timezone.utc)
         self.main = 'f' * 40
+        self.develop = 'e' * 40
         self.runs, self.releases, self.assets, self.artifacts, self.indexes, self.jobs = {}, [], {}, {}, {}, {}
         self.deletes = []
         self.historical_workflows = {}
@@ -174,13 +175,19 @@ class ValidationRetentionTests(unittest.TestCase):
             return None
         if route == '':
             return {'id': 11, 'full_name': retention.REPOSITORY}
+        if route == '/git/ref/heads/brspoon/develop':
+            return {'object': {'sha': self.develop}}
+        if route == '/actions/workflows/preview.yml':
+            return {'id': 41, 'path': retention.channel.PREVIEW_WORKFLOW}
         if route == '/actions/workflows/image.yml':
             return {'id': 40, 'path': retention.WORKFLOW}
         if route == '/actions/workflows/validation-retention.yml':
             return {'id': 80, 'path': retention.CLEANUP_WORKFLOW}
-        if route == '/actions/workflows/image.yml/runs':
+        if route in ('/actions/workflows/image.yml/runs', '/actions/workflows/preview.yml/runs'):
+            workflow_id = 41 if 'preview.yml' in route else 40
             state = urllib.parse.parse_qs(urllib.parse.urlsplit(path).query).get('status', [None])[0]
-            return {'workflow_runs': [run for run in self.runs.values() if run.get('status') == state]}
+            return {'workflow_runs': [run for run in self.runs.values() if run.get('status') == state
+                                      and run.get('workflow_id') == workflow_id]}
         if route == '/git/ref/heads/main':
             return {'object': {'sha': self.main}}
         if route == '/contents/' + retention.NATIVE_WORKFLOW:
@@ -209,6 +216,142 @@ class ValidationRetentionTests(unittest.TestCase):
 
     def inventory(self):
         return retention.plan(self.now)
+
+    def add_preview(self, number, sha, age):
+        self.add_candidate(number, sha, age)
+        self.runs[number].update(workflow_id=41, path=retention.channel.PREVIEW_WORKFLOW,
+                                 event='workflow_dispatch', head_branch=retention.channel.DEVELOP)
+        release = self.releases[-1]
+        release['tag_name'] = 'preview-' + release['tag_name']
+        for asset in self.assets[release['id']]:
+            asset['name'] = asset['name'].replace('2.21.4', '3.0.0-beta.1')
+        self.jobs[number].append(dict(self.jobs[number][0], id=number * 10 + 9, name='preflight'))
+        for artifact in self.artifacts[number]:
+            artifact['workflow_run']['head_branch'] = retention.channel.DEVELOP
+            index = self.indexes[artifact['id']]
+            index['version'] = '3.0.0-beta.1'
+            index['candidate']['tag_name'] = release['tag_name']
+            index['build']['workflow_id'] = 41
+            for asset in index['assets']:
+                for key in ('path', 'name'):
+                    asset[key] = asset[key].replace('2.21.4', '3.0.0-beta.1')
+
+    def preview_inventory(self):
+        return self.planner(self.now, preview=True)
+
+    def test_preview_scope_separates_current_published_and_latest_usable_builds(self):
+        self.add_preview(301, '1' * 40, 10)
+        self.add_preview(302, '2' * 40, 9)
+        self.add_preview(303, self.develop, 8)
+        self.add_preview(304, '4' * 40, 7)
+        self.releases.append({'id': 7000, 'tag_name': '3.0.0-beta.1', 'draft': False,
+                              'target_commitish': '2' * 40})
+        self.assertEqual({r['run_id'] for r in self.inventory()['candidates']}, {50, 100, 150, 200})
+        plan = self.preview_inventory()
+        self.assertEqual(plan['protected_release_ids'], [1302, 1303, 1304])
+        self.assertEqual([r['release_id'] for r in plan['candidates'] if r['action'] == 'delete'], [1301])
+        self.assertEqual(self.deletes, [])
+
+    def test_preview_dispatch_removes_only_exact_reviewed_ids(self):
+        self.add_preview(301, '1' * 40, 9)
+        self.add_preview(302, '2' * 40, 8)
+        self.add_preview(303, self.develop, 7)
+        plan = self.preview_inventory()
+        for value in ('', '1301,1301', '1301,1303', '1100', '1301,999', '1301;echo', 'not-an-id'):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                retention.reviewed_preview_ids(plan, value)
+        with patch.dict(os.environ, RETENTION_PREVIEW_IDS='1301'):
+            self.assertEqual(retention.execute(plan), [1301])
+        self.assertEqual(self.deletes, ['/actions/artifacts/30100', '/actions/artifacts/30101', '/releases/1301'])
+        self.assertEqual(len(self.artifacts[302]), 2)
+
+    def test_preview_incomplete_or_expired_evidence_stays_protected(self):
+        self.add_preview(301, '1' * 40, 9)
+        self.add_preview(302, self.develop, 7)
+        self.artifacts[301][0]['expired'] = True
+        self.assertEqual(self.preview_inventory()['protected_release_ids'], [1301, 1302])
+        self.artifacts[301].clear()
+        self.assertEqual(self.preview_inventory()['protected_release_ids'], [1301, 1302])
+
+    def test_preview_evidence_outside_the_reviewed_pair_is_protected(self):
+        self.add_preview(301, '1' * 40, 9)
+        self.add_preview(302, self.develop, 7)
+        self.runs[301]['run_attempt'] = 2
+        extra = self.assets[1301][0].copy()
+        extra.update(id=999900, name=extra['name'].replace('build-301-1-', 'build-301-2-'))
+        self.assets[1301].append(extra)
+        self.assertEqual(self.preview_inventory()['protected_release_ids'], [1301, 1302])
+
+    def test_preview_target_mutation_between_index_removals_aborts(self):
+        self.add_preview(301, '1' * 40, 9)
+        self.add_preview(302, self.develop, 7)
+        plan = self.preview_inventory()
+
+        def mutate(path, **kwargs):
+            result = self.api(path, **kwargs)
+            if kwargs.get('method') == 'DELETE':
+                self.assets[1301][0]['size'] += 1
+            return result
+
+        with patch.dict(os.environ, RETENTION_PREVIEW_IDS='1301'), patch.object(retention, 'api', side_effect=mutate):
+            with self.assertRaisesRegex(ValueError, 'metadata changed'):
+                retention.execute(plan)
+        self.assertEqual(self.deletes, ['/actions/artifacts/30100'])
+
+    def test_preview_uses_only_confirmed_validation_producers(self):
+        self.add_preview(301, self.develop, 8)
+        for field, value in (('event', 'push'), ('head_branch', 'main'), ('workflow_id', 40),
+                             ('path', retention.WORKFLOW), ('head_repository', {'id': 12})):
+            with self.subTest(field=field), patch.dict(self.runs[301], {field: value}), self.assertRaises(ValueError):
+                self.preview_inventory()
+        with patch.dict(self.artifacts[301][0]['workflow_run'], head_branch='main'), self.assertRaises(ValueError):
+            self.preview_inventory()
+        with patch.dict(self.indexes[30100], version='3.0.0'), self.assertRaises(ValueError):
+            self.preview_inventory()
+        with patch.dict(self.releases[-1], draft=False), self.assertRaises(ValueError):
+            self.preview_inventory()
+        self.jobs[301].pop()
+        with self.assertRaisesRegex(ValueError, 'preflight'):
+            self.preview_inventory()
+
+    def test_preview_execution_blocks_automatic_triggers_or_a_moving_branch(self):
+        self.add_preview(301, '1' * 40, 9)
+        self.add_preview(302, self.develop, 7)
+        plan = self.preview_inventory()
+        with patch.dict(os.environ, RETENTION_PREVIEW_IDS='1301'):
+            with patch.dict(os.environ, GITHUB_EVENT_NAME='schedule'), self.assertRaises(ValueError):
+                retention.execute(plan)
+            self.develop = '1' * 40
+            with self.assertRaisesRegex(ValueError, 'plan changed'):
+                retention.execute(plan)
+        self.assertEqual(self.deletes, [])
+
+    def test_preview_active_producer_in_either_channel_prevents_removal(self):
+        self.add_preview(301, '1' * 40, 9)
+        self.add_preview(302, self.develop, 7)
+        for n in (100, 302):
+            with patch.dict(self.runs[n], status='in_progress', conclusion=None):
+                plan = self.preview_inventory()
+                self.assertTrue(plan['blocked'])
+                self.assertEqual(plan['active_runs'], [n])
+                self.assertTrue(all(row['action'] == 'keep' for row in plan['candidates']))
+
+    def test_preview_publication_after_first_index_stops_remaining_writes(self):
+        self.add_preview(301, '1' * 40, 9)
+        self.add_preview(302, self.develop, 7)
+        plan = self.preview_inventory()
+
+        def publish(path, **kwargs):
+            result = self.api(path, **kwargs)
+            if kwargs.get('method') == 'DELETE':
+                self.releases.append({'id': 7000, 'tag_name': '3.0.0-beta.1', 'draft': False,
+                                      'target_commitish': '1' * 40})
+            return result
+
+        with patch.dict(os.environ, RETENTION_PREVIEW_IDS='1301'), patch.object(retention, 'api', side_effect=publish):
+            with self.assertRaisesRegex(ValueError, 'protection changed'):
+                retention.execute(plan)
+        self.assertEqual(self.deletes, ['/actions/artifacts/30100'])
 
     def test_superseded_and_abandoned_candidates_are_immediately_eligible_across_docs_head(self):
         plan = self.inventory()
@@ -965,6 +1108,10 @@ class ValidationRetentionTests(unittest.TestCase):
         self.assertRegex(workflow, r'execute:\s+description:[^\n]+\s+type: boolean\s+default: false')
         self.assertIn("RETENTION_EXECUTE: ${{ github.event_name == 'workflow_run' || github.event_name == 'schedule' || inputs.execute }}", workflow)
         self.assertIn('RETENTION_TRIGGER_RUN_ID: ${{ github.event.workflow_run.id }}', workflow)
+        self.assertIn('options: [main, preview]', workflow)
+        self.assertIn("RETENTION_CHANNEL: ${{ inputs.channel || 'main' }}", workflow)
+        self.assertIn('RETENTION_PREVIEW_IDS: ${{ inputs.preview_draft_ids }}', workflow)
+        self.assertIn('preview) set -- --preview', workflow)
         self.assertIn('python3 -B scripts/validation_retention.py --execute', workflow)
         self.assertIn('persist-credentials: false', workflow)
 
