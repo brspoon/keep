@@ -46,7 +46,8 @@ Both architectures also run the installer against real Docker containers,
 checking startup, HTTP setup cookies and owner-preserving reruns. An independent
 Windows job validates PowerShell 5.1 syntax and native filesystem permissions,
 locking and launcher behavior in the same main validation run. Full Windows Docker
-Desktop, LAN-device and Plex acceptance remain separate checks; see
+Desktop, LAN-device tests and sign-in with each supported media server
+remain separate checks. See
 [development testing](DEVELOPMENT_TESTING.md#installation-platforms).
 
 Native validation retains portable backup, restore, failed-upgrade, and installer

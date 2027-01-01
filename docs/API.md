@@ -1,6 +1,6 @@
 # Keep API v1
 
-Every request to `/api/v1` requires a key belonging to the current Keep owner. The key’s scopes determine whether an integration can read selected Leaving and Kept collections, manage Keep protection, or check worker and job status. The API does not expose Radarr or Sonarr library inventory, file paths, media deletion, or arbitrary upstream service data. Removing a Keep leaves the title in Plex.
+Every request to `/api/v1` requires a key belonging to the current Keep owner. The key’s scopes determine whether an integration can read selected Leaving and Kept collections, manage Keep protection, or check worker and job status. The API does not expose Radarr or Sonarr library inventory, file paths, media deletion, or arbitrary upstream service data. Removing a Keep leaves the title and its files in the library.
 
 The OpenAPI 3.1 contract is maintained in the version-controlled [`static/openapi.json`](../static/openapi.json) source. The owner can browse the interactive, read-only reference under **Admin → API reference** to inspect scopes, parameters, request and response fields, examples, and errors. The page can copy request examples and download the OpenAPI contract; it does not execute requests or accept API secrets. The API is versioned at `/api/v1`. Additive fields and optional parameters may be introduced within v1; a breaking contract change requires a new version namespace. Clients should tolerate added response fields.
 
@@ -48,7 +48,7 @@ No CORS access is enabled by default. Browser clients should use the Keep web ap
 
 ## Resources and identifiers
 
-Use the `media_id` returned by the connected server. Plex IDs are positive decimal strings of up to 20 digits. Jellyfin IDs are 32 lowercase hexadecimal characters without hyphens. A `collection_id` is a positive integer no greater than 999,999,999. Media and Keep `id` values combine both values as `collection_id:media_id`, for example `1:42`. A title can occur in several selected collections, so use the composite ID when the collection matters.
+Use the `media_id` returned by the connected server. Plex IDs are positive decimal strings of up to 20 digits. Jellyfin IDs are 32 lowercase hexadecimal characters without hyphens. A `collection_id` is a positive integer no greater than 999,999,999. Media and Keep `id` values combine both values as `collection_id:media_id`, for example `1:42` on Plex or `1:0123456789abcdef0123456789abcdef` on Jellyfin. A title can occur in several selected collections, so use the composite ID when the collection matters.
 
 Media reads contain only documented fields:
 
@@ -105,7 +105,7 @@ curl --fail-with-body \
   "${KEEP_API_URL}/api/v1/media/1:42"
 ```
 
-Use `GET /media?media_id=42&state=all` to find the same Plex ID across selected collections. A provider lookup requires all three of `provider`, `provider_id`, and `media_type`:
+To find a title across selected collections, use `GET /media?media_id=42&state=all` on Plex or `GET /media?media_id=0123456789abcdef0123456789abcdef&state=all` on Jellyfin. Replace the example ID with the one returned by your server. A provider lookup requires all three of `provider`, `provider_id`, and `media_type`:
 
 ```sh
 curl --fail-with-body \

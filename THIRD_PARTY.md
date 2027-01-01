@@ -18,7 +18,7 @@ The [source distribution guide](docs/SOURCE_DISTRIBUTION.md#component-licenses-a
 describes component licenses and delivery requirements; an SBOM alone does not
 satisfy them.
 
-Keep is an independent companion to Plex and Maintainerr. Their names identify
+Keep is an independent companion to Plex, Jellyfin and Maintainerr. Their names identify
 compatible services; their application code is not included. Service logo marks
 are bundled locally as described below. Media artwork is fetched
 from the operator's services at runtime. Do not use private library artwork in

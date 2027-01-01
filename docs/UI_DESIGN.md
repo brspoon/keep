@@ -1,6 +1,6 @@
 # Keep interface foundations
 
-Viewers need to see what may leave Plex and decide whether to protect it.
+Viewers need to see what may leave their Plex or Jellyfin library and decide whether to protect it.
 Owners also need to scan operational data and make deliberate changes.
 Use the existing Keep mark and light and dark palettes on both surfaces.
 

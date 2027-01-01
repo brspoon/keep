@@ -2,6 +2,10 @@
 
 ## Upgrade an installation
 
+Upgrades retain your existing media server. To switch between Plex and
+Jellyfin, [set up a separate installation](SETUP_PREVIEW.md) with its own
+data volume. Leave the original installation and its backups intact.
+
 Keep upgrades through Docker on the host. **Admin → About** checks for releases
 and links to this guide. It does not install updates or restart services.
 Choose a published image version and read its release notes before upgrading.

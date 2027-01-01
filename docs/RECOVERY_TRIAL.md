@@ -31,7 +31,7 @@ into a new volume, local login and saved-state checks, recreation, and an intent
 failed-upgrade probe followed by restoration of the pre-upgrade snapshot. The probe
 adds a dedicated synthetic marker table and exits with code 73. Recovery must remove
 that marker and preserve the original state. It does not simulate every migration
-failure or prove real Plex authorization.
+failure or prove real Plex or Jellyfin sign-in.
 
 For an older image, the runner first stops its disposable services and makes only
 the seeded trial volume's data directory private (0700) as its existing non-root
@@ -47,7 +47,7 @@ trial storage. No broad pruning or volume-removing Compose shutdown is used.
 
 CI trials without `--previous-image` exercise fresh installation and same-image
 recovery on both native architectures. A cross-version trial must use the actual
-previous and candidate images. Real Plex authorization, network setup, physical
+previous and candidate images. Real Plex and Jellyfin sign-in, network setup, physical
 devices, email delivery and an unfamiliar operator following the guide remain
 separate acceptance observations.
 

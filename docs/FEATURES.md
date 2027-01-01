@@ -1,6 +1,6 @@
 # Features, accounts, and permissions
 
-Keep helps the people using your Plex or Jellyfin server protect titles they still plan to watch and make room by removing media they no longer want. See the [preview gallery](PREVIEW.md) for Leaving, Kept, and Manage Library in light and dark mode.
+Keep helps the people using your Plex or Jellyfin server protect titles they still plan to watch and make room by removing media they no longer want. Explore [server setup](SETUP_PREVIEW.md), the [viewer gallery](PREVIEW.md) and [Admin settings](ADMIN_PREVIEW.md).
 
 ## Who can use Keep?
 
@@ -23,7 +23,7 @@ Choose **Keep** to protect a title from scheduled removal. You can also start a 
 
 The Temporary Keeps job checks playback and asks Maintainerr to test the current rules while protection is still in place. One episode can be enough for a show with an inactivity rule. If another rule still selects the show, it stays protected. Supported playback rules use the connected media server and Maintainerr. Tautulli rules use the collection’s watched percentage override or Tautulli’s watched status. Keep leaves protection on its existing schedule if it cannot verify the viewer, playback, exclusion or rule results. This includes local accounts, unsupported rules and versions of Maintainerr that lack detailed rule tests. Indefinite Keeps are unaffected.
 
-On **Kept**, see who protected each title, when protection expires, and use **Manage Keep** to extend it when available. The owner can grant indefinite protection and permission to manage other people's Keeps.
+On **Kept**, switch between **All Keeps** and **My Keeps**. Returning to Kept starts with All Keeps. See who protected each title, when protection expires, and use **Manage Keep** to extend it when available. The owner can grant indefinite protection and permission to manage other people's Keeps.
 
 When a temporary Keep expires, or someone removes its protection, the title may qualify for Leaving again under the library's rules. **Removing a Keep does not delete the title or its files.** Leaving and Kept are shared browsing views; deletion access is controlled separately.
 
@@ -33,15 +33,15 @@ On desktop, use the side index to jump to a title in a long collection. It follo
 
 Open **Title Details** to see when a title may qualify for Leaving if nothing changes. Maintainerr checks the rules on its own schedule. Once the title appears in Leaving, the countdown shows time until possible removal.
 
-Each rule can use a different source. A date-only rule needs no watch history. For a rule based on Plex activity, another viewer’s playback can affect the estimate. Marking an episode played can change its watched status without creating a recorded play.
+Each rule can use a different source. A date-only rule needs no watch history. For a rule based on server activity, another viewer’s playback can affect the estimate. Marking an episode played can change its watched status without creating a recorded play.
 
-Suppose a movie qualifies 180 days after it was added to Plex and 90 days after its last view. If it reaches those milestones in 10 and 30 days, Keep shows 30 days because both conditions must be met. When several alternative sets of conditions apply, Keep shows the earliest date any complete set can qualify.
+Suppose a movie qualifies 180 days after it was added to the library and 90 days after its last view. If it reaches those milestones in 10 and 30 days, Keep shows 30 days because both conditions must be met. When several alternative sets of conditions apply, Keep shows the earliest date any complete set can qualify.
 
 If Keep can’t verify a title, its rules, or the required history, the estimate may be unavailable. Missing history doesn’t mean nobody watched. See [Leaving estimate setup](INSTALLATION.md#leaving-estimate-setup) for supported rules and troubleshooting.
 
 ## Manage Library
 
-Manage Library uses Radarr and Sonarr to show downloaded media, file sizes, and available cleanup actions. The owner must grant deletion capability and access to specific libraries before a viewer can use it.
+Manage Library uses Radarr and Sonarr to show downloaded media, file sizes, and available cleanup actions. The owner must grant deletion capability and access to specific libraries before a viewer can use it. In Manage Library, the same permitted actions appear on the browsing card and in [title details](PREVIEW.md#show-details).
 
 Leaving, Kept, and Manage Library show a count and storage total for each library. Search, My Keeps, and filters update the totals. A missing file size makes the total unavailable. Selecting TV seasons also updates the season count, episode count, and combined size in the deletion preview and confirmation.
 
@@ -50,7 +50,7 @@ Leaving, Kept, and Manage Library show a count and storage total for each librar
 - Enter a minimum or maximum in GB, or both. **Date added** uses the date the movie or series was added to Radarr or Sonarr, regardless of when new episodes arrived.
 - Select one or more statuses or resolutions. A title can match any choice in a group and must match each selected group. **Neither** means outside Leaving and Kept. A show matches if any downloaded episode has the chosen resolution. **SD** includes 576p and below. Files without a recognized resolution stay visible when no resolution is selected.
 - **Requested by me** includes shared requests when Keep can verify your Seerr link. This option stays hidden for accounts limited to their own requests. It does not change deletion rights.
-- **Not watched by me** checks your media server account when you select the filter. Someone else’s play does not hide a title. Keep omits titles whose watch status it cannot verify. The filter is available in Manage Library when signed in with Plex or Jellyfin.
+- **Not watched by me** checks your media server account when you select the filter. Someone else’s play does not hide a title. Keep omits titles whose watch status it cannot verify. It applies to the titles currently visible in Manage Library on Plex or Jellyfin. A profile’s lifetime watch history can include titles no longer in those libraries.
 - **Never watched** checks playback across accounts. On Plex it also checks Tautulli when connected to the same server. Even a partial play counts. Playing one episode excludes the entire show. Keep excludes titles it cannot verify. Resolution and watch history are checked on demand.
 
 Choose **Leaving soonest** or **Leaving latest** to sort each library by date. Titles in Leaving come first, followed by estimated qualification dates, temporary Keeps by expiration, indefinite Keeps, and titles without estimates. Changing direction reverses dates within each group.
@@ -131,7 +131,7 @@ to a local account after it loses server access. Both conversions preserve Keeps
 Seerr requester names use the linked user's display name, falling back to their
 Plex username. Custom names and existing access choices are preserved.
 
-**Admin → Jobs** shows each job's schedule, next run, and latest result. **Run now** queues an available job to run shortly. **Edit** changes the frequency of Plex account access checks, title reminders, Seerr request history refreshes, and service connection checks. Lifecycle tasks such as temporary Keep expiry, reminder reconciliation, and cleanup keep their fixed schedules. Running notification delivery still respects recipient preferences and the quiet period; it does not resend completed deliveries.
+**Admin → Jobs** shows each job's schedule, next run, and latest result. **Run now** queues an available job to run shortly. **Edit** changes the frequency of Plex or Jellyfin account access checks, title reminders, Seerr request history refreshes, and service connection checks. Lifecycle tasks such as temporary Keep expiry, reminder reconciliation, and cleanup keep their fixed schedules. Running notification delivery still respects recipient preferences and the quiet period; it does not resend completed deliveries.
 
 **What’s New** opens when Keep has a new feature announcement for your account. Once you dismiss it, that choice carries across devices. Maintenance updates keep the same announcement. Reopen it from **FAQ** or, as the owner, from **Admin → About**.
 

@@ -1,6 +1,7 @@
 # Installation and configuration
 
-> **Development preview.** The 3.0.0-beta.1 installer and image are unpublished.
+> **Development preview.** These commands target 3.0.0-beta.1. Check
+> [GitHub Releases](https://github.com/brspoon/keep/releases) for the prerelease before running them.
 > For testing, use a separate installation with Maintainerr and either Plex
 > or Jellyfin. Both support Leaving, Kept and title protection. Choose the
 > server during setup. Switching between Plex and Jellyfin requires a new
@@ -18,6 +19,11 @@ you complete ownership and service configuration in your browser.
 | curl on Linux/macOS | [curl downloads](https://curl.se/download.html). macOS already includes curl. |
 | PowerShell 5.1 or newer on Windows | Windows PowerShell 5.1 is sufficient, or [install PowerShell 7](https://learn.microsoft.com/en-us/powershell/scripting/install/install-powershell-on-windows). |
 | Media server and Maintainerr | Connect [Maintainerr](https://docs.maintainerr.info/installation/) to [Plex Media Server](https://www.plex.tv/media-server-downloads/) or [Jellyfin](https://jellyfin.org/downloads/server/) before starting Keep. |
+
+In Maintainerr, open [Services → Media Server](https://docs.maintainerr.info/configuration/#media-server)
+to choose Plex or Jellyfin. Each Maintainerr instance connects to one media
+server. To use both at the same time, give each server its own Maintainerr
+and Keep installations.
 
 Start Docker before running the installer. Windows requires Docker Desktop
 running Linux containers; run the installer directly in PowerShell, without a
@@ -70,6 +76,8 @@ both to become healthy. It then prints the local address, a setup link such as
 `http://192.168.1.100:5000/setup` and a temporary owner setup code.
 
 ### Finish setup in your browser
+
+Follow the screenshots for [Plex](SETUP_PREVIEW.md#plex) or [Jellyfin](SETUP_PREVIEW.md#jellyfin). After setup, see the [Admin gallery](ADMIN_PREVIEW.md) for users, connections and notifications.
 
 1. Open the printed `/setup` address on a computer or phone on the same network. Choose one media server and enter the setup code printed by the installer.
    On **Keep address**, choose **Local network** to get started. If your HTTPS domain already routes to Keep, choose **Public address** and select **Test connection**. You can add a [public address](#optional-https) later.
@@ -219,7 +227,7 @@ Use `docker compose logs --tail 100 keep-app keep-digest` to inspect failures;
 remove sensitive information before sharing logs. If both services are healthy
 but your browser cannot load Keep, check the printed address, host firewall,
 and whether the browser is on the same network. The installer does not
-configure Plex or Maintainerr networking for you.
+configure networking for your media server or Maintainerr.
 
 On Windows, start Docker Desktop and select Linux containers before installing.
 If Windows Defender Firewall asks about access, permit it only on your trusted
@@ -250,7 +258,9 @@ In **Admin → General → Keep address**, select **Change address** and choose
 a domain. Keep doesn't create DNS records, install certificates or configure
 your proxy or tunnel.
 
-Choose one upstream for your reverse proxy or Cloudflare Tunnel.
+In **Local network** mode, Keep shows just the address viewers can copy.
+Choosing **Public address** also shows connection targets for a reverse proxy
+or Cloudflare Tunnel. Choose one target based on where the proxy runs.
 
 | Where the proxy or tunnel runs | Address to use |
 | --- | --- |
@@ -402,7 +412,7 @@ own host, port and encryption fields.
 
 Container URLs must be reachable from the containers. `localhost` refers to the
 container itself, not the host. Add a private Docker network override or a host
-route suitable for your OS when Plex/Maintainerr run elsewhere. Avoid putting
+route suitable for your OS when your media server or Maintainerr runs elsewhere. Avoid putting
 service tokens in URLs. Use HTTPS for services across an untrusted network.
 
 By default rate limits use the direct peer address and ignore client-supplied
@@ -500,7 +510,7 @@ its database. Protect the database and its backups. Manage email
 subscriptions in **Admin → Users** and review deliveries in **Admin → Activity**.
 When upgrading, Keep pauses enabled subscriptions without a unique account
 match. A dot on the account menu leads the owner to Admin and the tabs that
-need review. Some items appear after the first Plex sync or connection check.
+need review. Some items appear after the first account sync or connection check.
 
 For Pushover, register an application in your [Pushover account](https://pushover.net/apps/build)
 and save its application token under **Admin → Notifications**. Pushover is
@@ -514,7 +524,7 @@ them through their respective settings.
 Email and Pushover choices are independent. Pushover starts with new events after
 activation; enabling it does not replay an earlier email backlog. Re-enabling
 Pushover or changing its key, device, or application token starts a new delivery
-generation. Account disablement, lost Plex access, or a change of owner stops
+generation. Account disablement, lost server access, or a change of owner stops
 the former owner's push notifications. Existing user keys remain saved on
 upgrade, but non-owner accounts cannot configure or receive Pushover notifications.
 
@@ -659,9 +669,11 @@ title and files in the media service and reload the library before retrying.
   proves connection/TLS/authentication, not sender acceptance or inbox delivery.
 
 Keep's `keep-digest` worker also performs read-only background connection checks.
-The default frequencies are Maintainerr every 15 minutes; Plex, Radarr, Sonarr and
-Tautulli hourly; and enabled SMTP daily. The owner can change these frequencies,
-Plex account access checks, Seerr history refreshes, and Leaving reminder scans
+By default it checks Maintainerr every 15 minutes, the selected media server
+and configured Radarr, Sonarr and Tautulli connections hourly, and enabled SMTP
+daily. Tautulli is available on Plex only. Account access refreshes every
+15 minutes on Plex and every 10 minutes on Jellyfin by default. The owner can
+adjust connection checks, account access, Seerr history and Leaving reminder scans
 under **Admin → Jobs**. Connection-probe failures retry after five minutes;
 Seerr history refreshes use their separate backoff. Seerr's scheduled refresh
 supplies its health state. Connections shows pending, healthy, retrying, overdue and repeated
@@ -680,19 +692,24 @@ without echoing service URLs, credentials or raw response text.
 Keep reads the rules for each selected Maintainerr collection. There’s no source
 selector or migration step. Existing Tautulli users can keep their settings.
 
-1. In **Admin → Connections**, connect Keep to the same Plex server and server
-   owner account that Maintainerr uses. Plex watch history includes other
-   viewers, but manual watch marks can depend on the connected account.
+1. In **Admin → Connections**, verify that Keep and Maintainerr use the same
+   media server. On Plex, use the server owner account. On Jellyfin, use the
+   administrator who finished setup.
 2. Select **Save Maintainerr**, then **Test Maintainerr**. Choose the collections
    you want Keep to show and select **Save collection selection**.
-3. Check which conditions each collection uses. Connect Tautulli only if a rule
-   uses its history. For rules based on the date added to Radarr or Sonarr,
+3. Check which conditions each collection uses. On Plex, connect Tautulli only if a
+   rule uses its history. For rules based on the date added to Radarr or Sonarr,
    connect the corresponding service. Manage Library also needs Radarr for
    movies or Sonarr for shows.
 4. Open **FAQ → Leaving & watching → Why is a title here?** to review the
    supported rules. Check **Title Details** for an individual estimate.
 
-Keep supports relative age conditions for the Plex date added and last view,
+**Jellyfin** uses native dates and playback data. Supported rules include date
+added, last play, play count, movie watched status, the number of episodes
+played and the last episode added. Jellyfin estimates do not use Tautulli.
+
+**Plex** watch history includes other viewers, but manual watch marks can depend
+on the connected account. Keep supports relative age conditions for the Plex date added and last view,
 plus the date the last episode was added. For that episode, Keep uses the
 highest episode number in the highest numbered season. Adding an older episode
 later doesn’t reset the date. Movie rules can check watched status or an exact
@@ -704,7 +721,7 @@ episodes. Its watched percentages apply only to Tautulli conditions. If a rule
 combines sources, Keep checks each one separately. A date-only rule needs no
 watch history.
 
-**If an estimate is missing**, check the title’s Plex library match, the active
+**If an estimate is missing**, check the title’s library match, the active
 rules, and the saved connections those rules use. A missing Plex history total,
 an unsupported comparison, or a collection percentage override that differs
 from Tautulli’s setting can prevent an estimate. Keep won’t substitute Plex
