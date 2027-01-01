@@ -255,6 +255,8 @@ class Store:
 
     def initialize(self):
         with closing(self._connect()) as db, db:
+            # Web and worker may migrate together. Only schema setup gets the longer wait.
+            db.execute('PRAGMA busy_timeout=10000')
             db.execute('BEGIN IMMEDIATE')
             db.execute('''CREATE TABLE IF NOT EXISTS notification_runs (
                 batch_id TEXT PRIMARY KEY, legacy INTEGER NOT NULL DEFAULT 0,

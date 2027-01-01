@@ -298,6 +298,26 @@ class EmailTransportTests(unittest.TestCase):
                 smtp.login.assert_not_called()
 
 class ConcurrentStartupTests(unittest.TestCase):
+    def test_notification_startup_waits_for_a_peer_schema_writer(self):
+        import sqlite3
+        from concurrent.futures import ThreadPoolExecutor
+
+        with tempfile.TemporaryDirectory() as directory, ThreadPoolExecutor(max_workers=1) as pool:
+            path = directory + '/new.sqlite3'
+            with closing(sqlite3.connect(path)) as writer:
+                writer.execute('BEGIN IMMEDIATE')
+                pending = pool.submit(keep.notification_settings.Settings, path)
+                try:
+                    with self.assertRaises(TimeoutError):
+                        pending.result(timeout=0.4)
+                finally:
+                    writer.rollback()
+                settings = pending.result(timeout=5)
+                with closing(settings._connect()) as db:
+                    self.assertEqual(db.execute('PRAGMA busy_timeout').fetchone()[0], 250)
+                    db.execute('SELECT 1 FROM notification_runs')
+                    db.execute('SELECT 1 FROM notification_test_attempts')
+
     def test_web_and_worker_can_initialize_the_same_new_database(self):
         import subprocess
         import sys
