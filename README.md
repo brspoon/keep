@@ -2,9 +2,14 @@
 
 # Keep
 
+[![Stable release](https://img.shields.io/docker/v/brspoon/keep/stable?label=Stable&labelColor=343b48&color=186844)](https://github.com/brspoon/keep/releases/latest)
+[![Preview release](https://img.shields.io/docker/v/brspoon/keep/preview?label=Preview&labelColor=343b48&color=f2b64d)](https://github.com/brspoon/keep/releases)
+
 [Website](https://brspoon.github.io/keep/)
 
 Keep gives the people who use your Plex server a say in what stays and what goes.
+
+> **Jellyfin is available in [Keep 3.0 Beta 1](https://github.com/brspoon/keep/releases/tag/3.0.0-beta.1).** Use a [separate installation](https://github.com/brspoon/keep/blob/3.0.0-beta.1/docs/INSTALLATION.md) to test it. The instructions below install Stable for Plex.
 
 Disk space is limited, and automated cleanup helps keep a media library manageable. But a movie or show someone still plans to watch can be removed before they get around to it. Keep was created to make that decision more personal: a simple, interactive way to see what's leaving and give a title more time.
 
