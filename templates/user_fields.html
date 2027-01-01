@@ -81,9 +81,11 @@
 {% elif management %}
     <p class="help details-status">Test {{ management|sort|map('capitalize')|join(' and ') }} in Connections to discover libraries.</p>
 {% endif %}
-{% if creating and email_delivery_enabled and libraries and not jellyfin %}
-    <label class="permission draft-email"><input type="checkbox" name="add_recipient" value="1" {% if not user.library_grants %}disabled{% elif user.add_recipient %}checked{% endif %}>
-        <span>Email notifications<small>Send Leaving summaries and reminders for the selected libraries after account setup.</small></span></label>
-{% endif %}
 </fieldset>
+{% if creating and email_delivery_enabled and libraries and not jellyfin %}
+<fieldset class="permissions"><legend>Notifications</legend>
+    <label class="permission draft-email"><input type="checkbox" name="add_recipient" value="1" {% if not user.library_grants %}disabled{% elif user.add_recipient %}checked{% endif %}>
+        <span>Enable email notifications<small>After account setup, send Leaving summaries and seven-day reminders for the selected libraries. The user can change these in Preferences.</small></span></label>
+</fieldset>
+{% endif %}
 {% endif %}

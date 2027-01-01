@@ -229,18 +229,21 @@ button:disabled { cursor:default; }
     max-width:min(var(--search-width), 100% - var(--scope-space));
   }
   .library-ui:not(.library-management-ui) .browse-controls .section-nav a { min-height:48px; }
-  /* Preserve the switch position when filtering removes shortcuts. */
-  .library-ui .browse-controls[data-kept] .media-search {
-    margin-inline-end:max(0px, 100% - var(--kept-links-space, 0px) - var(--tools-width));
-  }
+  /* Anchor the switch to the row even when filtering hides the shortcuts. */
   .library-ui .browse-controls .keep-scope-filter { margin-inline-start:auto; }
 }
-.library-ui .browse-controls[data-kept] > .search-status { flex-basis:100%; margin:0; }
+.library-ui .browse-controls[data-kept] .media-search { container:kept-search / inline-size; }
+.library-ui .browse-controls[data-kept] .search-status { order:1; flex-basis:100%; margin:0; }
+/* Measure the space after the shortcuts. Keep the full search width and the
+   pinned switch, using the count's own row when the three won't fit. */
+@container kept-search (min-width:1000px) {
+  .library-ui .browse-controls[data-kept]:not([data-wrapped-links]) .search-status { order:0; flex-basis:auto; }
+}
 .library-ui .browse-controls[data-wrapped-links] .section-nav,
-.library-ui .browse-controls[data-wrapped-links] .section-nav[hidden] ~ .search-status {
+.library-ui .browse-controls[data-wrapped-links] .section-nav[hidden] ~ .media-search .search-status {
   flex-basis:100%; min-height:var(--kept-links-height); order:-1; align-items:center;
 }
-.library-ui .browse-controls[data-wrapped-links] .section-nav[hidden] ~ .search-status { display:flex; }
+.library-ui .browse-controls[data-wrapped-links] .section-nav[hidden] ~ .media-search .search-status { display:flex; }
 .library-management-ui .page-heading { margin-bottom:var(--space-2); }
 .library-management-ui .library-warning { margin-bottom:var(--space-3); }
 .library-ui .media-view .section-header { margin-bottom:var(--space-3); }
@@ -248,6 +251,7 @@ button:disabled { cursor:default; }
 .library-ui .section-header .count { flex:none; }
 @media (max-width:760px), (max-width:1024px) and (max-height:500px) {
   .library-ui .browse-controls { gap:var(--space-2); padding:0; margin-bottom:var(--space-4); }
+  .library-ui .browse-controls[data-kept] .media-search { row-gap:var(--space-2); }
   .library-ui .browse-controls .section-nav { width:100%; }
   .library-ui:not(.library-management-ui) .browse-controls .section-nav a { min-height:44px; }
   /* Let search scroll past the links when the whole toolbar is too tall. */
@@ -346,7 +350,7 @@ button:disabled { cursor:default; }
 .admin-ui .library-permissions { grid-column:1 / -1; grid-template-columns:repeat(2,minmax(0,1fr)); margin:4px 0 0; padding-top:14px; gap:8px; }
 .admin-ui .library-visibility { min-width:0; }
 .admin-ui .library-visibility > .help { margin:0; }
-.admin-ui .fields .library-visibility > .draft-email { grid-column:1 / -1; }
+.admin-ui .fields .permissions > .draft-email { grid-column:1 / -1; }
 .admin-ui .fields .permission:has(input:enabled) { cursor:pointer; }
 .admin-ui .fields .permission:has(input:disabled) { color:var(--muted); cursor:not-allowed; }
 .admin-ui .library-permissions .permission { grid-column:auto; margin:0; }

@@ -3399,7 +3399,7 @@ def browse_template():
         .search-status { color: var(--muted); font-size: 12px; font-weight: 700; white-space: nowrap; }
         .card[hidden], section[hidden] { display: none; }
 
-        section {
+        .media-view > section {
             scroll-margin-top: 84px;
             margin-bottom: 58px;
         }
@@ -3723,7 +3723,7 @@ def browse_template():
                 margin-top: 20px;
             }
 
-            section {
+            .media-view > section {
                 margin-bottom: 42px;
             }
 
@@ -3789,8 +3789,6 @@ def browse_template():
         {% from 'shared_category_nav.html' import category_nav %}
         {% set leaving_suffix = " Leaving Jellyfin Soon" if jellyfin else " Leaving Plex Soon" %}
         {{ category_nav(collections, 'collection', leaving_suffix) }}
-        {% set result_count %}<div id="search-status" class="search-status" aria-live="polite"></div>{% endset %}
-
         <div class="media-search" role="search">
             <div class="search-field keep-search-control">
                 {% include 'shared_search_icon.html' %}
@@ -3800,16 +3798,14 @@ def browse_template():
                     autocomplete="off" spellcheck="false">
                 <button id="search-clear" class="search-clear keep-search-clear" type="button" aria-label="Clear search" hidden>{% include 'shared_search_clear_icon.html' %}</button>
             </div>
+            <div id="search-status" class="search-status" aria-live="polite"></div>
             {% if is_kept_view %}
             <div class="keep-scope-filter" role="group" aria-label="Filter kept titles">
                 <button type="button" class="keep-scope-option" data-keep-scope="all" aria-pressed="true">All Keeps</button>
                 <button type="button" class="keep-scope-option" data-keep-scope="mine" aria-pressed="false">My Keeps</button>
             </div>
-            {% else %}
-            {{ result_count }}
             {% endif %}
         </div>
-        {% if is_kept_view %}{{ result_count }}{% endif %}
         </div>
         {% with empty_id='search-empty', empty_hidden=true, empty_title='Nothing made the cut',
                 empty_description='Try a different title or year.' %}
@@ -4075,13 +4071,20 @@ def browse_template():
             applyMediaSearch();
             mediaSearch.focus({ preventScroll: true });
         });
-        window.addEventListener("pageshow", applyMediaSearch);
+        function selectKeepScope(scope) {
+            keepScope = scope;
+            keepScopeButtons.forEach((option) => {
+                option.setAttribute("aria-pressed", String(option.dataset.keepScope === scope));
+            });
+        }
+        window.addEventListener("pageshow", (event) => {
+            // Back/forward cache restores the old DOM and the in-memory filter.
+            if (event.persisted && keepScope === "mine") selectKeepScope("all");
+            applyMediaSearch();
+        });
         keepScopeButtons.forEach((button) => {
             button.addEventListener("click", () => {
-                keepScope = button.dataset.keepScope;
-                keepScopeButtons.forEach((option) => {
-                    option.setAttribute("aria-pressed", String(option === button));
-                });
+                selectKeepScope(button.dataset.keepScope);
                 applyMediaSearch();
             });
         });

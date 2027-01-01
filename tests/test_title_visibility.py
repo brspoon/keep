@@ -109,9 +109,17 @@ class VisibilityTests(unittest.TestCase):
         self.assertEqual(page.count('<legend>Library visibility</legend>'), 2)
         self.assertEqual(page.count('name="add_recipient"'), 1)
         draft = page.split('id="local-draft"', 1)[1].split('</form>', 1)[0]
-        scope = draft.split('</fieldset>', 1)[1].split('</fieldset>', 1)[0]
+        _, scope, notifications, _ = draft.split('</fieldset>')
         self.assertIn('<legend>Library visibility</legend>', scope)
-        self.assertIn('name="add_recipient"', scope)
+        self.assertNotIn('name="add_recipient"', scope)
+        self.assertIn('<legend>Notifications</legend>', notifications)
+        self.assertIn('name="add_recipient"', notifications)
+        self.assertIn('Enable email notifications', notifications)
+        self.assertIn('Leaving summaries and seven-day reminders', notifications)
+        with patch.dict('os.environ', EMAIL_ENABLED='false'):
+            page_without_email = self.client.get('/settings/users').text
+            self.assertNotIn('name="add_recipient"', page_without_email)
+            self.assertNotIn('<legend>Notifications</legend>', page_without_email)
         self.assertNotIn('class="library-permissions"', scope)
         local = page.split('data-local-libraries', 1)[1].split('name="library_key"', 1)[0]
         self.assertIn('Library visibility', local)

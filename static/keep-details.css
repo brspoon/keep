@@ -55,6 +55,8 @@ dialog.title-details-dialog[open] { animation:none; }
 .details-seasons span{color:#bfc3cc}
 .details-facts{display:flex;flex-wrap:wrap;align-items:center;gap:10px;color:#bfc3cc;font-size:13px;margin-bottom:16px;min-height:30px}
 .details-keep-status{padding:5px 10px;border:1px solid #ffffff24;border-radius:99px}
+/* Match the reserved 30px facts row when the status arrives after Seasons. */
+.details-copy:has(.details-season-disclosure) .details-keep-status{line-height:18px}
 .details-season-disclosure{border-top:1px solid #ffffff18;margin-top:20px}
 .details-season-disclosure summary{list-style:none;display:flex;align-items:center;gap:10px;min-height:48px;cursor:pointer;font-weight:600;font-size:15px}
 .details-season-disclosure summary::-webkit-details-marker{display:none}
@@ -72,7 +74,7 @@ dialog.title-details-dialog[open] { animation:none; }
 .details-played{margin:10px 0;color:var(--muted);font-size:13px;line-height:1.5}
 .title-details-dialog .details-actions {
   grid-area:actions;
-  display:flex; justify-content:flex-end; padding:16px 32px;
+  display:flex; justify-content:flex-end; gap:10px; padding:16px 32px;
   border-top:1px solid var(--border); background:var(--surface);
 }
 .title-details-dialog .details-actions button {
@@ -81,6 +83,14 @@ dialog.title-details-dialog[open] { animation:none; }
 }
 .title-details-dialog .details-actions button:disabled { cursor:default; opacity:.55; }
 .title-details-dialog .details-actions button:enabled:hover { background:var(--accent-hover); }
+.title-details-dialog .details-actions [aria-controls="season-dialog"] {
+  background:var(--surface-2); border:1px solid var(--border-hover); color:var(--text);
+}
+.title-details-dialog .details-actions [aria-controls="season-dialog"]:enabled:hover { background:var(--surface-hover); }
+.title-details-dialog .details-actions [aria-controls="delete-media-dialog"] {
+  background:transparent; border:1px solid var(--negative-border); color:var(--negative);
+}
+.title-details-dialog .details-actions [aria-controls="delete-media-dialog"]:enabled:hover { background:var(--negative-surface); }
 @media(max-width:700px) {
   .title-details-dialog { width:calc(100% - 24px); height:calc(100dvh - 24px); border-radius:20px; }
   .details-content {
@@ -93,7 +103,7 @@ dialog.title-details-dialog[open] { animation:none; }
   .details-copy { padding-top:10px; }
   .details-eyebrow { margin-right:var(--details-gutter); }
   .title-details-dialog .details-actions { padding:12px 24px max(12px,env(safe-area-inset-bottom)); }
-  .title-details-dialog .details-actions button { width:100%; }
+  .title-details-dialog .details-actions button { flex:1; min-width:0; padding-inline:6px; }
 }
 @media(max-height:480px) {
   .details-content { --details-gutter:18px; grid-template:"art copy" minmax(0,1fr) "actions actions" auto / 24% minmax(0,1fr); }

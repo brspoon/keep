@@ -8,7 +8,7 @@ from unittest.mock import patch
 from flask import render_template
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[i]) for i in (1, 2)]
-from test_keep import KeepTests, keep
+from test_keep import KeepTests, keep, seed_local_sections
 
 
 def render_pages():
@@ -34,6 +34,7 @@ def render_pages():
             sections.append(dict(name=name, library_key=str(index), items=library, storage='12 GB'))
             groups.append(dict(id=index, name=name + ' Leaving Plex Soon', items=browse))
         pages = {}
+        seed_local_sections()
         with patch('requests.sessions.Session.request', side_effect=AssertionError('Unexpected network')), \
                 patch.object(keep, 'announcement_seen', return_value=True), \
                 patch.object(keep.keep_address, 'view', return_value=dict(
@@ -44,7 +45,7 @@ def render_pages():
                 patch.object(keep, 'build_review_collections', return_value=groups), \
                 patch.object(keep, 'build_kept_collections', return_value=groups):
             for path in ['/', '/kept', '/library', '/preferences?fragment=1', '/settings/api-reference',
-                         '/settings/general', '/help']:
+                         '/settings/general', '/settings/users', '/help']:
                 result = case.client.get(path)
                 assert result.status_code == 200, (path, result.status_code)
                 pages[path] = result.get_data(as_text=True)
@@ -59,8 +60,14 @@ def render_pages():
                                               title_status={}, show_requests=True,
                                               status_pending=True, status_url='/live')
             pages['/live'] = render_template('title_details_status.html', details=details,
-                                             title_status=dict(state='leaving', days=4))
+                                             title_status=dict(state='leaving', days=4,
+                                                               played='2026-12-10', viewer='Alex'))
             details['overview'] = 'An expedition to an island.'
+            pages['library_series'] = render_template('title_details.html', details=details, history=history,
+                title_status={}, show_requests=True, status_pending=True, status_url='/live')
+            pages['forecast'] = render_template('title_details_status.html', details=details,
+                keep_status='Not kept', title_status=dict(state='', played='2026-12-10', viewer='Alex',
+                    forecast=dict(days=0, eligible_at='2026-12-11T00:00:00Z')))
             status = dict(state='leaving', days=None)
             pages['unscheduled'] = render_template('title_details.html', details=details,
                 title_status=status, show_requests=False, status_pending=True, status_url='/live')

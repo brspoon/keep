@@ -2,24 +2,34 @@
 (() => {
   let dialog, content, opener, controller, generation = 0;
   let nextAction = null, forecastTimer;
+  const seasonWaitMs = 500;
 
-  function addKeepAction(card, pending = false) {
-    // Only delegate to the control rendered for this viewer and collection.
-    const action = card?.querySelector('.new-keep-button, .keep-manage-button');
-    if (!action?.isConnected || action.disabled || action.hidden) return;
+  const available = action => action?.isConnected && !action.disabled && !action.hidden;
+  function addActions(card, pending = false) {
+    // Use only this card's authorized actions, in the order shown on the card.
+    if (!card) return;
+    const actions = card.querySelectorAll(
+      '.new-keep-button, .keep-manage-button, .season-manage-button, .delete-media-button'
+    );
     const footer = document.createElement('div');
     footer.className = 'details-actions';
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.disabled = pending;
-    button.textContent = action.textContent.trim();
-    if (action.getAttribute('aria-haspopup') === 'dialog') button.setAttribute('aria-haspopup', 'dialog');
-    button.addEventListener('click', () => {
-      nextAction = action;
-      dialog.close();
-    });
-    footer.append(button);
-    content.append(footer);
+    for (const action of actions) {
+      if (!available(action)) continue;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.disabled = pending;
+      button.textContent = action.textContent.trim();
+      for (const attr of ['aria-label', 'aria-haspopup', 'aria-controls']) {
+        const value = action.getAttribute(attr);
+        if (value) button.setAttribute(attr, value);
+      }
+      button.addEventListener('click', () => {
+        nextAction = action;
+        dialog.close();
+      });
+      footer.append(button);
+    }
+    if (footer.children.length) content.append(footer);
   }
 
   function create() {
@@ -34,7 +44,7 @@
     dialog.append(close, content); document.body.append(dialog);
     dialog.addEventListener('keydown', event => {
       if (event.key !== 'Tab') return;
-      const controls = [...dialog.querySelectorAll('button:not(:disabled), a[href], summary, .details-scroll[tabindex]')];
+      const controls = [...dialog.querySelectorAll('button:not(:disabled), a[href], details:not([hidden]) > summary, .details-scroll[tabindex]')];
       const first = controls[0], last = controls[controls.length - 1];
       if (!controls.includes(document.activeElement) ||
           (event.shiftKey && document.activeElement === first) ||
@@ -54,7 +64,7 @@
       document.documentElement.classList.remove('title-details-open');
       const action = nextAction;
       nextAction = null;
-      if (action?.isConnected && !action.disabled && !action.hidden) {
+      if (available(action)) {
         // Let the existing dialog own focus and cancellation. For a temporary-only
         // account the second confirmation happens on the card itself.
         action.focus();
@@ -86,15 +96,27 @@
     host.setAttribute('aria-busy', 'true');
     const pending = host.querySelector('[role="status"]');
     if (pending) window.KeepLoading?.panel(pending, 'status');
+    // Give the forecast a short head start. Once Seasons is usable, never
+    // insert a late result or a retry above it, even while it's expanded.
+    const seasons = content.querySelector('.details-season-disclosure');
+    let revealTimer;
+    if (seasons && !retryControl && !content.querySelector('.details-state-badge.leaving')) {
+      seasons.hidden = true;
+      revealTimer = setTimeout(() => { seasons.hidden = false; }, seasonWaitMs);
+    }
     try {
       const html = await markup(host.dataset.statusUrl, signal);
       if (token !== generation || !dialog.open) return;
       const restoreFocus = retryControl && document.activeElement === retryControl;
       host.innerHTML = html;
-      // Keep the facts in place. Load optional information below the usable
-      // controls so a late or empty status cannot move Seasons under a tap.
       const facts = host.querySelector('.details-facts');
       if (facts) host.parentElement.querySelector(':scope > .details-facts')?.replaceWith(facts);
+      if (seasons?.hidden && host.querySelector('[data-leaving-forecast]')) {
+        host.after(seasons);
+      } else if (host.nextElementSibling) {
+        // A retry without a season list is shown up front, next to the facts.
+        host.parentElement.append(host);
+      }
       localizeDetails(host);
       host.setAttribute('aria-busy', 'false');
       if (restoreFocus) { host.tabIndex = -1; host.focus({preventScroll:true}); }
@@ -113,10 +135,13 @@
       });
       const restoreFocus = retryControl && document.activeElement === retryControl;
       host.replaceChildren(status, retry);
-      // Keep failures and their retry control next to the facts, even when
-      // the viewer has a long request history or an expanded season list.
-      content.querySelector('.details-facts')?.after(host);
+      if (!seasons) content.querySelector('.details-facts')?.after(host);
       if (restoreFocus) retry.focus({preventScroll:true});
+    } finally {
+      if (revealTimer !== undefined) {
+        clearTimeout(revealTimer);
+        seasons.hidden = false;
+      }
     }
   }
   async function load(button) {
@@ -147,7 +172,7 @@
     window.KeepLoading?.panel(status, 'details');
     body.append(status); copy.append(eyebrow, heading, body);
     content.append(copy);
-    addKeepAction(card, true);
+    addActions(card, true);
     heading.focus({preventScroll:true});
     try {
       const url = button.dataset.detailsUrl;
@@ -157,7 +182,7 @@
       content.innerHTML = html;
       localizeDetails(content);
       if (image) content.prepend(image);
-      addKeepAction(card);
+      addActions(card);
       if (restoreHeadingFocus) content.querySelector('h2')?.focus({preventScroll:true});
       const live = content.querySelector('[data-status-url]');
       if (live) loadStatus(live, token, signal);
