@@ -2,6 +2,7 @@
 """Install Keep's Docker services, or prepare their private configuration."""
 
 import argparse
+import errno
 import ipaddress
 import json
 import os
@@ -34,7 +35,7 @@ IMAGE_RE = re.compile(
 # This installer is also downloaded standalone. Keep the accepted release
 # grammar in sync with release_channel.py without importing the repository.
 PINNED_VERSION = r"(?:0|[1-9][0-9]{0,8})(?:\.(?:0|[1-9][0-9]{0,8})){2}(?:-(?:beta|rc)\.[1-9][0-9]{0,8})?"
-RELEASE_VERSION = "2.40.3"
+RELEASE_VERSION = "3.0.0-beta.1"
 RELEASE_BASE = f"https://raw.githubusercontent.com/brspoon/keep/{RELEASE_VERSION}/"
 MANAGED_KEYS = ("KEEP_URL", "FLASK_SECRET_KEY", "KEEP_WEBHOOK_SECRET", "KEEP_IMAGE",
                 "KEEP_TRANSPORT_MODE", "KEEP_BIND_ADDRESS", "KEEP_PORT")
@@ -624,12 +625,34 @@ def detect_lan_address():
         raise InstallError("no private LAN address was found; pass --bind-address explicitly") from error
 
 
+class PortInUse(InstallError):
+    """Only conflicts with another listener allow automatic port selection."""
+
+
 def check_port(address, port):
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as connection:
             connection.bind((address, port))
     except OSError as error:
+        if error.errno == errno.EADDRINUSE or getattr(error, "winerror", None) == 10048:
+            raise PortInUse(f"port {port} is unavailable because it is in use. Choose a free --port.") from error
         raise InstallError("the selected address or port is unavailable; choose a local address and free --port") from error
+
+
+def new_install_port(address, requested, check, progress):
+    if requested is not None:
+        port = validate_port(requested)
+        check(address, port)
+        return port
+    for port in (5000, *range(15000, 15100)):
+        try:
+            check(address, port)
+        except PortInUse:
+            continue
+        if port != 5000:
+            progress(f"Port 5000 is in use. Using port {port} for Keep.")
+        return port
+    raise InstallError("ports 5000 and 15000–15099 are in use; choose a free --port")
 
 
 def run_command(command, *, cwd, timeout):
@@ -705,7 +728,10 @@ BOOTSTRAP_PROBE = """import json, os
 from onboarding import Onboarding
 store = Onboarding(os.environ.get('KEEP_DB_PATH', '/app/data/keep.sqlite3'), os.environ.get('PLEX_OWNER_ID', ''))
 if store.owner():
-    print(json.dumps({'owner_exists': True, 'pending': store.pending()}))
+    status = {'owner_exists': True, 'pending': store.pending()}
+    if hasattr(store, 'keep_address'):
+        status['url'] = store.keep_address(os.environ.get('KEEP_URL', ''))['url']
+    print(json.dumps(status))
 else:
     print(json.dumps({'owner_exists': False, 'code': store.issue()}))
 """
@@ -769,7 +795,6 @@ def start_installation(directory, *, requested_url=None, requested_image=None, b
                                  directory, "could not inspect existing Keep data volumes").split()
             if labelled_volumes or "keep_keep-data" in named_volumes:
                 raise InstallError("existing Keep data has no matching .env; restore the original installation files before starting")
-            chosen_port = validate_port(5000 if port is None else port)
             if requested_url:
                 url = validate_url(requested_url)
                 mode = "https"
@@ -777,8 +802,9 @@ def start_installation(directory, *, requested_url=None, requested_image=None, b
             else:
                 address = validate_bind_address(bind_address or address_detector())
                 mode = "lan-http"
+            chosen_port = new_install_port(address, port, port_checker, progress)
+            if not requested_url:
                 url = f"http://{address}:{chosen_port}"
-            port_checker(address, chosen_port)
             port_checked = True
             version = prepare_bundle(directory, source_directory, downloader)
             install(directory / ".env", url, requested_image or "brspoon/keep:" + version,
@@ -842,7 +868,11 @@ def start_installation(directory, *, requested_url=None, requested_image=None, b
                 raise ValueError("invalid setup code")
         except (AttributeError, TypeError, ValueError) as error:
             raise InstallError("Keep returned an invalid owner setup response; no credentials were displayed") from error
-        return {"directory": directory, "url": settings["KEEP_URL"], "version": version, **bootstrap}
+        local = f"http://{settings['KEEP_BIND_ADDRESS']}:{settings['KEEP_PORT']}"
+        active = bootstrap.get("url") or settings["KEEP_URL"]
+        mode = "lan-http" if str(active).startswith("http://") else "https"
+        return {**bootstrap, "directory": directory, "url": validate_url(active, mode),
+                "version": version, "local_url": local}
     finally:
         os.close(lock_fd)
 
@@ -854,7 +884,7 @@ def main(argv=None):
     parser.add_argument("--start", action="store_true", help="install files, start both services, and print owner setup instructions")
     parser.add_argument("--directory", type=Path, default=Path.home() / "keep", help="installation directory (default: ~/keep)")
     parser.add_argument("--bind-address", help="local private IPv4 address (auto-detected for a new LAN installation)")
-    parser.add_argument("--port", type=int, help="local HTTP port (default: 5000)")
+    parser.add_argument("--port", type=int, help="fixed local port (new installs try 5000, then 15000–15099 by default)")
     parser.add_argument("--url", help="optional HTTPS origin; omit with --start for local HTTP")
     parser.add_argument("--image", help="optional explicit image tag or sha256 digest")
     parser.add_argument("--env", type=Path, default=Path(".env"), help="configuration-only env file (default: .env)")
@@ -873,13 +903,14 @@ def main(argv=None):
                                         bind_address=args.bind_address, port=args.port,
                                         source_directory=args.source_directory, skip_pull=args.skip_pull)
             print(f"Keep is healthy. Installation directory: {result['directory']}")
+            print(f"Local address: {result['local_url']}")
             if result["owner_exists"]:
                 print(f"Open {result['url']}{'/setup' if result.get('pending') else ''}")
                 print("The existing owner and installation settings were preserved.")
             else:
                 print(f"Open {result['url']}/setup")
                 print(f"Owner setup code (valid for 10 minutes): {result['code']}")
-                print("Complete Plex sign-in and choose your Maintainerr collections in the browser.")
+                print("Choose your media server in the browser to continue setup.")
                 print("If the code expires, rerun this installer to issue another.")
         else:
             install(args.env, args.url, args.image)

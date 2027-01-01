@@ -13,6 +13,33 @@ import test_keep
 keep = test_keep.keep
 
 
+def check_reminder_recovery(case, rows):
+    """Exercise the owner-visible retry and the next regular worker pass."""
+    name = 'reminder-scan'
+    store = keep.job_store()
+    case.assertIn('email', keep.notification_enabled_providers())
+    case.assertEqual(case.action(name).status_code, 202)
+    state = {}
+    # Keep unrelated maintenance and delivery out of the scan.
+    with patch.object(keep, 'get_collection_details', side_effect=keep.requests.Timeout()) as details, \
+         patch.object(keep, 'run_maintenance_job', side_effect=lambda *a, **kw: kw.get('fallback')), \
+         patch.object(keep, 'observe_notification_status'), patch.object(keep.release_store(), 'due', return_value=False):
+        keep.background_maintenance_once(state)
+        case.assertEqual(rows()[name]['label'], 'Retrying')
+        details.side_effect = lambda cid: dict(id=cid, arrAction=4, deleteAfterDays=None)
+        keep.background_maintenance_once(state)
+        row = rows()[name]
+        case.assertEqual(row['label'], 'Completed')
+        case.assertFalse(row['queued'])
+        case.assertEqual(row['result'], 'Queued 0 reminders')
+        record = store.records()[name]
+        case.assertIsNone(record['first_failure'])
+        case.assertEqual(record['next_run'], record['finished'] + row['interval'])
+        details.reset_mock()
+        keep.background_maintenance_once(state)
+        details.assert_not_called()
+
+
 class JobsRouteTests(TestCase):
     setUp = test_keep.KeepTests.setUp
 
@@ -74,17 +101,22 @@ class JobsActionTests(TestCase):
         self.assertEqual(re.findall(r'data-job-id="([^"]+)"', page.text), [job['id'] for job in jobs])
         return {job['id']: job for job in jobs}
 
+    @patch.dict('os.environ', MAINTAINERR_URL='http://maintainerr', EMAIL_ENABLED='true')
+    def test_reminder_scan_recovers_with_no_removal_schedule(self):
+        check_reminder_recovery(self, self.visible_jobs)
+
     @patch.dict('os.environ', MAINTAINERR_URL='http://maintainerr', EMAIL_ENABLED='false')
     def test_minimal_installation_only_offers_core_jobs(self):
         jobs = self.visible_jobs()
         self.assertEqual(set(jobs), {'onboarding-cleanup', 'release-check', 'plex-access-sync',
             'keep-expiry', 'connection-monitor', 'probe-plex', 'probe-maintainerr'})
-        for job in ('probe-sonarr', 'probe-email', 'reminder-scan', 'seerr-history'):
+        for job in ('probe-sonarr', 'probe-email', 'reminder-scan', 'seerr-history',
+                    'probe-jellyfin', 'jellyfin-access-sync'):
             self.assertEqual(self.action(job).status_code, 404)
             self.assertEqual(self.action(job, 'schedule', interval='900').status_code, 404)
         self.assertEqual(self.store.pending(), {})
         self.assertEqual({job['id'] for job in keep.jobs_snapshot(read_only=True)['jobs']},
-                         keep.background_jobs.JOB_IDS)
+                         keep.background_jobs.PLEX_JOB_IDS)
 
     @patch.dict('os.environ', MAINTAINERR_URL='http://maintainerr', EMAIL_ENABLED='false',
                 PUSHOVER_ENABLED='true', PUSHOVER_APP_TOKEN='A' * 30)
@@ -163,6 +195,16 @@ class JobsActionTests(TestCase):
         snapshot = self.client.get('/settings/jobs?format=json').json
         row = next(row for row in snapshot['jobs'] if row['id'] == 'plex-access-sync')
         self.assertEqual(row['schedule'], 'Every 30 minutes')
+
+    def test_queued_plex_job_distinguishes_retry_from_new_request(self):
+        name = 'plex-access-sync'
+        self.assertEqual(self.action(name).status_code, 202)
+        self.assertEqual(self.visible_jobs()[name]['label'], 'Queued')
+        self.store.run(name, lambda: None, result_fn=lambda _: ('failed', 'Connection unavailable'))
+        self.assertEqual(self.visible_jobs()[name]['label'], 'Retrying')
+        self.assertIn('data-run-label>Retrying</span>', self.client.get('/settings/jobs').text)
+        self.store.run(name, lambda: True)
+        self.assertTrue(self.visible_jobs()[name]['can_run'])
 
     @patch.dict(keep.os.environ, SEERR_URL='https://seerr.example', SEERR_API_KEY='sample')
     def test_seerr_manual_refresh_is_available_in_jobs_when_worker_is_offline(self):

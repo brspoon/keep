@@ -66,6 +66,20 @@ def _delay(body):
     return parameters.get('retry_after') if isinstance(parameters, dict) else None
 
 
+def private_chat(endpoint):
+    """Check the saved recipient before sending any recovery information."""
+    if not TOKEN.fullmatch(endpoint.token) or not CHAT.fullmatch(endpoint.chat_id) or not endpoint.chat_id.isdigit():
+        return False
+
+    def accepted(body):
+        chat = body.get('result')
+        return (body.get('ok') is True and isinstance(chat, dict) and chat.get('type') == 'private'
+                and str(chat.get('id')) == endpoint.chat_id)
+
+    return post_json(f'https://api.telegram.org/bot{endpoint.token}/getChat',
+                     {'chat_id': endpoint.chat_id}, accepted).state == 'accepted'
+
+
 def send(endpoint, message):
     if not TOKEN.fullmatch(endpoint.token) or not CHAT.fullmatch(endpoint.chat_id):
         return Outcome('rejected', 'configuration')

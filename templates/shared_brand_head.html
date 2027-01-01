@@ -2,7 +2,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png?v={{ app_version }}">
 <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png?v={{ app_version }}">
 <link rel="manifest" href="/static/site.webmanifest">
-{% if session.get('plex_user') %}<script defer src="/static/keep-time.js?v={{ app_version }}"></script>{% endif %}
+{% if session.get('plex_user') or g.header_user %}<script defer src="/static/keep-time.js?v={{ app_version }}"></script>{% endif %}
 <link rel="stylesheet" href="/static/keep-pull-refresh.css?v={{ app_version }}">
 <link rel="stylesheet" href="/static/keep-loading.css?v={{ app_version }}">
 <script defer src="/static/keep-loading.js?v={{ app_version }}"></script>

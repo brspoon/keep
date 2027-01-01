@@ -1,6 +1,6 @@
-{% from 'shared_time.html' import local_time %}
+{% from 'shared_time.html' import local_time, forecast_time %}
 <div class="details-facts">{% if details.runtime %}<span>{{ details.runtime }}</span>{% endif %}{% if title_status.state %}<span class="details-state-badge {{ title_status.state }}">{{ title_status.state|capitalize }}</span>{% endif %}{% if title_status.state not in ('leaving', 'kept') %}<span class="details-keep-status">{{ keep_status }}</span>{% endif %}</div>
-{% if title_status.state == 'leaving' and title_status.days is not none %}<p class="details-timeline"><strong>{{ title_status.days }} {{ 'day' if title_status.days == 1 else 'days' }} until possible removal</strong> from Plex. Choose Keep to protect this title. Watching alone may not prevent removal.</p>{% endif %}
+{% if title_status.state == 'leaving' and title_status.days is not none %}<p class="details-timeline"><strong>{{ title_status.days }} {{ 'day' if title_status.days == 1 else 'days' }} until possible removal</strong> from {{ 'Jellyfin' if jellyfin else 'Plex' }}.{% if not jellyfin or not read_only %} Choose Keep to protect this title.{% endif %}</p>{% endif %}
 {% if title_status.state == 'kept' %}
 <p class="details-timeline"><strong>
   {%- if title_status.days == '∞' -%}Kept indefinitely
@@ -10,8 +10,9 @@
   {%- endif -%}
 </strong>{% if title_status.watch_release %}. This Keep may end early if the person who kept it watches and the title no longer qualifies for Leaving.{% endif %}</p>
 {% endif %}
+{% if title_status.jellyfin_played %}<p class="details-played">Last viewed in Jellyfin: <strong>{{ local_time(title_status.jellyfin_played, 'date') }}</strong></p>{% endif %}
 {% if title_status.plex_played %}<p class="details-played">Last viewed in Plex: <strong>{{ local_time(title_status.plex_played, 'date') }}</strong></p>{% endif %}
 {% if title_status.played %}<p class="details-played">Last watch that counted: <strong>{{ local_time(title_status.played, 'date') }}</strong> · {{ title_status.viewer }}{% if title_status.threshold %} · At least {{ title_status.threshold }}% watched{% endif %}</p>{% endif %}
-{% if title_status.forecast and title_status.state not in ('leaving', 'kept') %}<p class="details-timeline"><strong>May qualify for Leaving {{ local_time(title_status.forecast.eligible_at, label=title_status.forecast.time_label) }}</strong>{% if title_status.forecast.days > 0 %} if nothing changes{% endif %}. It can appear in Leaving after the next scheduled rule check.</p>{% endif %}
-{% if title_status.forecast and title_status.state == 'kept' %}<p class="details-muted">Based on current rules, this title could qualify for Leaving {% if title_status.forecast.days == 0 %}now{% else %}after {{ local_time(title_status.forecast.eligible_at, 'date') }}{% endif %}. Its Keep protects it while active.</p>{% endif %}
+{% if title_status.forecast and title_status.state not in ('leaving', 'kept') %}<p class="details-timeline"><strong>May qualify for Leaving {{ forecast_time(title_status.forecast) }}</strong>{% if title_status.forecast.days > 0 %}<span data-forecast-condition> if nothing changes</span>{% endif %}. It can appear in Leaving after the next scheduled rule check.</p>{% endif %}
+{% if title_status.forecast and title_status.state == 'kept' %}<p class="details-muted">Based on current rules, this title could qualify for Leaving {{ forecast_time(title_status.forecast, date_only=true) }}. Its Keep protects it while active.</p>{% endif %}
 {% if title_status.reason and not title_status.forecast and title_status.state not in ('leaving', 'kept') %}<p class="details-muted">{{ title_status.reason }}</p>{% endif %}

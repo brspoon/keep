@@ -1,8 +1,8 @@
-{% macro category_nav(entries, prefix) -%}
+{% macro category_nav(entries, prefix, leaving_suffix=' Leaving Plex Soon') -%}
 {% if entries %}
 <nav class="section-nav" aria-label="Collections">
   {% for entry in entries %}
-  <a href="#{{ prefix }}-{{ entry.id if prefix == 'collection' else loop.index }}">{{ entry.name|replace(' Leaving Plex Soon', '')|replace('TV Shows', 'Shows') }}</a>
+  <a href="#{{ prefix }}-{{ entry.id if prefix == 'collection' else loop.index }}">{{ entry.name|replace(leaving_suffix, '')|replace('TV Shows', 'Shows') }}</a>
   {% endfor %}
 </nav>
 {% endif %}

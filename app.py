@@ -5,14 +5,14 @@ def get_client_ip():
 import requests
 import threading
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from itertools import islice
 from urllib.parse import urlencode, urlsplit
-from onboarding import Onboarding, digest as bootstrap_digest
-from deployment_transport import cookie_policy, validate_origin
+from onboarding import NotificationEmailVerification, Onboarding, JellyfinRecovery, RecoveryError, DeliveryError, digest as bootstrap_digest
 from connection_settings import (ConnectionSettings, CONNECTION_FIELDS, EMAIL_FIELDS, SECRETS, PLEX_FIELDS,
                                  SERVICE_URL_PORTS, split_service_url, service_url_from_form,
-                                 connection_open_services)
+                                 connection_open_services, validate as validate_setting)
+import deployment_transport as keep_address
 import media_services
 import leaving_forecast
 import plex_watch_history
@@ -33,10 +33,14 @@ import api_v1
 import helper_retirement
 import plex_library_access
 import plex_user_defaults
+import jellyfin_users
+import jellyfin_titles
 import plex_defaults_email
 MASKED_CONNECTION_FIELDS = tuple(name for name in SECRETS if name != 'PUSHOVER_APP_TOKEN') + ("PLEX_MACHINE_IDENTIFIER",)
 from contextvars import ContextVar
-from service_discovery import discover_collections, test_plex
+from service_discovery import (JellyfinClient, JellyfinVerificationError, JellyfinUnreachable, QuickConnectUnavailable,
+                               _jellyfin_id, discover_collections, paired_collections, PairingError, test_plex,
+                               plex_lan_url, verify_local_plex)
 import smtplib
 import os
 os.umask(0o077)
@@ -71,13 +75,26 @@ APP_VERSION = Path(__file__).with_name("VERSION").read_text(encoding="utf-8").st
 if not APP_VERSION:
     raise RuntimeError("VERSION must contain the application release number")
 
+def static_version(version, root):
+    """Private builds can share a prerelease number while shipping different assets."""
+    if '-' not in version:
+        return version
+    digest = hashlib.sha256()
+    for path in sorted(root.rglob('*')):
+        if path.suffix in {'.css', '.js', '.svg', '.png'} and path.is_file():
+            digest.update(path.relative_to(root).as_posix().encode() + b'\0')
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return f'{version}-{digest.hexdigest()[:16]}'
+
+
+STATIC_VERSION = static_version(APP_VERSION, Path(__file__).with_name('static'))
 app = Flask(__name__)
 
 
 def branded_error_page(status_code, retry_url='/', is_action=False):
     """Render recovery UI without invoking DB-backed template context processors."""
     response = app.response_class(app.jinja_env.get_template('error.html').render(
-        app_version=APP_VERSION, theme_mode=getattr(g, 'keep_theme_mode', 'system'),
+        app_version=STATIC_VERSION, theme_mode=getattr(g, 'keep_theme_mode', 'system'),
         status_code=status_code, retry_url=retry_url, is_action=is_action), mimetype='text/html')
     response.status_code = status_code
     response.headers['Cache-Control'] = 'no-store'
@@ -116,22 +133,34 @@ def security_headers(response):
     response.headers.setdefault('X-Content-Type-Options', 'nosniff')
     response.headers.setdefault('X-Frame-Options', 'DENY')
     response.headers.setdefault('Referrer-Policy', 'same-origin')
+    if request.path.startswith('/keep-address'):
+        response.headers['Cache-Control'] = 'no-store'
+        # The handoff form must retain its same-origin Origin header.
+        response.headers['Referrer-Policy'] = ('same-origin' if request.endpoint == 'address_start'
+                                              and request.method == 'GET' else 'no-referrer')
     if (request.endpoint == 'static' and response.status_code == 200
-            and request.args.get('v') == APP_VERSION
+            and request.args.get('v') == STATIC_VERSION
             and request.path.endswith(('.css', '.js', '.svg', '.png'))):
         response.headers['Cache-Control'] = 'private, max-age=31536000, immutable'
-    if request.path.startswith(('/settings/connections', '/setup', '/auth/plex')):
+    if request.path.startswith(('/settings/connections', '/setup', '/auth/plex', '/login')) or getattr(g, 'jellyfin_setup', False):
         response.headers['Cache-Control'] = 'no-store'
     return response
 
 
 @app.context_processor
 def release_context():
-    context = {"app_version": APP_VERSION, "theme_mode": "system"}
-    # Detail fragments have no navigation, admin badges or Preferences menu.
-    if request.endpoint == 'get_title_details':
+    context = {"app_version": STATIC_VERSION, "release_version": APP_VERSION, "theme_mode": "system"}
+    context['jellyfin'] = getattr(g, 'jellyfin_setup', False)
+    if context['jellyfin']:
+        context.update(capabilities={}, owner=False, granted_libraries=(),
+                       plex_user={'username': getattr(g, 'jellyfin_account', {}).get('name', ''), 'thumb': ''})
+    context['server_name'] = 'Jellyfin' if context['jellyfin'] else 'Plex'
+    context['theme_mode'] = getattr(g, 'keep_theme_mode', 'system')
+    # Details and the address handoff have no navigation, badges or Preferences menu.
+    if request.endpoint in ('get_title_details', 'jellyfin_details') or (
+            request.endpoint == 'address_start' and request.method == 'GET'):
         return context
-    user = session.get("plex_user")
+    user = current_user()
     if user:
         profile = current_profile()
         if profile:
@@ -148,6 +177,9 @@ def release_context():
             review = owner_review_summary()
             context.update(owner_review=review, review_sections=review.sections,
                            mapping_review_count=review.mappings)
+        if context['jellyfin']:
+            context['count_scope'] = 'live'
+            return context
         context["count_scope"] = hashlib.sha256(("header:" + context["csrf_token"]).encode()).hexdigest()[:24]
     return context
 
@@ -157,7 +189,7 @@ if len(app.secret_key) < 32:
     raise RuntimeError("FLASK_SECRET_KEY must contain at least 32 random characters")
 KEEP_TRANSPORT_MODE = os.environ.get("KEEP_TRANSPORT_MODE", "https")
 try:
-    secure_session_cookie = cookie_policy(KEEP_TRANSPORT_MODE, os.environ.get("KEEP_URL", ""))
+    secure_session_cookie = keep_address.cookie_policy(KEEP_TRANSPORT_MODE, os.environ.get("KEEP_URL", ""))
 except ValueError as error:
     raise RuntimeError(str(error)) from error
 app.config.update(
@@ -168,8 +200,7 @@ app.config.update(
     SESSION_COOKIE_SAMESITE="Lax",
     PERMANENT_SESSION_LIFETIME=60 * 60 * 24 * 30,
 )
-if KEEP_TRANSPORT_MODE == "lan-http":
-    app.config['TRUSTED_HOSTS'] = [urlsplit(os.environ['KEEP_URL']).hostname, '127.0.0.1', 'localhost']
+app.session_interface = keep_address.AddressSessions()
 
 MAINTAINERR_URL = ""
 SMTP_HOST = ""
@@ -234,10 +265,24 @@ def connection_editor_fields():
     return {field['name']:field for field in fields}
 
 
+def server_identity(connection):
+    if not connection:
+        return ''
+    return connection['server']['id'], connection['url'], connection['admin']['id']
+
+
 def connection_value(name):
+    if name == 'KEEP_URL' and has_request_context() and 'keep.address' in request.environ:
+        return request.environ['keep.address']['url']
+    if name == 'JELLYFIN_SERVER':
+        connection = onboarding.jellyfin_connection() if owner_id().startswith('jellyfin:') else None
+        return server_identity(connection)
     snapshot = _settings_snapshot.get()
     fallback = globals().get(name, '')
-    return snapshot.get(name, fallback) if snapshot is not None else connection_settings.get(name, fallback)
+    value = snapshot.get(name, fallback) if snapshot is not None else connection_settings.get(name, fallback)
+    if name == 'KEEP_URL':
+        return onboarding.keep_address(value)['url']
+    return value
 
 
 def get_collections():
@@ -253,9 +298,13 @@ def email_enabled():
     return connection_value('EMAIL_ENABLED') == 'true'
 
 
+def email_delivery_configured():
+    return email_enabled() and all((connection_value(key) or '').strip() for key in ('SMTP_HOST', 'SMTP_FROM'))
+
+
 def notification_actor():
     profile = current_profile()
-    user = session.get('plex_user') or {}
+    user = current_user()
     return notification_settings.Actor(str(user.get('id', '')),
         bool(profile and profile['status'] == 'active' and plex_account_access_active(profile)),
         bool(profile and str(profile['plex_id']) == owner_id()),
@@ -295,8 +344,12 @@ def notification_jobs_enabled():
 
 @app.before_request
 def load_settings_snapshot():
-    if request.endpoint == 'static':
-        return
+    # Keep the origin stable for the entire request. Other workers see a
+    # confirmed change on their next read without a process restart.
+    state = onboarding.keep_address(connection_settings.get('KEEP_URL', KEEP_URL))
+    denied = keep_address.guard(state)
+    if denied or request.endpoint in ('static', 'address_probe'):
+        return denied
     onboarding.cleanup()
     # Nested requests can share the application context (g), but not the
     # request. Restore exactly the snapshot each request replaced.
@@ -431,8 +484,8 @@ def remember_plex_user(user, *, access_verified=False, from_keep=False):
         """, (str(user["id"]), user.get("username") or "", user.get("email") or "",
               int(access_verified), int(access_verified), int(access_verified), int(expired)))
         if profile is None and access_verified and owner_id() and str(user['id']) != owner_id():
-            db.execute('UPDATE user_profiles SET email_watermark=? WHERE plex_id=?',(queue_watermark(db),uid))
-            plex_user_defaults.enroll_new_users(db, [str(user['id'])], owner_id())
+            db.execute('UPDATE user_profiles SET email_watermark=? WHERE plex_id=?',(plex_user_defaults.queue_watermark(db),uid))
+            plex_user_defaults.enroll_new_users(db, [str(user['id'])], owner_id(), email_available=email_delivery_configured())
     if profile is None and access_verified and owner_id() and str(user['id']) != owner_id():
         try:
             job_store().request_run('plex-access-sync')
@@ -690,7 +743,7 @@ def sync_plex_user_access():
                     db.execute("UPDATE user_profiles SET email='' WHERE plex_id=?",(user_id,))
                 elif email:
                     retire_email(db,email)
-                db.execute('UPDATE user_profiles SET email_watermark=? WHERE plex_id=?',(queue_watermark(db),user_id))
+                db.execute('UPDATE user_profiles SET email_watermark=? WHERE plex_id=?',(plex_user_defaults.queue_watermark(db),user_id))
                 imported.append(username)
                 new_ids.append(user_id)
                 updated.add(user_id)
@@ -719,7 +772,7 @@ def sync_plex_user_access():
                 changes.append((user['display_name'] or user['plex_username'] or user['plex_id'], next_access))
                 updated.add(user['plex_id'])
         current_scope = plex_defaults_scope()
-        plex_user_defaults.enroll_new_users(db, new_ids, owner_id())
+        plex_user_defaults.enroll_new_users(db, new_ids, owner_id(), email_available=email_delivery_configured())
         plex_user_defaults.reconcile(db,
             proof=proof if proof_scope == current_scope else None,
             scope=current_scope, owner_id=owner_id(), new_user_ids=new_ids)
@@ -786,8 +839,7 @@ def persistent_rate_limit(action, limit, window_seconds):
 
 def activity_actor(user=None):
     if user is None:
-        user = session.get("plex_user") if has_request_context() else {}
-    user = user or {}
+        user = current_user() if has_request_context() else {}
     return (
         str(user.get("id") or ""),
         user.get("display_name") or user.get("username") or user.get("email") or "System",
@@ -825,7 +877,7 @@ def queue_keep_action(activity_id, kind, collection_id, item, title, days=None):
             profile = db.execute("SELECT display_name, plex_username, auth_type FROM user_profiles WHERE plex_id=?",
                                  (actor_id,)).fetchone()
         actor = profile['display_name'] if profile else None
-        if not actor and profile and profile['auth_type'] == 'plex':
+        if not actor and profile and profile['auth_type'] in ('plex', 'jellyfin'):
             actor = profile['plex_username']
         label = ' '.join(str(title).split())[:160]
         year = (item.get('mediaData') or {}).get('year')
@@ -891,8 +943,15 @@ def get_local_user_by_token(token):
               AND invite_expires_at > ?""", (digest, time.time())).fetchone()
 
 
+def current_user():
+    """Keep identity for this request. Preserve the existing Plex session format."""
+    if getattr(g, 'jellyfin_setup', False):
+        return getattr(g, 'header_user', None) or {}
+    return session.get('plex_user') or {}
+
+
 def is_owner():
-    user = session.get("plex_user") or {}
+    user = current_user()
     owner = owner_id()
     return bool(owner) and str(user.get("id")) == owner
 
@@ -900,16 +959,18 @@ def is_owner():
 def current_owner_session():
     if not is_owner():
         return False
+    if getattr(g, 'jellyfin_setup', False):
+        return jellyfin_viewer_current(g.jellyfin_connection, g.jellyfin_account)
     with closing(attribution_db()) as db:
         profile = db.execute('SELECT * FROM user_profiles WHERE plex_id=?', (owner_id(),)).fetchone()
-    user = session.get('plex_user') or {}
+    user = current_user()
     return bool(profile and profile['status'] == 'active' and profile['auth_type'] == 'plex'
                 and profile['plex_access'] == 'active'
                 and user.get('session_version', 0) == profile['session_version'])
 
 
 def can_remove_any_keep(user=None):
-    user = user or session.get("plex_user") or {}
+    user = user or current_user()
     plex_id = str(user.get("id") or "")
     if not plex_id:
         return False
@@ -923,7 +984,7 @@ def can_remove_any_keep(user=None):
 
 
 def user_capabilities(user=None):
-    user = user or session.get("plex_user") or {}
+    user = user or current_user()
     user_id = str(user.get("id") or "")
     installation_owner = owner_id()
     owner = bool(installation_owner) and user_id == installation_owner
@@ -933,7 +994,12 @@ def user_capabilities(user=None):
     with closing(attribution_db()) as db:
         profile = db.execute("""SELECT can_keep_indefinitely, can_remove_any,
             can_delete_media, can_delete_any FROM user_profiles WHERE plex_id = ?""", (user_id,)).fetchone()
-        automatic = automatic_plex_library_keys(db, user_id) if profile and not owner else set()
+        automatic = (automatic_plex_library_keys(db, user_id)
+                     if profile and not owner and not installation_owner.startswith('jellyfin:') else set())
+    if (profile and not owner and installation_owner.startswith('jellyfin:')
+            and has_request_context() and getattr(g, 'jellyfin_account', None)
+            and user_id == g.jellyfin_account['uid']):
+        automatic = granted_library_keys(user)
     manage_any = owner or bool(profile and profile["can_remove_any"])
     return {
         "owner": owner,
@@ -958,19 +1024,24 @@ def management_configured():
     return any(connection_settings.configured(service,connection_value) for service in ('radarr','sonarr'))
 
 
-def library_policy(db):
+def library_policy(db, *, include_share_counts=False):
     scope = plex_defaults_scope()
     services = {name for name in ('radarr', 'sonarr')
                 if connection_settings.configured(name, connection_value)}
     roots = [dict(row) for row in db.execute(
         'SELECT * FROM media_libraries ORDER BY name COLLATE NOCASE, library_key')
         if row['service'] in services]
-    catalog, matches, decisions = plex_user_defaults.mapping_snapshot(db, roots, scope)
+    proof, matches, decisions = plex_user_defaults.mapping_snapshot(db, roots, scope)
+    catalog = proof['sections'] if proof else None
+    # Library visibility comes from Plex sections, independent of Manage Library
+    # permissions and the number of Radarr or Sonarr folders mapped to them.
+    share_counts = {uid: len(share['sections']) for uid, share in proof['users'].items()
+                    if not share['restricted']} if include_share_counts and proof else {}
     sections = {section_key(k): dict(library_key=section_key(k), name=v['name'],
                 service='Movies' if v['kind']=='movie' else 'TV shows', kind=v['kind'], id=k,
                 managed=any(ids == [k] for ids in matches.values())) for k,v in (catalog or {}).items()}
     return dict(sections=sections, roots=roots, matches=matches, services=services, scope=scope,
-                catalog=catalog, decisions=decisions,
+                catalog=catalog, decisions=decisions, share_counts=share_counts,
                 seerr=connection_settings.configured('seerr', connection_value))
 
 
@@ -1046,7 +1117,7 @@ def service_reviews(db, settings, getter, push, owner):
             WHERE user_id=? AND enabled=1 AND user_key=''""", (owner,)).fetchone():
         providers['pushover'] = 'Enter your Pushover user key or turn off personal delivery.'
     for service, fingerprint in settings.unresolved_failures(db).items():
-        if service not in ('plex','maintainerr','radarr','sonarr','seerr','tautulli','email'):
+        if service not in ('plex','jellyfin','maintainerr','radarr','sonarr','seerr','tautulli','email'):
             continue
         if (settings.configured(service, getter) and
                 fingerprint == settings.connection_fingerprint(service, getter)):
@@ -1081,15 +1152,19 @@ def owner_review_summary():
         return OwnerReview()
     with closing(attribution_db()) as db:
         db.execute('BEGIN')
-        cached = db.execute("""SELECT radarr + sonarr, sections FROM plex_user_default_mapping_reviews
-                               WHERE id=1 AND scope=?""", (plex_defaults_scope(),)).fetchone()
-        if cached and cached[1] is not None:
-            mappings, sections = cached[0], json.loads(cached[1])
+        if getattr(g, 'jellyfin_setup', False):
+            mappings = 0
+            sections = dict.fromkeys(g.jellyfin_account['effective'])
         else:
-            # Before the first worker check after an upgrade.
-            policy = library_policy(db)
-            mappings = sum(bool(row['issue']) for row in policy['decisions'].values())
-            sections = review_libraries(policy)
+            cached = db.execute("""SELECT radarr + sonarr, sections FROM plex_user_default_mapping_reviews
+                                   WHERE id=1 AND scope=?""", (plex_defaults_scope(),)).fetchone()
+            if cached and cached[1] is not None:
+                mappings, sections = cached[0], json.loads(cached[1])
+            else:
+                # Before the first worker check after an upgrade.
+                policy = library_policy(db)
+                mappings = sum(bool(row['issue']) for row in policy['decisions'].values())
+                sections = review_libraries(policy)
         review = OwnerReview(mappings=request.environ.get('keep.mapping_reviews', mappings))
         review.accounts = account_reviews(db, sections)
         upgrade = db.execute('SELECT unmatched FROM account_upgrade WHERE reviewed=0').fetchone()
@@ -1100,7 +1175,8 @@ def owner_review_summary():
         review.activity = notifications.activity_review_count(db, owner)
         review.jobs = background_jobs.job_issues(db, connection_settings, connection_value,
             review.connections, review.notifications, heartbeat_path=DIGEST_WORKER_HEARTBEAT_PATH,
-            grace=notifications.JOB_FAILURE_GRACE_SECONDS, notifications_enabled=notification_jobs_enabled)
+            grace=notifications.JOB_FAILURE_GRACE_SECONDS, notifications_enabled=notification_jobs_enabled,
+            jellyfin=owner.startswith('jellyfin:'))
     request.environ['keep.review'] = review
     return review
 
@@ -1206,7 +1282,14 @@ def media_libraries():
 
 
 def granted_library_keys(user=None, *, capabilities=None):
-    user = user or session.get("plex_user") or {}
+    if owner_id().startswith('jellyfin:'):
+        if not has_request_context() or not getattr(g, 'jellyfin_account', None):
+            return set()
+        if user and user.get('id') != g.jellyfin_account['uid']:
+            return set()
+        access = jellyfin_manager_access()
+        return set(access.roots) if access else set()
+    user = user or current_user()
     user_id = str(user.get("id") or "")
     capabilities = capabilities or user_capabilities(user)
     if not capabilities["delete_media"]:
@@ -1267,7 +1350,9 @@ def queue_mapping_checks(services):
             if service in services:
                 jobs.request_run('probe-' + service,
                                  scope=connection_settings.connection_fingerprint(service, connection_value))
-        if connection_settings.configured('plex', connection_value):
+        if owner_id().startswith('jellyfin:'):
+            jobs.request_run('jellyfin-access-sync')
+        elif connection_settings.configured('plex', connection_value):
             jobs.request_run('plex-access-sync')
         return True
     except (sqlite3.Error, OSError):
@@ -1307,7 +1392,8 @@ def refresh_media_libraries(service, getter=None):
                     path=excluded.path, last_seen_at=CURRENT_TIMESTAMP""",
                 (library["key"], library["service"], library["external_id"],
                  library["name"], library["path"]))
-        record_mapping_reviews(db, library_policy(db))
+        if not owner_id().startswith('jellyfin:'):
+            record_mapping_reviews(db, library_policy(db))
     return libraries
 
 
@@ -1337,10 +1423,11 @@ def temporary_keep_expiry(now=None, *, days=None):
     return db_timestamp(now + timedelta(days=days))
 
 
-def record_keeper(collection_id, media_id, user, duration="temporary", now=None, *, days=None):
+def record_keeper(collection_id, media_id, user, duration="temporary", now=None, *, days=None, binding=None):
     if duration not in {"temporary", "indefinite"}:
         raise ValueError("unsupported keep duration")
-    remember_plex_user(user, from_keep=True)
+    if binding is None:
+        remember_plex_user(user, from_keep=True)
     now = now or datetime.now(timezone.utc)
     with closing(attribution_db()) as db, db:
         db.execute("BEGIN IMMEDIATE")
@@ -1360,11 +1447,12 @@ def record_keeper(collection_id, media_id, user, duration="temporary", now=None,
                 expires_at=excluded.expires_at, extension_available_at=NULL
         """, (str(collection_id), str(media_id), db_timestamp(now),
               temporary_keep_expiry(now, days=days) if duration == "temporary" else None))
+        jellyfin_titles.bind(db, binding)
         return bool(attribution.rowcount)
 
 
 def can_manage_keep(collection_id, media_id, user=None):
-    user = user or session.get("plex_user") or {}
+    user = user or current_user()
     if can_remove_any_keep(user):
         return True
     with closing(attribution_db()) as db:
@@ -1464,7 +1552,13 @@ def begin_plex_flow(purpose, extra=None):
     if purpose == "login" and not owner_id():
         return redirect("/setup")
     try:
-        origin = validate_origin(connection_value("KEEP_URL"), app.config['KEEP_TRANSPORT_MODE'])
+        state = request.environ['keep.address']
+        change = (extra or {}).get('change')
+        url = change['target'] if change else connection_value('KEEP_URL')
+        mode = app.config['KEEP_TRANSPORT_MODE']
+        if change or state['managed']:
+            mode = 'https' if url.startswith('https://') else 'lan-http'
+        origin = keep_address.validate_origin(url, mode)
     except ValueError:
         return "Configure KEEP_URL for the selected HTTPS or local HTTP deployment before connecting Plex.", 400
     limited = persistent_rate_limit("plex-login", 10, 60)
@@ -1494,6 +1588,9 @@ def plex_callback():
         return "Plex login session expired or already used. Please try again.", 400
     purpose, payload = flow
     pin_id = payload['pin']
+    change = payload.get('change')
+    if change and not valid_address_login(change):
+        return 'This address change expired. Open your current Keep address.', 409
     if purpose == 'connect' and (not current_owner_session() or payload.get('owner') != owner_id()):
         return "Owner authorization required.", 403
 
@@ -1522,15 +1619,17 @@ def plex_callback():
         session.clear()
         return "Plex authentication could not be verified. Please try again.", 503
 
+    if purpose == 'address' and (not change or str(plex_user['id']) != change['owner']):
+        return 'Sign in with the Keep owner’s Plex account. Your address is unchanged.', 403
     if purpose in ('bootstrap', 'connect'):
         if purpose == 'connect' and str(plex_user['id']) != owner_id():
             return "Sign in with the existing Keep owner's Plex account.", 403
         try:
             resources = owned_plex_servers(auth_token)
-            if not resources:
-                return "This Plex account has no eligible owned servers. Claim a Plex server first, then try again.", 400
+            if not resources and purpose == 'bootstrap':
+                return "Plex didn’t return a usable server for this owner. Check the account, server ownership and advertised addresses, then retry.", 400
             if purpose == 'bootstrap':
-                onboarding.claim(payload['bootstrap'], str(plex_user['id']))
+                onboarding.claim(payload['bootstrap'], str(plex_user['id']), change)
                 remember_plex_user(plex_user, access_verified=True)
                 session.clear()
                 session['plex_user'] = plex_user
@@ -1578,11 +1677,20 @@ def plex_callback():
             footnote="Contact the server owner if you think this is a mistake.",
         ), 403
 
+    if purpose == 'address':
+        if not profile or profile['status'] != 'active' or profile['auth_type'] != 'plex':
+            return 'Owner sign-in required.', 403
+        try:
+            onboarding.change_address(change)
+        except ValueError as error:
+            return str(error), 409
     session.clear()
     session.permanent = True
     remembered_user["session_version"] = profile["session_version"] if profile else 0
     session["plex_user"] = remembered_user
     log_activity("login", "Signed in with Plex")
+    if purpose == 'address':
+        return address_saved()
 
     return redirect("/")
 
@@ -1640,6 +1748,20 @@ def plex_user_has_server_access(auth_token):
 
 @app.before_request
 def require_keep_auth():
+    if request.endpoint in ('static', 'health', 'address_probe', 'address_start'):
+        return None
+    installed_owner = owner_id()
+    if request.endpoint == 'edit_address' and not installed_owner:
+        return None
+    g.jellyfin_setup = installed_owner.startswith('jellyfin:')
+    if g.jellyfin_setup:
+        if request.endpoint in ('jellyfin_login', 'verify_jellyfin_setup', 'recover_jellyfin'):
+            return None
+        if request.endpoint == 'setup':
+            return redirect('/')
+        if request.endpoint in ('plex_login', 'plex_callback', 'connect_plex', 'select_plex',
+                                'settings_plex_user_sync', 'convert_account', 'pair_maintainerr'):
+            return 'This action requires a Plex installation.', 403
     if request.path == '/api/v1' or request.path.startswith('/api/v1/'):
         return None  # The supported API independently authenticates Bearer keys.
     public_paths = {
@@ -1653,14 +1775,29 @@ def require_keep_auth():
         "/api/webhooks/maintainerr",
     }
 
-    if request.path == "/setup" and not owner_id():
+    if request.path in ("/setup", "/setup/jellyfin", "/setup/maintainerr") and not installed_owner:
         return None
     if (request.path in public_paths or request.path.startswith("/auth/local/setup/")
             or request.path.startswith("/static/")):
         return None
 
-    if not owner_id():
+    if not installed_owner:
         return redirect("/setup")
+    if g.jellyfin_setup:
+        denied = authenticate_jellyfin(installed_owner)
+        if denied is not None:
+            return denied
+        if request.path.startswith('/settings') and not is_owner():
+            return owner_denied()
+        # Legacy numeric routes resolve Plex rating keys, even for the owner.
+        if request.endpoint in ('media', 'kept_artwork', 'leaving_artwork') or (
+                request.endpoint == 'get_title_details' and request.view_args['source'] not in media_services.SERVICES):
+            return 'This endpoint requires a Plex media ID.', 403
+        if request.endpoint in ('delete_library_media', 'library_filter', 'library_forecasts',
+                                'prepare_library', 'library_seasons', 'library_artwork'):
+            if not granted_library_keys():
+                return jsonify(error='Library access unavailable.'), 403
+        return None
     user = session.get("plex_user")
     if not user:
         return redirect(url_for("login"))
@@ -1690,6 +1827,10 @@ def require_keep_auth():
 
 @app.route("/login")
 def login():
+    if getattr(g, 'jellyfin_setup', False):
+        if session.get('jellyfin_owner') == owner_id() or session.get('jellyfin_member') or session.get('plex_user'):
+            return redirect('/')
+        return jellyfin_login_page()
     if not owner_id():
         return redirect("/setup")
     if session.get("plex_user"):
@@ -1760,6 +1901,8 @@ def local_login():
         hash_matches = False
     valid = bool(profile and profile["status"] == "active" and hash_matches)
     if not valid:
+        if getattr(g, 'jellyfin_setup', False):
+            return jellyfin_login_page('The email address or password is incorrect.'), 401
         return render_auth_page(
             local_login=True,
             error="The email address or password is incorrect.",
@@ -1785,12 +1928,16 @@ def render_auth_page(
     message="Review what’s leaving Plex and save the things you want to keep.",
     button_label="Sign in with Plex",
     button_url="/auth/plex",
-    footnote="Access is limited to users authorized on this Plex server.",
+    footnote=None,
     local_login=False,
     error=None,
     forgot_password=False,
     reset_requested=False,
+    jellyfin_recovery=False,
 ):
+    if footnote is None:
+        provider = 'Jellyfin' if getattr(g, 'jellyfin_setup', False) else 'Plex'
+        footnote = f'Access is limited to users authorized on this {provider} server.'
     return render_template_string("""
     <!doctype html>
     <html lang="en" data-theme="{{ theme_mode }}">
@@ -1972,8 +2119,11 @@ def render_auth_page(
               <p class="footnote"><a class="back-link" href="/login">Back to sign in</a></p>
             {% endif %}
           {% else %}
-          {% if button_url == '/auth/plex' %}
-          <form method="post" action="/auth/plex"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="plex-button" type="submit">{{ button_label }}</button></form>
+          {% if button_url in ('/auth/plex', '/login/jellyfin') %}
+          <form method="post" action="{{ button_url }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="plex-button" type="submit">{{ button_label }}</button></form>
+          {% if jellyfin_recovery %}
+          <a class="button server-recovery" href="/login/jellyfin/recover">Server moved? Update address</a>
+          {% endif %}
           {% else %}<a class="plex-button" href="{{ button_url }}">{{ button_label }}</a>{% endif %}
           {% if local_login %}
           <div class="divider">Household sign-in</div>
@@ -1989,13 +2139,13 @@ def render_auth_page(
             {{ footnote }}
           </p>
           {% endif %}
-          <footer class="footnote">Keep v{{ app_version }}</footer>
+          <footer class="footnote">Keep v{{ release_version }}</footer>
         </main>
       </body>
     </html>
     """, title=title, message=message, button_label=button_label,
         button_url=button_url, footnote=footnote, local_login=local_login,
-        error=error, forgot_password=forgot_password, reset_requested=reset_requested,
+        error=error, forgot_password=forgot_password, reset_requested=reset_requested, jellyfin_recovery=jellyfin_recovery,
         csrf_token=get_csrf_token())
 
 
@@ -2029,6 +2179,10 @@ def email_account(db, address):
     return rows[0]
 
 
+def verified_collections(address, verified):
+    return paired_collections(address, 'jellyfin', verified['server']['id'], verified['admin']['libraries'])
+
+
 def email_scope(db, profile):
     """None means unverifiable. Empty means verified but no available topics."""
     if profile is None:
@@ -2036,6 +2190,21 @@ def email_scope(db, profile):
     ids = recipient_collection_ids()
     if profile['plex_id'] == owner_id():
         return set(ids)
+    if owner_id().startswith('jellyfin:'):
+        # Recheck the same directory revision during the write transaction.
+        # Never infer collection membership from a library title.
+        if not has_request_context() or not getattr(g, 'jellyfin_account', None):
+            return None
+        if profile['plex_id'] != g.jellyfin_account['uid']:
+            return None
+        rows = getattr(g, 'verified_email_collections', None)
+        if rows is None or not jellyfin_users.connection_current(db, g.jellyfin_connection):
+            return None
+        directory = jellyfin_users.read(db, g.jellyfin_connection['server']['id'])
+        viewer = jellyfin_users.view(profile, directory, owner_id())
+        if not directory['fresh'] or viewer != g.jellyfin_account:
+            return None
+        return {cid for cid in ids if rows.get(str(cid), {}).get('library') in viewer['effective']}
     scope = plex_defaults_scope()
     catalog = plex_user_defaults.catalog(db, scope)
     if not catalog:
@@ -2130,12 +2299,61 @@ def reconcile_accounts(db):
         refresh_email_choices(db,profile)
 
 
+def delivery_scope(db, profile):
+    """Candidate topics only. Recheck the actual Jellyfin item before each send."""
+    if not profile or not owner_id().startswith('jellyfin:') or profile['plex_id'] == owner_id():
+        return email_scope(db, profile)
+    connection = onboarding.active_jellyfin(db)
+    if not connection or profile['auth_type'] not in ('jellyfin', 'local'):
+        return None
+    directory = jellyfin_users.read(db, connection['server']['id'])
+    viewer = jellyfin_users.view(profile, directory, owner_id())
+    if not directory['fresh'] or not viewer['effective']:
+        return None
+    return set(recipient_collection_ids()).intersection(json.loads(profile['email_scope'] or '[]'))
+
+
+def jellyfin_mail_catalog(uid):
+    """Rebuild the authenticated viewer without relying on an open browser."""
+    with closing(attribution_db()) as db:
+        connection = onboarding.active_jellyfin(db)
+        profile = db.execute("SELECT * FROM user_profiles WHERE plex_id=? AND status='active'", (uid,)).fetchone()
+        if not connection or not profile or profile['auth_type'] not in ('jellyfin', 'local'):
+            raise JellyfinVerificationError('Account unavailable')
+        directory = jellyfin_users.read(db, connection['server']['id'])
+    verified = dict(connection)
+    refresh_jellyfin(verified)
+    viewer = (jellyfin_owner_view(profile, verified) if uid == owner_id()
+              else jellyfin_users.view(profile, directory, owner_id()))
+    if not viewer['effective'] or not jellyfin_viewer_current(connection, viewer):
+        raise JellyfinVerificationError('Account access changed')
+    catalog = jellyfin_titles.Catalog(verified, APP_VERSION, connection_value('MAINTAINERR_URL'),
+                                      get_collections(), viewer)
+    return connection, viewer, catalog
+
+
+def filter_jellyfin_email_items(profile, items):
+    if not items:
+        return []
+    try:
+        connection, viewer, catalog = jellyfin_mail_catalog(profile['plex_id'])
+        visible = catalog.visible_email_items(items)
+        if viewer['version'] == profile['session_version'] and jellyfin_viewer_current(connection, viewer):
+            return visible
+    except (JellyfinUnreachable, requests.ConnectionError, requests.Timeout):
+        # Nothing reached SMTP. Let the worker retry with fresh access checks.
+        raise
+    except (JellyfinVerificationError, ValueError, requests.RequestException, OSError):
+        pass
+    return []
+
+
 def get_recipient_delivery_preferences():
     with closing(attribution_db()) as db:
         result = {}
         for address, in db.execute('SELECT email FROM email_recipients WHERE enabled=1'):
             profile = email_account(db,address)
-            allowed = email_scope(db,profile)
+            allowed = delivery_scope(db, profile)
             if profile and (allowed or profile['plex_id']==owner_id()):
                 selected = {r[0] for r in db.execute('SELECT collection_id FROM recipient_subscriptions WHERE email=? AND enabled=1',(address,))}
                 result[address] = selected.intersection(allowed)
@@ -2182,13 +2400,15 @@ def plex_email_section_for_item(item, *, deadline=None, identity_cache=None):
 def filter_plex_email_items(target, items):
     with closing(attribution_db()) as db:
         profile = email_account(db,target.id)
-        allowed = email_scope(db,profile)
+        allowed = delivery_scope(db, profile)
         if not profile or not allowed:
             return []
         topics = {r[0] for r in db.execute("""SELECT collection_id FROM recipient_subscriptions
             JOIN email_recipients USING(email) WHERE email=? AND recipient_subscriptions.enabled=1
             AND email_recipients.enabled=1""",(target.id,))}
         filtered = [item for item in items if item.get('collection_id') in allowed & topics]
+        if owner_id().startswith('jellyfin:'):
+            return filter_jellyfin_email_items(profile, filtered)
         if profile['plex_id'] == owner_id():
             return filtered
         scope = plex_defaults_scope()
@@ -2209,18 +2429,13 @@ def plex_email_generation(address):
         if profile['plex_id'] == owner_id():
             return ''
         return 'account:' + hashlib.sha256(json.dumps([profile['plex_id'], profile['session_version'],
-            profile['local_sections'], sorted(email_scope(db,profile) or [])]).encode()).hexdigest()
+            profile['local_sections'], sorted(delivery_scope(db, profile) or [])]).encode()).hexdigest()
 
 
 def email_watermark(address):
     with closing(attribution_db()) as db:
         profile = email_account(db,address)
         return profile['email_watermark'] if profile else 2**63-1
-
-
-def queue_watermark(db):
-    row = db.execute("SELECT seq FROM sqlite_sequence WHERE name='notification_queue'").fetchone()
-    return row[0] if row else 0
 
 
 def send_email(to_addresses, subject, html_body, text_body):
@@ -2271,7 +2486,7 @@ def send_notification_email(to_addresses, subject, html_body, text_body):
 def send_notification_email_test(address):
     subject, body, plain = email_templates.notification_email(
         'Keep test notification', 'Your Keep email notifications are working.',
-        connection_settings.get('KEEP_URL', KEEP_URL))
+        connection_value('KEEP_URL'))
     send_notification_email([address], subject, body, plain)
     return notifications.Outcome('accepted')
 
@@ -2359,7 +2574,7 @@ def render_local_setup_page(profile=None, token="", error=None, complete=False):
         </form>
       {% else %}<h1>Link unavailable</h1><p>This setup link is invalid or has expired. Ask the Keep owner to send a new one.</p>
         <a class="button" href="/login">Back to sign in</a>{% endif %}
-      <footer style="margin-top:22px;color:var(--muted);font-size:12px;text-align:center">Keep v{{ app_version }}</footer>
+      <footer style="margin-top:22px;color:var(--muted);font-size:12px;text-align:center">Keep v{{ release_version }}</footer>
     </main></body></html>""", profile=profile, token=token, error=error, complete=complete,
         minimum=PASSWORD_MIN_LENGTH, csrf_token=get_csrf_token()))
     response.headers["Cache-Control"] = "no-store"
@@ -2548,13 +2763,17 @@ def change_maintainerr_exclusion(media_id, collection_id, action):
     return response
 
 
-def get_collection_delete_after_days(collection_id):
+def get_collection_details(collection_id):
     response = requests.get(
         f"{connection_value('MAINTAINERR_URL')}/api/collections/collection/{collection_id}",
         timeout=10,
     )
     response.raise_for_status()
-    return response.json().get("deleteAfterDays")
+    return response.json()
+
+
+def get_collection_delete_after_days(collection_id):
+    return get_collection_details(collection_id).get("deleteAfterDays")
 
 
 def calculate_days_left(add_date, delete_after_days):
@@ -2708,12 +2927,13 @@ def browse_lists(*, migrate=False, kept_only=False):
     return visible_collections(leaving, kept)
 
 
-def build_review_collections(leaving=None):
+def build_review_collections(leaving=None, *, schedules=None):
     collections = []
     if leaving is None:
         leaving, = visible_collections(collection_items(get_collection_media))
     for collection_id, collection_name in get_collections().items():
-        delete_after_days = get_collection_delete_after_days(collection_id) if leaving[collection_id] else None
+        delete_after_days = (schedules.get(collection_id) if schedules is not None else
+                             get_collection_delete_after_days(collection_id) if leaving[collection_id] else None)
 
         items = sorted(leaving[collection_id],
                        key=lambda item: (((item.get("mediaData") or {}).get("title") or "Untitled").casefold(),
@@ -2736,7 +2956,7 @@ def build_review_collections(leaving=None):
     return collections
 
 
-def build_kept_collections(kept=None):
+def build_kept_collections(kept=None, *, viewer=None):
     collections = []
     keep_days = temporary_keep_days()
     if kept is None:
@@ -2749,11 +2969,15 @@ def build_kept_collections(kept=None):
                    for row in db.execute("SELECT * FROM keep_attribution")}
         schedules = {(row["collection_id"], row["media_id"]): dict(row)
                      for row in db.execute("SELECT * FROM keep_schedules")}
+        if viewer:
+            bindings = {(row[0], row[1]): tuple(row) for row in db.execute(
+                """SELECT collection_id, media_id, server, maintainerr, library, rule_group, exclusion
+                   FROM jellyfin_keep_bindings""")}
 
     names = get_keeper_names() if keepers else {}
-    viewer_id = str((session.get("plex_user") or {}).get("id") or "")
-    manage_any = can_remove_any_keep()
-    indefinite_allowed = can_keep_indefinitely()
+    viewer_id = viewer['uid'] if viewer else str((session.get("plex_user") or {}).get("id") or "")
+    manage_any = (viewer['owner'] or viewer['remove']) if viewer else can_remove_any_keep()
+    indefinite_allowed = (viewer['owner'] or viewer['indefinite']) if viewer else can_keep_indefinitely()
     for keeper in keepers.values():
         keeper["display_name"] = names.get(keeper["user_id"], keeper["username"])
 
@@ -2765,18 +2989,24 @@ def build_kept_collections(kept=None):
 
         for item in kept_items:
             key = (str(collection_id), str(item.get("mediaServerId")))
-            item["image_path"] = url_for('kept_artwork', media_server_id=str(item.get("mediaServerId")))
-            item["keeper"] = keepers.get(key)
+            if not viewer:
+                item["image_path"] = url_for('kept_artwork', media_server_id=str(item.get("mediaServerId")))
+            replaced = viewer and key in bindings and bindings[key] != item.get('binding')
+            item["keeper"] = None if replaced else keepers.get(key)
             item["kept_by_viewer"] = bool(
                 item["keeper"] and item["keeper"]["user_id"] == viewer_id
             )
             item["can_remove"] = manage_any or bool(
                 item["kept_by_viewer"]
             )
-            schedule = schedules.get(key)
+            if viewer and (replaced or type(item.get('ruleGroupId')) is not int or item['ruleGroupId'] <= 0
+                           or item.get('parent') not in (None, item['mediaServerId'])
+                           or item.get('exclusionType') != item['mediaData']['type']):
+                item["can_remove"] = False
+            schedule = None if replaced else schedules.get(key)
             expires_at = schedule["expires_at"] if schedule else None
             item["keep_is_temporary"] = bool(expires_at)
-            item["can_manage"] = bool((manage_any or item["kept_by_viewer"]) and
+            item["can_manage"] = bool(item["can_remove"] and
                                       (expires_at or indefinite_allowed or manage_any))
             if expires_at:
                 expiry = datetime.strptime(expires_at, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
@@ -2828,22 +3058,53 @@ def kept_artwork(media_server_id):
     return response
 
 
+class BrowseUnavailable(Exception):
+    pass
+
+
+@app.errorhandler(BrowseUnavailable)
+def browse_failure(error):
+    return jellyfin_unavailable(str(error)) if str(error) else jellyfin_unavailable()
+
+
+def current_lists(*, migrate=False, storage=None):
+    if not getattr(g, 'jellyfin_setup', False):
+        options = {'kept_only': storage == 'kept'} if storage else {'migrate': True} if migrate else {}
+        leaving, kept = browse_lists(**options)
+        return leaving, kept, None
+    try:
+        return jellyfin_lists(storage=storage)
+    except PairingError as exc:
+        raise BrowseUnavailable(str(exc) if is_owner() else '') from exc
+    except (JellyfinVerificationError, ValueError, requests.RequestException, OSError, RecursionError) as exc:
+        raise BrowseUnavailable() from exc
+
+
 @app.get("/kept", endpoint="kept")
 @app.get("/")
 def home():
-    plex_user = session.get("plex_user")
-    if not plex_user:
+    if not current_user():
         return redirect(url_for("login"))
     is_kept_view = request.path == "/kept"
+    leaving, kept, schedules = current_lists(migrate=is_kept_view)
+    viewer = getattr(g, 'jellyfin_account', None)
+    if viewer:
+        source = 'kept' if is_kept_view else 'leaving'
+        for cid, rows in (kept if is_kept_view else leaving).items():
+            for row in rows:
+                params = dict(source=source, item_id=row['mediaServerId'], collection=cid)
+                row['image_path'] = url_for('jellyfin_artwork', **params)
+                row['details_path'] = url_for('jellyfin_details', **params)
+    collections = (build_kept_collections(kept, viewer=viewer) if is_kept_view
+                   else build_review_collections(leaving, schedules=schedules))
+    return render_browse([group for group in collections if group["items"]],
+                         sum(map(len, leaving.values())), sum(map(len, kept.values())))
 
-    leaving, kept = browse_lists(migrate=is_kept_view)
-    collections = build_kept_collections(kept) if is_kept_view else build_review_collections(leaving)
-    collections = [collection for collection in collections if collection["items"]]
-    total_items = sum(map(len, leaving.values()))
-    total_kept = sum(map(len, kept.values()))
 
+def render_browse(collections, total_items, total_kept, *, unavailable=''):
     return render_template(browse_template(), collections=collections, total_items=total_items,
-                           total_kept=total_kept, is_kept_view=is_kept_view)
+                           total_kept=total_kept, is_kept_view=request.path == '/kept',
+                           browse_unavailable=unavailable)
 
 
 @lru_cache(maxsize=1)
@@ -3383,7 +3644,6 @@ def browse_template():
             }
 
             .media-search { display: block; margin-bottom: 28px; }
-            .keep-scope-filter { margin-bottom: 10px; }
             .search-field { width: 100%; }
             .search-status { min-height: 16px; margin: 8px 2px 0; }
 
@@ -3525,17 +3785,13 @@ def browse_template():
     <a class="skip-link" href="#main-content">Skip to content</a>
     {% include 'shared_header.html' %}
     <main class="page" id="main-content" tabindex="-1">
-        <div class="browse-controls"{% if not collections %} hidden{% endif %}>
+        <div class="browse-controls"{% if is_kept_view %} data-kept{% endif %}{% if not collections %} hidden{% endif %}>
         {% from 'shared_category_nav.html' import category_nav %}
-        {{ category_nav(collections, 'collection') }}
+        {% set leaving_suffix = " Leaving Jellyfin Soon" if jellyfin else " Leaving Plex Soon" %}
+        {{ category_nav(collections, 'collection', leaving_suffix) }}
+        {% set result_count %}<div id="search-status" class="search-status" aria-live="polite"></div>{% endset %}
 
         <div class="media-search" role="search">
-            {% if is_kept_view %}
-            <div class="keep-scope-filter" role="group" aria-label="Filter kept titles">
-                <button type="button" class="keep-scope-option" data-keep-scope="all" aria-pressed="true">All Keeps</button>
-                <button type="button" class="keep-scope-option" data-keep-scope="mine" aria-pressed="false">My Keeps</button>
-            </div>
-            {% endif %}
             <div class="search-field keep-search-control">
                 {% include 'shared_search_icon.html' %}
                 <input id="media-search" class="keep-search-input" type="search"
@@ -3544,8 +3800,16 @@ def browse_template():
                     autocomplete="off" spellcheck="false">
                 <button id="search-clear" class="search-clear keep-search-clear" type="button" aria-label="Clear search" hidden>{% include 'shared_search_clear_icon.html' %}</button>
             </div>
-            <div id="search-status" class="search-status" aria-live="polite"></div>
+            {% if is_kept_view %}
+            <div class="keep-scope-filter" role="group" aria-label="Filter kept titles">
+                <button type="button" class="keep-scope-option" data-keep-scope="all" aria-pressed="true">All Keeps</button>
+                <button type="button" class="keep-scope-option" data-keep-scope="mine" aria-pressed="false">My Keeps</button>
+            </div>
+            {% else %}
+            {{ result_count }}
+            {% endif %}
         </div>
+        {% if is_kept_view %}{{ result_count }}{% endif %}
         </div>
         {% with empty_id='search-empty', empty_hidden=true, empty_title='Nothing made the cut',
                 empty_description='Try a different title or year.' %}
@@ -3553,6 +3817,10 @@ def browse_template():
         {% endwith %}
         {% set empty_title = 'Nothing kept just yet' if is_kept_view else 'The coast is clear' %}
         {% set empty_description = 'Found a favorite in Leaving? Give it a Keep and it will have a home here.' if is_kept_view else 'No movies or shows are leaving right now. Enjoy what’s on the shelves.' %}
+        {% if browse_unavailable %}
+          {% set empty_title = 'Kept' if is_kept_view else 'Leaving' %}
+          {% set empty_description = browse_unavailable %}
+        {% endif %}
         {% set empty_hidden = collections|length > 0 %}
         {% include 'shared_browse_empty.html' %}
 
@@ -3563,8 +3831,7 @@ def browse_template():
                 <div class="section-header">
                     <h2>
                         {% if is_kept_view %}
-                            {{ collection.name
-                                | replace(" Leaving Plex Soon", " Kept") }}
+                            {{ collection.name | replace(leaving_suffix, " Kept") }}
                         {% else %}
                             {{ collection.name }}
                         {% endif %}
@@ -3581,7 +3848,7 @@ def browse_template():
                              data-kind="{{ 'Series' if item.mediaData.type in ('show', 'series', 'tv') else 'Movie' if item.mediaData.type == 'movie' else '' }}"
                              data-year="{{ item.mediaData.year or '' }}"{% if is_kept_view %} data-kept-by-viewer="{{ 'true' if item.kept_by_viewer else 'false' }}"{% endif %}>
                         <div class="poster-wrap{% if not item.image_path %} poster-unavailable{% endif %}">
-                            <button class="title-details-trigger" type="button" data-details-url="{{ url_for('get_title_details', source='kept' if is_kept_view else 'leaving', item_id=item.mediaServerId, collection=collection.id) }}" aria-label="Details for {{ item.mediaData.title }}" aria-haspopup="dialog"></button>
+                            <button class="title-details-trigger" type="button" data-details-url="{{ item.details_path or url_for('get_title_details', source='kept' if is_kept_view else 'leaving', item_id=item.mediaServerId, collection=collection.id) }}" aria-label="Details for {{ item.mediaData.title }}" aria-haspopup="dialog"></button>
                             <span class="poster-placeholder" aria-hidden="true"><span>Artwork unavailable</span></span>
                             {% if item.image_path %}
                             <img
@@ -3617,7 +3884,7 @@ def browse_template():
                         </div>
 
                         <div class="card-body">
-                            <div class="title"><button class="title-details-name" type="button" data-details-url="{{ url_for('get_title_details', source='kept' if is_kept_view else 'leaving', item_id=item.mediaServerId, collection=collection.id) }}" aria-haspopup="dialog">{{ item.mediaData.title }}</button></div>
+                            <div class="title"><button class="title-details-name" type="button" data-details-url="{{ item.details_path or url_for('get_title_details', source='kept' if is_kept_view else 'leaving', item_id=item.mediaServerId, collection=collection.id) }}" aria-haspopup="dialog">{{ item.mediaData.title }}</button></div>
                             <div class="year">{{ item.mediaData.year or "" }}</div>
 
                             {% if is_kept_view %}
@@ -3627,6 +3894,7 @@ def browse_template():
                             {% if item.can_manage %}
                             <div class="keep-policy-actions">
                                 <button type="button" class="keep-manage-button"
+                                        {% if jellyfin %}data-membership-id="{{ item.id }}"{% endif %}
                                         data-media-id="{{ item.mediaServerId }}"
                                         data-collection-id="{{ collection.id }}"
                                         data-is-temporary="{{ 'true' if item.keep_is_temporary else 'false' }}"
@@ -3653,6 +3921,7 @@ def browse_template():
                             {% else %}
                             <button
                                 class="keep-button new-keep-button"
+                                {% if jellyfin %}data-membership-id="{{ item.id }}"{% endif %}
                                 data-media-id="{{ item.mediaServerId }}"
                                 data-collection-id="{{ collection.id }}"
                                 {% if not capabilities.keep_indefinitely %}data-direct-temporary="true"{% endif %}
@@ -3911,6 +4180,7 @@ def browse_template():
                         },
                         body: JSON.stringify({
                             exclusionId: Number(button.dataset.exclusionId),
+                            {% if jellyfin %}mediaId: button.dataset.mediaId,{% endif %}
                             collectionId: Number(button.dataset.collectionId)
                         })
                     });
@@ -3958,7 +4228,8 @@ def owner_denied():
         message="This page is available only to the Keep owner.",
         button_label="Back to Keep",
         button_url=url_for("home"),
-        footnote="Your Plex account is signed in, but it cannot manage Keep settings.",
+        footnote="Your account is signed in, but it cannot manage Keep settings."
+        if getattr(g, 'jellyfin_setup', False) else "Your Plex account is signed in, but it cannot manage Keep settings.",
     ), 403
 
 
@@ -3989,22 +4260,24 @@ def require_form_csrf():
 
 
 def current_profile():
-    user = session.get("plex_user") or {}
+    user = current_user()
     with closing(attribution_db()) as db:
         return db.execute("SELECT * FROM user_profiles WHERE plex_id = ?",
                           (str(user.get("id") or ""),)).fetchone()
 
 
 def current_account_session():
+    if getattr(g, 'jellyfin_setup', False):
+        return bool(current_user() and jellyfin_viewer_current(g.jellyfin_connection, g.jellyfin_account))
     profile = current_profile()
-    user = session.get('plex_user') or {}
+    user = current_user()
     return bool(profile and profile['status'] == 'active'
                 and profile['session_version'] == user.get('session_version')
                 and plex_account_access_active(profile))
 
 
 # Change this only for a meaningful user-facing announcement, not every app version.
-ANNOUNCEMENT_VERSION = "watch-filters-and-temporary-keeps"
+ANNOUNCEMENT_VERSION = "jellyfin-and-keep-address"
 
 
 def announcement_seen(user_id):
@@ -4017,6 +4290,7 @@ def announcement_seen(user_id):
 @app.get('/help')
 def help_faq():
     response = app.make_response(render_template('help_faq.html',
+        email_configured=email_delivery_configured(), library_available=management_configured(),
         seerr_configured=connection_settings.configured('seerr', connection_value)))
     response.headers['Cache-Control'] = 'private, no-store'
     return response
@@ -4024,21 +4298,32 @@ def help_faq():
 
 @app.get('/api/leaving-criteria')
 def leaving_criteria():
+    jellyfin = getattr(g, 'jellyfin_setup', False)
     try:
-        groups = leaving_forecast.read_rules(connection_value, get_collections())
+        groups = leaving_forecast.read_rules(connection_value, get_collections(), jellyfin=jellyfin)
+        if jellyfin:
+            rows = verified_collections(connection_value('MAINTAINERR_URL'), g.jellyfin_verified)
     except (ValueError, requests.RequestException):
         return jsonify(error='Current Leaving criteria are temporarily unavailable.'), 503
-    access = title_access()
-    groups = {cid: group for cid, group in groups.items() if group['sections']
-              and (access.owner or group.get('library_id') in access.sections)}
+    if jellyfin:
+        # Only describe rules for the exact collection and library the viewer can see.
+        groups = {cid: group for cid, group in groups.items()
+                  if group['sections'] and (row := rows.get(str(cid)))
+                  and row['library'] == group['library_id'] and row['library'] in g.jellyfin_account['effective']
+                  and row['type'] == ('movie' if group['kind'] == 'movie' else 'show')}
+    else:
+        access = title_access()
+        groups = {cid: group for cid, group in groups.items() if group['sections']
+                  and (access.owner or group.get('library_id') in access.sections)}
     if not groups:
         return jsonify(error='Current Leaving criteria are temporarily unavailable.'), 503
-    thresholds = leaving_forecast.thresholds_for(groups, connection_value)
-    result = [{'name': group['name'].replace(' Leaving Plex Soon', ''),
+    thresholds = {} if jellyfin else leaving_forecast.thresholds_for(groups, connection_value)
+    result = [{'name': (rows[str(cid)]['title'].removesuffix(' Leaving Jellyfin Soon') if jellyfin
+                        else group['name'].removesuffix(' Leaving Plex Soon')),
                'kind': group['kind'],
                'paths': leaving_forecast.criteria(group),
                'watched_percent': thresholds.get(group['kind']) if leaving_forecast.needs_tautulli(group) else None}
-              for _, group in sorted(groups.items())]
+              for cid, group in sorted(groups.items())]
     response = jsonify(result)
     response.headers['Cache-Control'] = 'private, no-store'
     return response
@@ -4049,7 +4334,14 @@ def leaving_membership():
     if not connection_value('MAINTAINERR_URL'):
         return {}
     matches = {}
-    leaving, kept = browse_lists()
+    schedules = {}
+    if has_request_context() and getattr(g, 'jellyfin_setup', False):
+        try:
+            leaving, kept, schedules = jellyfin_lists(providers=True)
+        except JellyfinVerificationError as exc:
+            raise ValueError('Could not verify Jellyfin membership.') from exc
+    else:
+        leaving, kept = browse_lists()
     if has_request_context() and request.endpoint == 'library_management':
         # These lists have already been filtered for this viewer.
         request.environ['keep.browse_counts'] = dict(total_items=sum(map(len, leaving.values())),
@@ -4073,6 +4365,8 @@ def leaving_membership():
                             matches[key] = None  # Ambiguous across selected libraries.
                         elif key not in matches:
                             matches[key] = {'state': state, 'collection_id': cid, 'row': row}
+                            if cid in schedules:
+                                matches[key]['days'] = schedules[cid]
     return matches
 
 
@@ -4081,15 +4375,19 @@ def apply_leaving_estimate(result, settings, rule, plex_id, kind, threshold, arr
     values = {'arr_added': arr_data.get('added') if arr_data else None}
     if leaving_forecast.needs_tautulli(rule):
         override = rule['watch_override']
-        if threshold is None or (override is not None and int(override) != threshold):
+        if threshold is None or (override is not None and
+                                 (isinstance(override, bool) or float(override) != threshold)):
             raise leaving_forecast.ForecastUnavailable('Tautulli threshold unavailable or different')
-        history = leaving_forecast.watched_history(settings, plex_id, kind, threshold)
-        recent = max(history, key=lambda row: int(row.get('date') or 0), default=None)
-        if recent:
-            result['played'] = leaving_forecast.parse_date(recent.get('date'))
-            result['viewer'] = str(recent.get('friendly_name') or recent.get('user') or 'A viewer')[:80]
+        last_viewed = 'last_viewed' in fields
+        history = leaving_forecast.watched_history(settings, plex_id, kind, threshold,
+                                                   last_viewed=last_viewed, override=override)
+        played, viewer, percent = leaving_forecast.latest_watch(history, require_stop=last_viewed)
+        result.update(played=played, viewer=viewer)
+        # A credits marker can count a play below the configured percentage.
+        if played and (percent is None or not threshold <= percent <= 100):
+            result['threshold'] = None
         values['views'] = len({str(row.get('rating_key')) for row in history}) if kind == 'tv' else len(history)
-        values['last_viewed'] = result['played']
+        values['last_viewed'] = played
     if any(field.startswith('plex_') for field in fields):
         values.update(plex_watch_history.inputs(settings, plex_id, kind, fields, snapshot))
         result['plex_played'] = leaving_forecast.parse_date(values.get('plex_last'))
@@ -4103,6 +4401,30 @@ def apply_leaving_estimate(result, settings, rule, plex_id, kind, threshold, arr
             raise leaving_forecast.ForecastUnavailable('TV episode list is too large')
         values['last_episode_added'] = plex_watch_history.last_episode_added(ET.fromstring(response.content))
     result['forecast'] = leaving_forecast.estimate(rule, values)
+
+
+def kept_title_status(collection_id, row, result):
+    with closing(attribution_db()) as db:
+        if 'binding' in row:
+            saved = jellyfin_titles.saved_binding(db, collection_id, row['mediaServerId'])
+            if saved and saved != row['binding']:
+                result['days'] = '∞'
+                return
+        schedule = db.execute('''SELECT s.expires_at,
+            (SELECT watch_release_since FROM general_settings WHERE id=1) AS release_since,
+            u.auth_type FROM keep_schedules s
+            LEFT JOIN keep_attribution a USING(collection_id, media_id)
+            LEFT JOIN user_profiles u ON u.plex_id=a.user_id
+            WHERE s.collection_id=? AND s.media_id=?''',
+            (str(collection_id), str(row.get('mediaServerId')))).fetchone()
+    if schedule and schedule['expires_at']:
+        expiry = leaving_forecast.parse_date(schedule['expires_at'])
+        if expiry:
+            result['expires_at'] = expiry
+            result['watch_release'] = bool(schedule['release_since']) and schedule['auth_type'] in ('plex', 'jellyfin')
+            result['days'] = max(0, math.ceil((expiry - datetime.now(timezone.utc)).total_seconds() / 86400))
+    else:
+        result['days'] = '∞'
 
 
 def title_forecast(details, source, item_id, collection_id=None, arr_data=None, membership_row=None):
@@ -4129,22 +4451,7 @@ def title_forecast(details, source, item_id, collection_id=None, arr_data=None, 
                 if row.get('addDate'):
                     result['days'] = calculate_days_left(row['addDate'], get_collection_delete_after_days(collection_id))
             else:
-                with closing(attribution_db()) as db:
-                    schedule = db.execute('''SELECT s.expires_at,
-                        (SELECT watch_release_since FROM general_settings WHERE id=1) AS release_since,
-                        u.auth_type FROM keep_schedules s
-                        LEFT JOIN keep_attribution a USING(collection_id, media_id)
-                        LEFT JOIN user_profiles u ON u.plex_id=a.user_id
-                        WHERE s.collection_id=? AND s.media_id=?''',
-                        (str(collection_id), str(row.get('mediaServerId')))).fetchone()
-                if schedule and schedule['expires_at']:
-                    expiry = forecast.parse_date(schedule['expires_at'])
-                    if expiry:
-                        result['expires_at'] = expiry
-                        result['watch_release'] = bool(schedule['release_since']) and schedule['auth_type'] == 'plex'
-                        result['days'] = max(0, math.ceil((expiry - datetime.now(timezone.utc)).total_seconds() / 86400))
-                else:
-                    result['days'] = '∞'
+                kept_title_status(collection_id, row, result)
         elif source in ('leaving', 'kept'):
             result['state'] = source
     except (ValueError, requests.RequestException):
@@ -4269,11 +4576,6 @@ def get_title_details(source, item_id):
                                                      keep_status=keep_status, title_status=status))
         response.headers['Cache-Control'] = 'private, no-store'
         return response
-    show_requests = connection_settings.configured('seerr', connection_value)
-    snapshot, identities = title_request_history() if show_requests else (None, {})
-    history = seerr.attribution(snapshot, identities, details['kind'], details['external_id']) if show_requests else None
-    if details['kind'] == 'tv':
-        details['seasons'] = title_details.season_rows(details, snapshot, identities, seerr.attribution)
     if view == 'core':
         # Basic details do not wait for cross-library Keep checks, rule queries,
         # playback history, Arr inventory, or Plex episode lookups.
@@ -4282,18 +4584,58 @@ def get_title_details(source, item_id):
     else:
         keep_status, status = title_details_status(details, source, item_id, collection_id,
                                                   arr_data, membership_row)
+    return render_title_details(details, source, item_id, collection_id, view, status, keep_status)
+
+
+def render_title_details(details, source, item_id, collection_id, view, status, keep_status='', *,
+                         endpoint='get_title_details'):
+    import title_details
+    show_requests = connection_settings.configured('seerr', connection_value)
+    snapshot, identities = title_request_history() if show_requests else (None, {})
+    history = seerr.attribution(snapshot, identities, details['kind'], details['external_id']) if show_requests else None
+    if details['kind'] == 'tv':
+        details['seasons'] = title_details.season_rows(details, snapshot, identities, seerr.attribution)
     response = app.make_response(render_template('title_details.html', show_requests=show_requests, details=details, history=history,
                                                 keep_status=keep_status, title_status=status,
                                                 status_pending=view == 'core',
-                                                status_url=url_for('get_title_details', source=source,
+                                                status_url=url_for(endpoint, source=source,
                                                                    item_id=item_id, collection=collection_id,
                                                                    view='status')))
     response.headers['Cache-Control'] = 'private, no-store'
     return response
 
 
+def jellyfin_manager_status():
+    result = dict(state=None, days=None)
+    label = 'Keep status unavailable'
+    try:
+        catalog = jellyfin_catalog()
+        folder, key = g.jellyfin_target
+        with closing(attribution_db()) as db:
+            protected = catalog.protected(db, key)
+        label = 'Kept' if protected else 'Not kept'
+        candidates = catalog.matching_collections(folder)
+        if len(candidates) == 1:
+            cid = candidates[0]
+            leaving, kept = catalog.rows(cid, target=key)
+            if kept:
+                result['state'] = 'kept'
+                kept_title_status(cid, kept[0], result)
+            elif protected:
+                return label, result
+            elif leaving:
+                result.update(state='leaving', days=calculate_days_left(
+                    leaving[0].get('addDate'), catalog.collections[cid]['days']))
+            catalog.status(cid, key, result)
+    except (JellyfinVerificationError, ValueError, TypeError, KeyError, requests.RequestException, OSError):
+        pass
+    return label, result
+
+
 def title_details_status(details, source, item_id, collection_id=None, arr_data=None, membership_row=None):
     """Optional live context, separate from the dialog's opening response."""
+    if has_request_context() and getattr(g, 'jellyfin_setup', False) and source in media_services.SERVICES:
+        return jellyfin_manager_status()
     keep_status = 'Kept' if source == 'kept' else 'Keep status unavailable'
     if source not in media_services.SERVICES:
         # Leaving and Kept already have an authorized membership row.
@@ -4363,6 +4705,10 @@ def maintainerr_provider_id(service, row):
 
 
 def remove_deleted_from_leaving(service, item):
+    if has_request_context() and getattr(g, 'jellyfin_setup', False):
+        if not g.get('jellyfin_target'):
+            raise ValueError('Unverified Jellyfin title')
+        return jellyfin_catalog().remove_deleted(*g.jellyfin_target)
     identifier = str(item.get('tmdbId' if service == 'radarr' else 'tvdbId') or '')
     if not identifier:
         raise ValueError('Missing title identity for Leaving cleanup')
@@ -4400,6 +4746,12 @@ def remove_deleted_from_leaving(service, item):
 
 
 def media_matches_active_keep(service, item, *, budget=20):
+    if has_request_context() and getattr(g, 'jellyfin_setup', False):
+        if not g.get('jellyfin_target'):
+            raise ValueError('Unverified Jellyfin title')
+        catalog = jellyfin_catalog()
+        with closing(attribution_db()) as db:
+            return catalog.protected(db, g.jellyfin_target[1])
     title = str(item.get("title") or "").casefold()
     year = item.get("year")
     external_field = "tmdbId" if service == "radarr" else "tvdbId"
@@ -4467,14 +4819,29 @@ def library_deletion_access(service, item, snapshot=None, identities=None, *, ca
         return True, 'You can delete titles in this library. Kept titles must be unprotected first.'
     if service == 'sonarr':
         allowed = any(seerr.season_deletion_access(snapshot or {}, identities or {}, item.get('tvdbId'), n,
-                       (session.get('plex_user') or {}).get('id'))[0]
+                       current_user().get('id'))[0]
                       for n in media_services.downloaded_seasons(item))
         return allowed, ''
     return seerr.movie_deletion_access(snapshot or {}, identities or {}, item.get('tmdbId'),
-                                       (session.get('plex_user') or {}).get('id'))
+                                       current_user().get('id'))
 
 
 def within_library_visibility(service, library, item, *, fresh=False, only_id=None):
+    if getattr(g, 'jellyfin_setup', False):
+        access = jellyfin_manager_access(fresh=fresh)
+        try:
+            key = access.confirm(service, library['library_key'], item) if access else None
+            if not key or not current_account_session():
+                return False
+            if fresh and not jellyfin_management_current():
+                return False
+            target = (access.roots[library['library_key']][1], key)
+            if 'jellyfin_target' in g and g.jellyfin_target != target:
+                return False
+            g.jellyfin_target = target
+            return True
+        except JellyfinVerificationError:
+            return False
     # Local management is already bounded by explicit Keep library grants.
     if getattr(g, 'keep_account_type', None) == 'local':
         return True
@@ -4521,7 +4888,9 @@ def prepare_library():
 
 def build_library_sections(*, forecast_inputs=None, filter_items=None, prepare=False):
     render_cards = forecast_inputs is None and filter_items is None
-    cache = library_artwork_cache() if render_cards else None
+    # Jellyfin always checks current manager metadata before serving artwork.
+    # Its poster cache needs the image only, never a saved inventory.
+    cache = library_artwork_cache() if render_cards and not getattr(g, 'jellyfin_setup', False) else None
     capabilities = user_capabilities()
     if prepare and not capabilities.get('owner'):
         return []
@@ -4544,7 +4913,7 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None, prepare=F
         refresh = not prepare and (request.cache_control.no_cache or request.cache_control.max_age == 0)
         for service, roots in by_service.items():
             if connection_settings.configured(service, connection_value):
-                scopes[service] = (str(KEEP_DB_PATH), session['plex_user']['id'],
+                scopes[service] = (str(KEEP_DB_PATH), current_user()['id'],
                                    artwork_cache.namespace(service, connection_value),
                                    tuple((row['library_key'], row['path']) for row in roots))
 
@@ -4582,7 +4951,11 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None, prepare=F
         # Verify Plex access once per inventory while the services load.
         # Local accounts are scoped by their mapped roots in granted_library_keys.
         access = None
-        if by_service and not capabilities.get('owner') and getattr(g, 'keep_account_type', None) != 'local':
+        if by_service and getattr(g, 'jellyfin_setup', False):
+            access = jellyfin_manager_access()
+            if not access:
+                return []
+        elif by_service and not capabilities.get('owner') and getattr(g, 'keep_account_type', None) != 'local':
             access = title_access()
         status_unavailable = False
         try:
@@ -4592,6 +4965,17 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None, prepare=F
             status_unavailable = True
             if forecast_inputs is not None:
                 raise
+        if render_cards and by_service and getattr(g, 'jellyfin_setup', False):
+            # Reuse the two inventory workers. A slow manager need not delay
+            # checking another manager's folders. Hints never grant access.
+            sources = {future: service for service, future in inventories.items()}
+            for future in as_completed(sources):
+                if future.exception() is not None:
+                    continue  # Report the service failure below.
+                roots = {item.get('rootFolderPath') for item in future.result()
+                         if isinstance(item, dict) and isinstance(item.get('rootFolderPath'), str)}
+                access.prepare_folders(pool, (row['library_key'] for row in by_service[sources[future]]
+                                              if row['path'] in roots))
 
     retention = {}
     if render_cards:
@@ -4603,13 +4987,13 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None, prepare=F
     snapshot, identities = None, None
     requested = None
     if not unrestricted or (render_cards and
-                            (session.get('plex_user') or {}).get('id') is not None and
+                            current_user().get('id') is not None and
                             connection_value('SEERR_URL') and connection_value('SEERR_API_KEY')):
         store = seerr_store()
         snapshot = store.read(connection_value)
         identities = store.identities(connection_value, snapshot, seerr_profiles())
         if unrestricted:
-            requested = seerr.requested_titles(snapshot, identities, session['plex_user'].get('id'))
+            requested = seerr.requested_titles(snapshot, identities, current_user().get('id'))
     for service, service_libraries in by_service.items():
         try:
             inventory = inventories[service].result()
@@ -4624,13 +5008,23 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None, prepare=F
             library = media_item_library(item, roots)
             if not library or library['library_key'] not in grouped or not media_has_files(service, item):
                 continue
-            if access is not None and not access.allows_item(service, library['library_key'], item):
-                continue
+            try:
+                if access is not None and not access.allows_item(service, library['library_key'], item):
+                    continue
+            except JellyfinVerificationError:
+                error = 'Could not verify Jellyfin library access.'
+                break
             can_delete = library_deletion_access(service, item, snapshot, identities, capabilities=capabilities)[0]
             if not unrestricted and not can_delete:
                 continue
             if filter_items is not None:
-                filter_items[f'{service}:{item["id"]}'] = item
+                media_key = f'{service}:{item["id"]}'
+                if getattr(g, 'jellyfin_setup', False) and request.view_args.get('field') in ('personal', 'unseen'):
+                    folder = access.roots[library['library_key']][1]
+                    native = access.item_key(service, library['library_key'], item)
+                    filter_items.setdefault(folder, {})[native] = media_key
+                else:
+                    filter_items[media_key] = item
                 continue
             kind = 'movie' if service == 'radarr' else 'tv'
             external_id = item.get('tmdbId' if service == 'radarr' else 'tvdbId')
@@ -4638,6 +5032,11 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None, prepare=F
                 # Visibility and membership must be current on every poll. The
                 # page already has the dates for Leaving and Kept titles.
                 if external_id and (kind, str(external_id)) not in membership:
+                    if getattr(g, 'jellyfin_setup', False):
+                        folder = access.roots[library['library_key']][1]
+                        key = access.item_key(service, library['library_key'], item)
+                        forecast_inputs.append((service, item['id'], folder, key))
+                        continue
                     tmdb_id = item.get('tmdbId') if kind == 'tv' else None
                     forecast_inputs.append((service, item['id'], kind, str(external_id), item.get('added'),
                                             tmdb_id if type(tmdb_id) in (str, int) else None))
@@ -4645,6 +5044,9 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None, prepare=F
             stats = item.get("statistics") or {}
             match = membership.get((kind, str(external_id))) if external_id else None
             ambiguous = match is None and (kind, str(external_id)) in membership
+            if match and getattr(g, 'jellyfin_setup', False) and (
+                    match['row']['mediaServerId'] != access.item_key(service, library['library_key'], item)):
+                match, ambiguous = None, True
             badge = None
             sort_time = None
             if match:
@@ -4652,7 +5054,7 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None, prepare=F
                 if match['state'] == 'leaving':
                     if cid not in retention:
                         try:
-                            retention[cid] = get_collection_delete_after_days(cid)
+                            retention[cid] = match['days'] if 'days' in match else get_collection_delete_after_days(cid)
                         except (ValueError, requests.RequestException):
                             retention[cid] = None
                     days = calculate_days_left(row.get('addDate'), retention[cid])
@@ -4701,7 +5103,7 @@ def build_library_sections(*, forecast_inputs=None, filter_items=None, prepare=F
         return []
 
     def label(name):
-        return name.replace(" Leaving Plex Soon", "").replace("TV Shows", "Shows").casefold()
+        return name.replace(" Leaving Plex Soon", "").replace(" Leaving Jellyfin Soon", "").replace("TV Shows", "Shows").casefold()
     order = {label(name): index for index, name in enumerate(get_collections().values())}
     return sorted(sections, key=lambda section: (order.get(label(section["name"]), len(order)), label(section["name"])))
 
@@ -4769,10 +5171,14 @@ def library_forecasts():
     libraries = granted_library_keys()
     if not capabilities['delete_media'] or not libraries:
         return '', 403
-    config = {key: connection_value(key) for key in (
-        'TAUTULLI_URL', 'TAUTULLI_API_KEY', 'MAINTAINERR_URL', 'PLEX_SERVER_URL', 'PLEX_ADMIN_TOKEN')}
+    jellyfin = getattr(g, 'jellyfin_setup', False)
+    if jellyfin:
+        config = dict(MAINTAINERR_URL=connection_value('MAINTAINERR_URL'), server=g.jellyfin_verified['server']['id'])
+    else:
+        config = {key: connection_value(key) for key in (
+            'TAUTULLI_URL', 'TAUTULLI_API_KEY', 'MAINTAINERR_URL', 'PLEX_SERVER_URL', 'PLEX_ADMIN_TOKEN')}
     collections = get_collections()
-    scope = (str(session['plex_user']['id']), tuple(sorted(libraries)), capabilities['delete_any'],
+    scope = (str(current_user()['id']), tuple(sorted(libraries)), capabilities['delete_any'],
              hashlib.sha256(repr((config, collections)).encode()).digest())
 
     def reply(state, dates=None):
@@ -4780,7 +5186,7 @@ def library_forecasts():
         response.headers['Cache-Control'] = 'private, no-store'
         return response
 
-    if not all(config[key] for key in ('MAINTAINERR_URL', 'PLEX_SERVER_URL', 'PLEX_ADMIN_TOKEN')):
+    if not config['MAINTAINERR_URL'] or (not jellyfin and not (config['PLEX_SERVER_URL'] and config['PLEX_ADMIN_TOKEN'])):
         return reply('unavailable')
     with _forecast_lock:
         for key, (started, job, _) in list(_forecast_jobs.items()):
@@ -4796,9 +5202,15 @@ def library_forecasts():
         build_library_sections(forecast_inputs=inputs)
         if not inputs:
             return reply('ready')
-        rules = leaving_forecast.read_rules(config.get, collections)
-        thresholds = leaving_forecast.thresholds_for(rules, config.get)
-    except (ValueError, requests.RequestException):
+        if jellyfin:
+            rules = jellyfin_catalog().forecast_groups()
+            thresholds = {}
+            if not rules or not current_account_session():
+                return reply('unavailable')
+        else:
+            rules = leaving_forecast.read_rules(config.get, collections)
+            thresholds = leaving_forecast.thresholds_for(rules, config.get)
+    except (ValueError, JellyfinVerificationError, requests.RequestException):
         return reply('unavailable')
     # Reuse the expensive per-title history only for the same visible inventory
     # and policy. Playback changes still expire at the five-minute limit.
@@ -4815,7 +5227,10 @@ def library_forecasts():
                     del _forecast_jobs[oldest]
             if sum(not job.done() for _, job, _ in _forecast_jobs.values()) >= 3:
                 return reply('busy')
-            job = _forecast_pool.submit(library_estimates, inputs, config.get, rules, thresholds)
+            if jellyfin:
+                job = _forecast_pool.submit(jellyfin_titles.manager_estimates, inputs, config.get, rules)
+            else:
+                job = _forecast_pool.submit(library_estimates, inputs, config.get, rules, thresholds)
             _forecast_jobs[scope] = (time.monotonic(), job, fingerprint)
             return reply('pending')
         job = cached[1]
@@ -4838,8 +5253,10 @@ _filter_jobs = {}
 
 def personal_viewer():
     """Normal browsing checks only the authenticated profile and local configuration."""
-    user = session.get('plex_user') or {}
+    user = current_user()
     uid = str(user.get('id', ''))
+    if getattr(g, 'jellyfin_setup', False):
+        return uid if user.get('auth_type') == 'jellyfin' else None
     if (getattr(g, 'keep_account_type', None) == 'plex' and not g.get('keep_identity_review', True)
             and user.get('auth_type') != 'local'
             and re.fullmatch('[1-9][0-9]*', uid) and all(connection_value(k) for k in PLEX_FIELDS)):
@@ -4932,6 +5349,23 @@ def library_filter(field):
 
     config = {key: connection_value(key) for key in (
         'RADARR_URL', 'RADARR_API_KEY', 'SONARR_URL', 'SONARR_API_KEY', 'PLEX_SERVER_URL', 'PLEX_ADMIN_TOKEN')}
+    if getattr(g, 'jellyfin_setup', False) and field != 'resolution':
+        if field == 'personal' and not personal_viewer():
+            return '', 403
+        targets = {}
+        sections = build_library_sections(filter_items=targets)
+        access = jellyfin_manager_access()
+        if not access:
+            return reply('unavailable')
+        try:
+            values = access.unwatched(targets, personal=field == 'personal')
+        except JellyfinVerificationError:
+            return reply('unavailable')
+        if not current_account_session():
+            return '', 403
+        incomplete = any(s['error'] or s['access_unavailable'] for s in sections)
+        incomplete |= len(values) != sum(len(items) for items in targets.values())
+        return reply('partial' if incomplete else 'ready', values)
     if field == 'unseen':
         config.update({key: connection_value(key) for key in (
             'PLEX_MACHINE_IDENTIFIER', 'TAUTULLI_URL', 'TAUTULLI_API_KEY')})
@@ -4940,7 +5374,7 @@ def library_filter(field):
         if not uid:
             return '', 403
         config.update(_plex_sync_connection(), viewer=uid)
-    scope = (field, str(session['plex_user']['id']), tuple(sorted(libraries)), capabilities['delete_any'],
+    scope = (field, str(current_user()['id']), tuple(sorted(libraries)), capabilities['delete_any'],
              hashlib.sha256(repr(config).encode()).digest())
     with _filter_lock:
         for key, (started, job, _) in list(_filter_jobs.items()):
@@ -5024,10 +5458,14 @@ def library_filter(field):
 def browse_storage(view):
     if view not in ('leaving', 'kept'):
         return '', 404
-    leaving, kept = browse_lists(kept_only=view == 'kept')
+    leaving, kept, _ = current_lists(storage=view)
     visible = kept if view == 'kept' else leaving
-    keys = {str(item.get('mediaServerId')) for group in visible.values() for item in group}
-    sizes = plex_watch_history.browse_sizes(connection_value, keys, time.monotonic() + 15)
+    if getattr(g, 'jellyfin_setup', False):
+        sizes = {item['mediaServerId']: item['bytes'] for group in visible.values()
+                 for item in group if item['bytes'] is not None}
+    else:
+        keys = {str(item.get('mediaServerId')) for group in visible.values() for item in group}
+        sizes = plex_watch_history.browse_sizes(connection_value, keys, time.monotonic() + 15)
     response = jsonify(sizes=sizes)
     response.headers['Cache-Control'] = 'private, no-store'
     return response
@@ -5043,13 +5481,16 @@ def library_management():
             button_label="Back to Keep", button_url=url_for("home"),
         ), 403
     all_sections = build_library_sections()
+    if getattr(g, 'jellyfin_setup', False):
+        if not current_account_session():
+            return jellyfin_unavailable()
     sections = [section for section in all_sections if section["items"]]
     library_errors = [section["name"] for section in all_sections if section.get("error")]
     access_unavailable = any(section.get("access_unavailable") for section in all_sections)
     response = app.make_response(render_template(
         "library.html", sections=sections, library_errors=library_errors,
         can_filter_requests=any(section.get('can_filter_requests') for section in sections),
-        access_unavailable=access_unavailable, plex_user=session["plex_user"],
+        access_unavailable=access_unavailable, plex_user=current_user(),
         owner=is_owner(), csrf_token=get_csrf_token(), capabilities=capabilities,
         **request.environ.get('keep.browse_counts', {}),
     ))
@@ -5070,13 +5511,14 @@ def library_artwork(service, item_id):
     try:
         cache = library_artwork_cache()
         key = artwork_cache.namespace(service, connection_value) + ':' + str(item_id)
-        metadata = cache.get(key + ':metadata')
+        use_metadata = not getattr(g, 'jellyfin_setup', False)
+        metadata = cache.get(key + ':metadata') if use_metadata else None
         item = json.loads(metadata[0]) if metadata else media_services.get_media(service, item_id, connection_value)
         if metadata and (('tmdbId' if service == 'radarr' else 'seasons') not in item) and not capabilities['delete_any']:
             # Old cache entries predate requester-based artwork authorization.
             item = media_services.get_media(service, item_id, connection_value)
             cache.remember_item(key, item)
-        if not metadata:
+        if use_metadata and not metadata:
             cache.remember_item(key, item)
         # Resolve against all roots once so a more specific ungranted folder wins.
         if not library_item_visible(service, item, only_id=request.args.get("plex_id"), capabilities=capabilities):
@@ -5094,8 +5536,9 @@ def library_artwork(service, item_id):
 
 
 def season_plan_identity(item, library_key):
-    user = session['plex_user']
+    user = current_user()
     return {'user': str(user['id']), 'session': user.get('session_version'), 'library': library_key,
+            **({'jellyfin': list(g.jellyfin_target)} if getattr(g, 'jellyfin_setup', False) else {}),
             'scope': artwork_cache.namespace('sonarr', connection_value),
             'request_scope': seerr.namespace(connection_value),
             'target': {key: item.get(key) for key in ('id', 'tvdbId', 'path', 'rootFolderPath')}}
@@ -5107,7 +5550,7 @@ def season_plan_signer():
 
 def selected_seasons_allowed(item, seasons, snapshot, identities):
     return all(seerr.season_deletion_access(snapshot, identities, item.get('tvdbId'), n,
-               session['plex_user']['id'])[0] for n in seasons)
+               current_user()['id'])[0] for n in seasons)
 
 
 def season_context_current(item, library_key, seasons, live_snapshot):
@@ -5116,16 +5559,15 @@ def season_context_current(item, library_key, seasons, live_snapshot):
     if any(current.get(key, globals().get(key, '')) != connection_value(key) for key in
            ('SEERR_URL', 'SEERR_API_KEY', 'SONARR_URL', 'SONARR_API_KEY', 'MAINTAINERR_URL', 'KEEP_COLLECTIONS')):
         return False
-    user = session['plex_user']
-    profile = current_profile()
-    if not profile or profile['status'] != 'active' or profile['session_version'] != user.get('session_version') \
-            or not plex_account_access_active(profile):
+    if not current_account_session():
         return False
     cap = user_capabilities()
     library = media_item_library(item, [r for r in media_libraries() if r['service'] == 'sonarr'])
     if not cap['delete_media'] or library_key not in granted_library_keys() or not library or library['library_key'] != library_key:
         return False
     if not within_library_visibility('sonarr', library, item, fresh=True):
+        return False
+    if getattr(g, 'jellyfin_setup', False) and cap != user_capabilities():
         return False
     if cap['delete_any']:
         return True
@@ -5162,7 +5604,7 @@ def library_seasons(item_id):
                                     for n, row in sorted(eligible.items())])
         response.headers['Cache-Control'] = 'private, no-store'
         return response
-    except (ValueError, requests.RequestException):
+    except (ValueError, JellyfinVerificationError, requests.RequestException):
         return jsonify(error='Could not load seasons. Please try again.'), 502
 
 
@@ -5192,6 +5634,8 @@ def serialized_keep_change(handler):
             return csrf_error
         try:
             with keep_mutation_lock():
+                if getattr(g, 'jellyfin_setup', False) and request.endpoint in ('keep', 'update_keep', 'remove_kept'):
+                    return jellyfin_keep_change()
                 return handler(*args, **kwargs)
         except KeepMutationBusy:
             return jsonify(error='Another Keep or deletion change is in progress. Please wait and try again.'), 409
@@ -5277,13 +5721,13 @@ def perform_library_deletion():
                 return jsonify(error="Whole-series deletion requires Delete any title permission"), 403
             try:
                 live_snapshot = {**seerr.Client(connection_value, timeout=20).snapshot(), 'state': 'current'}
-            except (ValueError, requests.RequestException):
+            except (ValueError, JellyfinVerificationError, requests.RequestException):
                 log_activity('media-delete-blocked', 'Request verification unavailable; no media deleted')
                 return jsonify(error="Cannot verify your request right now. Nothing was deleted. Try again shortly."), 503
             identities = seerr_store().identities(connection_value, live_snapshot, seerr_profiles())
             allowed, reason = ((selected_seasons_allowed(item, seasons, live_snapshot, identities),
                                 'One or more selected seasons are no longer requested exclusively by you.') if season_mode else
-                               seerr.movie_deletion_access(live_snapshot, identities, item.get('tmdbId'), session['plex_user']['id']))
+                               seerr.movie_deletion_access(live_snapshot, identities, item.get('tmdbId'), current_user()['id']))
             if not allowed:
                 log_activity('media-delete-blocked', f'Request permission denied for movie {item_id}')
                 return jsonify(error=reason), 403
@@ -5305,10 +5749,8 @@ def perform_library_deletion():
                      'SONARR_URL', 'SONARR_API_KEY', 'MAINTAINERR_URL', 'KEEP_COLLECTIONS'):
             if fresh_settings.get(name, globals().get(name, '')) != connection_value(name):
                 return jsonify(error="Connection settings changed. Reload before deleting."), 409
-        profile = current_profile()
-        user = session['plex_user']
-        if not profile or profile['status'] != 'active' or not plex_account_access_active(profile) \
-                or profile['session_version'] != user.get('session_version'):
+        user = current_user()
+        if not current_account_session():
             return jsonify(error="Account access changed. Sign in again."), 403
         if not user_capabilities()['delete_media'] or library_key not in granted_library_keys():
             return jsonify(error="Library permission changed. Reload before deleting."), 403
@@ -5317,6 +5759,11 @@ def perform_library_deletion():
             return jsonify(error="Library configuration changed. Reload before deleting."), 409
         if not within_library_visibility(service, resolved, fresh_item, fresh=True):
             return jsonify(error="Title not available"), 404
+        if getattr(g, 'jellyfin_setup', False) and not season_mode:
+            if media_matches_active_keep(service, fresh_item):
+                return jsonify(error='Remove this title from Kept before deleting it'), 409
+            if not current_account_session() or not within_library_visibility(service, resolved, fresh_item, fresh=True):
+                return jsonify(error='Library access changed. Reload and try again.'), 403
         if not user_capabilities()['delete_any']:
             if live_snapshot is None:
                 return jsonify(error="Deletion permission changed. Reload before deleting."), 403
@@ -5383,7 +5830,7 @@ def perform_library_deletion():
         try:
             media_services.wait_for_file_removal(service, fresh_item.get('path'), connection_value)
             remove_deleted_from_leaving(service, fresh_item)
-        except (ValueError, requests.RequestException):
+        except (ValueError, JellyfinVerificationError, requests.RequestException):
             library_artwork_cache().forget(artwork_cache.namespace(service, connection_value) + ':' + str(item_id) + ':')
             queue_seerr_availability()
             log_activity('media-delete-unconfirmed', f'Deletion needs review for {title} from {library["name"]}')
@@ -5400,24 +5847,105 @@ def perform_library_deletion():
         log_activity("media-delete-failed",
                      f"Failed to delete {service.title()} item {item_id} from {library['name']}")
         return jsonify(error="The media service could not complete this deletion. Some files may have been removed. Reload the library before trying again.", refreshRequired=True), 502
-    except (ValueError, requests.RequestException):
+    except (ValueError, JellyfinVerificationError, requests.RequestException):
         log_activity("media-delete-failed",
                      f"Failed to delete {service.title()} item {item_id} from {library['name']}")
         return jsonify(error="The media service could not complete this deletion. Some files may have been removed. Reload the library before trying again.", refreshRequired=True), 502
 
 
+def check_notification_address(db, address):
+    # Only accept a single mailbox. Never attach another account's subscriptions.
+    if (not valid_email_address(address) or not address.isascii() or not address.isprintable()
+            or not re.fullmatch(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+", address)
+            or any(not part or part.startswith('-') or part.endswith('-') for part in address.split('@')[1].split('.'))
+            or any(not part for part in address.split('@')[0].split('.'))):
+        raise ValueError('Enter a valid email address.')
+    for table in ('user_profiles', 'email_recipients', 'recipient_subscriptions', 'notification_email_events',
+                  'personal_email_choices', 'plex_defaults_email_links'):
+        if db.execute(f'SELECT 1 FROM {table} WHERE email=? COLLATE NOCASE', (address,)).fetchone():
+            raise ValueError('That address is unavailable. Choose a different email address.')
+
+
+def notification_address_action(action, flow, previous, eligible):
+    actor = notification_actor()
+    settings = notification_settings_store()
+
+    def check_current(db):
+        db.execute('BEGIN IMMEDIATE')
+        current, _ = settings.validate_actor(actor, db)
+        if (current['auth_type'] != 'jellyfin' or (current['email'] or '').strip().lower() != previous
+                or not jellyfin_users.connection_current(db, g.jellyfin_connection)
+                or email_scope(db, current) != eligible
+                or (previous and not email_account(db, previous))
+                or connection_settings.connection_fingerprint('email', connection_settings.snapshot().get) != flow.generation):
+            raise PermissionError
+
+    with closing(attribution_db()) as db, db:
+        check_current(db)
+        if action == 'cancel-address':
+            flow.cancel(db)
+            return ''
+        if action == 'verify-address':
+            address, error = flow.verify(db, request.form.get('verification_code', '').strip())
+            if error:
+                return error
+            check_notification_address(db, address)
+            if previous:
+                retire_email(db, previous, replacement=address)
+            # Enable a deliberate "Send me a test" without opting in to any events.
+            db.execute('INSERT OR IGNORE INTO email_recipients(email, enabled) VALUES (?,0)', (address,))
+            db.execute('UPDATE user_profiles SET email=?,email_scope=?,email_watermark=? WHERE plex_id=?',
+                       (address, json.dumps(sorted(eligible)), plex_user_defaults.queue_watermark(db), actor.user_id))
+            plex_user_defaults.email_override(db, '', user_id=actor.user_id)
+            return ''
+        address = (flow.pending(db) if action == 'resend-address'
+                   else request.form.get('notification_address', '').strip().lower())
+        check_notification_address(db, address)
+        nonce = flow.reserve(db, address)
+
+    code = f'{secrets.randbelow(100000000):08d}'
+    try:
+        sent = send_verification_mail(flow.generation, address, 'Verify your email for Keep notifications',
+            f'Enter {code} in Keep Preferences within 10 minutes to verify this email address. '
+            'If you didn’t request this code, you can ignore this email.')
+    except (OSError, ValueError, RuntimeError):
+        sent = False
+    if not sent:
+        return 'Keep couldn’t send the code. Check the address and try again in a minute.'
+    with closing(attribution_db()) as db, db:
+        check_current(db)
+        check_notification_address(db, address)
+        flow.issue(db, address, nonce, code)
+    return ''
+
+
 @app.route("/preferences", methods=["GET", "POST"])
 def email_preferences_page():
     profile = current_profile()
-    user = session.get("plex_user") or {}
+    user = current_user()
     email_address = (profile['email'] or '').strip().lower() if profile else ''
     available_collections = get_collections()
+    mail_ready = email_delivery_configured()
+    jellyfin = getattr(g, 'jellyfin_setup', False)
+    native = jellyfin and profile and profile['auth_type'] == 'jellyfin'
+    if jellyfin and mail_ready and (native or email_address) and not is_owner():
+        try:
+            g.verified_email_collections = verified_collections(connection_value('MAINTAINERR_URL'),
+                                                                g.jellyfin_verified)
+        except (ValueError, requests.RequestException, OSError):
+            g.verified_email_collections = None
     with closing(attribution_db()) as db:
         account = email_account(db,email_address)
-        eligible = email_scope(db,account)
+        eligible = email_scope(db, profile if native and not email_address else account)
     choices = {cid:name for cid,name in available_collections.items() if cid in (eligible or set())}
-    mail_ready = email_enabled() and all((connection_value(key) or '').strip() for key in ('SMTP_HOST', 'SMTP_FROM'))
     show_email = bool(mail_ready and choices and account and account['plex_id']==str(user.get('id')))
+    flow = None
+    if native and choices and mail_ready and (not email_address or show_email):
+        flow = NotificationEmailVerification(app.secret_key, get_csrf_token(), profile['plex_id'],
+            profile['session_version'], g.jellyfin_connection['server']['id'], email_address,
+            connection_settings.connection_fingerprint('email', _settings_snapshot.get().get))
+    address_error = ''
+    address_updated = session.pop('notification_address_updated', False)
     theme = profile['theme_mode'] if profile else 'system'
     error = None
     test_feedback = None
@@ -5428,10 +5956,27 @@ def email_preferences_page():
         if csrf_error:
             return csrf_error
         action = request.form.get('action', 'email')
-        personal = notification_routes.handle_personal(action)
-        if personal['response'] is not None:
+        if action in ('send-address', 'resend-address', 'verify-address', 'cancel-address'):
+            if not flow or not current_account_session():
+                return 'Email verification is unavailable. Refresh Preferences and try again.', 403
+            if action in ('send-address', 'resend-address'):
+                limited = persistent_rate_limit('notification-address', 12, 3600)
+                if limited:
+                    return limited
+            saved = False
+            try:
+                address_error = notification_address_action(action, flow, email_address, eligible)
+            except ValueError as exc:
+                address_error = str(exc)
+            except (PermissionError, sqlite3.Error, OSError):
+                address_error = 'Your account or settings changed. Refresh Preferences and try again.'
+            if not address_error:
+                if action == 'verify-address':
+                    session['notification_address_updated'] = True
+                return redirect(url_for('email_preferences_page', fragment='1' if request.args.get('fragment') == '1' else None))
+        elif (personal := notification_routes.handle_personal(action))['response'] is not None:
             return personal['response']
-        if personal['handled']:
+        elif personal['handled']:
             error, test_feedback, saved = personal['error'], personal['test_feedback'], False
             if personal['saved']:
                 return redirect(url_for('email_preferences_page', saved='1', **({'fragment': '1'} if request.args.get('fragment') == '1' else {})))
@@ -5447,8 +5992,11 @@ def email_preferences_page():
                              if 'email_event_present' in request.form or 'email_event' in request.form else set(previous_events))
             if not show_email:
                 if any(key in request.form for key in ('receive_email','email_event','collection_id')):
-                    error = ('Email preferences are unavailable. Refresh Preferences and try again.' if email_address
-                             else 'Your Keep account does not have an email address. Ask the owner to add one.')
+                    if native:
+                        error = 'Verify your notification address in Preferences first.' if flow else 'Email preferences are unavailable.'
+                    else:
+                        error = ('Email preferences are unavailable. Refresh Preferences and try again.' if email_address
+                                 else 'Your Keep account does not have an email address. Ask the owner to add one.')
                 else:
                     mode = request.form.get('theme_mode',theme)
                     if mode in ('system','light','dark'):
@@ -5475,14 +6023,14 @@ def email_preferences_page():
                             if receive_email or 'collection_id' in request.form else previous_collections.intersection(choices))
             except ValueError:
                 selected = set()
-                error = 'Invalid collection preference.'
+                error = error or 'Invalid collection preference.'
             allowed_events = notifications.EVENTS if actor.owner else notifications.PERSONAL_EVENTS
             if requested_theme not in ('system', 'light', 'dark'):
                 error = 'Choose System, Light, or Dark appearance.'
             elif not chosen_events.issubset(allowed_events):
                 error = 'Choose events available to your account.'
             elif receive_email and not valid_email_address(email_address):
-                error = 'Your Keep account does not have an email address. Ask the owner to add one.'
+                error = error or 'Your Keep account does not have an email address. Ask the owner to add one.'
             elif receive_email and not chosen_events:
                 error = 'Select at least one event or turn off email notifications.'
             elif receive_email and chosen_events & notifications.PERSONAL_EVENTS and not selected:
@@ -5544,7 +6092,11 @@ def email_preferences_page():
 
     try:
         notification_context = notification_routes.preferences_context(email_address)
-        notification_context.update(show_email=show_email, email_unavailable=mail_ready and eligible is None)
+        with closing(attribution_db()) as db:
+            pending_address = flow.pending(db) if flow else ''
+        notification_context.update(show_email=show_email, email_unavailable=mail_ready and eligible is None,
+            address_available=bool(flow), pending_address=pending_address,
+            address_error=address_error, address_updated=address_updated)
     except PermissionError:
         return render_auth_page(title='Sign in again',
             message='Your account changed. Sign in again to continue.',
@@ -5614,61 +6166,99 @@ def settings_page():
     return redirect(url_for("settings_general"))
 
 
+def save_user_defaults(db, form, provider):
+    choices = {name: form.getlist(name) for name in ('email_enabled', 'library_enabled')}
+    if any(values not in ([], ['1']) for values in choices.values()):
+        raise ValueError(f'Choose whether each {provider} default is enabled.')
+    # A missing checkbox only means off when the control is available.
+    current = plex_user_defaults.settings(db)
+    if provider == 'Plex' and email_delivery_configured():
+        current['email_enabled'] = bool(choices['email_enabled'])
+    if management_configured():
+        current['library_enabled'] = bool(choices['library_enabled'])
+    plex_user_defaults.save_settings(db, **current)
+
+
+def save_keep_duration(db, form):
+    """Use the same opt-in boundary for either media server."""
+    value = form.get('keep_duration_days', '').strip()
+    choice = form.getlist('watch_release')
+    if not re.fullmatch(r'[0-9]{1,3}', value) or not 1 <= int(value) <= 365:
+        raise ValueError('Enter a whole number between 1 and 365 days.')
+    if choice not in ([], ['1']):
+        raise ValueError('Choose whether to release temporary Keeps after watching.')
+    days = int(value)
+    db.execute("""UPDATE general_settings SET keep_duration_days=?,
+        watch_release_since=CASE WHEN ? THEN COALESCE(watch_release_since, ?) END
+        WHERE id=1""", (days, bool(choice), datetime.now(timezone.utc).isoformat()))
+    return (f"Set temporary Keep duration to {days} {'day' if days == 1 else 'days'}"
+            f" (release after watching {'on' if choice else 'off'})")
+
+
 @app.route('/settings/general', methods=['GET', 'POST'])
 def settings_general():
     denied = require_owner()
     if denied:
         return denied
-    error, plex_error = '', ''
+    jellyfin = getattr(g, 'jellyfin_setup', False)
+    provider = 'Jellyfin' if jellyfin else 'Plex'
+    defaults_action = 'defaults' if jellyfin else 'plex-defaults'
+    library_available = management_configured()
+    email_default_available = not jellyfin and email_delivery_configured()
+    revision = None
+    error, defaults_error = '', ''
     value = temporary_keep_days()
     if request.method == 'POST':
         denied = require_form_csrf()
         if denied:
             return denied
         action = request.form.get('action', 'duration')
-        if action == 'plex-defaults':
+        if action == defaults_action and (library_available or email_default_available):
             try:
-                choices = {name: request.form.getlist(name) for name in ('email_enabled', 'library_enabled')}
-                if any(values not in ([], ['1']) for values in choices.values()):
-                    raise ValueError('Choose whether each Plex default is enabled.')
                 with closing(attribution_db()) as db, db:
-                    plex_user_defaults.save_settings(db,
-                        bool(choices['email_enabled']), bool(choices['library_enabled']) if management_configured()
-                        else plex_user_defaults.settings(db)['library_enabled'])
-                log_activity('configuration-updated', 'Updated defaults for new Plex users')
-                session['general_notice'] = 'Plex user defaults saved.'
+                    if jellyfin:
+                        directory = refresh_directory(db)
+                        db.execute('BEGIN IMMEDIATE')
+                        directory = checked_directory(db)
+                        if request.form.get('revision') != jellyfin_users.revision(directory):
+                            raise ValueError('Settings changed. Review the latest selections and try again.')
+                        if request.form.getlist('action') != ['defaults'] or 'follow' in request.form or 'indefinite' in request.form:
+                            raise ValueError('Choose a valid action.')
+                    save_user_defaults(db, request.form, provider)
+                log_activity('configuration-updated', f'Updated defaults for new {provider} users')
+                session['general_notice'] = f'{provider} user defaults saved.'
                 return redirect(url_for('settings_general'))
-            except ValueError as failure:
-                plex_error = str(failure)
+            except (ValueError, JellyfinVerificationError) as failure:
+                defaults_error = str(failure)
         elif action == 'duration':
             value = request.form.get('keep_duration_days', '').strip()
-            release_choice = request.form.getlist('watch_release')
-            if release_choice not in ([], ['1']):
-                error = 'Choose whether to release temporary Keeps after watching.'
-            if not re.fullmatch(r'[0-9]{1,3}', value) or not 1 <= int(value) <= 365:
-                error = 'Enter a whole number between 1 and 365 days.'
+            try:
+                with closing(attribution_db()) as db, db:
+                    db.execute('BEGIN IMMEDIATE')
+                    if jellyfin and not jellyfin_users.connection_current(db, g.jellyfin_connection):
+                        raise ValueError('Library access changed. Refresh and try again.')
+                    description = save_keep_duration(db, request.form)
+            except (ValueError, JellyfinVerificationError) as failure:
+                error = str(failure)
+            else:
+                log_activity('configuration-updated', description)
+                session['general_notice'] = 'Keep duration saved.'
+                return redirect(url_for('settings_general'))
         else:
-            plex_error = 'Choose a valid General settings action.'
-        if action == 'duration' and not error:
-            days = int(value)
-            with closing(attribution_db()) as db, db:
-                db.execute('BEGIN IMMEDIATE')
-                # A continuous opt-in keeps its original playback boundary.
-                db.execute('''UPDATE general_settings SET keep_duration_days=?,
-                    watch_release_since=CASE WHEN ? THEN COALESCE(watch_release_since, ?) END
-                    WHERE id=1''', (days, bool(release_choice), datetime.now(timezone.utc).isoformat()))
-            g.keep_duration_days = days
-            log_activity('configuration-updated',
-                         f"Set temporary Keep duration to {days} {'day' if days == 1 else 'days'}"
-                         f" (release after watching {'on' if release_choice else 'off'})")
-            session['general_notice'] = 'Keep duration saved.'
-            return redirect(url_for('settings_general'))
+            defaults_error = 'Choose a valid General settings action.'
     with closing(attribution_db()) as db:
         defaults = plex_user_defaults.settings(db)
+        if jellyfin and library_available:
+            try:
+                revision = jellyfin_users.revision(refresh_directory(db))
+            except JellyfinVerificationError as exc:
+                defaults_error = str(exc)
     response = app.make_response((render_template('general.html', duration_value=value,
-        release_checked=bool(release_choice) if error else bool(g.get('watch_release_since')),
-        error=error, plex_defaults_error=plex_error, notice=session.pop('general_notice', None),
-        library_available=management_configured(), plex_defaults=defaults), 400 if error or plex_error else 200))
+        release_checked=bool(request.form.getlist('watch_release')) if error else bool(g.get('watch_release_since')),
+        error=error, defaults_error=defaults_error, notice=session.pop('general_notice', None),
+        library_available=library_available, email_default_available=email_default_available,
+        address=keep_address.view(request.environ['keep.address']), address_provider=provider,
+        user_defaults=defaults, revision=revision), 400 if error or defaults_error else 200))
     response.headers['Cache-Control'] = 'no-store'
     return response
 
@@ -5712,22 +6302,30 @@ def owned_plex_servers(token):
         identifier, credential = row.get('clientIdentifier'), row.get('accessToken')
         if not isinstance(identifier, str) or not identifier or not isinstance(credential, str) or not credential:
             continue
-        urls = []
+        urls, local = [], []
         connections = row.get('connections', [])
         if not isinstance(connections, list):
             continue
         for connection in connections[:8]:
+            if not isinstance(connection, dict):
+                continue
             try:
                 url = validate('PLEX_SERVER_URL', connection.get('uri'))
-                # Automatic discovery only sends credentials over verified TLS.
-                # Private HTTP remains an explicit advanced/manual choice.
                 if url.startswith('https://') and url not in urls:
                     urls.append(url)
-            except (ValueError, AttributeError):
+                elif (url.startswith('http://') and connection.get('local') is True
+                      and connection.get('relay', False) is False):
+                    address = plex_lan_url(url)
+                    if address not in local:
+                        local.append(address)
+            except (ValueError, AttributeError, TypeError):
                 continue
-        if urls:
-            result.append({'id': identifier, 'name': str(row.get('name') or 'Plex server')[:200],
-                           'token': credential, 'urls': urls[:3]})
+        server = {'name': str(row.get('name') or 'Plex server')[:200], 'urls': urls[:3]}
+        if urls or local:
+            server.update(id=identifier, token=credential)
+        if local:
+            server['local'] = local
+        result.append(server)
     return result
 
 
@@ -5743,6 +6341,1185 @@ def setup_missing_configuration():
     if email_enabled() and not all(connection_value(name) for name in ('SMTP_HOST', 'SMTP_FROM')):
         missing.append('Email: save an SMTP host and sender email address, or disable email.')
     return missing
+
+
+def setup_start(message='', provider='plex', url=''):
+    return render_template('setup.html', mode='bootstrap', message=message,
+                           provider=provider, jellyfin_url=url, csrf_token=get_csrf_token())
+
+
+def jellyfin_login_page(message='', *, recovery=False):
+    return render_auth_page(message='Review what’s leaving Jellyfin and save the things you want to keep.',
+                            button_label='Sign in with Jellyfin', button_url='/login/jellyfin',
+                            local_login=True, error=message, jellyfin_recovery=recovery)
+
+
+@app.post('/login/jellyfin')
+def jellyfin_login():
+    if not getattr(g, 'jellyfin_setup', False):
+        return redirect('/login')
+    denied = require_form_csrf() or persistent_rate_limit('jellyfin-login', 10, 60)
+    if denied:
+        return denied
+    return start_jellyfin_setup(None)
+
+
+def recovery_settings(*, enrolling=False):
+    return JellyfinRecovery(onboarding, notification_settings_store(), app.secret_key,
+                            get_csrf_token(), enrolling=enrolling)
+
+
+def send_verification_mail(generation, address, title, body):
+    # Use the same SMTP configuration that the challenge was bound to.
+    snapshot = connection_settings.snapshot()
+    if connection_settings.connection_fingerprint('email', snapshot.get) != generation:
+        return False
+    token = _settings_snapshot.set(snapshot)
+    try:
+        send_email([address], *email_templates.notification_email(title, body))
+        return True
+    finally:
+        _settings_snapshot.reset(token)
+
+
+def recovery_context():
+    if not getattr(g, 'jellyfin_setup', False) or not is_owner():
+        return None
+    recovery = recovery_settings(enrolling=True)
+    pending = recovery.pending()
+    return dict(choices=list(recovery.options.values()), current=recovery.current,
+                configured=bool(recovery.config), current_email=recovery.config.get('email', ''),
+                pending=recovery.resolve(pending) if pending else None,
+                pending_email=pending.get('email') if pending else '')
+
+
+@app.post('/settings/notifications/recovery')
+def settings_account_recovery():
+    if not getattr(g, 'jellyfin_setup', False):
+        return 'Page not found', 404
+    if not current_owner_session():
+        return owner_denied()
+    denied = require_form_csrf() or persistent_rate_limit('recovery-settings', 12, 60)
+    if denied:
+        return denied
+    recovery = recovery_settings(enrolling=True)
+    try:
+        action = request.form.get('action')
+        if action == 'cancel':
+            with onboarding.db() as db:
+                recovery.cancel(db)
+        elif action == 'disable':
+            recovery.remove()
+            session['notifications_notice'] = 'Recovery delivery turned off.'
+        elif action == 'select':
+            config = recovery.candidate(request.form.get('method'), request.form.get('email', '').strip())
+            recovery.send(config, send_verification_mail)
+        elif action == 'verify':
+            if not recovery.verify(request.form.get('code', '').strip()):
+                raise RecoveryError('Invalid or expired verification code. Check the code or request another.')
+            session['notifications_notice'] = 'Recovery method verified and saved.'
+        else:
+            return 'Invalid recovery action.', 400
+    except RecoveryError as exc:
+        return notification_routes.render_page(error=str(exc), status=400)
+    return redirect('/settings/notifications#account-recovery')
+
+
+def jellyfin_recovery_page(connection=None, message='', *, docker=False):
+    # The public form receives only a service label. Addresses and contact
+    # details stay private, even when the recipient is a named channel.
+    delivery, sent = None, False
+    if connection is None and not docker:
+        recovery = recovery_settings()
+        if recovery.current:
+            delivery = dict(provider=recovery.current.provider, label=recovery.current.label)
+            sent = bool(recovery.pending())
+    return render_template('setup.html', mode='recovery', csrf_token=get_csrf_token(),
+                           jellyfin_url=connection['url'] if connection else '', code_sent=sent,
+                           delivery=delivery, needs_code=not connection, message=message)
+
+
+@app.route('/login/jellyfin/recover', methods=['GET', 'POST'])
+def recover_jellyfin():
+    if not getattr(g, 'jellyfin_setup', False):
+        return redirect('/login')
+    if session.get('jellyfin_owner') or session.get('jellyfin_member') or session.get('plex_user'):
+        return redirect('/settings/connections') if session.get('jellyfin_owner') else owner_denied()
+    if request.method == 'GET':
+        return jellyfin_recovery_page(docker=request.args.get('method') == 'docker')
+    sending = request.form.get('action') == 'send'
+    denied = require_form_csrf() or persistent_rate_limit(
+        'recovery-send' if sending else 'jellyfin-recovery', 6, 3600 if sending else 60)
+    if denied:
+        return denied
+    try:
+        if sending:
+            recovery = recovery_settings()
+            recovery.send(recovery.config, send_verification_mail)
+            return redirect(url_for('recover_jellyfin'))
+        # Neither code path contacts the proposed address before authorization.
+        code = request.form.get('recovery_code', '').strip()
+        if re.fullmatch(r'[0-9]{8}', code):
+            recovery = recovery_settings()
+            saved = recovery.saved if recovery.current and recovery.verify(code) else None
+        else:
+            saved = onboarding.take_jellyfin_recovery(code)
+    except DeliveryError as exc:
+        return jellyfin_recovery_page(message=str(exc) + ' Use the Docker host instead.', docker=True), 503
+    except RecoveryError as exc:
+        return jellyfin_recovery_page(message=str(exc)), 400
+    if not saved:
+        return jellyfin_recovery_page(message='Invalid or expired recovery code. Check the code or request another.'), 403
+    return begin_jellyfin_reconnect(saved, recovery=True)
+
+
+def jellyfin_member_login(client, flow, result):
+    member = result['member']
+    owner = flow['owner']
+    connection = onboarding.jellyfin_connection()
+    try:
+        # Member sessions are proof of identity only. Never persist a member token.
+        client.logout(result['token'])
+    except JellyfinVerificationError as exc:
+        return jellyfin_login_page(str(exc)), 403
+    try:
+        if connection['url'] != flow['url'] or connection['server']['id'] != flow['server']['id']:
+            raise JellyfinVerificationError('Server changed.')
+        with closing(attribution_db()) as db, db:
+            directory = jellyfin_users.sync(db, connection, APP_VERSION)
+            profile = db.execute("SELECT * FROM user_profiles WHERE plex_id=? AND auth_type='jellyfin'",
+                                 (member['id'],)).fetchone()
+            if (not profile or member['id'] == owner or directory['users'].get(member['id']) != member
+                    or not jellyfin_users.view(profile, directory, owner)['active']):
+                raise JellyfinVerificationError('Member unavailable.')
+            db.execute("UPDATE user_profiles SET last_seen_at=CURRENT_TIMESTAMP WHERE plex_id=?", (member['id'],))
+    except JellyfinVerificationError:
+        return jellyfin_login_page('Keep couldn’t verify your access. Check with the Keep owner.'), 403
+    session.clear()
+    session.permanent = True
+    session['jellyfin_member'] = dict(id=member['id'], session_version=profile['session_version'])
+    return redirect('/')
+
+
+def jellyfin_owner_view(profile, verified):
+    return dict(uid=profile['plex_id'], owner=True, local=False, name=verified['admin']['name'],
+                effective=list(verified['admin']['libraries']), version=profile['session_version'])
+
+
+def verify_api_owner(profile):
+    # A bearer key has no browser session. Verify the installation independently.
+    connection = onboarding.jellyfin_connection()
+    if not connection or profile['auth_type'] != 'jellyfin':
+        raise api_v1.ApiProblem(403, 'permission_denied', 'This account cannot access this installation.')
+    verified = dict(connection)
+    try:
+        refresh_jellyfin(verified)
+    except JellyfinVerificationError:
+        raise api_v1.ApiProblem(503, 'service_unavailable', 'Server access could not be verified.') from None
+    account = jellyfin_owner_view(profile, verified)
+    if not jellyfin_viewer_current(connection, account):
+        raise api_v1.ApiProblem(403, 'permission_denied', 'Server access changed.')
+    g.jellyfin_connection = connection
+    g.jellyfin_verified = verified
+    g.jellyfin_account = account
+
+
+def authenticate_jellyfin(owner):
+    """Verify the provider identity and bind a request-scoped Keep account.
+
+    The same Flask views handle every signed-in request. A Jellyfin session
+    never creates Plex credentials or supplies a client-selected server.
+    """
+    connection = onboarding.jellyfin_connection()
+    if not connection:
+        session.clear()
+        return redirect('/login')
+    admin = session.get('jellyfin_owner') == owner
+    member = session.get('jellyfin_member')
+    login = member or session.get('plex_user') or {}
+    if not session.get('jellyfin_owner') and not login:
+        # A second tab opening a protected page must not clear a pending sign-in.
+        return redirect('/login')
+    uid = owner if admin else login.get('id')
+    kind = 'jellyfin' if admin or member else 'local'
+    with closing(attribution_db()) as db:
+        profile = db.execute('SELECT * FROM user_profiles WHERE plex_id=? AND auth_type=?',
+                             (uid, kind)).fetchone()
+        if (not profile or profile['status'] != 'active' or admin != (uid == owner)
+                or (not admin and login.get('session_version') != profile['session_version'])
+                or not jellyfin_users.connection_current(db, connection)):
+            session.clear()
+            return redirect('/login')
+        if not admin:
+            directory = jellyfin_users.read(db, connection['server']['id'])
+            account = jellyfin_users.view(profile, directory, owner)
+            g.jellyfin_account = account
+            g.keep_theme_mode = profile['theme_mode']
+    if not admin:
+        if directory['fresh'] and not account['active']:
+            session.clear()
+            return jellyfin_login_page('Your access has changed. Check with the Keep owner.'), 403
+        if not directory['fresh']:
+            return jellyfin_unavailable('Keep couldn’t verify library access. Try again after the next sync.')
+        if not account['effective']:
+            return jellyfin_unavailable('No libraries are shared with you. Ask the Keep owner to check your access.')
+    verified = dict(connection)
+    started = time.time()
+    try:
+        refresh_jellyfin(verified)
+    except JellyfinVerificationError as exc:
+        if not admin:
+            return jellyfin_unavailable()
+        with closing(attribution_db()) as db:
+            jellyfin_users.pause(db, connection, started)
+        if isinstance(exc, JellyfinUnreachable):
+            # The local owner session may start a fresh sign-in. Never run the
+            # requested view or grant access to any other settings during an outage.
+            if (request.endpoint == 'settings_connections' and request.method == 'POST'
+                    and request.form.get('action') == 'save-jellyfin'):
+                return begin_jellyfin_reconnect(connection)
+            if request.method == 'GET' and (request.endpoint in ('home', 'kept', 'settings_connections')
+                                            or request.accept_mimetypes.best == 'text/html'):
+                notice, _ = session.pop('jellyfin_reconnect', ('', False))
+                return jellyfin_recovery_page(connection, notice), 503
+            return jsonify(error='Jellyfin is unreachable.'), 503
+        session.clear()
+        return jellyfin_login_page(str(exc)), 403
+    if admin:
+        account = jellyfin_owner_view(profile, verified)
+    if not jellyfin_viewer_current(connection, account):
+        return jellyfin_unavailable()
+    g.jellyfin_connection = connection
+    g.jellyfin_verified = verified
+    g.jellyfin_account = account
+    g.header_user = dict(id=uid, username=account['name'], thumb='', auth_type=kind,
+                         session_version=profile['session_version'])
+    g.keep_theme_mode = profile['theme_mode']
+    g.keep_account_type = kind
+    g.keep_identity_review = False
+
+
+def jellyfin_unavailable(message='Keep couldn’t verify which titles are available. Please try again.'):
+    if request.endpoint in ('home', 'kept'):
+        return render_browse([], '', '', unavailable=message)
+    return jsonify(error='Titles temporarily unavailable.'), 503
+
+
+def jellyfin_viewer_current(connection, viewer):
+    with closing(attribution_db()) as db:
+        if not jellyfin_users.connection_current(db, connection):
+            return False
+        profile = db.execute('SELECT * FROM user_profiles WHERE plex_id=?', (viewer['uid'],)).fetchone()
+        if not profile or profile['status'] != 'active' or viewer['version'] != profile['session_version']:
+            return False
+        if viewer['owner']:
+            return viewer['uid'] == 'jellyfin:' + connection['admin']['id']
+        directory = jellyfin_users.read(db, connection['server']['id'])
+        return viewer == jellyfin_users.view(profile, directory, 'jellyfin:' + connection['admin']['id'])
+
+
+def jellyfin_catalog():
+    return jellyfin_titles.Catalog(g.jellyfin_verified, APP_VERSION, connection_value('MAINTAINERR_URL'),
+                                   get_collections(), g.jellyfin_account)
+
+
+def jellyfin_lists(*, storage=None, providers=False):
+    catalog = jellyfin_catalog()
+    rows = catalog.browse(storage=storage, providers=providers)
+    leaving, kept, schedules = {}, {}, {}
+    for cid in get_collections():
+        if cid not in catalog.collections:
+            leaving[cid], kept[cid] = [], []
+            continue
+        schedules[cid] = catalog.collections[cid]['days']
+        leaving[cid], kept[cid] = rows[cid]
+    if not jellyfin_viewer_current(g.jellyfin_connection, g.jellyfin_account):
+        raise JellyfinVerificationError('Library access changed.')
+    return leaving, kept, schedules
+
+
+@app.get('/api/title-details/<source>/jellyfin/<item_id>', endpoint='jellyfin_details')
+@app.get('/<source>/artwork/jellyfin/<item_id>', endpoint='jellyfin_artwork')
+def jellyfin_title(source, item_id):
+    import title_details
+    if not getattr(g, 'jellyfin_setup', False):
+        return '', 404
+    cid = request.args.get('collection', type=int)
+    if not cid or not re.fullmatch('[a-f0-9]{32}', item_id):
+        return '', 404
+    artwork = request.endpoint == 'jellyfin_artwork'
+    try:
+        catalog = jellyfin_catalog()
+        item = catalog.item(cid, source, item_id, details=not artwork)
+        if not item:
+            return '', 404
+        if artwork:
+            response = app.response_class(catalog.poster(item_id), mimetype='image/jpeg')
+            response.headers['X-Content-Type-Options'] = 'nosniff'
+        else:
+            view = request.args.get('view')
+            details = title_details.normalize(item['mediaData'])
+            status = dict(state=source, days=None)
+            if view != 'core':
+                if source == 'leaving':
+                    status['days'] = calculate_days_left(item['addDate'], catalog.collections[cid]['days'])
+                else:
+                    kept_title_status(cid, item, status)
+                try:
+                    catalog.status(cid, item_id, status)
+                except (ValueError, TypeError, AttributeError, KeyError, OverflowError, requests.RequestException, OSError):
+                    # Optional playback and forecast data cannot hide a verified Keep or its expiry.
+                    pass
+            if view == 'status':
+                response = app.make_response(render_template('title_details_status.html',
+                                                             details=details, title_status=status))
+            else:
+                if details['kind'] == 'tv':
+                    try:
+                        details['seasons'] = catalog.seasons(item_id)
+                    except JellyfinVerificationError:
+                        details['seasons'] = []
+                response = render_title_details(details, source, item_id, cid, view, status,
+                                                endpoint='jellyfin_details')
+        if not jellyfin_viewer_current(g.jellyfin_connection, g.jellyfin_account):
+            return '', 404
+        response.headers['Cache-Control'] = 'private, no-store'
+        return response
+    except (JellyfinVerificationError, ValueError, requests.RequestException, OSError, RecursionError):
+        return jellyfin_unavailable()
+
+
+def jellyfin_change_current(connection, viewer, catalog):
+    return (jellyfin_viewer_current(connection, viewer)
+            and connection_settings.get('MAINTAINERR_URL', '').rstrip('/') == catalog.base
+            and connection_settings.get('KEEP_COLLECTIONS') == connection_value('KEEP_COLLECTIONS')
+            and time.monotonic() < catalog.deadline)
+
+
+def jellyfin_keep_change():
+    """Handle only the three authenticated browser actions, under keep_mutation_lock."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error='Invalid request'), 400
+    cid, key = data.get('collectionId'), data.get('mediaId')
+    add = request.endpoint == 'keep'
+    remove = request.endpoint == 'remove_kept'
+    duration = data.get('duration', 'temporary' if add else None)
+    expected = data.get('exclusionId' if remove else 'membershipId')
+    if (type(cid) is not int or cid not in get_collections() or not isinstance(key, str)
+            or not re.fullmatch('[a-f0-9]{32}', key) or type(expected) is not int or expected <= 0
+            or (not remove and duration not in ('temporary', 'indefinite'))):
+        return jsonify(error='Invalid request'), 400
+    viewer = g.jellyfin_account
+    if not remove and duration == 'indefinite' and not (viewer['owner'] or viewer['indefinite']):
+        return jsonify(error='Indefinite keeps require permission'), 403
+    try:
+        catalog = jellyfin_catalog()
+        item = catalog.item(cid, 'leaving' if add else 'kept', key)
+        if not item or item['id'] != expected:
+            return jsonify(error='Title or library access changed. Refresh and try again.'), 404
+        with closing(attribution_db()) as db:
+            saved = jellyfin_titles.saved_binding(db, cid, key)
+            keeper = db.execute('SELECT user_id FROM keep_attribution WHERE collection_id=? AND media_id=?',
+                                (str(cid), key)).fetchone()
+        if not add and not (viewer['owner'] or viewer['remove'] or (keeper and keeper[0] == viewer['uid'])):
+            return jsonify(error='Only the keeper or a Keep manager can change this Keep.'), 403
+
+        group = catalog.group(cid)
+        if add:
+            if saved or keeper or catalog.exclusion(group, key) is not None:
+                return jsonify(error='Keep protection changed. Refresh and try again.'), 409
+        else:
+            binding = catalog.confirm_scope(group, item)
+            if saved and saved != binding:
+                return jsonify(error='Keep protection changed. Refresh and try again.'), 409
+        if not jellyfin_change_current(g.jellyfin_connection, viewer, catalog):
+            return jsonify(error='Account or library access changed. Refresh and try again.'), 403
+
+        title = item['mediaData']['title']
+        label = catalog.collections[cid]['title']
+        if add:
+            days = temporary_keep_days() if duration == 'temporary' else None
+            binding = catalog.protect(group, key)
+            if not jellyfin_change_current(g.jellyfin_connection, viewer, catalog):
+                return jsonify(error='Account or library access changed. Refresh and try again.'), 403
+            actor = dict(id=viewer['uid'], username=viewer['name'])
+            record_keeper(cid, key, actor, duration, days=days, binding=binding)
+            cancel_queued_notifications(cid, key)
+            catalog.remove_membership(group, key, binding[-1])
+            term = f"for {days} {'day' if days == 1 else 'days'}" if days else 'indefinitely'
+            activity = log_activity('keep-added', f'Kept {title} {term} from {label}')
+            queue_keep_action(activity, 'KEEP_ADDED' if days else 'KEEP_INDEFINITE', cid, item, title, days)
+            return jsonify(status='protected', duration=duration, durationDays=days)
+        if remove:
+            catalog.release(group, key, expected)
+            with closing(attribution_db()) as db, db:
+                jellyfin_titles.forget(db, cid, key)
+            activity = log_activity('keep-removed', f'Removed {title} from Kept in {label}')
+            queue_keep_action(activity, 'KEEP_REMOVED', cid, item, title)
+            return jsonify(status='removed')
+        return set_keep_duration(cid, key, duration, item, binding=binding)
+    except jellyfin_titles.LibraryAccessChanged:
+        return jsonify(error='Your Jellyfin library access changed. Refresh to see available titles.'), 403
+    except (ValueError, JellyfinVerificationError, requests.RequestException, RecursionError, OSError):
+        return jsonify(error='Keep could not confirm the change. Refresh and try again.'), 502
+
+
+def jellyfin_management_services():
+    return {name: connection_settings.connection_fingerprint(name, connection_value)
+            for name in ('radarr', 'sonarr') if connection_settings.configured(name, connection_value)}
+
+
+def jellyfin_management_current():
+    """Reject local permission or root changes during remote title checks."""
+    current = connection_settings.snapshot()
+    if any(current.get(key, globals().get(key, '')) != connection_value(key) for key in
+           ('SEERR_URL', 'SEERR_API_KEY', 'RADARR_URL', 'RADARR_API_KEY', 'SONARR_URL',
+            'SONARR_API_KEY', 'MAINTAINERR_URL', 'KEEP_COLLECTIONS')):
+        return False
+    viewer = g.jellyfin_account
+    folders, original = g.manager_policy
+    with closing(attribution_db()) as db:
+        profile = db.execute('SELECT * FROM user_profiles WHERE plex_id=?', (viewer['uid'],)).fetchone()
+        policy = jellyfin_users.management_policy(db, jellyfin_management_services(), folders)
+        return bool(profile and original == jellyfin_users.management_state(db, profile, viewer, policy))
+
+
+def jellyfin_manager_access(*, fresh=False):
+    """Resolve manager roots independently of Plex and only for this signed-in viewer."""
+    if not fresh and 'manager_access' in g:
+        return g.manager_access
+    g.manager_access = None
+    viewer = g.jellyfin_account
+    services = jellyfin_management_services()
+    if not services:
+        return None
+    connection = g.jellyfin_connection
+    verified = dict(g.jellyfin_verified)
+    try:
+        if fresh:
+            refresh_jellyfin(verified)
+            if verified['admin']['libraries'] != g.jellyfin_verified['admin']['libraries']:
+                return None
+        if not jellyfin_viewer_current(connection, viewer):
+            return None
+        with closing(attribution_db()) as db:
+            if not any(row[0] in services for row in db.execute('SELECT DISTINCT service FROM media_libraries')):
+                return None
+            client = JellyfinClient(connection['url'], APP_VERSION, connection['device'])
+            folders = client.management_sections(verified['admin'])
+            policy = jellyfin_users.management_policy(db, services, folders)
+            profile = db.execute('SELECT * FROM user_profiles WHERE plex_id=?', (viewer['uid'],)).fetchone()
+            if not profile or profile['auth_type'] != ('local' if viewer['local'] else 'jellyfin'):
+                return None
+            state = jellyfin_users.management_state(db, profile, viewer, policy)
+        access = jellyfin_titles.ManagerAccess(verified, APP_VERSION, viewer, state)
+        if jellyfin_viewer_current(connection, viewer):
+            g.manager_policy = folders, state
+            g.manager_access = access
+    except (JellyfinVerificationError, ValueError, sqlite3.Error):
+        # An optional manager or unverified folder must not block browsing.
+        return None
+    return g.manager_access
+
+
+def refresh_directory(db):
+    server = g.jellyfin_connection['server']['id']
+    verified = g.jellyfin_verified['admin']
+    directory = jellyfin_users.read(db, server)
+    if request.method == 'POST' or not directory['fresh'] or directory['libraries'] != verified['libraries']:
+        directory = jellyfin_users.sync(db, g.jellyfin_connection, APP_VERSION, verified=verified)
+    return directory
+
+
+def checked_directory(db):
+    directory = jellyfin_users.read(db, g.jellyfin_connection['server']['id'])
+    if (not directory['fresh'] or directory['libraries'] != g.jellyfin_verified['admin']['libraries']
+            or not jellyfin_users.connection_current(db, g.jellyfin_connection)):
+        raise ValueError('Library access changed. Refresh and try again.')
+    return directory
+
+
+def jellyfin_user_settings():
+    denied = require_owner() or (require_form_csrf() if request.method == 'POST' else None)
+    if denied:
+        return denied
+    connection = g.jellyfin_connection
+    verified = g.jellyfin_verified['admin']
+    owner = owner_id()
+    status, message = 200, session.pop('jellyfin_notice', '')
+    with closing(attribution_db()) as db:
+        try:
+            directory = refresh_directory(db)
+        except JellyfinVerificationError as exc:
+            return str(exc), 409
+        services = jellyfin_management_services()
+        folders = {}
+        if services and directory['fresh'] and any(
+                row[0] in services for row in db.execute('SELECT DISTINCT service FROM media_libraries')):
+            try:
+                client = JellyfinClient(connection['url'], APP_VERSION, connection['device'])
+                folders = client.management_sections(verified)
+            except JellyfinVerificationError:
+                # Optional management cannot prevent other user edits or directory sync.
+                folders = {}
+        if not directory['fresh']:
+            message = 'Keep couldn’t verify Jellyfin users. Library access is paused until the next successful sync.'
+            status = 503
+        elif request.method == 'POST':
+            try:
+                with db:
+                    db.execute('BEGIN IMMEDIATE')
+                    directory = checked_directory(db)
+                    policy = jellyfin_users.management_policy(db, services, folders)
+                    link, message = edit_jellyfin_users(db, owner, directory, policy)
+            except sqlite3.IntegrityError:
+                message, status = 'That email address is already in use.', 400
+            except ValueError as exc:
+                message, status = str(exc), 400
+            else:
+                if link:
+                    try:
+                        token = issue_local_setup(link, reset=request.endpoint == 'update_user_access')
+                        if not email_enabled():
+                            return private_setup_link(token)
+                        message = 'Email sent with a private password link.'
+                    except (LookupError, ValueError, OSError, smtplib.SMTPException):
+                        message = 'The account was saved. Check email settings and request a new password link.'
+                session['jellyfin_notice'] = message
+                return redirect('/settings/users')
+        profiles = db.execute("""SELECT plex_id, auth_type, status, plex_username, full_name, display_name,
+            email, last_seen_at, invite_expires_at, password_hash != '' AS password_hash,
+            session_version, can_remove_any, can_keep_indefinitely, can_delete_media, can_delete_any, local_sections
+            FROM user_profiles WHERE auth_type IN ('jellyfin','local')
+            ORDER BY plex_id=? DESC, lower(coalesce(nullif(full_name,''),nullif(display_name,''),plex_username))""",
+                              (owner,))
+        policy = jellyfin_users.management_policy(db, services, folders)
+        accounts = [jellyfin_editor(db, profile, directory, owner, policy) for profile in profiles]
+    sections = {k: dict(library_key=k, name=v['name'], service='Jellyfin')
+                for k, v in directory['libraries'].items()} if directory['fresh'] else {}
+    seerr_enabled = connection_settings.configured('seerr', connection_value)
+    return render_admin_list(section='users', section_title='Users', owner_plex_id=owner,
+        admin_active_path='/settings/users', users=accounts,
+        policy=dict(sections=sections, services=services, matches=policy['matches'], seerr=seerr_enabled),
+        requester=local_requester_options() if seerr_enabled else None,
+        checked_label=relative_timestamp(datetime.fromtimestamp(directory['verified'], timezone.utc).isoformat())
+                      if directory['fresh'] else '',
+        directory=directory, revision=jellyfin_users.revision(directory, management=policy if services else None),
+        notice=message if status == 200 else '', settings_error=message if status != 200 else '',
+        email_delivery_enabled=email_enabled(), csrf_token=get_csrf_token()), status
+
+
+def library_count_label(count):
+    if count is None:
+        return '—'
+    return '1 library' if count == 1 else f'{count} libraries'
+
+
+def jellyfin_editor(db, profile, directory, owner, policy):
+    account = jellyfin_users.view(profile, directory, owner)
+    management = jellyfin_users.management_state(db, profile, account, policy)
+    user = dict(profile)
+    invite = invite_expiry_label(profile['invite_expires_at'])
+    count = len(account['effective']) if directory['fresh'] else None
+    user.update(is_owner=account['owner'], version=jellyfin_users.revision(directory, account, management),
+                library_label=library_count_label(count),
+                filter_status='disabled' if account['state'] == 'disabled' else profile['status'],
+                library_grants=account['selected'], management_libraries=[],
+                last_seen_label=relative_timestamp(profile['last_seen_at']) if profile['last_seen_at'] else 'Never signed in',
+                invite_label=invite, expired=profile['status']=='pending' and invite=='Setup link expired',
+                access_label=profile['status'].title(), access_tone='on' if profile['status']=='active' else 'off',
+                editable=account['state']=='active' and directory['fresh'])
+    if management and not account['local']:
+        user['management_libraries'] = management['libraries']
+        user['library_grants'] = set(jellyfin_users.management_grants(management))
+        user['library_auto'] = management['mode'] == 'auto' and bool(user['library_grants'])
+        if user['library_auto']:
+            user['can_delete_media'] = True
+    if account['state'] != 'active' and not account['owner'] and profile['status'] != 'disabled':
+        user['access_tone'] = 'warn'
+        user['access_label'] = {'missing':'No Jellyfin access', 'disabled':'Disabled in Jellyfin',
+                                'restricted':'Restricted in Jellyfin'}.get(account['state'], 'Unverified')
+    if profile['status']=='pending':
+        user['access_tone'] = 'warn'
+    return user
+
+
+def edit_jellyfin_users(db, owner, directory, policy):
+    form = request.form
+    action = form.get('action')
+    if request.endpoint == 'sync_jellyfin_users':
+        if action != 'sync':
+            raise ValueError('Choose a valid action.')
+        return None, 'Jellyfin users synced.'
+    if request.endpoint == 'create_local_user':
+        action = 'invite'
+    elif request.endpoint == 'save_user_settings':
+        action = 'save'
+    elif request.endpoint == 'update_user_access':
+        if action not in ('invite', 'disable', 'enable'):
+            raise ValueError('Choose a valid action.')
+        if action == 'invite':
+            action = 'reset'
+    if action == 'invite':
+        if form.get('revision') != jellyfin_users.revision(directory, management=policy if policy['services'] else None):
+            raise ValueError('Settings changed. Review the latest selections and try again.')
+        name = ' '.join(form.get('full_name', '').split())
+        address = form.get('email', '').strip().lower()
+        if not name or len(name) > 120 or not valid_email_address(address):
+            raise ValueError('Enter a name and a valid email address.')
+        uid = 'local:' + uuid.uuid4().hex
+        db.execute("""INSERT INTO user_profiles(plex_id,email,full_name,auth_type,status,local_sections)
+                      VALUES (?,?,?,'local','pending','[]')""", (uid, address, name))
+    else:
+        uid = request.view_args.get('plex_id') or request.view_args.get('user_id')
+    profile = db.execute("SELECT * FROM user_profiles WHERE plex_id=? AND auth_type IN ('jellyfin','local')",
+                         (uid,)).fetchone()
+    if not profile or (uid == owner and action != 'save'):
+        raise ValueError('Choose a member account.')
+    account = jellyfin_users.view(profile, directory, owner)
+    management = jellyfin_users.management_state(db, profile, account, policy)
+    if action != 'invite' and form.get('editor_version') != jellyfin_users.revision(directory, account, management):
+        raise ValueError('Access changed. Review the latest selections and try again.')
+    if action in ('save', 'invite'):
+        full = ' '.join(form.get('full_name', profile['full_name']).split())
+        display = ' '.join(form.get('display_name', profile['display_name']).split())
+        if len(full) > 120 or len(display) > 60 or (action == 'invite' and not display):
+            raise ValueError('Enter a valid name and display name.')
+        if not account['owner']:
+            linked = False
+            if account['local'] and connection_settings.configured('seerr', connection_value):
+                save_local_requester(db, seerr_store(), uid)
+                linked = bool(db.execute('SELECT 1 FROM seerr_links WHERE keep_id=? AND scope=?',
+                                         (uid, seerr.namespace(connection_value))).fetchone())
+            jellyfin_users.save(db, directory, account, form, management, linked=linked)
+        db.execute('UPDATE user_profiles SET full_name=?, display_name=? WHERE plex_id=?', (full, display, uid))
+        return uid if action == 'invite' else None, 'Permissions saved.'
+    if action in ('enable', 'disable'):
+        status = 'disabled' if action == 'disable' else (
+            'pending' if account['local'] and not profile['password_hash'] else 'active')
+        db.execute("""UPDATE user_profiles SET status=?, session_version=session_version+1,
+                      invite_token_hash=NULL, invite_expires_at=NULL WHERE plex_id=?""", (status, uid))
+        return None, 'Keep sign-in updated.'
+    if action == 'reset' and account['local'] and profile['status'] != 'disabled':
+        return uid, ''
+    raise ValueError('Choose a valid action.')
+
+
+def pairing_revision(connection, getter):
+    # This stays in the server-side challenge. A later sign-in, edit or change
+    # in collection selection invalidates an outstanding approval.
+    return bootstrap_digest(json.dumps([connection, getter('MAINTAINERR_URL'),
+                                        getter('KEEP_COLLECTIONS')], sort_keys=True))
+
+
+def verify_selected_collections(address, verified, selection):
+    available = verified_collections(address, verified)
+    selected = json.loads(selection or '{}')
+    if not isinstance(selected, dict) or not selected or any(
+            cid not in available or available[cid]['title'] != name for cid, name in selected.items()):
+        raise PairingError('A selected collection is missing or changed. Check Maintainerr and try again.')
+
+
+def reconnect_notice(message, *, error=True):
+    if error and not session.get('jellyfin_owner'):
+        return jellyfin_recovery_page(message=message), 400
+    session['jellyfin_reconnect'] = (message, error)
+    return redirect('/settings/connections?open=jellyfin#jellyfin')
+
+
+def begin_jellyfin_reconnect(connection, *, recovery=False):
+    denied = require_form_csrf() or persistent_rate_limit('jellyfin-reconnect', 6, 60)
+    if denied:
+        return denied
+    try:
+        url = service_url_from_form('JELLYFIN_SERVER_URL', request.form, connection['url'])
+        if url is None:
+            if recovery:
+                raise PairingError('Enter the new Jellyfin address.')
+            url = connection['url']
+        return start_jellyfin_setup(None, reconnect=connection, address=url, recovery=recovery)
+    except ValueError as exc:
+        if getattr(g, 'jellyfin_connection', None):
+            raise  # An authenticated editor can show errors in the full Connections page.
+        message = str(exc) if isinstance(exc, PairingError) else 'Enter a valid Jellyfin address.'
+        return jellyfin_recovery_page(None if recovery else connection, message), 400
+
+
+def start_jellyfin_setup(code, *, reconnect=None, address=None, recovery=False, setup=None, change=None):
+    if setup:
+        saved = None
+        url = setup['jellyfin_url']
+    elif reconnect:
+        saved = reconnect
+        url = address
+    elif code is None:
+        saved = onboarding.jellyfin_connection()
+        url = saved['url']
+    else:
+        saved = None
+        url = request.form.get('jellyfin_url', '').strip()
+    binding = session.setdefault('jellyfin_binding', secrets.token_urlsafe(32))
+    try:
+        client = JellyfinClient(url, APP_VERSION)
+        server = client.identify()
+        if saved and server['id'] != saved['server']['id']:
+            raise JellyfinVerificationError('Jellyfin server identity changed. Check the connection.')
+    except JellyfinVerificationError as error:
+        if reconnect:
+            raise PairingError(str(error)) from None
+        if saved:
+            message = ('Keep couldn’t reach Jellyfin. Try again shortly or contact the Keep owner.'
+                       if isinstance(error, JellyfinUnreachable) else str(error))
+            return jellyfin_login_page(message, recovery=True), 400
+        return setup_start(str(error), 'jellyfin'), 400
+
+    data = dict(url=client.url, device=client.device, server=server)
+    if saved:
+        data['owner'] = owner_id()
+        if reconnect:
+            data['reconnect'] = pairing_revision(saved, connection_value)
+            data['recovery'] = recovery
+    else:
+        data['bootstrap'] = setup['bootstrap'] if setup else bootstrap_digest(code)
+    if change:
+        data['change'] = change
+    message = ''
+    try:
+        data.update(client.initiate())
+    except JellyfinVerificationError:
+        message = 'Quick Connect is unavailable. Sign in with your Jellyfin username and password.'
+    key = onboarding.put_flow(binding, 'jellyfin-setup', data)
+    return jellyfin_challenge(key, data, message)
+
+
+def jellyfin_challenge(key, data, message=''):
+    return render_template('setup.html', mode='jellyfin', csrf_token=get_csrf_token(),
+                           key=key, server=data['server'], jellyfin_url=data['url'],
+                           code=data.get('code'), message=message, returning='owner' in data,
+                           reconnect='reconnect' in data, recovery=data.get('recovery', False))
+
+
+def finish_jellyfin_reconnect(client, data, result):
+    def guard(saved):
+        if pairing_revision(saved, connection_settings.get) != data['reconnect']:
+            raise PairingError('The connection changed during sign-in. Start again from Connections.')
+
+    try:
+        if 'member' in result:
+            raise PairingError('Sign in with the Jellyfin owner account that set up Keep.')
+        verify_selected_collections(connection_value('MAINTAINERR_URL'), dict(data, admin=result),
+                                    connection_value('KEEP_COLLECTIONS'))
+        previous = onboarding.renew_jellyfin(data, result, guard=guard)
+        if not previous:
+            raise PairingError('Keep could not verify the original owner and server. Start again.')
+    except (sqlite3.Error, ValueError) as exc:
+        saved = onboarding.jellyfin_connection()
+        if not saved or result['token'] != saved['admin']['token']:
+            try:
+                client.logout(result['token'])
+            except JellyfinVerificationError as error:
+                return reconnect_notice(str(error))
+        return reconnect_notice(str(exc) if isinstance(exc, PairingError) else
+                                'Jellyfin settings could not be saved. Try again.')
+    notice = 'Jellyfin reconnected. Keep verified your selected collections.'
+    if previous['admin']['token'] != result['token']:
+        try:
+            client.retire_previous_device(data['server']['id'], result, previous.get('device'))
+        except JellyfinVerificationError:
+            app.logger.warning('Could not confirm sign-out of the previous Keep device. Review Jellyfin Devices.')
+            notice = 'Jellyfin reconnected. Keep couldn’t confirm the old device signed out. Review Devices in Jellyfin.'
+    if data.get('recovery'):
+        session.clear()
+        session['jellyfin_owner'] = data['owner']
+    log_activity('configuration-updated', 'Reconnected Jellyfin',
+                 actor=dict(id=data['owner'], username=result['name']))
+    return reconnect_notice(notice, error=False)
+
+
+@app.post('/setup/jellyfin')
+def verify_jellyfin_setup():
+    error = require_form_csrf()
+    if error:
+        return error
+    returning = getattr(g, 'jellyfin_setup', False)
+    if owner_id() and not returning:
+        return redirect('/login')
+    action = request.form.get('action')
+    if action not in ('poll', 'check', 'password'):
+        return 'Invalid setup action.', 400
+    polling = action == 'poll'
+    limited = persistent_rate_limit('jellyfin-poll' if polling else 'jellyfin-verify', 30 if polling else 6, 60)
+    if limited:
+        return limited
+
+    key = request.form.get('flow', '')
+    binding = session.get('jellyfin_binding', '')
+    flow = onboarding.take_flow(key, binding, consume=False)
+    if returning:
+        if not flow or flow[0] != 'jellyfin-setup' or flow[1].get('owner') != owner_id():
+            return jellyfin_login_page('This sign-in expired. Please try again.'), 400
+    elif not flow or flow[0] != 'jellyfin-setup' or not onboarding.valid_digest(flow[1].get('bootstrap', '')):
+        return setup_start('This setup session expired. Enter a current setup code.', 'jellyfin'), 400
+    data = flow[1]
+    change = data.get('change')
+    if change and not valid_address_login(change):
+        return 'This address change expired. Open your current Keep address.', 409
+    reconnect = 'reconnect' in data
+    if reconnect:
+        # Only a server-side challenge issued with a one-time recovery code can
+        # finish without an existing owner session. Login switches cancel it.
+        if data.get('recovery'):
+            authorized = not (session.get('jellyfin_owner') or session.get('jellyfin_member') or session.get('plex_user'))
+        else:
+            authorized = session.get('jellyfin_owner') == data.get('owner')
+        if not returning or not authorized:
+            return 'Only the Keep owner can reconnect Jellyfin.', 403
+    if reconnect and pairing_revision(onboarding.jellyfin_connection(), connection_value) != data['reconnect']:
+        return ('', 409) if polling else reconnect_notice('The connection changed. Start again from Connections.')
+    client = JellyfinClient(data['url'], APP_VERSION, data['device'])
+    try:
+        if reconnect and not polling and client.identify()['id'] != data['server']['id']:
+            raise JellyfinVerificationError('Jellyfin server identity changed. Check the connection.')
+        if action in ('poll', 'check'):
+            if not data.get('secret'):
+                raise QuickConnectUnavailable()
+            approved = client.approved(data['secret'])
+            if polling:
+                return ('', 200 if approved else 204)
+            if not approved:
+                return jellyfin_challenge(key, data, 'Approval is still pending. Check the code in Jellyfin and try again.')
+            credentials = {'secret': data['secret']}
+        else:
+            credentials = {name: request.form.get(name, '') for name in ('username', 'password')}
+        # Only the first submission may exchange this challenge. Ignore posted server details.
+        if not onboarding.take_flow(key, binding) or (not returning and not onboarding.valid_digest(data['bootstrap'])):
+            if returning:
+                return jellyfin_login_page('Please sign in again.'), 400
+            return setup_start('This setup session ended. Start again.', 'jellyfin'), 400
+        result = client.authenticate(data['server']['id'], owner=data.get('owner'), **credentials)
+    except JellyfinVerificationError as exc:
+        if polling:
+            return '', 409
+        if isinstance(exc, QuickConnectUnavailable) and (returning or onboarding.valid_digest(data['bootstrap'])):
+            # Let the operator use a password without repeating the installer code.
+            data.pop('code', None)
+            data.pop('secret', None)
+            retry = onboarding.put_flow(binding, 'jellyfin-setup', data)
+            return jellyfin_challenge(retry, data, str(exc)), 400
+        if reconnect:
+            return reconnect_notice(str(exc))
+        if returning:
+            return jellyfin_login_page(str(exc)), 400
+        return setup_start(str(exc), 'jellyfin', data['url']), 400
+    if reconnect:
+        return finish_jellyfin_reconnect(client, data, result)
+    if returning and change:
+        saved = onboarding.jellyfin_connection()
+        # Keep this verification separate from the server's paired device.
+        if result['token'] != saved['admin']['token']:
+            try:
+                client.logout(result['token'])
+            except JellyfinVerificationError:
+                return 'Jellyfin could not close the verification session. Your address is unchanged.', 400
+        if ('member' in result or 'jellyfin:' + result['id'] != change['owner']
+                or saved['server']['id'] != data['server']['id'] or saved['url'] != data['url']):
+            return 'Sign in with the Keep owner’s Jellyfin account. Your address is unchanged.', 403
+        try:
+            onboarding.change_address(change)
+        except ValueError as error:
+            return str(error), 409
+        session.clear()
+        session['jellyfin_owner'] = owner_id()
+        return address_saved()
+    if returning:
+        if 'member' in result:
+            return jellyfin_member_login(client, data, result)
+        previous = onboarding.renew_jellyfin(data, result)
+        if previous is None:
+            try:
+                client.logout(result['token'])
+            except JellyfinVerificationError as exc:
+                return jellyfin_login_page(str(exc)), 400
+            return jellyfin_login_page('Sign in with the Jellyfin account that set up Keep.'), 403
+        if previous['admin']['token'] != result['token']:
+            end_jellyfin_session(previous)
+        session.clear()
+        session['jellyfin_owner'] = owner_id()
+        return redirect('/')
+    if not onboarding.valid_digest(data['bootstrap']):
+        try:
+            client.logout(result['token'])
+        except JellyfinVerificationError as exc:
+            return setup_start(str(exc), 'jellyfin'), 400
+        return setup_start('This setup session ended. Start again.', 'jellyfin'), 400
+    data.pop('secret', None)
+    data.pop('code', None)
+    data['admin'] = result
+    return show_pairing('jellyfin', data)
+
+
+def refresh_jellyfin(data):
+    client = JellyfinClient(data['url'], APP_VERSION, data['device'])
+    if client.identify()['id'] != data['server']['id']:
+        raise JellyfinVerificationError('The Jellyfin server changed. Start again and check its address.')
+    admin = data['admin']
+    data['admin'] = client.admin(data['server']['id'], admin['id'], admin['token'])
+
+
+def end_jellyfin_session(data):
+    try:
+        client = JellyfinClient(data['url'], APP_VERSION, data['device'])
+        if client.identify()['id'] != data['server']['id']:
+            app.logger.warning('Jellyfin server changed. Check for old Keep sessions in Jellyfin Devices.')
+            return False
+        client.logout(data['admin']['token'])
+        return True
+    except JellyfinVerificationError:
+        app.logger.warning('Could not close a previous Keep session. Review Jellyfin Devices.')
+        return False
+
+
+def cancel_jellyfin_pairing():
+    key = session.pop('pending_jellyfin', '')
+    if key:
+        pending = onboarding.take_flow(key, session.get('jellyfin_binding', ''))
+        if pending and pending[0] == 'pair-jellyfin':
+            end_jellyfin_session(pending[1])
+
+
+def plex_pairing():
+    return dict(owner=owner_id(), url=connection_value('PLEX_SERVER_URL'),
+                server={'name': session.get('setup_plex_name') or 'Plex Media Server',
+                        'id': connection_value('PLEX_MACHINE_IDENTIFIER')},
+                fingerprint=connection_settings.connection_fingerprint('plex', connection_value))
+
+
+def plex_setup_libraries(data):
+    from service_discovery import read_service
+    deadline = time.monotonic() + 4
+    headers = {**plex_headers(), 'Accept': 'application/xml', 'X-Plex-Token': connection_value('PLEX_ADMIN_TOKEN')}
+
+    def read(url):
+        return ET.fromstring(read_service(url, headers, deadline=deadline))
+
+    try:
+        return plex_library_access.setup_libraries(data['server']['id'], data['url'], read)
+    except ValueError:
+        # The preview grants no permissions. Setup still verifies Plex and Maintainerr on submit.
+        return None
+
+
+def show_pairing(provider, data, *, message='', selected=()):
+    binding = session.setdefault('jellyfin_binding' if provider == 'jellyfin' else 'pair_binding', secrets.token_urlsafe(32))
+    key = onboarding.put_flow(binding, 'pair-' + provider, data)
+    if provider == 'jellyfin':
+        session['pending_jellyfin'] = key
+    admin = data.get('admin', {})
+    return render_template('setup.html', mode='collections' if data.get('choices') else 'pair',
+        key=key, csrf_token=get_csrf_token(), provider=provider, server=data['server'],
+        account=admin.get('name') or (session.get('plex_user') or {}).get('username'),
+        libraries=admin.get('libraries', data.get('libraries')),
+        maintainerr_url=data.get('address', connection_value('MAINTAINERR_URL')),
+        address_managed='MAINTAINERR_URL' in os.environ,
+        choices=data.get('choices', {}), selected=selected, message=message)
+
+
+def setup_selection(choices):
+    selected = request.form.getlist('collection')
+    if not selected:
+        raise PairingError('Select at least one collection to finish setup.')
+    if len(set(selected)) != len(selected) or any(key not in choices for key in selected):
+        raise PairingError('Choose collections from this list.')
+    return selected
+
+
+def save_pairing(provider, data, selected):
+    values = {'MAINTAINERR_URL': data['address'],
+              'KEEP_COLLECTIONS': validate_setting('KEEP_COLLECTIONS', json.dumps(selected))}
+    for key in list(values):
+        if key in os.environ and values.pop(key) != connection_value(key):
+            raise PairingError('This selection differs from the server’s managed configuration. Check the installation settings.')
+    if email_enabled():
+        try:
+            test_smtp_connection()
+        except (ValueError, OSError, smtplib.SMTPException):
+            raise PairingError('Check the configured email service before finishing setup.') from None
+
+    def guard(db):
+        if provider == 'plex':
+            if (not current_owner_session() or
+                    connection_settings.connection_fingerprint('plex', connection_settings.get) != data['fingerprint']):
+                raise PairingError('The Plex connection changed. Return to setup to verify it again.')
+        onboarding.finish_pairing(db, provider, data)
+
+    connection_settings.save(values, guard=guard)
+
+
+@app.post('/setup/maintainerr')
+def pair_maintainerr():
+    denied = require_form_csrf() or persistent_rate_limit('pair-maintainerr', 15, 60)
+    if denied:
+        return denied
+    provider = 'plex' if owner_id() else 'jellyfin'
+    if provider == 'plex' and (not current_owner_session() or not onboarding.pending()):
+        return redirect('/setup')
+    key = request.form.get('flow', '')
+    flow = onboarding.take_flow(key, session.get('jellyfin_binding' if provider == 'jellyfin' else 'pair_binding', ''))
+    if not flow or flow[0] != 'pair-' + provider:
+        return redirect('/setup')
+    data = flow[1]
+    if provider == 'jellyfin':
+        if data.get('change') and not valid_address_login(data['change']):
+            end_jellyfin_session(data)
+            return 'This address change expired. Open your current Keep address.', 409
+        if not onboarding.valid_digest(data['bootstrap']):
+            end_jellyfin_session(data)
+            return setup_start('This setup code expired. Enter a current code.', provider), 400
+    elif data['owner'] != owner_id() or data['fingerprint'] != plex_pairing()['fingerprint']:
+        return redirect('/setup')
+    action = request.form.get('action')
+    selected = []
+    try:
+        if action == 'edit':
+            data.pop('choices', None)
+            return show_pairing(provider, data)
+        if action == 'discover':
+            address = (connection_value('MAINTAINERR_URL') if 'MAINTAINERR_URL' in os.environ
+                       else request.form.get('maintainerr_url', ''))
+            try:
+                address = validate_setting('MAINTAINERR_URL', address)
+                if not address:
+                    raise ValueError
+            except ValueError:
+                raise PairingError('Enter a valid HTTP or HTTPS address without credentials or a query.') from None
+            data['address'] = address
+            data.pop('choices', None)
+        elif action == 'finish' and data.get('choices'):
+            selected = setup_selection(data['choices'])
+            if provider == 'jellyfin':
+                refresh_jellyfin(data)
+            else:
+                test_plex(data['url'], connection_value('PLEX_ADMIN_TOKEN'), data['server']['id'])
+        else:
+            raise PairingError('Check the Maintainerr address before selecting collections.')
+
+        choices = paired_collections(data['address'], provider, data['server']['id'],
+                                     data.get('admin', {}).get('libraries', data.get('libraries')))
+        if action == 'discover':
+            data['choices'] = choices
+            return show_pairing(provider, data, selected={str(cid) for cid in get_collections()}
+                                if 'KEEP_COLLECTIONS' in os.environ else ())
+        if any(data['choices'][cid] != choices.get(cid) for cid in selected):
+            selected = [cid for cid in selected if data['choices'][cid] == choices.get(cid)]
+            data['choices'] = choices
+            raise PairingError('The available collections changed. Review your selections and try again.')
+        titles = {cid: choices[cid]['title'] for cid in selected}
+        save_pairing(provider, data, titles)
+    except (PairingError, JellyfinVerificationError) as exc:
+        return show_pairing(provider, data, message=str(exc), selected=selected), 400
+    except (ValueError, requests.RequestException, ET.ParseError, OSError, sqlite3.Error):
+        return show_pairing(provider, data, message='Setup could not be saved. Check your connections and try again.',
+                            selected=selected), 400
+    if provider == 'jellyfin':
+        session.clear()
+        session['jellyfin_owner'] = 'jellyfin:' + data['admin']['id']
+    else:
+        session.pop('setup_plex_name', None)
+        _settings_snapshot.set(connection_settings.snapshot())
+        queue_mapping_checks(('radarr', 'sonarr'))
+    return render_template('setup.html', mode='complete', provider=provider, server=data['server'],
+                           account=data.get('admin', {}).get('name'), collections=titles,
+                           plex_url=data['url'], plex_configured=True,
+                           maintainerr_url=data['address'], email=email_enabled())
+
+
+@app.get('/keep-address/check/<key>')
+def address_probe(key):
+    return keep_address.probe(onboarding, key)
+
+
+def address_login(setup, change=None):
+    if setup:
+        if not onboarding.valid_digest(setup['bootstrap']):
+            return setup_start('Enter a current setup code to continue.'), 400
+        if setup['provider'] == 'jellyfin':
+            return start_jellyfin_setup(None, setup=setup, change=change)
+        return begin_plex_flow('bootstrap', {'bootstrap': setup['bootstrap'], 'change': change})
+    if owner_id().startswith('jellyfin:'):
+        return start_jellyfin_setup(None, change=change)
+    return begin_plex_flow('address', {'change': change})
+
+
+@app.route('/keep-address/start', methods=['GET', 'POST'])
+def address_start():
+    if request.method == 'GET':
+        # The one-use handoff travels in the fragment, never a request URL.
+        return render_template('keep_address_start.html')
+    flow = keep_address.take_handoff(onboarding, request.environ['keep.address'])
+    if not flow:
+        return 'This address change expired. Start again at your current Keep address.', 400
+    return address_login(flow['setup'], flow['change'])
+
+
+def address_error(message, status):
+    if request.form.get('action') != 'continue':
+        return jsonify(error=message), status
+    installed = bool(owner_id())
+    return render_auth_page(title='Keep address unchanged', message=message,
+                            button_label='Back to General' if installed else 'Back to setup',
+                            button_url='/settings/general' if installed else '/setup', footnote=''), status
+
+
+@app.post('/keep-address')
+def edit_address():
+    denied = require_form_csrf() or persistent_rate_limit('keep-address', 30, 60)
+    if denied:
+        return denied
+    state = request.environ['keep.address']
+    if request.form.get('revision') != state['revision'] or not keep_address.matches_host(state['url']):
+        return address_error('Open the current Keep address and try again.', 409)
+    owner = owner_id()
+    setup = None
+    if owner:
+        if not current_owner_session():
+            return 'Only the Keep owner can change the address.', 403
+    else:
+        flow = onboarding.take_flow(session.get('address_setup', ''), get_csrf_token(), consume=False)
+        if not flow or flow[0] != 'address-setup' or not onboarding.valid_digest(flow[1]['bootstrap']):
+            return address_error('Setup expired. Go back and enter a current setup code.', 403)
+        setup = flow[1]
+    try:
+        target = keep_address.proposed(state, request.form.get('mode'), request.form.get('public_url', ''))
+    except ValueError:
+        return address_error('Enter an HTTPS domain without a path, query or password.', 400)
+    action = request.form.get('action')
+    if action == 'test':
+        return keep_address.challenge(onboarding, state, target, get_csrf_token())
+    current = keep_address.view(state)['current']
+    if setup and target == current and action == 'continue':
+        return address_login(setup)
+    if action not in ('verify', 'continue') or not keep_address.verified(
+            onboarding, state, target, get_csrf_token(), consume=action == 'continue'):
+        return address_error('Test this address again before continuing.', 400)
+    if action == 'verify':
+        return jsonify(target=target)
+    if target == current:
+        return redirect('/settings/general')
+    return keep_address.handoff(onboarding, state, target, owner, setup)
+
+
+def valid_address_login(change):
+    state = request.environ['keep.address']
+    return (change == session.get('address_pending') and change['owner'] == owner_id()
+            and change['revision'] == state['revision'] and change['base'] == state['base']
+            and change['expires'] > time.time() and keep_address.matches_host(change['target']))
+
+
+def address_saved():
+    log_activity('configuration-updated', 'Changed the Keep address')
+    session['general_notice'] = 'Keep address updated.'
+    return redirect('/settings/general')
 
 
 @app.route('/setup', methods=['GET', 'POST'])
@@ -5762,7 +7539,8 @@ def setup():
                 if missing_configuration:
                     raise ValueError('Required setup settings are missing')
                 test_plex(connection_value('PLEX_SERVER_URL'), connection_value('PLEX_ADMIN_TOKEN'), connection_value('PLEX_MACHINE_IDENTIFIER'))
-                collections = discover_collections(connection_value('MAINTAINERR_URL'))
+                collections = discover_collections(connection_value('MAINTAINERR_URL'),
+                                                   plex_id=connection_value('PLEX_MACHINE_IDENTIFIER'))
                 if not get_collections() or any(cid not in collections for cid in get_collections()):
                     raise ValueError('Select current collections')
                 if email_enabled():
@@ -5777,26 +7555,42 @@ def setup():
             except (ValueError, requests.RequestException, ET.ParseError, smtplib.SMTPException, OSError):
                 message = ('Review the setup checklist and save the missing settings before finishing.' if missing_configuration else
                            'Verification failed. Check your services and selected Maintainerr collections before finishing.')
+        if request.method == 'GET' and all(connection_value(name) for name in PLEX_FIELDS) and (
+                not connection_value('MAINTAINERR_URL') or not get_collections()):
+            data = plex_pairing()
+            data['libraries'] = plex_setup_libraries(data)
+            return show_pairing('plex', data)
         return render_template('setup.html', mode='summary', csrf_token=get_csrf_token(),
                                message=message, missing_configuration=missing_configuration,
                                collections=get_collections(), email=email_enabled(),
                                plex_configured=all(connection_value(name) for name in PLEX_FIELDS),
                                plex_url=connection_value('PLEX_SERVER_URL'),
                                maintainerr_url=connection_value('MAINTAINERR_URL'))
-    message = ''
-    if request.method == 'POST':
-        error = require_form_csrf()
-        if error:
-            return error
-        limited = persistent_rate_limit('bootstrap', 5, 60)
-        if limited:
-            return limited
-        code = request.form.get('bootstrap_code', '')
-        if not onboarding.valid_code(code):
-            message = 'That setup code is invalid or expired. Generate a new code locally.'
-        else:
-            return begin_plex_flow('bootstrap', {'bootstrap': bootstrap_digest(code)})
-    return render_template('setup.html', mode='bootstrap', message=message, csrf_token=get_csrf_token())
+    if request.method == 'GET':
+        cancel_jellyfin_pairing()
+        session.pop('jellyfin_binding', None)
+        return setup_start()
+    error = require_form_csrf() or persistent_rate_limit('bootstrap', 5, 60)
+    if error:
+        return error
+    provider = request.form.get('provider', 'plex')
+    if provider not in ('plex', 'jellyfin'):
+        return setup_start('Choose Plex or Jellyfin.'), 400
+    code = request.form.get('bootstrap_code', '')
+    if not onboarding.valid_code(code):
+        return setup_start('That setup code is invalid or expired. Generate a new code locally.', provider)
+    cancel_jellyfin_pairing()
+    if app.config['KEEP_TRANSPORT_MODE'] == 'lan-http':
+        data = dict(bootstrap=bootstrap_digest(code), provider=provider,
+                    jellyfin_url=request.form.get('jellyfin_url', '').strip())
+        session['address_setup'] = onboarding.put_flow(get_csrf_token(), 'address-setup', data)
+        return render_template('setup.html', mode='address', csrf_token=get_csrf_token(),
+                               address=keep_address.view(request.environ['keep.address']),
+                               address_provider='Jellyfin' if provider == 'jellyfin' else 'Plex')
+    if provider == 'jellyfin':
+        return start_jellyfin_setup(code)
+    session.pop('jellyfin_binding', None)
+    return begin_plex_flow('bootstrap', {'bootstrap': bootstrap_digest(code)})
 
 
 @app.post('/settings/connections/plex/connect')
@@ -5821,30 +7615,70 @@ def select_plex():
     if not flow or flow[0] != 'selection' or flow[1].get('owner') != owner_id():
         return 'Plex selection expired or already used. Connect Plex again.', 400
     servers = flow[1]['servers']
+    choices = [i for i, server in enumerate(servers) if server['urls'] or server.get('local')]
+    # Selection and consent are distinct steps. A stale form must never approve
+    # a different address after retrying discovery or opening another tab.
+    confirm = flow[1].get('confirm')
+    if 'confirm' not in flow[1] and len(choices) == 1 and not servers[choices[0]]['urls']:
+        confirm = choices[0]
+    attempted = False
     if request.method == 'POST':
-        server = next((server for index, server in enumerate(servers) if str(index) == request.form.get('server')), None)
-        if not server:
-            return 'Choose an eligible owned server. Connect Plex again to retry.', 400
+        if confirm is not None:
+            if (request.form.getlist('confirm_http') != [key] or 'server' in request.form
+                    or len(request.form.getlist('address')) != 1):
+                return 'Confirm the local address before connecting. Try Plex again.', 400
+            selected = confirm
+            server = servers[selected]
+            local = server['local']
+            address = request.form['address']
+            if address not in map(str, range(len(local))):
+                return 'Choose a discovered local address.', 400
+            addresses = [local.pop(int(address))]
+        else:
+            if ('confirm_http' in request.form or 'address' in request.form
+                    or len(request.form.getlist('server')) != 1 or request.form['server'] not in map(str, choices)):
+                return 'Choose an eligible owned server. Connect Plex again to retry.', 400
+            selected = int(request.form['server'])
+            server = servers[selected]
+            addresses, server['urls'] = server['urls'], []
         deadline = time.monotonic() + 20
-        for url in server['urls']:
+        for url in addresses:
             if time.monotonic() >= deadline:
                 break
+            attempted = True
             try:
-                test_plex(url, server['token'], server['id'])
+                if confirm is not None:
+                    verify_local_plex(url, server['token'], server['id'])
+                elif url.startswith('https://'):
+                    test_plex(url, server['token'], server['id'])
+                else:
+                    continue
             except (ValueError, requests.RequestException, ET.ParseError):
                 continue
             connection_settings.save({'PLEX_SERVER_URL': url, 'PLEX_MACHINE_IDENTIFIER': server['id'],
                                       'PLEX_ADMIN_TOKEN': server['token']}, plex_override=True)
             _settings_snapshot.set(connection_settings.snapshot())
             connection_settings.record_check('plex', connection_settings.connection_fingerprint('plex', connection_value), True)
+            if onboarding.pending():
+                session['setup_plex_name'] = server['name'][:128]
             session.pop('plex_selection', None)
             session.pop('plex_selection_binding', None)
             log_activity('configuration-updated', 'Owner connected a verified Plex server')
             return redirect('/setup' if onboarding.pending() else '/settings/connections')
-        return 'Keep could not verify this server over TLS. Check server secure connections and runtime network access, then reconnect or use advanced manual settings.', 400
-    # Pass only display-safe fields to the template.
+        choices = [i for i in choices if servers[i]['urls'] or servers[i].get('local')]
+        confirm = selected if server.get('local') else None
+        if choices:
+            key = onboarding.put_flow(binding, 'selection', dict(owner=owner_id(), servers=servers, confirm=confirm))
+            session['plex_selection'] = key
+    candidate = servers[confirm] if confirm is not None else None
     return render_template('setup.html', mode='selection', csrf_token=get_csrf_token(),
-                           servers=[{'id': str(index), 'name': server['name']} for index, server in enumerate(servers)])
+                           pending=onboarding.pending(), failed=attempted,
+                           local_name=candidate['name'] if candidate else '',
+                           addresses=candidate['local'] if candidate else [],
+                           confirmation=key if candidate else '',
+                           unavailable=[s['name'] for s in servers] if not choices else [],
+                           servers=[dict(id=str(i), name=servers[i]['name'], local=not servers[i]['urls'])
+                                    for i in choices]), 400 if attempted and not choices else 200
 
 
 def connection_failure_message(service, error):
@@ -5928,13 +7762,20 @@ def connection_failure_message(service, error):
     return f'Keep could not verify {label}. Check the saved connection settings, service status, and network access.'
 
 
+def discover_settings_collections():
+    address = connection_value('MAINTAINERR_URL')
+    if getattr(g, 'jellyfin_setup', False):
+        return {int(cid): row['title'] for cid, row in verified_collections(address, g.jellyfin_verified).items()}
+    return discover_collections(address)
+
+
 @app.route("/settings/connections", methods=["GET", "POST"])
 def settings_connections():
+    jellyfin = getattr(g, 'jellyfin_setup', False)
     denied = require_owner()
     if denied:
         return denied
-    notice = ""
-    error = False
+    notice, error = session.pop('jellyfin_reconnect', ('', False)) if jellyfin else ('', False)
     mapping_error = False
     discovered = None
     collection_error = False
@@ -5944,12 +7785,23 @@ def settings_connections():
         if csrf_error:
             return csrf_error
         action = request.form.get("action")
-        checked_service = {'plex': 'plex', 'maintainerr': 'maintainerr', 'discover-collections': 'maintainerr',
+        if jellyfin and action in ('save', 'plex', 'save-plex', 'remove-PLEX_ADMIN_TOKEN',
+                                    'tautulli', 'save-tautulli', 'map-radarr', 'map-sonarr'):
+            return 'That action is unavailable for this installation.', 400
+        checked_service = {'plex': 'plex', 'jellyfin': 'jellyfin', 'maintainerr': 'maintainerr', 'discover-collections': 'maintainerr',
                            'collections': 'maintainerr',
                            'radarr': 'radarr', 'sonarr': 'sonarr', 'seerr': 'seerr', 'refresh-seerr': 'seerr',
                            'tautulli': 'tautulli', 'smtp': 'email'}.get(action)
         check_fingerprint = connection_settings.connection_fingerprint(checked_service, connection_value) if checked_service else None
+        def guard_pairing(db):
+            if (not jellyfin_users.connection_current(db, g.jellyfin_connection)
+                    or any(connection_settings.get(name) != connection_value(name)
+                           for name in ('MAINTAINERR_URL', 'KEEP_COLLECTIONS'))):
+                raise PairingError('The connection changed. Reload Connections and try again.')
+
         try:
+            if jellyfin and action == 'save-jellyfin':
+                return begin_jellyfin_reconnect(g.jellyfin_connection)
             if action in ("save", "save-plex", "save-maintainerr", "save-radarr",
                           "save-sonarr", "save-seerr", "save-tautulli", "save-email"):
                 allowed = {"save": CONNECTION_FIELDS + EMAIL_FIELDS,
@@ -5980,7 +7832,14 @@ def settings_connections():
                             values[name] = address
                     elif name in request.form and (request.form[name].strip() or name in ("SMTP_USER", "SMTP_FROM", "SMTP_HOST", "SMTP_SENDER_NAME")):
                         values[name] = request.form[name]
-                connection_settings.save(values, clear=clear, plex_override=action in ('save', 'save-plex'))
+                check_pairing = jellyfin and action == 'save-maintainerr'
+                if check_pairing:
+                    address = values.get('MAINTAINERR_URL', connection_value('MAINTAINERR_URL'))
+                    if not address:
+                        raise PairingError('Enter the Maintainerr address.')
+                    verify_selected_collections(address, g.jellyfin_verified, connection_value('KEEP_COLLECTIONS'))
+                connection_settings.save(values, clear=clear, plex_override=action in ('save', 'save-plex'),
+                                         guard=guard_pairing if check_pairing else None)
                 _settings_snapshot.set(connection_settings.snapshot())
                 log_activity("configuration-updated", "Updated service and email configuration")
                 notice = "Settings saved. Future operations will use this configuration."
@@ -6004,6 +7863,9 @@ def settings_connections():
                     reconcile_accounts(db)
                 log_activity('user-library-mapping', f'Updated {service.title()} library mapping')
                 notice = 'Library mapping saved.'
+            elif jellyfin and action == "jellyfin":
+                # This request reverified both the paired server and the owner.
+                notice = "Jellyfin identity and account-access checks passed."
             elif action == "seerr":
                 seerr.Client(connection_value).test()
                 notice = "Seerr checks passed. Request history refreshes automatically in the background."
@@ -6028,22 +7890,28 @@ def settings_connections():
                     notice = (f"{action.title()} {status['version']} connection succeeded. "
                               f"Discovered {len(found)} media {'library' if len(found) == 1 else 'libraries'}.")
                 else:
-                    discovered = discover_collections(connection_value('MAINTAINERR_URL'))
+                    discovered = discover_settings_collections()
                     notice = "Maintainerr connection succeeded. Select the collections to show in Keep."
             elif action == "collections":
                 if 'KEEP_COLLECTIONS' in os.environ:
                     return "Collections are managed by environment", 400
-                discovered = discover_collections(connection_value('MAINTAINERR_URL'))
+                discovered = discover_settings_collections()
                 selected = request.form.getlist('collection_id')
+                if jellyfin and not selected:
+                    return 'Choose at least one collection.', 400
                 if any(not value.isdecimal() or int(value) not in discovered for value in selected):
                     return "Select collections returned by Maintainerr", 400
-                connection_settings.save({'KEEP_COLLECTIONS': json.dumps({value: discovered[int(value)] for value in selected})})
+                connection_settings.save({'KEEP_COLLECTIONS': json.dumps({value: discovered[int(value)] for value in selected})},
+                                         guard=guard_pairing if jellyfin else None)
                 _settings_snapshot.set(connection_settings.snapshot())
                 log_activity("configuration-updated", "Updated collection selection")
                 queue_mapping_checks(())
                 notice = "Collection selection saved. Existing keeps and subscriptions have been retained."
             else:
                 return "Unknown action", 400
+        except PairingError as exc:
+            error = True
+            notice = str(exc)
         except seerr.RefreshBusy:
             error = True
             notice = 'A Seerr refresh is already running. Wait for it to finish, then try again.'
@@ -6080,18 +7948,26 @@ def settings_connections():
         session['notifications_open_provider'] = 'email'
         return redirect('/settings/notifications#notification-email')
     fields = connection_editor_fields()
-    with closing(attribution_db()) as db:
-        db.execute('BEGIN')
-        policy = library_policy(db)
-        mapping_editors = {k: mapping_editor(db, k, policy=policy) for k in ('radarr', 'sonarr')}
+    mapping_editors = {}
+    if not jellyfin:
+        with closing(attribution_db()) as db:
+            db.execute('BEGIN')
+            policy = library_policy(db)
+            mapping_editors = {k: mapping_editor(db, k, policy=policy) for k in ('radarr', 'sonarr')}
     request.environ['keep.mapping_reviews'] = sum(editor['reviews'] for editor in mapping_editors.values())
     if request.method == 'POST' and not error and action in mapping_editors:
         count = mapping_editors[action]['reviews']
         if count:
             notice += ' 1 mapping needs review.' if count == 1 else f' {count} mappings need review.'
+    if jellyfin:
+        fields['JELLYFIN_SERVER_URL'] = dict(label='Jellyfin server URL', managed=False,
+                                             value=g.jellyfin_connection['url'])
+    server_key = 'jellyfin' if jellyfin else 'plex'
     response = app.make_response(render_template("connections.html", mapping_editors=mapping_editors, fields=fields,
-        url_parts={name: split_service_url(name, connection_value(name)) for name in SERVICE_URL_PORTS},
-        open_services=([action[4:]] if request.method=='POST' and action in ('map-radarr','map-sonarr') else connection_open_services(request.form, request.form.get('action'))),
+        url_parts={name: split_service_url(name, fields[name]['value']) for name in SERVICE_URL_PORTS if name in fields},
+        open_services=([server_key] if request.method == 'GET' and request.args.get('open') == server_key else
+                       [action[4:]] if request.method == 'POST' and action in ('map-radarr','map-sonarr') else
+                       connection_open_services(request.form, request.form.get('action'))),
         seerr_warning=seerr_history_warning(),
         automatic_states=connection_settings.automatic_states(connection_value),
         notice=notice, error=error, csrf_token=get_csrf_token(), setup_pending=onboarding.pending(),
@@ -6133,7 +8009,8 @@ def reveal_connection_secret():
         name = request.form.get("name")
         if csrf_error:
             response = app.make_response(csrf_error)
-        elif name not in MASKED_CONNECTION_FIELDS:
+        elif name not in MASKED_CONNECTION_FIELDS or (getattr(g, 'jellyfin_setup', False)
+                                                    and name.startswith(('PLEX_', 'TAUTULLI_'))):
             response = app.make_response(("Credential cannot be revealed here", 403))
         else:
             response = jsonify(value=connection_settings.get(name))
@@ -6153,8 +8030,17 @@ def acknowledge_upgrade():
     return redirect('/settings/users')
 
 
+@app.post('/settings/users/jellyfin')
+def sync_jellyfin_users():
+    if not getattr(g, 'jellyfin_setup', False):
+        return 'Jellyfin is not configured.', 403
+    return jellyfin_user_settings()
+
+
 @app.get("/settings/users")
 def settings_users():
+    if getattr(g, 'jellyfin_setup', False):
+        return jellyfin_user_settings()
     return render_settings_section("users")
 
 
@@ -6214,13 +8100,17 @@ def about_snapshot():
     row = next((row for row in jobs['jobs'] if row['id'] == 'release-check'), None)
     queued = bool(row and row['queued'])
     running = bool(row and row['status'] == 'running')
+    retrying = queued and not running and row.get('retrying', False)
     available = jobs['worker']['available']
-    reason = ('A check is running.' if running else 'A check is already queued.' if queued else
+    if retrying and snapshot['status'] == 'failed':
+        snapshot['message'] = 'Keep couldn’t check for updates. It will retry automatically.'
+    reason = ('A check is running.' if running else
               'The background worker is unavailable.' if not available else
+              'Keep will retry automatically.' if retrying else 'A check is already queued.' if queued else
               'Release information will refresh for this version.' if snapshot['version_refresh_pending'] else
               'GitHub release checks are temporarily rate limited.' if not snapshot['can_check'] and snapshot['status'] == 'rate_limited' else
               'Wait briefly before checking again.' if not snapshot['can_check'] else '')
-    snapshot.update(check_state='running' if running else 'queued' if queued else 'idle',
+    snapshot.update(check_state='running' if running else 'retrying' if retrying else 'queued' if queued else 'idle',
                     can_check=bool(snapshot['can_check'] and available and not queued and not running),
                     reason=reason, worker_available=available)
     for release in snapshot['releases']:
@@ -6304,6 +8194,8 @@ def settings_about_check():
         return about_action_response('Your session changed. Refresh the page and try again.', 403)
     try:
         snapshot = about_snapshot()
+        if snapshot['check_state'] == 'retrying':
+            return about_action_response('Keep will retry the update check automatically.', 202, snapshot)
         if snapshot['check_state'] == 'queued':
             return about_action_response('An update check is already queued.', 202, snapshot)
         if not snapshot['can_check']:
@@ -6334,7 +8226,8 @@ def jobs_snapshot(*, read_only=False):
     return store.snapshot(connection_value, connection_settings,
         heartbeat_path=DIGEST_WORKER_HEARTBEAT_PATH,
         plex_interval=max(30, PLEX_ACCESS_SYNC_SECONDS), reminder_interval=REMINDER_SCAN_SECONDS,
-        read_only=read_only, notifications_enabled=notification_jobs_enabled())
+        read_only=read_only, notifications_enabled=notification_jobs_enabled(),
+        jellyfin=owner_id().startswith('jellyfin:'))
 
 
 def admin_jobs_snapshot():
@@ -6431,7 +8324,8 @@ def settings_job_run(job_id):
         scope = (seerr.namespace(connection_value) if job_id.startswith('seerr-') else
             connection_settings.connection_fingerprint(job_id.removeprefix('probe-'), connection_value)
             if job_id.startswith('probe-') else None)
-        job_store().request_run(job_id, scope=scope)
+        if not job_store().request_run(job_id, scope=scope):
+            return jobs_action_response(f"{row['title']} is already queued.", 202, last_run=row['last_run'])
     except (sqlite3.Error, OSError):
         return jobs_action_response('Keep could not queue the job. Try again shortly.', 503)
     log_activity('job-requested', f"Queued {row['title']}")
@@ -6546,7 +8440,7 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
                      COALESCE(NULLIF(full_name, ''), NULLIF(display_name, ''), plex_username)
                      COLLATE NOCASE, plex_id
         """, (owner,))]
-        policy = library_policy(db) if section == 'users' else {}
+        policy = library_policy(db, include_share_counts=True) if section == 'users' else {}
         libraries = policy.get('roots', [])
         library_grants = {}
         for row in db.execute("SELECT user_id, library_key FROM user_library_permissions"):
@@ -6565,6 +8459,13 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
         user["last_seen_label"] = relative_timestamp(user["last_seen_at"]) if user["last_seen_at"] else 'Never signed in'
         user["invite_label"] = invite_expiry_label(user["invite_expires_at"])
         user["is_owner"] = str(user["plex_id"]) == owner
+        if user['auth_type'] == 'plex' and not user['email']:
+            count = None
+            if user['is_owner'] and policy['catalog'] is not None:
+                count = len(policy['catalog'])
+            elif user['status'] == 'active' and user['plex_access'] == 'active':
+                count = policy['share_counts'].get(user['plex_id'])
+            user['library_label'] = library_count_label(count)
         if user["is_owner"]:
             user["access_label"], user["access_tone"] = "Active", "on"
         elif user["status"] == "disabled":
@@ -6619,6 +8520,21 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
     settings_error_email = session.pop("settings_error_email", "")
     if error:
         settings_error, settings_error_email, notice = error, '', None
+    return render_admin_list(section=section, section_title={"users": "Users", "email": "Email",
+                                          "activity": "Activity"}[section],
+        users=users, unmatched=owner_review_summary().upgrade, **activity_context,
+        notice=notice,
+        settings_error=settings_error, settings_error_email=settings_error_email,
+        expanded_recipient=expanded_recipient, new_recipient_email=new_recipient_email,
+        admin_active_path=f'/settings/{section}',
+        owner_plex_id=owner_id(), email_delivery_enabled=email_enabled(), csrf_token=get_csrf_token(),
+        policy=policy, libraries=libraries, plex_sync=plex_sync, draft=draft, invalid_field=invalid_field,
+        converting_user=converting_user,
+        expanded_user=session.pop('expanded_user', '') if section == 'users' else '',
+        requester=local_requester_options() if section == 'users' else None)
+
+
+def render_admin_list(**context):
     return render_template_string("""
 <!doctype html>
 <html lang="en" data-theme="{{ theme_mode }}">
@@ -6689,7 +8605,7 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
             color:var(--muted); font-size:11px; }
         .source { display:inline-flex; margin-left:7px; padding:3px 7px; border:1px solid var(--border);
             border-radius:999px; color:var(--muted); font-size:10px; font-weight:800; text-transform:uppercase; }
-        .source-plex { border-color:rgba(245,166,35,.45); background:rgba(245,166,35,.12); color:#ffc45f; }
+        .source-plex, .source-jellyfin { border-color:rgba(245,166,35,.45); background:rgba(245,166,35,.12); color:#ffc45f; }
         .source-local { border-color:rgba(82,168,255,.42); background:rgba(82,168,255,.12); color:#8bc7ff; }
         .source-owner { border-color:rgba(172,140,255,.48); background:rgba(172,140,255,.14); color:#c9b6ff; }
         .fields { display:grid; grid-template-columns:1fr 1fr minmax(210px,auto) auto; gap:12px; align-items:end; }
@@ -6732,11 +8648,6 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
         .subscriptions.invalid .subscription { border-color:rgba(255,118,118,.72);
             background:rgba(255,118,118,.08); }
         .subscriptions.invalid .subscription-error { display:block; }
-        .activity-list { display:grid; }
-        .activity-row { display:grid; grid-template-columns:120px 150px 1fr; gap:14px;
-            padding:13px 0; border-top:1px solid var(--border); font-size:13px; }
-        .activity-row:first-child { border-top:0; }
-        .activity-when,.activity-actor { color:var(--muted); }
         .add-form { display:grid; grid-template-columns:1fr auto; gap:12px; margin-top:16px; }
         .add-form input { margin:0; }
         .account-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
@@ -6761,13 +8672,12 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
             .recipient-actions button { width:100%; } .add-form { grid-template-columns:1fr; }
             .add-user-form { grid-template-columns:1fr; }
             .library-permissions { grid-template-columns:1fr; margin-left:0; }
-            .activity-row { grid-template-columns:1fr; gap:3px; }
         }
     </style>
 <link rel="stylesheet" href="/static/keep-ui.css?v={{ app_version }}">
 <script defer src="/static/keep-toast.js?v={{ app_version }}"></script>
 <script defer src="/static/keep-interactions.js?v={{ app_version }}"></script>
-{% if section == 'users' %}<script defer src="/static/keep-user-list.js?v={{ app_version }}"></script><script defer src="/static/keep-plex-users.js?v={{ app_version }}"></script>{% endif %}
+{% if section == 'users' and not jellyfin %}<script defer src="/static/keep-user-list.js?v={{ app_version }}"></script><script defer src="/static/keep-plex-users.js?v={{ app_version }}"></script>{% endif %}
 {% include 'shared_assets.html' %}
 </head>
 <body class="admin-ui">{% include 'shared_whats_new.html' %}<a class="skip-link" href="#main-content">Skip to content</a>
@@ -6776,7 +8686,8 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
     <div class="page-heading"><h2>{{ {'users':'Users', 'email':'Email', 'activity':'Activity'}[section] }}</h2><p class="subtitle">{{ {'users':'Manage accounts, library access, and Keep permissions.', 'email':'Manage digest recipients and the collections they follow.', 'activity':'Review account changes, library actions and notification deliveries.'}[section] }}</p></div>
     {% include 'shared_admin_tabs.html' %}
     {% if notice %}<div class="notice" id="settings-saved-notice" role="status">{{ notice }}</div>{% endif %}
-    {% if settings_error %}<div class="settings-error" {% if section == "users" %}data-toast-error hidden{% endif %} role="alert">{{ settings_error }}</div>{% endif %}
+    {% if section == 'users' and jellyfin and not directory.fresh %}<p class="review-note" role="status">{{ settings_error }}</p>
+    {% elif settings_error %}<div class="settings-error" {% if section == "users" %}data-toast-error hidden{% endif %} role="alert">{{ settings_error }}</div>{% endif %}
     {% if section == "users" %}
     {% if unmatched %}
     <form class="review-note upgrade-summary" method="post" action="/settings/users/acknowledge-upgrade">
@@ -6806,11 +8717,11 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
         {% from 'shared_time.html' import local_time %}
         {% for user in users %}
         {% set user_name = user.display_name or user.plex_username or "Local user" %}
-        <article class="user-card" data-filters="{{ user.auth_type }} {{ user.status }}{% if user.account_review %} review{% endif %}{% if user.expired %} expired{% endif %}">
+        <article class="user-card" data-filters="{{ user.auth_type }} {{ user.filter_status if jellyfin else user.status }}{% if user.account_review %} review{% endif %}{% if user.expired %} expired{% endif %}">
             <button type="button" class="admin-card-header" data-user-toggle aria-expanded="false" aria-controls="user-editor-{{ user.plex_id }}" aria-label="Edit {{ user_name }}" aria-describedby="user-address-{{ user.plex_id }} user-status-{{ user.plex_id }}">
             <span class="identity">
                 <span class="user-account"><strong>{{ user_name }}</strong><span class="source source-{{ user.auth_type }}">{{ user.auth_type }}</span>{% if user.account_review %}{% include 'review_badge.html' %}{% endif %}{% if user.expired %}<span class="source review-tag">Invitation expired</span>{% endif %}{% if user.is_owner %}<span class="source source-owner"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m12 3 8 3v6c0 4-5 7-8 9-3-2-8-5-8-9V6l8-3Z" stroke="currentColor" stroke-width="1.7"/><path d="m8 12 3 3 5-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Owner</span>{% endif %}</span>
-                <span id="user-address-{{ user.plex_id }}"><!--email_off-->{{ user.email or "Not provided" }}<!--/email_off--></span>
+                <span id="user-address-{{ user.plex_id }}"><!--email_off-->{{ user.email or user.library_label or '—' }}<!--/email_off--></span>
                 <span id="user-status-{{ user.plex_id }}" class="status {{ user.access_tone }}">{{ user.access_label }}</span>
             </span>
             <span class="visually-hidden" data-edit-label>Edit</span>{% include "admin_chevron.html" %}</button>
@@ -6819,8 +8730,9 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
             {% set converting = can_convert and converting_user == user.plex_id %}
             {% if can_convert %}<div data-plex-editor{% if converting %} hidden{% endif %}>{% endif %}
             <div class="account-meta">
-                {% if user.auth_type == "plex" and user.plex_username %}<span>Plex username: {{ user.plex_username }}</span>{% endif %}
+                {% if user.auth_type in ("plex", "jellyfin") and user.plex_username %}<span>{{ user.auth_type|capitalize }} username: {{ user.plex_username }}</span>{% endif %}
                 <span>Last sign-in: {{ local_time(user.last_seen_at, label=user.last_seen_label) }}</span>
+                {% if user.auth_type == "jellyfin" %}<span>Jellyfin access checked: {{ local_time(directory.verified, label=checked_label) if directory.fresh else 'Unavailable' }}</span>{% endif %}
                 {% if user.auth_type == "plex" %}<span>Plex access checked: {{ local_time(user.plex_checked_at, label=user.plex_checked_label) }}</span>{% endif %}
                 {% if user.auth_type == "local" and user.status == "pending" %}<span>{{ local_time(user.invite_expires_at, label=user.invite_label) }}</span>{% endif %}
             </div>
@@ -6843,12 +8755,12 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
                         {% else %}
                         <button form="user-{{ user.plex_id }}-enable" class="secondary" type="submit">Enable access</button>
                         {% endif %}
-                        {% if user.auth_type == "local" %}
+                        {% if user.auth_type == "local" and not jellyfin %}
                         <button form="user-{{ user.plex_id }}-delete" class="danger" type="submit">Delete user</button>
                         {% endif %}
                     </div>
                     {% endif %}
-                    <button class="save-button" type="submit"{% if user.auth_type == 'local' and not policy.sections %} disabled{% endif %}{% if user.account_review and (not user.conflict or user.conflict.ignored) %} data-review{% endif %}>{{ 'Save and confirm' if user.account_review and not user.conflict else 'Save' }}</button>
+                    {% if not jellyfin or user.editable %}<button class="save-button" type="submit"{% if user.auth_type == 'local' and not policy.sections %} disabled{% endif %}{% if user.account_review and (not user.conflict or user.conflict.ignored) %} data-review{% endif %}>{{ 'Save and confirm' if user.account_review and not user.conflict else 'Save' }}</button>{% endif %}
                 </div>
             </form>
             {% if can_convert %}</div>{% include 'account_conversion.html' %}{% endif %}
@@ -6857,21 +8769,24 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
             <form id="user-{{ user.plex_id }}-invite" method="post" action="/settings/users/{{ user.plex_id }}/access">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <input type="hidden" name="action" value="invite">
+                {% if jellyfin %}<input type="hidden" name="editor_version" value="{{ user.version }}">{% endif %}
             </form>
             {% endif %}
             {% if user.status != "disabled" %}
             <form id="user-{{ user.plex_id }}-disable" method="post" action="/settings/users/{{ user.plex_id }}/access">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <input type="hidden" name="action" value="disable">
+                {% if jellyfin %}<input type="hidden" name="editor_version" value="{{ user.version }}">{% endif %}
             </form>
             {% endif %}
             {% if user.status == "disabled" %}
             <form id="user-{{ user.plex_id }}-enable" method="post" action="/settings/users/{{ user.plex_id }}/access">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <input type="hidden" name="action" value="enable">
+                {% if jellyfin %}<input type="hidden" name="editor_version" value="{{ user.version }}">{% endif %}
             </form>
             {% endif %}
-            {% if user.auth_type == "local" %}
+            {% if user.auth_type == "local" and not jellyfin %}
             <form id="user-{{ user.plex_id }}-delete" method="post" action="/settings/users/{{ user.plex_id }}/access"
                   onsubmit="return confirm('Delete this local user? Their email subscriptions will also be removed.');">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -6881,7 +8796,7 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
             {% endif %}
             </div>
         </article>
-        {% else %}<div class="empty">No users yet. Sync Plex users or add a local user.</div>{% endfor %}
+        {% else %}<div class="empty">No users yet. Sync {{ 'Jellyfin' if jellyfin else 'Plex' }} users or add a local user.</div>{% endfor %}
     </section>
     {% endif %}
     {% if section == "activity" %}
@@ -6891,7 +8806,7 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
         <a class="secondary" href="/settings/activity?filter=review">Review activity</a>
     </div>
     {% endif %}
-    <section class="panel">
+    <section class="panel activity-panel">
         {% include 'activity_filters.html' %}
         {% include 'activity_history.html' %}
     </section>
@@ -6915,18 +8830,7 @@ def render_settings_section(section, *, error=None, draft=None, invalid_field=''
         }
     </script>
 </main></body></html>
-    """, section=section, section_title={"users": "Users", "email": "Email",
-                                          "activity": "Activity"}[section],
-        users=users, unmatched=owner_review_summary().upgrade, **activity_context,
-        notice=notice,
-        settings_error=settings_error, settings_error_email=settings_error_email,
-        expanded_recipient=expanded_recipient, new_recipient_email=new_recipient_email,
-        admin_active_path=f'/settings/{section}',
-        owner_plex_id=owner_id(), email_delivery_enabled=email_enabled(), csrf_token=get_csrf_token(),
-        policy=policy, libraries=libraries, plex_sync=plex_sync, draft=draft, invalid_field=invalid_field,
-        converting_user=converting_user,
-        expanded_user=session.pop('expanded_user', '') if section == 'users' else '',
-        requester=local_requester_options() if section == 'users' else None)
+    """, **context)
 
 
 LIBRARY_REQUIRED = 'Select at least one library for this user.'
@@ -6938,9 +8842,10 @@ def local_requester_options():
     snapshot = store.read(connection_value)
     with closing(attribution_db()) as db:
         links = dict(db.execute("SELECT keep_id,seerr_id FROM seerr_links WHERE scope=?", (scope,)))
-        plex = {row[0] for row in db.execute("SELECT plex_id FROM user_profiles WHERE auth_type='plex'")}
+        native = {row[0] for row in db.execute("SELECT plex_id FROM user_profiles WHERE auth_type IN ('plex','jellyfin')")}
     current = snapshot['state'] == 'current'
-    options = {str(u['id']): u['label'] for u in snapshot['users'] if current and u['plex_id'] not in plex}
+    options = {str(u['id']): u['label'] for u in snapshot['users'] if current
+               and u['plex_id'] not in native and u.get('jellyfin_id') not in native}
     return dict(scope=scope, current=current, links=links, options=options,
                 assigned={str(value) for value in links.values()})
 
@@ -6968,8 +8873,8 @@ def save_local_requester(db, store, uid):
         match = next((u for u in snapshot['users'] if str(u['id']) == selected), None)
         if snapshot['state'] != 'current' or not match:
             raise RequesterError('Refresh Seerr request history in Jobs before linking this account.')
-        if db.execute("SELECT 1 FROM user_profiles WHERE auth_type='plex' AND plex_id=?",
-                      (match['plex_id'],)).fetchone() or db.execute(
+        if db.execute("SELECT 1 FROM user_profiles WHERE auth_type IN ('plex','jellyfin') AND plex_id IN (?,?)",
+                      (match['plex_id'], match.get('jellyfin_id'))).fetchone() or db.execute(
                 "SELECT 1 FROM seerr_links WHERE scope=? AND seerr_id=?", (scope, match['id'])).fetchone():
             raise RequesterError('This Seerr account is already linked to another user.')
     db.execute("DELETE FROM seerr_links WHERE scope=? AND keep_id=?", (scope, uid))
@@ -6981,6 +8886,8 @@ def save_local_requester(db, store, uid):
 
 @app.post("/settings/users/<plex_id>")
 def save_user_settings(plex_id):
+    if getattr(g, 'jellyfin_setup', False):
+        return jellyfin_user_settings()
     denied = require_owner()
     if denied:
         return denied
@@ -7101,6 +9008,8 @@ def valid_email_address(value):
 
 @app.post("/settings/users/local")
 def create_local_user():
+    if getattr(g, 'jellyfin_setup', False):
+        return jellyfin_user_settings()
     denied = require_owner()
     if denied:
         return denied
@@ -7146,7 +9055,7 @@ def create_local_user():
                      **permissions))
             if not db.execute('SELECT 1 FROM user_profiles WHERE lower(email)=lower(?) AND plex_id<>?',(email_address,local_id)).fetchone():
                 retire_email(db,email_address)
-            db.execute('UPDATE user_profiles SET email_watermark=? WHERE plex_id=?',(queue_watermark(db),local_id))
+            db.execute('UPDATE user_profiles SET email_watermark=? WHERE plex_id=?',(plex_user_defaults.queue_watermark(db),local_id))
             save_local_requester(db, store, local_id)
             allowed = check_local_save(db, local_id, libraries, permissions['can_delete_media'],
                                        permissions['can_delete_any'], email_address)
@@ -7298,6 +9207,8 @@ def convert_account(user_id):
 
 @app.post("/settings/users/<path:user_id>/access")
 def update_user_access(user_id):
+    if getattr(g, 'jellyfin_setup', False):
+        return jellyfin_user_settings()
     denied = require_owner()
     if denied:
         return denied
@@ -7403,7 +9314,7 @@ def mark_announcement_seen():
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict) or payload.get("version") != ANNOUNCEMENT_VERSION:
         return jsonify(error="This announcement has changed. Refresh the page and try again."), 409
-    user_id = str(session["plex_user"]["id"])
+    user_id = str(current_user()['id'])
     with closing(attribution_db()) as db, db:
         db.execute("""INSERT INTO user_feature_acknowledgements
             (user_id, feature_key, version, acknowledged_at)
@@ -7484,61 +9395,67 @@ def update_keep():
         if duration == "indefinite" and not can_keep_indefinitely():
             return jsonify({"error": "Indefinite keeps require permission"}), 403
 
-        keep_days = temporary_keep_days() if duration == 'temporary' else None
-        expires_at = None
-        extension_available_at = None
-        if duration == "temporary":
-            now = datetime.now(timezone.utc)
-            with closing(attribution_db()) as db, db:
-                db.execute("BEGIN IMMEDIATE")
-                existing = db.execute("""SELECT expires_at, extension_available_at
-                    FROM keep_schedules WHERE collection_id = ? AND media_id = ?""",
-                    (str(collection_id), media_id)).fetchone()
-                if existing and existing["expires_at"]:
-                    available_text = existing["extension_available_at"]
-                    if available_text:
-                        available = datetime.strptime(
-                            available_text, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
-                        if now < available:
-                            return jsonify({"error": "Extension is not available yet",
-                                            "availableAt": available_text}), 409
-                    current = datetime.strptime(
-                        existing["expires_at"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
-                    expires_at = temporary_keep_expiry(max(now, current), days=keep_days)
-                    extension_available_at = db_timestamp(current)
-                else:
-                    expires_at = temporary_keep_expiry(now, days=keep_days)
-                db.execute("""INSERT INTO keep_schedules
-                    (collection_id, media_id, expires_at, extension_available_at)
-                    VALUES (?, ?, ?, ?)
-                    ON CONFLICT(collection_id, media_id) DO UPDATE SET
-                        created_at=CASE WHEN keep_schedules.expires_at IS NULL
-                            THEN CURRENT_TIMESTAMP ELSE keep_schedules.created_at END,
-                        expires_at=excluded.expires_at,
-                        extension_available_at=excluded.extension_available_at""",
-                    (str(collection_id), media_id, expires_at, extension_available_at))
-        else:
-            with closing(attribution_db()) as db, db:
-                changed = db.execute("""INSERT INTO keep_schedules
-                    (collection_id, media_id, expires_at, extension_available_at)
-                    VALUES (?, ?, NULL, NULL)
-                    ON CONFLICT(collection_id, media_id) DO UPDATE SET
-                        expires_at=NULL, extension_available_at=NULL
-                    WHERE keep_schedules.expires_at IS NOT NULL""",
-                    (str(collection_id), media_id)).rowcount
-
-        title = (exclusion.get("mediaData") or {}).get("title") or f"Plex item {media_id}"
-        action = "Extended" if duration == "temporary" else "Made indefinite"
-        activity_id = log_activity("keep-updated", f"{action} keep for {title} in {get_collections()[collection_id]}")
-        if duration == 'temporary':
-            kind = 'KEEP_EXTENDED' if existing and existing['expires_at'] else 'KEEP_ADDED'
-            queue_keep_action(activity_id, kind, collection_id, exclusion, title, keep_days)
-        elif changed:
-            queue_keep_action(activity_id, 'KEEP_INDEFINITE', collection_id, exclusion, title)
-        return jsonify({"status": "updated", "duration": duration, "expiresAt": expires_at,
-                        "extensionAvailableAt": extension_available_at, "durationDays": keep_days})
+        return set_keep_duration(collection_id, media_id, duration, exclusion)
     except requests.RequestException:
         return jsonify({"error": "Keep could not update this title. Please try again."}), 502
+
+
+def set_keep_duration(collection_id, media_id, duration, exclusion, *, binding=None):
+    keep_days = temporary_keep_days() if duration == 'temporary' else None
+    expires_at = None
+    extension_available_at = None
+    if duration == "temporary":
+        now = datetime.now(timezone.utc)
+        with closing(attribution_db()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            existing = db.execute("""SELECT expires_at, extension_available_at
+                FROM keep_schedules WHERE collection_id = ? AND media_id = ?""",
+                (str(collection_id), media_id)).fetchone()
+            if existing and existing["expires_at"]:
+                available_text = existing["extension_available_at"]
+                if available_text:
+                    available = datetime.strptime(
+                        available_text, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+                    if now < available:
+                        return jsonify({"error": "Extension is not available yet",
+                                        "availableAt": available_text}), 409
+                current = datetime.strptime(
+                    existing["expires_at"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+                expires_at = temporary_keep_expiry(max(now, current), days=keep_days)
+                extension_available_at = db_timestamp(current)
+            else:
+                expires_at = temporary_keep_expiry(now, days=keep_days)
+            jellyfin_titles.bind(db, binding)
+            db.execute("""INSERT INTO keep_schedules
+                (collection_id, media_id, expires_at, extension_available_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(collection_id, media_id) DO UPDATE SET
+                    created_at=CASE WHEN keep_schedules.expires_at IS NULL
+                        THEN CURRENT_TIMESTAMP ELSE keep_schedules.created_at END,
+                    expires_at=excluded.expires_at,
+                    extension_available_at=excluded.extension_available_at""",
+                (str(collection_id), media_id, expires_at, extension_available_at))
+    else:
+        with closing(attribution_db()) as db, db:
+            jellyfin_titles.bind(db, binding)
+            changed = db.execute("""INSERT INTO keep_schedules
+                (collection_id, media_id, expires_at, extension_available_at)
+                VALUES (?, ?, NULL, NULL)
+                ON CONFLICT(collection_id, media_id) DO UPDATE SET
+                    expires_at=NULL, extension_available_at=NULL
+                WHERE keep_schedules.expires_at IS NOT NULL""",
+                (str(collection_id), media_id)).rowcount
+
+    title = (exclusion.get("mediaData") or {}).get("title") or f"Plex item {media_id}"
+    action = "Extended" if duration == "temporary" else "Made indefinite"
+    activity_id = log_activity("keep-updated", f"{action} keep for {title} in {get_collections()[collection_id]}")
+    if duration == 'temporary':
+        kind = 'KEEP_EXTENDED' if existing and existing['expires_at'] else 'KEEP_ADDED'
+        queue_keep_action(activity_id, kind, collection_id, exclusion, title, keep_days)
+    elif changed:
+        queue_keep_action(activity_id, 'KEEP_INDEFINITE', collection_id, exclusion, title)
+    return jsonify({"status": "updated", "duration": duration, "expiresAt": expires_at,
+                    "extensionAvailableAt": extension_available_at, "durationDays": keep_days})
 
 
 @app.get("/health")
@@ -7549,7 +9466,7 @@ def health():
 @app.get("/api/counts")
 def media_counts():
     try:
-        leaving, kept = browse_lists()
+        leaving, kept, _ = current_lists()
         counts = {"leaving": sum(map(len, leaving.values())), "kept": sum(map(len, kept.values()))}
     except requests.RequestException:
         return jsonify({"error": "Counts temporarily unavailable"}), 502
@@ -7672,16 +9589,28 @@ def _background_maintenance_once(state):
         app.logger.warning('Release check deferred; continuing scheduled maintenance')
     run_maintenance_job(jobs, 'onboarding-cleanup', onboarding.cleanup)
     _settings_snapshot.set(connection_settings.snapshot())
-    plex_interval = jobs.interval('plex-access-sync', PLEX_ACCESS_SYNC_SECONDS)
-    if jobs.due('plex-access-sync', time.monotonic() - state['plex_sync'] >= plex_interval):
-        changed = run_maintenance_job(jobs, 'plex-access-sync', sync_plex_user_access,
-            interval=max(30, plex_interval) if plex_interval <= 604800 else None,
+    jellyfin = owner_id().startswith('jellyfin:')
+    sync_job = 'jellyfin-access-sync' if jellyfin else 'plex-access-sync'
+    interval = jobs.interval(sync_job, jellyfin_users.REFRESH if jellyfin else PLEX_ACCESS_SYNC_SECONDS)
+    if jellyfin:
+        # Access can never outlive a verified directory. A manual run bypasses
+        # the refresh interval, not verification or the connection checks.
+        now = time.time()
+        with closing(attribution_db()) as db:
+            connection = onboarding.jellyfin_connection()
+            next_sync = jellyfin_users.next_sync(db, connection['server']['id'], interval, now)
+        due = jobs.requested(sync_job, first_attempt=True) or next_sync is None or now >= next_sync
+    else:
+        due = jobs.due(sync_job, time.monotonic() - state.get('plex_sync', 0) >= interval)
+    if due:
+        changed = run_maintenance_job(jobs, sync_job, sync_jellyfin_access if jellyfin else sync_plex_user_access,
+            interval=max(30, interval) if interval <= 604800 else None,
             result_fn=lambda count: ('failed', 'Connection unavailable') if count is None
                 else ('success', f'Updated {count} accounts'))
-        if changed is not None:
+        if changed is not None and not jellyfin:
             state['plex_sync'] = time.monotonic()
-        if changed:
-            app.logger.warning("Updated Plex access for %s Keep users", changed)
+            if changed:
+                app.logger.warning("Updated Plex access for %s Keep users", changed)
     expiry = run_maintenance_job(jobs, 'keep-expiry', expire_due_keeps,
         fallback={'released': 0, 'missing': 0, 'failed': 0},
         result_fn=lambda result: ('failed', 'Some Keeps will be retried') if result['failed']
@@ -7692,7 +9621,7 @@ def _background_maintenance_once(state):
     if expiry['failed']:
         app.logger.error("Could not process %s temporary keeps; retrying", expiry['failed'])
     reminder_interval = jobs.interval('reminder-scan', REMINDER_SCAN_SECONDS)
-    if jobs.due('reminder-scan', state['reminder_scan'] is None or
+    if jobs.due('reminder-scan', state.get('reminder_scan') is None or
                 time.monotonic() - state['reminder_scan'] >= reminder_interval):
         try:
             queued = jobs.run('reminder-scan', queue_due_reminders,
@@ -7717,7 +9646,85 @@ def _background_maintenance_once(state):
         app.logger.warning('Some notification deliveries need review')
 
 
+_jellyfin_expiry_cursor = ('', '')
+
+
+def expire_jellyfin_keeps(now):
+    """Re-check the exact exclusion and current schedule before each expiration."""
+    global _jellyfin_expiry_cursor
+    with closing(attribution_db()) as db:
+        due = db.execute("""SELECT collection_id, media_id, expires_at FROM keep_schedules
+                            WHERE expires_at<=? ORDER BY collection_id, media_id""", (db_timestamp(now),)).fetchall()
+    released = failed = 0
+    if not due:
+        return released, failed
+    targets = expiration_alert_targets()
+    connection = onboarding.jellyfin_connection()
+    # An unavailable title must not starve the remaining schedules on every pass.
+    due.sort(key=lambda row: (row[0], row[1]) <= _jellyfin_expiry_cursor)
+    deadline = time.monotonic() + 20
+    for cid_text, key, expiry in due:
+        if time.monotonic() >= deadline:
+            failed += 1
+            break
+        _jellyfin_expiry_cursor = (cid_text, key)
+        try:
+            cid = int(cid_text)
+            if (not re.fullmatch('[a-f0-9]{32}', key) or not leaving_forecast.parse_date(expiry)
+                    or leaving_forecast.parse_date(expiry) > now):
+                raise ValueError('Invalid schedule')
+            with keep_mutation_lock(), closing(attribution_db()) as db:
+                verified = dict(connection)
+                refresh_jellyfin(verified)
+                viewer = dict(local=False, uid='jellyfin:' + verified['admin']['id'],
+                              effective=list(verified['admin']['libraries']))
+                catalog = jellyfin_titles.Catalog(verified, APP_VERSION, connection_value('MAINTAINERR_URL'),
+                                                  get_collections(), viewer)
+                item = catalog.item(cid, 'kept', key)
+                if not item:
+                    raise ValueError('Unverified Keep')
+                group = catalog.group(cid)
+                binding = catalog.confirm_scope(group, item)
+                if (jellyfin_titles.saved_binding(db, cid, key) != binding
+                        or not jellyfin_users.connection_current(db, connection)
+                        or catalog.base != connection_value('MAINTAINERR_URL').rstrip('/')
+                        or get_collections().get(cid) != catalog.collections[cid]['title']
+                        or time.monotonic() >= deadline):
+                    raise ValueError('Keep scope changed')
+                args = (cid_text, key, expiry)
+                query = """SELECT s.media_id, s.expires_at, a.user_id, u.email FROM keep_schedules s
+                           LEFT JOIN keep_attribution a USING(collection_id, media_id)
+                           LEFT JOIN user_profiles u ON u.plex_id=a.user_id
+                           WHERE s.collection_id=? AND s.media_id=? AND s.expires_at=?"""
+                if not db.execute(query, args).fetchone():
+                    continue
+                catalog.release(group, key, item['id'])
+                with db:
+                    db.execute('BEGIN IMMEDIATE')
+                    still_due = db.execute(query, args).fetchone()
+                    if not still_due or jellyfin_titles.saved_binding(db, cid, key) != binding:
+                        raise ValueError('Keep changed during expiry')
+                    if targets:
+                        queue_expired_keep(db, targets, cid, catalog.collections[cid]['title'], still_due, item, now)
+                    jellyfin_titles.forget(db, cid, key)
+                log_activity('keep-expired', f"Temporary keep expired for {item['mediaData']['title']} in "
+                             f"{catalog.collections[cid]['title']}", actor={'username': 'Keep maintenance worker'})
+                released += 1
+        except (ValueError, JellyfinVerificationError, requests.RequestException, KeepMutationBusy, OSError):
+            failed += 1
+    return released, failed
+
+
+def sync_jellyfin_access():
+    with closing(attribution_db()) as db:
+        directory = jellyfin_users.sync(db, onboarding.jellyfin_connection(), APP_VERSION)
+    return len(directory['users']) if directory['fresh'] else None
+
+
 def background_maintenance_once(state):
+    expired = onboarding.expired_jellyfin_pairing()
+    if expired:
+        end_jellyfin_session(expired)
     # Each pass installs its own settings. Don't leak that snapshot into a
     # later discovery or other work on the same thread, even after a failure.
     token = _settings_snapshot.set(None)
@@ -7796,9 +9803,10 @@ def queue_notifications(collection_id, media_ids, kind, now=None):
 
 def prune_notification_queue():
     """Drop pending titles that are no longer active in their collection."""
+    # Aggregate reminders have no collection until reconciliation succeeds.
     with closing(attribution_db()) as db:
         pending = [dict(row) for row in db.execute("""SELECT id, collection_id, media_id
-            FROM notification_queue WHERE batch_id IS NULL""")]
+            FROM notification_queue WHERE batch_id IS NULL AND collection_id != 0""")]
     if not pending:
         return 0
 
@@ -7822,13 +9830,15 @@ def prune_notification_queue():
 
 @app.post("/api/webhooks/maintainerr")
 def maintainerr_webhook():
-    supplied = request.headers.get("Authorization", "")
-    if not KEEP_WEBHOOK_SECRET or not secrets.compare_digest(supplied, f"Bearer {KEEP_WEBHOOK_SECRET}"):
+    supplied = request.headers.get("Authorization", "").encode()
+    if not KEEP_WEBHOOK_SECRET or not secrets.compare_digest(supplied, f"Bearer {KEEP_WEBHOOK_SECRET}".encode()):
         return {"error": "Unauthorized"}, 401
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return {"error": "Invalid webhook payload"}, 400
     kind = data.get("notificationType")
+    if not isinstance(kind, str):
+        return {"error": "Invalid notification type"}, 400
     if kind not in DIGEST_TYPES:
         return {"status": "ignored"}, 200
     collection_id = next((cid for cid, name in get_collections().items()
@@ -7851,14 +9861,27 @@ def maintainerr_webhook():
     ids = [data.get("mediaServerId")]
     if isinstance(media_items, list):
         ids.extend(item.get("mediaServerId") for item in media_items if isinstance(item, dict))
-    ids = {str(value) for value in ids if isinstance(value, (str, int)) and str(value).strip()}
+    ids = {str(value) for value in ids if type(value) in (str, int) and str(value).strip()}
     if not ids:
         return {"error": "Missing media IDs"}, 400
+    if g.jellyfin_setup:
+        # Use the same canonical IDs as the catalog, exclusions and reminder claims.
+        try:
+            ids = {_jellyfin_id(value) for value in ids}
+        except JellyfinVerificationError:
+            return {"error": "Invalid Jellyfin media ID"}, 400
     queue_notifications(collection_id, ids, kind)
     return {"status": "queued", "items": len(ids)}, 200
 
 
 def digest_collection_items(collection_id, *, kept=None):
+    if owner_id().startswith('jellyfin:'):
+        active, excluded = jellyfin_titles.memberships(
+            connection_value('MAINTAINERR_URL').rstrip('/'), collection_id, time.monotonic() + 20)
+        if kept is not None:
+            kept.update(excluded)
+        return active
+
     # Rule runs can add more than the first 100 titles returned by Maintainerr.
     def pages(category):
         result = []
@@ -8001,6 +10024,22 @@ def upcoming_keep_reminders(now, enabled):
     return pending
 
 
+def reminder_retention(cid):
+    """Return days until removal, or None only for an explicitly unscheduled collection."""
+    collection = get_collection_details(cid)
+    if (not isinstance(collection, dict) or type(collection.get('id')) is not int
+            or collection['id'] != cid or 'deleteAfterDays' not in collection):
+        raise ValueError("Reminder scan needs a matching collection and retention setting")
+    days = collection['deleteAfterDays']
+    # Maintainerr's Do nothing action has no Leaving deadline.
+    action = collection.get('arrAction')
+    if days is None and type(action) is int and action == 4:
+        return None
+    if type(days) not in (int, float) or not math.isfinite(days) or days <= 0:
+        raise ValueError("Reminder scan needs a valid collection retention")
+    return days
+
+
 def queue_due_reminders(now=None):
     """Catch up seven-day Leaving reminders and three-day temporary Keep alerts.
 
@@ -8016,18 +10055,29 @@ def queue_due_reminders(now=None):
     reminders = []
     candidates = []
     for cid, label in get_collections().items():
-        retention = get_collection_delete_after_days(cid)
-        if isinstance(retention, bool) or not isinstance(retention, (int, float)) or not math.isfinite(retention) or retention <= 0:
-            raise ValueError("Reminder scan needs a valid collection retention")
+        retention = reminder_retention(cid)
         if cid in upcoming:
-            kept = {}
-            active = digest_collection_items(cid, kept=kept)
+            if owner_id().startswith('jellyfin:'):
+                connection, viewer, catalog = jellyfin_mail_catalog(owner_id())
+                if cid not in catalog.collections:
+                    continue
+                leaving, protected = catalog.rows(cid)
+                if not jellyfin_viewer_current(connection, viewer):
+                    raise JellyfinVerificationError('Account access changed')
+                active = {item['mediaServerId']: item for item in leaving}
+                kept = {item['mediaServerId']: item for item in protected}
+            else:
+                kept = {}
+                active = digest_collection_items(cid, kept=kept)
             for row, target, account in upcoming[cid]:
                 if row['media_id'] in kept:
                     item = keep_notification_item(cid, label, row, kept[row['media_id']])
                     reminders.append((target, account, item))
-        else:
+        elif retention is not None:
             active = digest_collection_items(cid)
+        # Temporary Keeps have their own expiry, independent of collection removal.
+        if retention is None:
+            continue
         for media_id, item in active.items():
             episode = reminder_episode(item)
             if episode is None:
@@ -8058,10 +10108,20 @@ def queue_due_reminders(now=None):
 
 def resolve_digest(events):
     resolved = {}
+    catalog = None
+    if events and owner_id().startswith('jellyfin:'):
+        connection, viewer, catalog = jellyfin_mail_catalog(owner_id())
     for cid in sorted({event["collection_id"] for event in events}):
         if cid not in get_collections():
             continue
-        current = digest_collection_items(cid)
+        if catalog is None:
+            current = digest_collection_items(cid)
+        elif cid in catalog.collections:
+            current = {item['mediaServerId']: item for item in catalog.rows(cid)[0]}
+            if not jellyfin_viewer_current(connection, viewer):
+                raise JellyfinVerificationError('Account access changed')
+        else:
+            continue
         retention = get_collection_delete_after_days(cid)
         for event in events:
             if event["collection_id"] != cid:
@@ -8079,8 +10139,8 @@ def resolve_digest(events):
             resolved[key] = {
                 "collection_id": cid,
                 "media_id": str(event['media_id']),
-                "collection": get_collections()[cid].replace(" Leaving Plex Soon", ""),
-                "title": media.get("title") or f"Plex item {event['media_id']}",
+                "collection": notifications_app.collection_label(get_collections()[cid]),
+                "title": media.get("title") or f"{'Jellyfin' if catalog else 'Plex'} item {event['media_id']}",
                 "year": media.get("year"),
                 "poster_url": item.get("image_path") or "",
                 "poster_id": item.get("mediaServerId"),
@@ -8092,7 +10152,7 @@ def resolve_digest(events):
 
 
 def build_digest_email(items, keep_url):
-    return email_templates.digest_email(items, keep_url)
+    return email_templates.digest_email(items, keep_url, jellyfin=owner_id().startswith('jellyfin:'))
 
 
 def fresh_notification_call(callback, *args):
@@ -8121,12 +10181,16 @@ def notification_runtime():
 
 def observe_notification_status():
     settings = connection_settings.snapshot()
+    jellyfin = owner_id().startswith('jellyfin:')
+    if jellyfin:
+        settings['JELLYFIN_SERVER'] = server_identity(onboarding.jellyfin_connection())
     getter = lambda name: settings.get(name, globals().get(name, ''))
+    inactive = {'plex', 'tautulli'} if jellyfin else {'jellyfin'}
     scopes = {service: connection_settings.connection_fingerprint(service, getter)
               for service in notifications.CONNECTIONS
-              if service != 'pushover' and connection_settings.configured(service, getter)
+              if service != 'pushover' and service not in inactive and connection_settings.configured(service, getter)
               and (service != 'email' or getter('EMAIL_ENABLED') == 'true')}
-    job_scopes = {job_id: None for job_id in background_jobs.JOB_IDS}
+    job_scopes = dict.fromkeys(background_jobs.JELLYFIN_JOB_IDS if jellyfin else background_jobs.PLEX_JOB_IDS)
     if connection_settings.configured('seerr', getter):
         job_scopes.update({job_id: seerr.namespace(getter)
                            for job_id in ('seerr-history', 'seerr-availability')})
@@ -8157,6 +10221,16 @@ def update_digest_worker_heartbeat(now=None):
     os.utime(DIGEST_WORKER_HEARTBEAT_PATH, (timestamp, timestamp))
 
 
+def expiration_alert_targets():
+    try:
+        enabled = notification_enabled_providers()
+        if enabled:
+            return keep_alert_targets(notifications.KEEP_EXPIRED, enabled)
+    except Exception:
+        app.logger.error('Could not load Keep expiration preferences')
+    return {}
+
+
 def queue_expired_keep(db, targets, cid, label, row, exclusion, now):
     try:
         item = keep_notification_item(cid, label, row, exclusion)
@@ -8171,7 +10245,7 @@ def queue_expired_keep(db, targets, cid, label, row, exclusion, now):
 _watch_cursor = ('', '')
 
 
-def _watch_candidates(db, now, *, target=None):
+def _watch_candidates(db, now, *, target=None, jellyfin=False):
     query = """
         SELECT s.*, a.user_id, a.kept_at, u.email, u.plex_id, u.auth_type, u.plex_access,
                u.plex_checked_at, u.session_version, g.watch_release_since
@@ -8179,53 +10253,76 @@ def _watch_candidates(db, now, *, target=None):
         JOIN keep_attribution a USING(collection_id, media_id)
         JOIN user_profiles u ON u.plex_id=a.user_id
         WHERE g.id=1 AND g.watch_release_since IS NOT NULL AND s.expires_at > ?
-          AND u.auth_type='plex' AND u.status='active' AND u.plex_access='active'
+          AND u.auth_type=? AND u.status='active'
           AND u.account_review='' AND COALESCE(u.plex_conflict, '')=''
         """
-    params = (db_timestamp(now),)
+    params = (db_timestamp(now), 'jellyfin' if jellyfin else 'plex')
     if target:
         query += " AND s.collection_id=? AND s.media_id=?"
         params += target
     return [dict(row) for row in db.execute(query + " ORDER BY s.collection_id, s.media_id", params)
-            if plex_account_access_active(row)]
+            if jellyfin or (row['plex_access'] == 'active' and plex_account_access_active(row))]
 
 
-def _release_after_watch(row, now, config, admin_id, groups, label, deadline):
+def _jellyfin_collections(config, directory):
+    if not directory['fresh']:
+        raise JellyfinVerificationError('Unverified Jellyfin directory.')
+    return paired_collections(config['MAINTAINERR_URL'], 'jellyfin', directory['server'], directory['libraries'])
+
+
+def _release_after_watch(row, now, config, admin_id, groups, label, deadline, *, collections=None):
     key, uid = row['media_id'], row['user_id']
     cid = int(row['collection_id'])
-    if not all(re.fullmatch('[1-9][0-9]*', v) for v in (key, uid, row['collection_id'])):
+    connection = config.get('jellyfin')
+    library = None
+    if connection:
+        collection = collections.get(str(cid))
+        if (not collection or collection['title'] != label
+                or not re.fullmatch(r'[0-9a-f]{32}', key)
+                or not re.fullmatch(r'jellyfin:[0-9a-f]{32}', uid)):
+            return False
+        library = collection['library']
+        with closing(attribution_db()) as db:
+            if not jellyfin_users.holder_access(db, connection, uid, library):
+                return False
+    elif not all(re.fullmatch('[1-9][0-9]*', v) for v in (key, uid, row['collection_id'])):
         return False
     dates = [leaving_forecast.parse_date(row[name]) for name in
              ('created_at', 'kept_at', 'watch_release_since', 'expires_at')]
     if not all(dates) or not max(dates[:3]) < now < dates[3]:
         return False
-    rules = leaving_forecast.release_group(groups, cid)
+    rules = leaving_forecast.release_group(groups, cid, jellyfin_library=library)
     if not rules:
         return False
     raw, group = rules
-    media, plays = plex_watch_history.holder_playback(
-        config.get, group, key, uid, admin_id, max(dates[:3]), now, deadline)
+    if connection:
+        if raw['dataType'] != collection['type']:
+            return False
+        media, plays = jellyfin_users.holder_playback(
+            connection, APP_VERSION, uid, library, key, raw['dataType'] == 'show', max(dates[:3]), now, deadline)
+    else:
+        media, plays = plex_watch_history.holder_playback(
+            config.get, group, key, uid, admin_id, max(dates[:3]), now, deadline)
     if not plays or time.monotonic() >= deadline:
         return False
     exclusion_id = leaving_forecast.scoped_exclusion(config.get, raw, key)
-    if not exclusion_id or not title_access(uid, fresh=True, only_id=key).allows(key):
+    if not exclusion_id or (not connection and not title_access(uid, fresh=True, only_id=key).allows(key)):
         return False
     if not leaving_forecast.confirm_release(config.get, raw, group, key, plays, now):
         return False
-    targets = {}
-    try:
-        enabled = notification_enabled_providers()
-        if enabled:
-            targets = keep_alert_targets(notifications.KEEP_EXPIRED, enabled)
-    except Exception:
-        app.logger.error('Could not load Keep expiration preferences')
+    targets = expiration_alert_targets()
 
     # No lock during history lookups or rule evaluation. Recheck both the
     # remote decision inputs and the local holder, deadline and opt-in.
     if time.monotonic() >= deadline:
         return False
+    if connection:
+        with closing(attribution_db()) as db:
+            directory = jellyfin_users.sync(db, connection, APP_VERSION)
+        if _jellyfin_collections(config, directory).get(str(cid)) != collection:
+            return False
     current = leaving_forecast.release_rules(config.get)
-    if (leaving_forecast.release_group(current, cid) != rules or
+    if (leaving_forecast.release_group(current, cid, jellyfin_library=library) != rules or
             leaving_forecast.scoped_exclusion(config.get, raw, key) != exclusion_id):
         return False
     target = (str(cid), key)
@@ -8234,8 +10331,14 @@ def _release_after_watch(row, now, config, admin_id, groups, label, deadline):
         # Only reserve the SQLite writer for local work, never for the HTTP call.
         with db:
             db.execute('BEGIN IMMEDIATE')
-            if (_watch_candidates(db, now, target=target) != [row] or
-                    _watch_configuration() != config or get_collections().get(cid) != label or
+            if connection:
+                saved = jellyfin_titles.saved_binding(db, cid, key)
+                if saved and saved != (str(cid), key, connection['server']['id'],
+                                       config['MAINTAINERR_URL'].rstrip('/'), library, raw['id'], exclusion_id):
+                    return False
+            if (_watch_candidates(db, now, target=target, jellyfin=bool(connection)) != [row] or
+                    (connection and not jellyfin_users.holder_access(db, connection, uid, library)) or
+                    _watch_configuration(jellyfin=bool(connection)) != config or get_collections().get(cid) != label or
                     time.monotonic() >= deadline):
                 return False
         # Delete just this verified scoped row. A media-wide removal would
@@ -8258,14 +10361,21 @@ def _release_after_watch(row, now, config, admin_id, groups, label, deadline):
             if targets:
                 queue_expired_keep(db, targets, cid, label, dict(row, expires_at=db_timestamp(now)),
                                    {'mediaServerId': key, 'mediaData': media}, now)
-            db.execute('DELETE FROM keep_schedules WHERE collection_id=? AND media_id=?', target)
-            db.execute('DELETE FROM keep_attribution WHERE collection_id=? AND media_id=?', target)
+            if connection:
+                jellyfin_titles.forget(db, cid, key)
+            else:
+                db.execute('DELETE FROM keep_schedules WHERE collection_id=? AND media_id=?', target)
+                db.execute('DELETE FROM keep_attribution WHERE collection_id=? AND media_id=?', target)
     log_activity('keep-expired', f"Temporary keep ended early for {media.get('title') or key} in {label}",
                  actor={"username": "Keep maintenance worker"})
     return True
 
 
-def _watch_configuration():
+def _watch_configuration(*, jellyfin=False):
+    if jellyfin:
+        return dict(jellyfin=onboarding.jellyfin_connection(),
+                    MAINTAINERR_URL=connection_value('MAINTAINERR_URL'),
+                    KEEP_COLLECTIONS=connection_value('KEEP_COLLECTIONS'))
     return {**_plex_sync_connection(fresh=True), **{
         name: connection_settings.get(name, globals().get(name, ''))
         for name in ('MAINTAINERR_URL', 'KEEP_COLLECTIONS', 'TAUTULLI_URL', 'TAUTULLI_API_KEY')}}
@@ -8274,21 +10384,28 @@ def _watch_configuration():
 def release_watched_keeps(now):
     """Bound optional work per maintenance pass. Expiration always runs first."""
     global _watch_cursor
+    jellyfin = owner_id().startswith('jellyfin:')
     with closing(attribution_db()) as db:
-        rows = _watch_candidates(db, now)
+        rows = _watch_candidates(db, now, jellyfin=jellyfin)
     selected = {str(cid): name for cid, name in get_collections().items()}
     rows = [row for row in rows if row['collection_id'] in selected]
     if not rows:
         return 0, 0
     deadline = time.monotonic() + 20
     errors = (ValueError, TypeError, KeyError, AttributeError, OverflowError, OSError,
-              ET.ParseError, requests.RequestException, KeepMutationBusy)
+              ET.ParseError, requests.RequestException, KeepMutationBusy, JellyfinVerificationError)
+    admin_id = collections = None
     try:
-        config = _watch_configuration()
-        _verified_plex_reader(config, deadline)
-        admin_id = (get_plex_user(config['PLEX_ADMIN_TOKEN']) or {}).get('id')
-        if not admin_id:
-            return 0, 1
+        config = _watch_configuration(jellyfin=jellyfin)
+        if jellyfin:
+            with closing(attribution_db()) as db:
+                directory = jellyfin_users.sync(db, config['jellyfin'], APP_VERSION)
+            collections = _jellyfin_collections(config, directory)
+        else:
+            _verified_plex_reader(config, deadline)
+            admin_id = (get_plex_user(config['PLEX_ADMIN_TOKEN']) or {}).get('id')
+            if not admin_id:
+                return 0, 1
         groups = leaving_forecast.release_rules(config.get)
     except errors:
         return 0, 1
@@ -8304,7 +10421,7 @@ def release_watched_keeps(now):
         _watch_cursor = position(row)
         try:
             label = selected[row['collection_id']]
-            if _release_after_watch(row, now, config, admin_id, groups, label, deadline):
+            if _release_after_watch(row, now, config, admin_id, groups, label, deadline, collections=collections):
                 released += 1
         except errors:
             failed += 1
@@ -8313,6 +10430,19 @@ def release_watched_keeps(now):
 
 def expire_due_keeps(now=None):
     """Release due exclusions, retaining local state whenever Maintainerr fails."""
+    if owner_id().startswith('jellyfin:'):
+        now = now or datetime.now(timezone.utc)
+        with closing(attribution_db()) as db:
+            connection = onboarding.jellyfin_connection()
+            if not connection or not jellyfin_users.read(db, connection['server']['id'])['fresh']:
+                raise JellyfinVerificationError('Cannot verify the current server.')
+            enabled = db.execute('SELECT watch_release_since FROM general_settings WHERE id=1').fetchone()[0]
+        released, failed = expire_jellyfin_keeps(now)
+        if enabled:
+            early, errors = release_watched_keeps(now)
+            released += early
+            failed += errors
+        return dict(released=released, missing=0, failed=failed)
     migrate_existing_keep_schedules()
     now = now or datetime.now(timezone.utc)
     with closing(attribution_db()) as db:
@@ -8326,14 +10456,7 @@ def expire_due_keeps(now=None):
     missing = 0
     failed = 0
     configured = get_collections()
-    targets = {}
-    if due:
-        try:
-            enabled = notification_enabled_providers()
-            if enabled:
-                targets = keep_alert_targets(notifications.KEEP_EXPIRED, enabled)
-        except Exception:
-            app.logger.error('Could not load Keep expiration preferences')
+    targets = expiration_alert_targets() if due else {}
     for collection_id in sorted({row["collection_id"] for row in due}):
         try:
             numeric_collection_id = int(collection_id)
@@ -8411,6 +10534,11 @@ def queue_seerr_availability():
 
 
 def seerr_worker_once():
+    process_seerr_availability()
+    refresh_seerr_history()
+
+
+def process_seerr_availability():
     try:
         settings = connection_settings.snapshot()
         getter = lambda key: settings.get(key, '')
@@ -8422,7 +10550,7 @@ def seerr_worker_once():
                 getter, **({'force': True} if force_availability else {})),
             scope=seerr.namespace(getter),
             result_fn=lambda result: ('success', 'Completed') if result
-                else ('failed', 'Connection unavailable') if jobs.requested('seerr-availability')
+                else ('waiting', 'Seerr is already syncing availability') if result is False
                 else ('waiting', 'Waiting for queued work')) if force_availability or seerr_job_due('availability', getter)
             else store.process_availability(getter))
         if availability is None and force_availability:
@@ -8431,6 +10559,9 @@ def seerr_worker_once():
             app.logger.info('Seerr availability sync requested after media deletion')
     except Exception:
         app.logger.warning('Seerr availability sync deferred; background retry pending')
+
+
+def refresh_seerr_history():
     try:
         settings = connection_settings.snapshot()
         getter = lambda key: settings.get(key, '')
@@ -8511,12 +10642,21 @@ def digest_worker():
 def connection_monitor_once():
     try:
         settings = connection_settings.snapshot()
+        options = {}
+        if owner_id().startswith('jellyfin:'):
+            connection = onboarding.jellyfin_connection()
+            settings['JELLYFIN_SERVER'] = server_identity(connection)
+            def check_collections():
+                refresh_jellyfin(connection)
+                verify_selected_collections(getter('MAINTAINERR_URL'), connection, getter('KEEP_COLLECTIONS'))
+            options['checks'] = {'jellyfin': lambda: refresh_jellyfin(connection),
+                                 'maintainerr': check_collections}
         getter = lambda key: settings.get(key, globals().get(key, ''))
         jobs = job_store()
         force = jobs.requested('connection-monitor', first_attempt=True)
         jobs.run('connection-monitor', lambda:
             connection_monitor.run_due(connection_settings, getter, test_smtp_connection, app.logger,
-                                       jobs=jobs, force=force, refresh_libraries=refresh_media_libraries),
+                                       jobs=jobs, force=force, refresh_libraries=refresh_media_libraries, **options),
                  result_fn=lambda passed: ('success', 'Completed') if passed
                      else ('failed', 'Connection unavailable'))
     except Exception:
@@ -8743,6 +10883,8 @@ def _initialize_application_schema():
         db.execute(f"""CREATE INDEX IF NOT EXISTS unconfirmed_deletions ON activity_log(action)
                        WHERE {notifications.UNCONFIRMED}""")
         plex_user_defaults.init_schema(db)
+        jellyfin_users.init_schema(db)
+        jellyfin_titles.init_schema(db)
         plex_defaults_email.init_schema(db)
     notification_settings_store(initialize=True)
     with closing(attribution_db()) as db, db:
@@ -8762,6 +10904,7 @@ def initialize_application_schema():
 initialize_application_schema()
 
 notification_routes = notifications_routes.register_routes(app, SimpleNamespace(
+    recovery_context=recovery_context,
     setup_pending=lambda: onboarding.pending(),
     require_owner=lambda: require_owner(), require_csrf=lambda: require_form_csrf(),
     current_account_session=lambda: current_account_session(), actor=lambda: notification_actor(),

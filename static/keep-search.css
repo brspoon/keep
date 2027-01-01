@@ -1,10 +1,11 @@
 /* Shared search controls. Loaded after page, shell, and appearance styles. */
+:root { --search-width:620px; }
 :root .keep-search-control {
   position:relative;
   display:block;
   box-sizing:border-box;
   width:100%;
-  max-width:620px;
+  max-width:var(--search-width);
   min-width:0;
   margin:0;
   padding:0;

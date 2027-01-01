@@ -11,6 +11,7 @@ import json
 import sqlite3
 import time
 import fcntl
+from uuid import UUID
 
 import requests
 
@@ -134,8 +135,17 @@ class Client:
             label = user.get('username') or user.get('plexUsername') or f"Seerr user #{user['id']}"
             if not isinstance(label, str) or '@' in label:
                 label = f"Seerr user #{user['id']}"
-            users.append({'id': user['id'], 'plex_id': str(plex_id) if plex_id else '',
-                          'label': str(label)[:100]})
+            account = {'id': user['id'], 'plex_id': str(plex_id) if plex_id else '', 'label': str(label)[:100]}
+            native = user.get('jellyfinUserId')
+            if isinstance(native, str) and len(native) in (32, 36):
+                try:
+                    identity = UUID(native)
+                except ValueError:
+                    pass
+                else:
+                    if identity.int and native.lower() in (identity.hex, str(identity)):
+                        account['jellyfin_id'] = 'jellyfin:' + identity.hex
+            users.append(account)
         records = []
         for row in self.pages('request'):
             media = row.get('media')
@@ -313,8 +323,9 @@ class Store:
         if snapshot['state'] != 'current':
             raise ValueError('Refresh Seerr before linking')
         known = {u['id'] for u in snapshot['users']}
-        plex_ids = {str(p['plex_id']) for p in profiles if p['auth_type'] == 'plex'}
-        reserved = {u['id'] for u in snapshot['users'] if u['plex_id'] and u['plex_id'] in plex_ids}
+        native_ids = {str(p['plex_id']) for p in profiles if p['auth_type'] in ('plex', 'jellyfin')}
+        reserved = {u['id'] for u in snapshot['users']
+                    if u['plex_id'] in native_ids or u.get('jellyfin_id') in native_ids}
         selected = [identifier(v) for v in links.values() if v is not None]
         if len(selected) != len(set(selected)) or set(selected) - known or set(selected) & reserved:
             raise ValueError('Each Seerr account must match only one Keep account')
@@ -331,6 +342,7 @@ class Store:
         for user in snapshot['users']:
             matches = [p for p in profiles if
                        (p['auth_type'] == 'plex' and user['plex_id'] and str(p['plex_id']) == user['plex_id']) or
+                       (p['auth_type'] == 'jellyfin' and user.get('jellyfin_id') == p['plex_id']) or
                        (p['auth_type'] == 'local' and manual.get(str(p['plex_id'])) == user['id'])]
             if len(matches) == 1:
                 candidates[user['id']] = matches[0]
@@ -385,8 +397,8 @@ def attribution(snapshot, identities, kind, external_id, *, season=None):
         if profile is None:
             names.append('Unlinked requester')
         else:
-            plex_username = profile.get('plex_username') if profile.get('auth_type') == 'plex' else ''
-            names.append(profile.get('display_name') or plex_username or 'Keep user')
+            username = profile.get('plex_username') if profile.get('auth_type') in ('plex', 'jellyfin') else ''
+            names.append(profile.get('display_name') or username or 'Keep user')
     return {'state': state, 'freshness': snapshot['state'], 'names': names,
             'request_ids': [r['id'] for r in records],
             'label': 'Requested by ' + ', '.join(names) if names else 'Requester unknown'}

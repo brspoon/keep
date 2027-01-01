@@ -36,12 +36,15 @@ def render_pages():
         pages = {}
         with patch('requests.sessions.Session.request', side_effect=AssertionError('Unexpected network')), \
                 patch.object(keep, 'announcement_seen', return_value=True), \
+                patch.object(keep.keep_address, 'view', return_value=dict(
+                    current='http://keep.test:5000', local='http://keep.test:5000', public=False)), \
                 patch.object(keep, 'build_library_sections', return_value=sections), \
                 patch.object(keep, 'granted_library_keys', return_value=['radarr:1', 'sonarr:1']), \
                 patch.object(keep, 'browse_lists', return_value=({}, {})), \
                 patch.object(keep, 'build_review_collections', return_value=groups), \
                 patch.object(keep, 'build_kept_collections', return_value=groups):
-            for path in ['/', '/kept', '/library', '/preferences?fragment=1', '/settings/api-reference', '/help']:
+            for path in ['/', '/kept', '/library', '/preferences?fragment=1', '/settings/api-reference',
+                         '/settings/general', '/help']:
                 result = case.client.get(path)
                 assert result.status_code == 200, (path, result.status_code)
                 pages[path] = result.get_data(as_text=True)
@@ -57,6 +60,11 @@ def render_pages():
                                               status_pending=True, status_url='/live')
             pages['/live'] = render_template('title_details_status.html', details=details,
                                              title_status=dict(state='leaving', days=4))
+            details['overview'] = 'An expedition to an island.'
+            status = dict(state='leaving', days=None)
+            pages['unscheduled'] = render_template('title_details.html', details=details,
+                title_status=status, show_requests=False, status_pending=True, status_url='/live')
+            pages['facts'] = render_template('title_details_status.html', details=details, title_status=status)
         return pages
     finally:
         case.doCleanups()

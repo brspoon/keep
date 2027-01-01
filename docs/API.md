@@ -48,13 +48,13 @@ No CORS access is enabled by default. Browser clients should use the Keep web ap
 
 ## Resources and identifiers
 
-A `media_id` is a positive Plex media ID represented as a decimal string with at most 20 digits. A `collection_id` is a positive integer no greater than 999,999,999. Media and Keep `id` values combine both values as `collection_id:media_id`, for example `1:42`. A title can occur in several selected collections, so use the composite ID when the collection matters.
+Use the `media_id` returned by the connected server. Plex IDs are positive decimal strings of up to 20 digits. Jellyfin IDs are 32 lowercase hexadecimal characters without hyphens. A `collection_id` is a positive integer no greater than 999,999,999. Media and Keep `id` values combine both values as `collection_id:media_id`, for example `1:42`. A title can occur in several selected collections, so use the composite ID when the collection matters.
 
 Media reads contain only documented fields:
 
 | Field | Meaning |
 | --- | --- |
-| `id`, `media_id`, `collection_id` | Composite ID, Plex media ID string, and configured collection ID. |
+| `id`, `media_id`, `collection_id` | Composite ID, media ID string, and configured collection ID. |
 | `title`, `year`, `type` | Maintainerr title metadata. Missing titles become `Untitled`, missing or invalid years become `null`, and missing types become `unknown`. Title and type are limited to 500 and 30 characters. |
 | `state` | `leaving` or `kept`; Kept takes precedence when a title appears in both feeds. |
 | `provider_ids` | `tmdb`, `tvdb`, and `imdb` arrays containing validated IDs from Maintainerr's `mediaData` only. Arrays are always present and contain at most 10 distinct canonical strings each. An empty array means no supported valid ID was supplied. |
@@ -202,7 +202,7 @@ Authorization: Bearer keep_<secret>
 Idempotency-Key: client-keep-remove-0001
 ```
 
-A successful request returns `204 No Content`. It removes Keep protection only. It does not remove media from Plex or delete media files.
+A successful request returns `204 No Content`. It removes Keep protection only. It does not remove media from the server or delete media files.
 
 ## Errors and limits
 

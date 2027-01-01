@@ -203,7 +203,9 @@ class TitleDetailsTests(unittest.TestCase):
             with patch.object(keep,'get_collection_delete_after_days',return_value=30):
                 page = self.request_details().data
                 self.assertNotIn(b'>Not kept</span>',page)
-                self.assertIn(b'Watching alone may not prevent removal.',page)
+                self.assertIn(b'until possible removal',page)
+                self.assertIn(b'Choose Keep to protect this title.',page)
+                self.assertNotIn(b'Watching alone',page)
             self.assertIn(b'details-state-badge kept">Kept</span>',self.request_details('kept').data)
             scan.assert_not_called()
 

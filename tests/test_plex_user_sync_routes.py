@@ -55,6 +55,8 @@ class PlexUserSyncRouteTests(TestCase):
         self.assertIn('no-store', status.headers['Cache-Control'])
         body = page.get_data(as_text=True)
         self.assertIn('Sync Plex users', body)
+        self.assertIn('class="admin-toolbar" data-users', body)
+        self.assertNotIn('data-phone-picker', body)
         self.assertIn('class="admin-toolbar-actions"', body)
         self.assertNotIn('class="panel plex-user-sync"', body)
         self.assertNotIn('Display names appear publicly; full names stay here.', body)
@@ -62,7 +64,7 @@ class PlexUserSyncRouteTests(TestCase):
         self.assertNotIn('Reload users', body)
         self.assertIn('class="admin-sync-button"', body)
         self.assertIn('Never signed in', body)
-        self.assertIn('/static/keep-plex-users.js?v=' + keep.APP_VERSION, body)
+        self.assertIn('/static/keep-plex-users.js?v=' + keep.STATIC_VERSION, body)
         self.assertNotIn('private-discovery-token', body + status.get_data(as_text=True))
         self.assertFalse(self.store.pending())
         sync.assert_not_called()
@@ -99,7 +101,9 @@ class PlexUserSyncRouteTests(TestCase):
         self.assertEqual(response.status_code, 200)
         body = response.get_data(as_text=True)
         self.assertIn('Edit race-viewer', body)
-        self.assertIn('Plex users synced.', body)
+        self.assertIn('id="plex-user-sync-snapshot"', body)
+        self.assertIn('id="plex-user-sync-status" role="status" aria-live="polite"></p>', body)
+        self.assertNotIn('Plex users synced.', body)
 
     def test_post_without_javascript_redirects_back_to_users_with_toast_notice(self):
         response = self.post(json=False)

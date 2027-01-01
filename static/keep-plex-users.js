@@ -38,7 +38,7 @@
       : job.status === 'review' ? 'needs review.' : job.status === 'interrupted' ? 'was interrupted.' : 'failed.'}${detail()}`;
     if (job.status === 'running') return 'Syncing Plex users…';
     if (busy()) return 'Plex user sync queued.';
-    if (job.status === 'success') return 'Plex users synced.';
+    if (job.status === 'success') return job.action_reason;
     return job.action_reason || `${job.label || 'No Plex user sync recorded yet.'}${detail()}`;
   };
   const message = (value, tone = 'neutral', toast = false) => {
@@ -77,7 +77,7 @@
         appliedList = attempt.marker; listFailures = 0;
         if (!needsList()) {
           render();
-          if (!pending && !uncertain && !busy() && !failed()) message('Plex users synced.', 'ok', true);
+          if (!pending && !uncertain && !busy() && !failed()) window.showToast?.('Plex users synced.', 'ok');
         }
       } else { listFailures++; render(); }
     } catch (_) {

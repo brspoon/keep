@@ -158,7 +158,7 @@
     text(result, job.result);
     if (result) result.hidden = !job.result || ['Completed', 'No recorded run'].includes(job.result);
     text(row.querySelector('[data-job-schedule]'), job.schedule);
-    text(row.querySelector('[data-run-label]'), job.queued ? 'Queued' : job.status === 'running' ? 'Running' : 'Run now');
+    text(row.querySelector('[data-run-label]'), ['running', 'queued'].includes(job.status) ? job.label : 'Run now');
     const reason = row.querySelector('[data-action-reason]');
     text(reason, job.action_reason);
     if (reason) reason.hidden = !job.action_reason;

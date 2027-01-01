@@ -1,0 +1,144 @@
+{% if mode == 'recovery' %}
+{% if delivery and not code_sent %}
+<form class="server-form" method="post" action="/login/jellyfin/recover">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="connection-title">
+    <img src="/static/service-icons/{{ delivery.provider }}.svg?v={{ app_version }}" alt="" width="34" height="34">
+    <h2>Get a recovery code</h2>
+  </div>
+  <p>Keep will send a one-time code to the owner via {{ delivery.label }}. The code expires in 10 minutes.</p>
+  <p>You’ll need the new server address and the original Jellyfin owner account to reconnect.</p>
+  <button type="submit" name="action" value="send">Send code via {{ delivery.label }}</button>
+  <a class="setup-link" href="/login">Back to sign in</a>
+</form>
+{% else %}
+{% if delivery %}
+<form id="resend-recovery" method="post" action="/login/jellyfin/recover" hidden>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+</form>
+{% endif %}
+<form class="server-form" method="post" action="{{ '/login/jellyfin/recover' if needs_code else '/settings/connections' }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="connection-title">
+    <img src="/static/service-icons/jellyfin.svg?v={{ app_version }}" alt="" width="38" height="38">
+    <h2>{{ 'Update the server address' if needs_code else 'Keep can’t reach Jellyfin' }}</h2>
+  </div>
+  <p>Enter the new address for the same server. Sign in with the original owner account to confirm the change.</p>
+  {% if needs_code %}
+    <label for="recovery-code">One-time recovery code</label>
+    {% if delivery %}
+    <small id="recovery-hint">Check {{ delivery.label }} for the 8-digit code. It expires in 10 minutes.</small>
+    <input id="recovery-code" name="recovery_code" type="text" autocomplete="one-time-code" inputmode="numeric" maxlength="8" pattern="[0-9]{8}" required aria-describedby="recovery-hint">
+    {% else %}
+    <small id="recovery-hint">Run this command in the Keep installation folder on the Docker host. The code expires in 10 minutes.</small>
+    <code class="recovery-command">docker compose exec keep-app python -m onboarding recover-jellyfin</code>
+    <input id="recovery-code" name="recovery_code" type="password" required autocomplete="off" aria-describedby="recovery-hint">
+    {% endif %}
+  {% endif %}
+  <label for="recovery-url">Jellyfin server address</label>
+  <input id="recovery-url" name="JELLYFIN_SERVER_URL" type="url" required autocapitalize="none"
+         autocomplete="off" spellcheck="false" maxlength="2048" value="{{ jellyfin_url }}"
+         placeholder="http://jellyfin:8096" aria-describedby="address-hint">
+  <small id="address-hint">Include http:// or https://, the port and any base path.</small>
+  <button name="action" value="save-jellyfin" type="submit">Continue with Jellyfin</button>
+  {% if delivery %}<button class="resend-code" form="resend-recovery" type="submit" name="action" value="send">Send another code via {{ delivery.label }}</button>{% endif %}
+  {% if needs_code %}<a class="setup-link" href="/login">Back to sign in</a>
+  {% else %}<a class="setup-link" href="/settings/connections?open=jellyfin#jellyfin">Retry saved address</a>{% endif %}
+</form>
+{% endif %}
+{% elif mode == 'bootstrap' %}
+<form method="post" action="/setup" class="server-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <fieldset class="server-choice">
+    <legend>Choose your media server</legend>
+    <div class="server-options">
+      <label>
+        <input type="radio" name="provider" value="plex" {% if provider != 'jellyfin' %}checked{% endif %}>
+        <img class="plex-logo" src="/static/service-icons/plex.svg?v={{ app_version }}" width="65" height="30" alt="Plex">
+      </label>
+      <label>
+        <input type="radio" name="provider" value="jellyfin" {% if provider == 'jellyfin' %}checked{% endif %}>
+        <img src="/static/service-icons/jellyfin.svg?v={{ app_version }}" width="30" height="30" alt="">Jellyfin
+      </label>
+    </div>
+  </fieldset>
+  <p class="plex-only">Sign in with the Plex account that owns your server. This account becomes Keep’s owner.</p>
+  <div class="jellyfin-only">
+    <p>Use a Jellyfin administrator account. This account becomes Keep’s owner when you finish setup.</p>
+    <label for="jellyfin-url">Jellyfin server address</label>
+    <input id="jellyfin-url" name="jellyfin_url" inputmode="url" autocapitalize="none" spellcheck="false"
+           autocomplete="off" maxlength="2048" value="{{ jellyfin_url }}" placeholder="http://jellyfin:8096" aria-describedby="server-hint">
+    <small id="server-hint">Use the address Keep can reach. Include the port and any base path.</small>
+  </div>
+  <label for="bootstrap-code">Setup code</label>
+  <input id="bootstrap-code" name="bootstrap_code" type="password" autocomplete="off" required aria-describedby="bootstrap-hint">
+  <small id="bootstrap-hint">Use the code printed by the installer. It expires after 10 minutes. Rerun the installer for a new code.</small>
+  <button type="submit"><span class="plex-only">Continue with Plex</span><span class="jellyfin-only">Continue with Jellyfin</span></button>
+</form>
+{% else %}
+<div class="server-identity">
+  <img src="/static/service-icons/jellyfin.svg?v={{ app_version }}" alt="" width="38" height="38">
+  <h2>{{ server.name }}</h2>
+  <small>{{ jellyfin_url }}</small>
+  {% if recovery %}<a class="switch-server setup-return" href="/login">Back to sign in</a>
+  {% elif reconnect %}<a class="switch-server setup-return" href="/settings/connections?open=jellyfin#jellyfin">Back to Connections</a>
+  {% elif not returning %}{{ change_server() }}{% endif %}
+</div>
+{% macro challenge(action) %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="flow" value="{{ key }}">
+  <input type="hidden" name="action" value="{{ action }}">
+{% endmacro %}
+{% if code %}
+<fieldset class="sign-in-method" aria-label="Jellyfin sign-in method">
+  <label>
+    <input type="radio" name="sign_in_method" id="quick-method" value="quick" aria-controls="quick-choice" checked>
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3M6 12h12"/>
+    </svg>
+    Quick Connect
+  </label>
+  <label>
+    <input type="radio" name="sign_in_method" id="password-method" value="password" aria-controls="password-choice">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="4" y="10" width="16" height="11" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/>
+    </svg>
+    Password
+  </label>
+</fieldset>
+{% endif %}
+<div class="sign-in-panels">
+{% if code %}
+<section class="quick-connect" id="quick-choice" aria-label="Quick Connect">
+  <p>In Jellyfin, open your {{ 'profile' if returning else 'administrator profile' }}, select <strong>Quick Connect</strong> and enter this code.</p>
+  <div class="quick-code">
+    <input id="quick-code" aria-label="Quick Connect code" value="{{ code }}" readonly
+           tabindex="-1" inputmode="none" autocomplete="off" spellcheck="false">
+    <button id="copy-quick-code" type="button" hidden aria-describedby="quick-code">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <g><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v7a2 2 0 0 0 2 2"/></g>
+        <path class="copy-tick" d="m4 12 5 5L20 6"/>
+      </svg>
+      <span id="quick-copy-status" role="status" aria-live="polite">Copy code</span>
+    </button>
+  </div>
+  <p role="status" id="quick-status">Waiting for approval in Jellyfin…</p>
+  <form action="/setup/jellyfin" method="post" id="quick-form">{{ challenge('check') }}
+    <button type="submit">Check approval</button>
+  </form>
+</section>
+{% endif %}
+  <form id="password-choice" method="post" action="/setup/jellyfin">
+    {{ challenge('password') }}
+    <label for="jellyfin-username">Jellyfin username</label>
+    <input name="username" id="jellyfin-username" autocomplete="username" maxlength="256" required>
+    <label for="jellyfin-password">Jellyfin password</label>
+    <input name="password" id="jellyfin-password" type="password" autocomplete="current-password" maxlength="4096" required>
+    <small>Keep sends these credentials to the server above and never saves your password.{% if jellyfin_url.startswith('http://') %} Only use HTTP on a trusted network.{% endif %}</small>
+    <button type="submit">Sign in with Jellyfin</button>
+  </form>
+</div>
+{% endif %}

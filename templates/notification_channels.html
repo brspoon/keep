@@ -36,7 +36,7 @@
         <fieldset class="notification-topics" data-channel-options>
           <legend>Collections</legend>
           {% for cid, label in collections.items() %}
-          <label class="subscription"><input type="checkbox" name="collection_id" value="{{ cid }}" {% if cid in channel.collections %}checked{% endif %}>{{ label.removesuffix(' Leaving Plex Soon') }}</label>
+          <label class="subscription"><input type="checkbox" name="collection_id" value="{{ cid }}" {% if cid in channel.collections %}checked{% endif %}>{{ label.removesuffix(' Leaving ' ~ server_name ~ ' Soon') }}</label>
           {% else %}<p class="help">No collections available.</p>{% endfor %}
         </fieldset>
         <button class="notification-button save-button" data-save-state="pristine" type="submit" {% if editing %}data-review{% endif %}>{{ 'Save changes' if saved.id else 'Save ' ~ service.unit }}</button>

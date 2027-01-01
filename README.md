@@ -4,21 +4,21 @@
 
 [Website](https://brspoon.github.io/keep/)
 
-Keep gives the people who use your Plex server a say in what stays and what goes.
+Keep gives the people who use your Plex or Jellyfin server a say in what stays and what goes.
 
 Disk space is limited, and automated cleanup helps keep a media library manageable. But a movie or show someone still plans to watch can be removed before they get around to it. Keep was created to make that decision more personal: a simple, interactive way to see what's leaving and give a title more time.
 
-Keep is a self-hosted companion for Plex and Maintainerr. Viewers sign in, browse titles scheduled for removal, and choose what they want to keep. A temporary Keep buys time to watch; the owner chooses its duration and can also allow indefinite protection. Maintainerr continues to handle the cleanup rules, while Keep gives viewers an easy way to protect the titles that matter to them.
+Keep is a self-hosted companion for Maintainerr and your media server. Viewers sign in, browse titles scheduled for removal, and choose what they want to keep. A temporary Keep buys time to watch; the owner chooses its duration and can also allow indefinite protection. Maintainerr continues to handle the cleanup rules, while Keep gives viewers an easy way to protect the titles that matter to them.
 
 When it's time to make room, **Manage Library** lets people with the owner's permission delete movies, shows, or selected seasons they no longer want. Access can be limited to specific libraries and a person's own Seerr requests. Active Keeps are checked before deletion, and every deletion requires confirmation.
 
-Each library shows the number and total size of the titles in view. Sort by size or use **Filters** to narrow the list by size, status, resolution, date added, your Seerr requests, your own Plex watch status, or server-wide watch history.
+Each library shows the number and total size of the titles in view. Sort by size or use **Filters** to narrow the list by size, status, resolution, date added, your Seerr requests, your own watch status, or server-wide watch history.
 
 In **Admin → General**, the owner can let temporary Keeps end early when the person who kept a title watches it and it no longer qualifies for Leaving. This is off by default.
 
 Sort each library by title or choose **Leaving soonest** or **Leaving latest**. Titles already in Leaving come first, followed by titles that may qualify under the current rules, temporary Keeps, indefinite Keeps, and titles without an estimate. Dates reverse within each group. A Keep expiration ends protection and does not guarantee removal.
 
-Keep reads each collection’s Maintainerr rules automatically. Supported Plex rules can provide [Leaving estimates](docs/FEATURES.md#leaving-estimates) without Tautulli. If your rules use Tautulli, keep it connected.
+Keep reads each collection’s Maintainerr rules automatically. Keep shows [Leaving estimates](docs/FEATURES.md#leaving-estimates) when it can verify the relevant dates and rule conditions. On Plex, connect Tautulli for rules that use its history.
 
 - **See what's leaving.** Browse selected Maintainerr collections and the time remaining before possible removal.
 - **Keep your watch plans.** Open title details to start or manage a Keep when available. See who kept each title and when protection expires.
@@ -29,24 +29,27 @@ Keep reads each collection’s Maintainerr rules automatically. Supported Plex r
 
 ## Sign-in and access
 
-Sign in with Plex using the account that owns the selected server or an account with access to that server. Having a Plex account alone does not grant access to Keep. Keep verifies server access for non-owner Plex accounts and rechecks it in the background. The owner can also disable an account in Keep.
+**Jellyfin** — Sign in with Quick Connect or your Jellyfin username and password. The administrator who completes setup becomes the Keep owner. Other users see only the libraries they share with the owner and can access in Keep. Email is optional. When the owner enables email, users can verify an address in **Preferences** and choose which updates to receive.
+
+**Plex** — Sign in with Plex using the account that owns the selected server or an account with access to that server. Having a Plex account alone does not grant access to Keep. Keep verifies server access for non-owner Plex accounts and rechecks it in the background. The owner can also disable an account in Keep.
 
 Keep discovers users shared with the selected Plex server before their first
 Keep sign-in, so their Seerr requests can show a name. **Admin → Users** offers
-**Sync Plex users**. Under **Admin → General**, choose whether new Plex users
-receive email and Manage Library access for their verified shared libraries.
+**Sync Plex users**. Under **Admin → General**, you can enable email by default
+for new Plex users when email delivery is configured. With Radarr or Sonarr,
+you can also enable Manage Library by default for new users on either server.
 Keep matches libraries automatically and preserves existing permissions and
 email opt-outs.
 
-The owner can create local Keep accounts that sign in with an email address and password, without requiring a Plex account or Plex server access. These accounts give access to Keep under the owner's chosen permissions; they do not grant access to watch media in Plex. There is no public account registration.
+**Local accounts** — The owner can create a Keep login with an email address and password and choose at least one library in **Admin → Users**. Local users can access Keep without a media server account. A local login does not grant playback rights. There is no public registration.
 
-Leaving and Kept follow Plex sharing for Plex users. Choose at least one Plex library for each local user in **Admin → Users**. After upgrading, follow the dots from the account menu to Admin to check any accounts or library mappings that need review.
+After upgrading, follow the dots from the account menu to Admin to check any accounts or library mappings that need review.
 
 See the [features and access guide](docs/FEATURES.md) for account types, permissions, integrations, and how Keep protection and library cleanup work.
 
 ## Preview
 
-**Leaving** — see what's leaving Plex and how much time remains to keep it.
+**Leaving** — see what's leaving your library and how much time remains to keep it.
 
 ![Keep's Leaving page in dark mode, showing movies with removal countdowns and Keep buttons.](docs/screenshots/leaving.png)
 
@@ -60,7 +63,7 @@ Install these prerequisites on the computer where Keep will run:
 - **Python 3.9 or newer:** follow the official instructions for [Linux](https://docs.python.org/3/using/unix.html), [macOS](https://www.python.org/downloads/macos/), or [Windows](https://www.python.org/downloads/windows/). Python runs the installer; Keep itself runs inside Docker.
 - **Linux / macOS:** [curl](https://curl.se/download.html) to download the installer. macOS already includes it; see [missing prerequisite help](docs/INSTALLATION.md#missing-prerequisites) if your shell cannot find it.
 - **Windows:** [PowerShell 5.1 or newer](https://learn.microsoft.com/en-us/powershell/scripting/install/install-powershell-on-windows). Windows PowerShell 5.1 is sufficient; PowerShell 7 also works.
-- **Your media services:** [Plex Media Server](https://www.plex.tv/media-server-downloads/) and [Maintainerr](https://docs.maintainerr.info/installation/) must already be running and reachable from Keep. They are installed separately.
+- **Your media services:** Run [Maintainerr](https://docs.maintainerr.info/installation/) with either [Plex Media Server](https://www.plex.tv/media-server-downloads/) or [Jellyfin](https://jellyfin.org/downloads/server/). Keep needs to reach both services. Jellyfin support is limited to the development preview described below.
 
 Your account must be able to run Docker, and the computer needs internet access to download Keep. The installer checks prerequisites and stops with repair guidance if something is missing; it does not install those tools for you.
 
@@ -68,25 +71,32 @@ Keep starts on your local network. You do not need Git, a domain, or a reverse p
 
 ## Install
 
+> **Development preview.** The 3.0.0-beta.1 installer and image are unpublished.
+> For testing, use a separate installation with Maintainerr and either Plex
+> or Jellyfin. Both support Leaving, Kept and title protection. Choose the
+> server during setup. Switching between Plex and Jellyfin requires a new
+> installation. For production, use the [current stable release](https://github.com/brspoon/keep/releases/latest).
+
 After installing the prerequisites, run one command for your system on the computer where Keep will live. Then finish setup in your browser.
 
 **Linux / macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.40.3/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/brspoon/keep/3.0.0-beta.1/install.sh | sh
 ```
 
 **Windows — PowerShell**
 
 ```powershell
-irm https://raw.githubusercontent.com/brspoon/keep/2.40.3/install.ps1 | iex
+irm https://raw.githubusercontent.com/brspoon/keep/3.0.0-beta.1/install.ps1 | iex
 ```
 
-The installer downloads the release files into a `keep` folder in your home directory, creates private configuration and secrets, pulls the prebuilt image, and starts the web app and background worker. Once both services are healthy, it prints a local setup address and a temporary owner setup code.
+The installer downloads the release files into a `keep` folder in your home directory, creates private configuration and secrets, pulls the prebuilt image, and starts the web app and background worker. Once both services are healthy, it prints the local address, setup link and a temporary owner setup code. New installations use port 5000 when available and automatically select a free alternative if it is in use.
 
-1. Open the printed `/setup` address on your phone or computer on the same network. Enter the code printed by the installer, sign in with the Plex account that owns your server, and select that server.
-2. On **Set up Keep**, select **Configure services and collections** to open **Admin → Connections**. Save and test Maintainerr, then choose and save at least one collection Keep should track.
-3. Select **Return to Setup** and review the checklist. **Verify services and finish setup** becomes available once the required configuration is saved; the checklist explains anything still missing. Select it to verify Plex and the selected Maintainerr collections, plus SMTP if you enabled email. Select **Open Keep** after verification succeeds.
+1. Open the printed `/setup` address on your phone or computer on the same network. Choose your media server and enter the setup code. Choose **Local network** or test your [public HTTPS address](docs/INSTALLATION.md#optional-https). You can change it later in **Admin → General → Keep address**.
+2. For Plex, sign in as the server owner and select your server. For Jellyfin, enter the server address and sign in as an administrator using Quick Connect or a password.
+3. On **Connect Maintainerr**, enter the address of the instance connected to that server. Select **Find collections** and choose at least one collection.
+4. Select **Verify and finish setup**, then **Open Keep**.
 
 Radarr, Sonarr, Seerr, Tautulli and all notification services are optional. See the [installation guide](docs/INSTALLATION.md) to choose a port or address, use an HTTPS proxy, or troubleshoot setup. Keep the installation's `.env` file and data volume private, and back them up before upgrading.
 
@@ -116,6 +126,6 @@ If Keep has saved something on your watchlist, you can support its development o
 - [Security policy](SECURITY.md) and [supported versions](SUPPORT.md)
 - [License](LICENSE) and [third-party notices](THIRD_PARTY.md)
 
-Keep's own source code is licensed under MIT. Dependencies and bundled assets may have separate licenses and notices. Keep is independent of Plex, Maintainerr, Radarr, Sonarr, Seerr, and Tautulli; their names identify compatible services and do not imply endorsement.
+Keep's own source code is licensed under MIT. Dependencies and bundled assets may have separate licenses and notices. Keep is independent of Plex, Jellyfin, Maintainerr, Radarr, Sonarr, Seerr, and Tautulli; their names identify compatible services and do not imply endorsement.
 
 Plex and the Plex logo are trademarks of Plex and used under a license.

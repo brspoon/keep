@@ -80,13 +80,13 @@ button { padding: 10px 16px; border: 0; border-radius: 10px; cursor: pointer; co
 input[readonly] { color: var(--muted); }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 
-.plex-connect { display:flex; align-items:center; justify-content:space-between; gap:24px; margin-bottom:24px; padding-bottom:24px; border-bottom:1px solid var(--border); }
-.plex-connect button { flex-shrink:0; }
+.server-connect { display:flex; align-items:center; justify-content:space-between; gap:24px; margin-bottom:24px; padding-bottom:24px; border-bottom:1px solid var(--border); }
+.server-connect button { flex-shrink:0; }
 .connections-ui .connection-guidance { margin:0 0 18px; }
 .connection-field > small { display:block; margin-top:8px; line-height:1.5; }
 .service-test-time { display:block; margin-top:2px; color:var(--muted); font-size:12px; line-height:1.4; }
 @media (max-width:600px) {
-  .plex-connect { flex-direction:column; align-items:flex-start; gap:16px; }
+  .server-connect { flex-direction:column; align-items:flex-start; gap:16px; }
 }
 
 /* Official full-color wordmark: keep its dark field and clear space in both themes. */

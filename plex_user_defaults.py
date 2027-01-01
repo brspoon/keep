@@ -1,4 +1,4 @@
-"""Persist owner defaults; project access only from fresh, scoped Plex evidence."""
+"""Enroll new media server users in owner defaults and verify Plex-specific grants."""
 from contextlib import contextmanager
 import copy
 import hashlib
@@ -172,7 +172,46 @@ def _manual_libraries(db, user_id):
     return bool(db.execute('SELECT 1 FROM user_library_permissions WHERE user_id=? LIMIT 1', (str(user_id),)).fetchone())
 
 
-def enroll_new_users(db, user_ids, owner_id):
+def queue_watermark(db):
+    row = db.execute("SELECT seq FROM sqlite_sequence WHERE name='notification_queue'").fetchone()
+    return row[0] if row else 0
+
+
+def _enroll_profile(db, profile, options):
+    """Record the defaults once. Enrollment alone never grants access or sends mail."""
+    user_id = str(profile['plex_id'])
+    seen = db.execute('SELECT new_user_seen FROM plex_user_default_modes WHERE user_id=?', (user_id,)).fetchone()
+    if seen and seen[0]:
+        return False
+    modes = user_modes(db, user_id)
+    email_mode, library_mode = modes['email'], modes['library']
+    address = _email(profile.get('email'))
+    if options['email_enabled'] and email_mode == 'unset' and (not address or _email_manageable(db, address, user_id)):
+        email_mode = 'auto'
+    if (options['library_enabled'] and library_mode == 'unset'
+            and not profile.get('can_delete_media') and not profile.get('can_delete_any')
+            and not _manual_libraries(db, user_id)):
+        library_mode = 'auto'
+    _set_modes(db, user_id, email=email_mode, library=library_mode)
+    db.execute('UPDATE plex_user_default_modes SET new_user_seen=1 WHERE user_id=?', (user_id,))
+    return (email_mode, library_mode) != (modes['email'], modes['library'])
+
+
+def enroll_new_jellyfin_users(db, user_ids, owner_id):
+    """Only verified new members from the current server's directory transaction."""
+    if not owner_id.startswith('jellyfin:') or _owner(db) != owner_id:
+        raise ValueError('Jellyfin defaults owner differs from the installation')
+    # Jellyfin has no provider email. Members verify and opt in through Preferences.
+    options = dict(settings(db), email_enabled=False)
+    for uid in user_ids:
+        if uid == owner_id or not re.fullmatch(r'jellyfin:[0-9a-f]{32}', uid):
+            continue
+        profile = _profile(db, uid)
+        if profile and profile['auth_type'] == 'jellyfin' and profile['status'] == 'active':
+            _enroll_profile(db, profile, options)
+
+
+def enroll_new_users(db, user_ids, owner_id, *, email_available=True):
     """The caller supplies only IDs inserted by its verified discovery/login transaction."""
     owner_id = str(owner_id)
     if not _ID.fullmatch(owner_id):
@@ -183,26 +222,14 @@ def enroll_new_users(db, user_ids, owner_id):
             raise ValueError('Plex defaults owner differs from the installation')
         db.execute('UPDATE plex_user_default_settings SET owner_id=? WHERE id=1', (owner_id,))
         options, profiles = settings(db), _profiles(db)
+        if not email_available:
+            options['email_enabled'] = False
         for user_id in sorted({str(value) for value in user_ids}):
             profile = profiles.get(user_id)
             if (not _ID.fullmatch(user_id) or user_id == owner_id or not profile or profile.get('auth_type') != 'plex'
                     or profile.get('status') != 'active' or profile.get('plex_access') != 'active'):
                 continue
-            seen = db.execute('SELECT new_user_seen FROM plex_user_default_modes WHERE user_id=?', (user_id,)).fetchone()
-            if seen and seen[0]:
-                continue
-            modes = user_modes(db, user_id)
-            email_mode, library_mode = modes['email'], modes['library']
-            address = _email(profile.get('email'))
-            if options['email_enabled'] and email_mode == 'unset' and (not address or _email_manageable(db, address, user_id)):
-                email_mode = 'auto'
-            if (options['library_enabled'] and library_mode == 'unset'
-                    and not profile.get('can_delete_media') and not profile.get('can_delete_any')
-                    and not _manual_libraries(db, user_id)):
-                library_mode = 'auto'
-            _set_modes(db, user_id, email=email_mode, library=library_mode)
-            db.execute('UPDATE plex_user_default_modes SET new_user_seen=1 WHERE user_id=?', (user_id,))
-            if (email_mode, library_mode) != (modes['email'], modes['library']):
+            if _enroll_profile(db, profile, options):
                 enrolled.append(user_id)
     return enrolled
 
@@ -353,11 +380,12 @@ def _mapped(db, libraries, scope, proof):
 
 
 def mapping_snapshot(db, libraries, scope):
+    """Return the verified Plex catalog and shares used to compute these mappings."""
     proof = _proof(db, scope)
     if not proof:
         return None, {}, {}
     matches, decisions = _mapping_decisions(db, _libraries(db, libraries), scope, proof)
-    return proof['sections'], matches, decisions
+    return proof, matches, decisions
 
 
 def mappings(db, libraries, scope):

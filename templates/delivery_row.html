@@ -1,7 +1,7 @@
-<article class="activity-row delivery-event">
-  {{ activity_time(delivery.stamp, delivery.relative) }}
-  <span class="activity-actor">{{ 'ntfy' if delivery.provider == 'ntfy' else delivery.provider|capitalize }}</span>
-  <div class="delivery-detail">
+<tr class="activity-row delivery-event" role="row">
+  <td class="activity-when" role="cell">{{ local_time(delivery.stamp, 'activity', fallback=delivery.relative) }}</td>
+  <td class="activity-actor" role="cell">{{ 'ntfy' if delivery.provider == 'ntfy' else delivery.provider|capitalize }}</td>
+  <td class="delivery-detail" role="cell">
     <div class="notification-delivery-title">
       <span>{{ delivery.event_label }} · {{ delivery.destination }}</span>
       {% if delivery.review_needed %}
@@ -29,5 +29,5 @@
       <p class="notification-review-error" role="alert" hidden>Confirm the possible duplicate before resending.</p>
     </form>
     {% endif %}
-  </div>
-</article>
+  </td>
+</tr>

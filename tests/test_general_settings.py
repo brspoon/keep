@@ -49,7 +49,7 @@ class GeneralSettingsTests(TestCase):
         self.assertEqual(fields['keep_duration_days']['min'], '1')
         self.assertEqual(fields['keep_duration_days']['max'], '365')
         self.assertEqual(fields['csrf_token']['value'], 'test-csrf')
-        self.assertIn(f'/static/keep-toast.js?v={keep.APP_VERSION}', response.get_data(as_text=True))
+        self.assertIn(f'/static/keep-toast.js?v={keep.STATIC_VERSION}', response.get_data(as_text=True))
         self.assertEqual(self.stored(), 30)
         post.assert_not_called()
         self.delete.assert_not_called()

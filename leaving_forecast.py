@@ -61,15 +61,22 @@ def tautulli_thresholds(settings):
     return values
 
 
-def watched_history(settings, plex_id, kind, threshold):
+def watched_history(settings, plex_id, kind, threshold, *, last_viewed=False, override=None):
     """Return complete qualifying history, or fail rather than call it unwatched."""
     if not str(plex_id).isdigit():
         raise ForecastUnavailable('Missing Plex media ID')
     scope = 'grandparent_rating_key' if kind == 'tv' else 'rating_key'
+    # Maintainerr's lastViewedAt uses the server's grouping and watched
+    # status. Only a collection override selects a percentage comparison.
+    query = {scope: plex_id}
+    if not last_viewed:
+        query['grouping'] = 1
+    use_status = last_viewed and override is None
+    key = 'watched_status' if use_status else 'percent_complete'
+    minimum, maximum = (1, 1) if use_status else (threshold, 100)
     rows = []
     for start in range(0, 5000, 100):
-        data = tautulli_api(settings, 'get_history', **{scope: plex_id},
-                            start=start, length=100, grouping=1)
+        data = tautulli_api(settings, 'get_history', **query, start=start, length=100)
         if not isinstance(data, dict) or not isinstance(data.get('data'), list):
             raise ForecastUnavailable('Incomplete Tautulli history')
         page = data['data']
@@ -78,21 +85,48 @@ def watched_history(settings, plex_id, kind, threshold):
         for row in page:
             if not isinstance(row, dict) or str(row.get(scope)) != str(plex_id):
                 raise ForecastUnavailable('Unexpected Tautulli history item')
+            value = row.get(key)
             try:
-                percent = float(row['percent_complete'])
-            except (KeyError, TypeError, ValueError):
-                raise ForecastUnavailable('Playback percentage unavailable') from None
-            if percent >= threshold:
+                number = float(value)
+            except (TypeError, ValueError, OverflowError):
+                raise ForecastUnavailable('Playback evidence unavailable') from None
+            if isinstance(value, bool) or not 0 <= number <= maximum:
+                raise ForecastUnavailable('Invalid playback evidence')
+            if number >= minimum:
                 rows.append(row)
         total = data.get('recordsFiltered')
         if type(total) is int and start + len(page) >= total:
             return rows
         if len(page) < 100:
+            if type(total) is int:
+                raise ForecastUnavailable('Incomplete Tautulli history page')
             return rows
     raise ForecastUnavailable('Tautulli history exceeds lookup limit')
 
 
-def read_rules(settings, collection_ids):
+def latest_watch(rows, *, require_stop):
+    """History order and session dates can disagree with a grouped play's end."""
+    now = datetime.now(timezone.utc).timestamp()
+    latest, viewer, percent = 0, None, None
+    for row in rows:
+        stopped = row.get('stopped')
+        if isinstance(stopped, str) and stopped.isascii() and stopped.isdigit():
+            stopped = int(stopped)
+        if type(stopped) not in (int, float) or not 0 < stopped <= now:
+            if require_stop:
+                raise ForecastUnavailable('Playback stop unavailable')
+            return None, None, None  # The count alone is still usable.
+        if stopped > latest:
+            latest = stopped
+            viewer = str(row.get('friendly_name') or row.get('user') or 'A viewer')[:80]
+            try:
+                percent = float(row.get('percent_complete'))
+            except (TypeError, ValueError, OverflowError):
+                percent = None
+    return parse_date(latest) if latest else None, viewer, percent
+
+
+def read_rules(settings, collection_ids, *, jellyfin=False):
     base = settings('MAINTAINERR_URL')
     if not base:
         raise ForecastUnavailable('Maintainerr is not connected')
@@ -100,6 +134,7 @@ def read_rules(settings, collection_ids):
     if not isinstance(payload, list) or len(payload) > 200:
         raise ForecastUnavailable('Invalid Maintainerr rule list')
     wanted = {int(cid) for cid in collection_ids}
+    provider = 'jellyfin' if jellyfin else 'plex'
     groups = {}
     for group in payload:
         if not isinstance(group, dict) or group.get('collectionId') not in wanted:
@@ -110,7 +145,9 @@ def read_rules(settings, collection_ids):
         try:
             if not group.get('isActive') or not group.get('useRules'):
                 raise ForecastUnavailable('Inactive collection')
-            groups[cid] = parse_group(group)
+            if group.get('mediaServerType', provider) != provider:
+                raise ForecastUnavailable('Rule belongs to another media server')
+            groups[cid] = parse_group(group, jellyfin=jellyfin)
         except ForecastUnavailable:
             # Retain the library for ambiguity checks even when its rules cannot run.
             groups[cid] = {'kind': {'movie': 'movie', 'show': 'tv'}.get(group.get('dataType')),
@@ -236,9 +273,12 @@ def thresholds_for(groups, settings):
 
 # Maintainerr Plex property IDs, scoped to movie or whole-show rules.
 PLEX_COUNTS = {'plex_views', 'plex_episodes', 'plex_plays', 'plex_marked', 'plex_watched'}
+JELLYFIN_COUNTS = {'jf_views', 'jf_episodes', 'jf_watched'}
+WATCH_COUNTS = PLEX_COUNTS | JELLYFIN_COUNTS
+WATCH_FLAGS = {'plex_watched', 'jf_watched'}
 
 
-def parse_group(group):
+def parse_group(group, *, jellyfin=False):
     """Support the currently configured OR-of-AND rule shape, not arbitrary DSL."""
     if group.get('dataType') not in ('movie', 'show'):
         raise ForecastUnavailable('Unsupported Maintainerr media type')
@@ -250,6 +290,15 @@ def parse_group(group):
                  (0, 43): 'plex_watched', (0, 45): 'plex_marked'}
     movies = {(1, 0), (4, 3), (0, 5), (0, 43)}
     shows = {(2, 0), (4, 6), (0, 15), (0, 16), (0, 17), (0, 45)}
+    if jellyfin:
+        # Maintainerr's Jellyfin application is 6. Never interpret another
+        # provider's property IDs as Jellyfin plays or consult Tautulli.
+        constants = {(6, 0): 'jf_added', (6, 5): 'jf_views', (6, 7): 'jf_last',
+                     (6, 15): 'jf_episodes', (6, 16): 'jf_episode_added',
+                     (6, 17): 'jf_views', (6, 42): 'jf_watched',
+                     (1, 0): 'arr_added', (2, 0): 'arr_added'}
+        movies = {(1, 0), (6, 5), (6, 42)}
+        shows = {(2, 0), (6, 15), (6, 16), (6, 17)}
     sections = {}
     rows = group.get('rules')
     if not isinstance(rows, list) or not rows or len(rows) > 30:
@@ -269,11 +318,11 @@ def parse_group(group):
                 raise ForecastUnavailable('Invalid rule identifiers')
             action = int(rule['action'])
             custom = rule['customVal']
-            expected_type = '3' if field == 'plex_watched' else '0'
+            expected_type = '3' if field in WATCH_FLAGS else '0'
             if rule.get('lastVal') is not None or str(custom.get('ruleTypeId', expected_type)) != expected_type:
                 raise ForecastUnavailable('Unsupported Maintainerr operand')
             raw_value = custom['value']
-            if field == 'plex_watched' and isinstance(raw_value, bool):
+            if field in WATCH_FLAGS and isinstance(raw_value, bool):
                 raw_value = int(raw_value)
             if not str(raw_value).isdigit():
                 raise ForecastUnavailable('Invalid comparison')
@@ -283,9 +332,9 @@ def parse_group(group):
             raise ForecastUnavailable('Unsupported Maintainerr condition') from None
         if source in (movies if group['dataType'] == 'show' else shows):
             raise ForecastUnavailable('Rule source does not match media type')
-        if field in PLEX_COUNTS:
-            if action != 2 or (field == 'plex_watched' and value > 1):
-                raise ForecastUnavailable('Unsupported Plex count comparison')
+        if field in WATCH_COUNTS:
+            if action != 2 or (field in WATCH_FLAGS and value > 1):
+                raise ForecastUnavailable('Unsupported play count comparison')
         elif field == 'views':
             if (action, value) != (2, 0):
                 raise ForecastUnavailable('Unsupported Tautulli comparison')
@@ -328,9 +377,9 @@ def estimate(group, values, now=None):
     for section in group['sections']:
         gates = []
         for field, value in section:
-            if field in PLEX_COUNTS:
+            if field in WATCH_COUNTS:
                 if values.get(field) is None:
-                    raise ForecastUnavailable('Plex watch status unavailable')
+                    raise ForecastUnavailable('Watch status unavailable')
                 if values[field] != value:
                     gates = None
                     break
@@ -366,24 +415,33 @@ def estimate(group, values, now=None):
 
 def criteria(group):
     title = 'movie' if group['kind'] == 'movie' else 'show'
+    episode_added = ('The newest episode was added', 'its newest episode was added')
     names = {'arr_added': (f'The {title} was added to the library', 'it was added to the library'),
              'views': ('The movie has never been watched', 'it has never been watched') if title == 'movie'
                       else ('No episode of the show has been watched', 'none of its episodes have been watched'),
              'last_viewed': (f'The {title} was last watched', 'it was last watched'),
-             'last_episode_added': ('The newest episode was added', 'its newest episode was added')}
-    names['plex_added'] = (f'The {title} was added to Plex', 'it was added to Plex')
-    names['plex_last'] = (f'Plex last recorded a view of the {title}', 'Plex last recorded a view')
-    counts = {'plex_views': 'movie views', 'plex_plays': 'episode plays',
-              'plex_episodes': 'episodes with play history', 'plex_marked': 'episodes marked watched'}
+             'last_episode_added': episode_added, 'jf_episode_added': episode_added}
+    for prefix, server in (('plex', 'Plex'), ('jf', 'Jellyfin')):
+        names[prefix + '_added'] = (f'The {title} was added to {server}', f'it was added to {server}')
+        names[prefix + '_last'] = (f'{server} last recorded a view of the {title}', f'{server} last recorded a view')
+    counts = {'plex_views': 'movie view', 'plex_plays': 'episode play',
+              'jf_views': 'movie view' if title == 'movie' else 'episode play'}
     paths = []
     for section in group['sections']:
         parts = []
         for field, seconds in section:
-            if field == 'plex_watched':
-                parts.append('Plex marks the movie as ' + ('watched' if seconds else 'unwatched'))
-                continue
-            if field in counts:
-                parts.append(f'Plex reports {seconds} {counts[field]}')
+            if field in WATCH_COUNTS:
+                server = 'Jellyfin' if field in JELLYFIN_COUNTS else 'Plex'
+                if field in WATCH_FLAGS:
+                    parts.append(f'{server} marks the movie as ' + ('watched' if seconds else 'unwatched'))
+                    continue
+                plural = '' if seconds == 1 else 's'
+                if field in counts:
+                    unit = counts[field] + plural
+                else:
+                    status = 'marked watched' if field == 'plex_marked' else 'with play history'
+                    unit = f'episode{plural} {status}'
+                parts.append(f'{server} reports {seconds} {unit}')
                 continue
             name = names[field][bool(parts)]
             if field == 'views':
@@ -439,7 +497,7 @@ def release_rules(settings):
     return groups
 
 
-def release_group(groups, collection_id):
+def release_group(groups, collection_id, *, jellyfin_library=None):
     """Only an unambiguous whole-title rule set can authorize removing protection."""
     matches = [g for g in groups if str(g.get('collectionId')) == str(collection_id)]
     if len(matches) != 1:
@@ -447,20 +505,26 @@ def release_group(groups, collection_id):
     raw, = matches
     if (raw.get('isActive') is not True or raw.get('useRules') is not True or
             type(raw.get('id')) is not int or raw['id'] <= 0 or
-            raw.get('collectionId') != collection_id or not _positive_identifier(raw.get('libraryId'))):
+            raw.get('collectionId') != collection_id):
+        return None
+    if jellyfin_library is not None:
+        if (not jellyfin_library or raw.get('libraryId') != jellyfin_library
+                or raw.get('mediaServerType', 'jellyfin') != 'jellyfin'):
+            return None
+    elif not _positive_identifier(raw.get('libraryId')):
         return None
     try:
-        group = parse_group(raw)
+        group = parse_group(raw, jellyfin=jellyfin_library is not None)
     except ForecastUnavailable:
         return None
     if len({r['id'] for r in raw['rules']}) != len(raw['rules']):
         return None
     # Manual marks and arbitrary count comparisons do not establish a play.
     conditions = [condition for section in group['sections'] for condition in section]
-    if any(field == 'plex_marked' or (field in PLEX_COUNTS and value != 0)
+    if any(field == 'plex_marked' or (field in WATCH_COUNTS and value != 0)
            for field, value in conditions):
         return None
-    if not fields(group) & (PLEX_COUNTS | {'plex_last', 'views', 'last_viewed'}):
+    if not fields(group) & (WATCH_COUNTS | {'plex_last', 'jf_last', 'views', 'last_viewed'}):
         return None
     if needs_tautulli(group) and 'tautulliWatchedPercentOverride' not in (raw.get('collection') or {}):
         return None
@@ -515,8 +579,10 @@ def release_verdict(group, key, stats, plays, now):
                     (i and check.get('operator') != 'AND')):
                 return False
             source = 'tautulli' if field in ('views', 'last_viewed') else 'plex'
-            if field in PLEX_COUNTS or field == 'views':
-                valid = type(actual) is bool if field == 'plex_watched' else type(actual) is int and actual >= 0
+            if field.startswith('jf_'):
+                source = 'jellyfin'
+            if field in WATCH_COUNTS or field == 'views':
+                valid = type(actual) is bool if field in WATCH_FLAGS else type(actual) is int and actual >= 0
                 if (check.get('action') != 'equals' or target != 0 or
                         not valid or (actual == 0) != passed):
                     return False
@@ -527,15 +593,21 @@ def release_verdict(group, key, stats, plays, now):
                 if (check.get('action') != 'before' or not date or not boundary or date > now or
                         abs((now - boundary).total_seconds() - value) > 60 or (date < boundary) != passed):
                     return False
-                if field in ('plex_last', 'last_viewed') and not passed:
+                if field in ('plex_last', 'jf_last', 'last_viewed') and not passed:
                     play = plays.get(source)
-                    if not play or not boundary < play <= date:
+                    if not play or not boundary < play <= now:
+                        return False
+                    # Maintainerr serializes Jellyfin's higher precision timestamps
+                    # as UTC milliseconds. Match that exact representation only.
+                    if play > date and not (
+                            field == 'jf_last' and date > boundary and
+                            actual == play.isoformat(timespec='milliseconds').replace('+00:00', 'Z')):
                         return False
                     watched = True
     return watched
 
 
-def confirm_release(settings, raw, group, key, plays, now):
+def rule_test(settings, raw, key):
     # Maintainerr runs its comparator on the given title without changing
     # membership or taking the protection off, even for an excluded title.
     response = requests.post(settings('MAINTAINERR_URL').rstrip('/') + '/api/rules/test',
@@ -543,7 +615,57 @@ def confirm_release(settings, raw, group, key, plays, now):
                              timeout=(2, 6), allow_redirects=False)
     response.raise_for_status()
     data = response.json()
-    if (response.status_code not in (200, 201) or type(data.get('code')) is not int or
-            data['code'] != 1):
+    if (response.status_code not in (200, 201) or not isinstance(data, dict)
+            or type(data.get('code')) is not int or data['code'] != 1):
         raise ForecastUnavailable('Rule test unavailable')
-    return release_verdict(group, key, data.get('result'), plays, now)
+    return data.get('result')
+
+
+def confirm_release(settings, raw, group, key, plays, now):
+    return release_verdict(group, key, rule_test(settings, raw, key), plays, now)
+
+
+def jellyfin_values(group, key, stats, now):
+    """Read a complete rule test for display. Short-circuited sections cannot establish a forecast."""
+    if (not isinstance(stats, list) or len(stats) != 1 or not isinstance(stats[0], dict)
+            or stats[0].get('mediaServerId') != key):
+        raise ForecastUnavailable('Wrong title')
+    sections = stats[0].get('sectionResults')
+    values = {}
+    if not isinstance(sections, list) or len(sections) != len(group['sections']):
+        raise ForecastUnavailable('Incomplete sections')
+    for index, (section, rules) in enumerate(zip(sections, group['sections'])):
+        if not isinstance(section, dict) or type(section.get('id')) is not int:
+            raise ForecastUnavailable('Invalid section')
+        checks = section.get('ruleResults')
+        if (section.get('id') != index or (index and section.get('operator') != 'OR')
+                or not isinstance(checks, list) or len(checks) != len(rules)):
+            raise ForecastUnavailable('Incomplete rule results')
+        for i, (check, (field, value)) in enumerate(zip(checks, rules)):
+            if not isinstance(check, dict):
+                raise ForecastUnavailable('Invalid rule result')
+            actual, target = check.get('firstValue'), check.get('secondValue')
+            if (check.get('firstValueReason') or check.get('secondValueReason')
+                    or (i and check.get('operator') != 'AND')):
+                raise ForecastUnavailable('Missing rule input')
+            if field in JELLYFIN_COUNTS:
+                # Maintainerr can return a boolean observation with a numeric boolean operand.
+                if (field == 'jf_watched' and check.get('secondValueName') == 'boolean'
+                        and type(target) is int and target in (0, 1)):
+                    target = bool(target)
+                valid = type(actual) is bool if field in WATCH_FLAGS else type(actual) is int and actual >= 0
+                if (not valid or check.get('action') != 'equals'
+                        or type(target) is not type(actual) or target != value):
+                    raise ForecastUnavailable('Unverified watch count')
+                passed = actual == value
+            else:
+                if isinstance(actual, bool) or isinstance(target, bool):
+                    raise ForecastUnavailable('Invalid date')
+                actual, target = parse_date(actual), parse_date(target)
+                if (check.get('action') != 'before' or not actual or actual > now or not target
+                        or abs((now - target).total_seconds() - value) > 60):
+                    raise ForecastUnavailable('Unverified comparison date')
+                passed = actual < target
+            if check.get('result') is not passed or values.setdefault(field, actual) != actual:
+                raise ForecastUnavailable('Inconsistent comparison')
+    return values

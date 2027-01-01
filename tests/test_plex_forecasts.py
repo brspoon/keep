@@ -176,7 +176,7 @@ class ForecastIntegrationTests(unittest.TestCase):
     def test_mixed_rule_keeps_separate_dates_and_live_threshold(self):
         rules = group(rule([4, 4], 5, DAY, 0, None, 1), rule([0, 7], 5, DAY, 0, 0, 2))
         with (patch.object(forecast, 'tautulli_thresholds', return_value={'movie': 85}),
-              patch.object(forecast, 'watched_history', return_value=[{'date': STAMP, 'user': 'Alex'}]) as history,
+              patch.object(forecast, 'watched_history', return_value=[{'date': STAMP - 60, 'stopped': STAMP, 'user': 'Alex'}]) as history,
               patch.object(plex, '_get_json', side_effect=[movie(), page(event(stamp=STAMP + DAY))])):
             result = self.title(rules, dict(CONFIG, TAUTULLI_URL='a', TAUTULLI_API_KEY='b'))
         self.assertEqual(history.call_args.args[-1], 85)
@@ -203,8 +203,8 @@ class ForecastIntegrationTests(unittest.TestCase):
         rows = [('radarr', 1, 'movie', '10', None, None)]
         rules = group(rule([4, 4], 5, DAY, 0, None, 1))
         data = {'recordsFiltered': 2, 'data': [
-            {'rating_key': '42', 'date': STAMP, 'percent_complete': 85},
-            {'rating_key': '42', 'date': STAMP + DAY, 'percent_complete': 84}]}
+            {'rating_key': '42', 'date': STAMP - 60, 'stopped': STAMP, 'watched_status': 1, 'percent_complete': 85},
+            {'rating_key': '42', 'date': STAMP, 'stopped': STAMP + DAY, 'watched_status': 0.75, 'percent_complete': 84}]}
         with (patch.object(forecast, 'plex_media_index', return_value=({'10': (1, '42')}, {})),
               patch.object(forecast, 'tautulli_api', return_value=data) as api,
               patch.object(plex, '_get_json', side_effect=AssertionError)):
@@ -213,6 +213,38 @@ class ForecastIntegrationTests(unittest.TestCase):
                 dates = keep.library_estimates(rows, CONFIG.get, {1: rules}, {'movie': 85})
                 self.assertEqual(dates, {rows[0]: STAMP + DAY} if expected else {})
             self.assertEqual(api.call_count, 2)
+
+    def test_last_viewed_uses_latest_qualifying_stop_for_title_and_sort(self):
+        rules = group(rule([4, 4], 5, 365 * DAY, 0, None, 1))
+        config = dict(CONFIG, TAUTULLI_URL='a', TAUTULLI_API_KEY='b')
+        rows = [('radarr', 1, 'movie', '10', None, None)]
+        plays = [
+            dict(rating_key='42', date=STAMP - 200, stopped=str(STAMP + 50),
+                 watched_status='1', percent_complete=82, user='Alex'),
+            dict(rating_key='42', date=STAMP, stopped=STAMP + 10,
+                 watched_status=1, percent_complete=90, user='Sam'),
+            dict(rating_key='42', date=STAMP + 60, stopped=STAMP + 100,
+                 watched_status=.75, percent_complete=96, user='Chris')]
+        with (patch.object(forecast, 'tautulli_thresholds', return_value={'movie': 85}),
+              patch.object(forecast, 'plex_media_index', return_value=({'10': (1, '42')}, {})),
+              patch.object(forecast, 'tautulli_api', return_value={'data': plays, 'recordsFiltered': 3}) as api):
+            for override, viewer, offset in [(None, 'Alex', 50), (85, 'Chris', 100)]:
+                rules['watch_override'] = override
+                result = self.title(rules, config)
+                self.assertNotIn('grouping', api.call_args.kwargs)
+                self.assertEqual(result['viewer'], viewer)
+                self.assertEqual(result['threshold'], override)
+                self.assertEqual(result['played'].timestamp(), STAMP + offset)
+                expected = STAMP + offset + 365 * DAY
+                self.assertEqual(result['forecast']['eligible_at'].timestamp(), expected)
+                self.assertEqual(keep.library_estimates(rows, config.get, {1: rules}, {'movie': 85}),
+                                 {rows[0]: expected})
+            rules['watch_override'] = None
+            for key, bad in [('stopped', None), ('stopped', 0), ('stopped', 'bad'), ('stopped', True),
+                             ('stopped', 10**14), ('watched_status', None), ('watched_status', 'nan')]:
+                with self.subTest(key=key, bad=bad), patch.dict(plays[0], {key: bad}):
+                    self.assertIsNone(self.title(rules, config)['forecast'])
+                    self.assertEqual(keep.library_estimates(rows, config.get, {1: rules}, {'movie': 85}), {})
 
     def test_plex_watched_status_and_relative_date_types(self):
         watched = rule([0, 43], 2, False, 0, None, 1)

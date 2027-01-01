@@ -48,6 +48,16 @@ class TestReservation:
     retry_after_seconds: int = 0
 
 
+@dataclass(frozen=True)
+class RecoveryMethod:
+    provider: str
+    label: str
+    detail: str
+    key: str
+    generation: str = ''
+    target: notifications.Destination | None = field(default=None, repr=False)
+
+
 class Settings:
     def __init__(self, path, *, initialize=True, connections=None, owner_id=lambda: '', profile_access=lambda profile: False):
         self.path = Path(path)
@@ -186,6 +196,13 @@ class Settings:
             return None
         return profile
 
+    def _owner_profile(self, profile):
+        if not profile or profile.get('plex_id') != str(self.owner_id()):
+            return False
+        if profile['plex_id'].startswith('jellyfin:'):
+            return profile.get('auth_type') == 'jellyfin'
+        return profile.get('auth_type') == 'plex' and profile.get('plex_access') == 'active'
+
     def _actor(self, db, actor, *, owner=False):
         if (not isinstance(actor, Actor) or not isinstance(actor.user_id, str) or not actor.user_id
                 or type(actor.active) is not bool or type(actor.owner) is not bool or not actor.active
@@ -195,8 +212,7 @@ class Settings:
         if (not profile or type(profile.get('session_version', 0)) is not int
                 or profile.get('session_version', 0) != actor.session_version):
             raise PermissionError('Your account is unavailable. Sign in again.')
-        actual_owner = (actor.user_id == str(self.owner_id()) and profile.get('auth_type') == 'plex'
-                        and profile.get('plex_access') == 'active')
+        actual_owner = self._owner_profile(profile)
         if owner and (not actor.owner or not actual_owner):
             raise PermissionError('Only the Keep owner can change notification providers.')
         return profile, actual_owner
@@ -367,8 +383,7 @@ class Settings:
         view = self._preferences(row, available_collections)
         if not view['enabled'] or not view['configured']:
             return None
-        owner = (row['user_id'] == str(self.owner_id()) and profile.get('auth_type') == 'plex'
-                 and profile.get('plex_access') == 'active')
+        owner = self._owner_profile(profile)
         if not owner:
             return None
         events = frozenset(view['events']) & notifications.PUSH_OPTIONS
@@ -510,7 +525,7 @@ class Settings:
             AND (? IS NULL OR id=?) LIMIT ?""", (owner, channel_id, channel_id, 1 if first else -1)).fetchall()
         if rows:
             profile = self._profile(db, owner)
-            if not profile or profile.get('auth_type') != 'plex' or profile.get('plex_access') != 'active':
+            if not self._owner_profile(profile):
                 return []
         return rows
 
@@ -529,6 +544,75 @@ class Settings:
         with closing(self._connect(read_only=True)) as db:
             return [self._channel_target(key, row, available_collections)
                     for key in CHANNELS for row in self._channel_rows(db, key)]
+
+    def recovery_methods(self):
+        """Resolve enabled destinations locally, even when Jellyfin is offline."""
+        choices = {}
+        try:
+            smtp = self.connections.snapshot()
+            if (smtp.get('EMAIL_ENABLED') == 'true' and smtp.get('SMTP_SECURITY') in ('ssl', 'starttls')
+                    and all(smtp.get(k) for k in ('SMTP_HOST', 'SMTP_FROM', 'SMTP_PORT'))):
+                generation = self.connections.connection_fingerprint('email', smtp.get)
+                choices['email'] = RecoveryMethod('email', 'Email', '', 'email', generation)
+        except ValueError:
+            pass  # Incomplete optional configuration cannot block another method.
+        try:
+            for target in self.destinations(available_collections=()):
+                if not target.owner_verified or target.id != self.owner_id():
+                    continue
+                credentials = self.sending_credentials(target, available_collections=())
+                if (credentials and pushover.KEY.fullmatch(credentials.user_key)
+                        and pushover.DEVICE.fullmatch(credentials.device)):
+                    device = credentials.device or 'Your Pushover devices'
+                    choices['pushover'] = RecoveryMethod('pushover', 'Pushover', device, 'pushover',
+                                                         target.generation, target)
+        except ValueError:
+            pass
+        for name, target in self._recovery_channels():
+            label = {'telegram': 'Telegram', 'gotify': 'Gotify'}[target.provider]
+            key = target.provider + '-' + target.id
+            choices[key] = RecoveryMethod(target.provider, label, name, key, target.generation, target)
+        return choices
+
+    def deliver_recovery(self, method, email, send_mail, code, *, verify):
+        """Deliver directly. Codes never enter the notification queue or delivery history."""
+        title = 'Verify Keep account recovery' if verify else 'Reconnect Jellyfin to Keep'
+        purpose = 'verify your recovery method' if verify else 'update your Jellyfin address'
+        body = (f'Use {code} to {purpose}. This code expires in 10 minutes. '
+                'Do not share it. If you didn’t request a code, ignore this message.')
+        if method.provider == 'email':
+            return send_mail(method.generation, email, title, body)
+        if method.provider == 'pushover':
+            credentials = self.sending_credentials(method.target, available_collections=())
+            return bool(credentials and pushover.send(credentials.app_token, credentials.user_key, body,
+                        title=title, device=credentials.device).state == 'accepted')
+        endpoint = self.channel_endpoint(method.target, ())
+        if not endpoint:
+            return False
+        if method.provider == 'telegram' and telegram_bot.private_chat(endpoint):
+            return telegram_bot.send(endpoint, telegram_bot.notice(title, body)).state == 'accepted'
+        if method.provider == 'gotify' and endpoint.server.startswith('https://'):
+            return gotify.send(endpoint, gotify.notice(title, body)).state == 'accepted'
+        return False
+
+    def _recovery_channels(self):
+        """Only enabled owner destinations suitable for private delivery."""
+        with closing(self._connect(read_only=True)) as db:
+            db.execute('BEGIN')
+            choices = []
+            for provider in ('telegram', 'gotify'):
+                table = notifications.CHANNEL_TABLES[provider]
+                for row in self._channel_rows(db, provider):
+                    saved = db.execute(f'SELECT * FROM {table} WHERE id=?', (row['id'],)).fetchone()
+                    if provider == 'telegram':
+                        # Groups and public channel names aren't candidates. Confirm
+                        # the actual chat type with Telegram before sending a code.
+                        if not saved['chat_id'].isdigit() or not telegram_bot.TOKEN.fullmatch(saved['token']):
+                            continue
+                    elif not saved['server'].startswith('https://') or not gotify.TOKEN.fullmatch(saved['token']):
+                        continue
+                    choices.append((saved['name'], self._channel_target(provider, row, ())))
+        return choices
 
     def channel_endpoint(self, target, available_collections):
         table = notifications.CHANNEL_TABLES[target.provider]
@@ -746,7 +830,7 @@ class Settings:
 
     def _active_owner_email(self, db):
         profile = self._profile(db, str(self.owner_id()))
-        if not profile or profile.get('auth_type') != 'plex' or profile.get('plex_access') != 'active':
+        if not self._owner_profile(profile):
             return None
         email = profile.get('email') or ''
         return self._email_id(email) if email else None

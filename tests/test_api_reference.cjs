@@ -77,6 +77,7 @@ function fixture(spec = contract(), options = {}) {
   document = new Element('document');
   const ids = Object.fromEntries(['api-operation-list', 'api-load-status', 'api-load-retry', 'api-search', 'api-search-clear', 'api-search-status', 'api-empty'].map(id => [id, new Element()]));
   ids['api-operation-list'].dataset.specUrl = '/static/openapi.json';
+  ids['api-operation-list'].dataset.server = options.server || 'Plex';
   ids['api-load-retry'].hidden = true;
   document.getElementById = id => ids[id]; document.createElement = tag => new Element(tag); document.createTextNode = text => new Element('#text', text);
   document.append(...Object.values(ids));
@@ -216,6 +217,23 @@ test('recursive, unresolved, external and escaped local references do not hang o
   assert.match(f.document.textContent, /UnionCycle \(recursive\)/);
   assert.match(f.document.textContent, /Maximum length: 7/);
   assert.equal(f.calls.length, 1);
+});
+
+test('examples use the installed server ID format without rewriting the shared contract', async () => {
+  const spec = JSON.parse(fs.readFileSync('static/openapi.json', 'utf8'));
+  const original = JSON.stringify(spec);
+  for (const server of ['Jellyfin', 'Plex']) {
+    const f = fixture(spec, {server}); await f.settle();
+    const id = server === 'Plex' ? '42' : f.document.textContent.match(/1:([0-9a-f]{32})/)[1];
+    const page = f.document.textContent;
+    assert.ok(page.includes('1%3A' + id));
+    assert.ok(page.includes('"media_id": "' + id + '"'));
+    if (server === 'Jellyfin') assert.doesNotMatch(page, /1(?:%3A|:)42\b|"media_id":\s*"42"/);
+    await buttonNamed(f, 'curl · temporary').fire('click');
+    assert.ok(f.copies[0].includes('"media_id":"' + id + '"'));
+    assert.equal(f.calls.length, 1);
+    assert.equal(JSON.stringify(spec), original);
+  }
 });
 
 test('renders the checked-in contract and template exposes downloadable spec with concise guidance', async () => {

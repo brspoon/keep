@@ -7,6 +7,29 @@
   const controls = document.querySelector('.browse-controls') || document.querySelector('.section-nav');
   const links = document.querySelector('.browse-controls .section-nav');
   const tools = document.querySelector('.browse-controls .media-search');
+  // Inline shortcuts give their space back to search. If they wrap above it,
+  // use that row for the result count so the Kept switch stays in place.
+  if (controls?.dataset?.kept !== undefined && links && links.childElementCount > 1) {
+    const measureLinks = () => {
+      // Measure the full row even when resizing with a filter already applied.
+      const hidden = [links, ...links.children].filter(node => node.hidden);
+      controls.removeAttribute('data-wrapped-links');
+      controls.style.setProperty('--kept-links-space', '100%');
+      hidden.forEach(node => { node.hidden = false; });
+      const row = links.getBoundingClientRect();
+      const search = tools.getBoundingClientRect();
+      const wrapped = Math.abs(row.top - search.top) > 1;
+      controls.style.setProperty('--kept-links-space', (wrapped ? 0 : search.left - row.left) + 'px');
+      if (wrapped) {
+        const inset = parseFloat(getComputedStyle(links).paddingBottom);
+        controls.style.setProperty('--kept-links-height', `${row.height - inset}px`);
+      }
+      hidden.forEach(node => { node.hidden = true; });
+      controls.toggleAttribute('data-wrapped-links', wrapped);
+    };
+    measureLinks();
+    window.addEventListener('resize', measureLinks);
+  }
   const resize = () => {
     if (!controls) return;
     // On short screens the wrapper has no box. Measure its rows there so

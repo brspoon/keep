@@ -1,18 +1,19 @@
 # Features, accounts, and permissions
 
-Keep helps the people using your Plex server protect titles they still plan to watch and make room by removing media they no longer want. See the [preview gallery](PREVIEW.md) for Leaving, Kept, and Manage Library in light and dark mode.
+Keep helps the people using your Plex or Jellyfin server protect titles they still plan to watch and make room by removing media they no longer want. See the [preview gallery](PREVIEW.md) for Leaving, Kept, and Manage Library in light and dark mode.
 
 ## Who can use Keep?
 
 - **Plex sign-in:** viewers must have access to the Plex server selected by the Keep owner. Having a Plex account alone does not grant access to Keep. The owner establishes the installation using the Plex account that owns that server.
-- **Local Keep accounts:** the owner can create accounts that sign in with an email address and password instead of Plex. A local Keep account does not grant Plex server access or playback rights.
+- **Jellyfin sign-in** — The administrator who completes setup owns Keep. Other accounts sign in with Quick Connect or a password. Keep verifies their access to the selected server and shared libraries. With email delivery enabled, users can verify an address and opt in under **Preferences**.
+- **Local Keep accounts:** the owner can create accounts that sign in with an email address and password without a media server account. A local Keep account does not grant server access or playback rights.
 - **Owner-controlled access:** there is no public self-registration for local accounts. The owner can disable accounts and control their Keep and library permissions.
 
 Keep periodically rechecks Plex server access. Non-owner Plex accounts need current verification; if it expires, viewers may need to sign in with Plex again. These checks do not promise immediate detection of a change made in Plex. Local accounts use their separate owner-managed access.
 
 ## Leaving and Kept
 
-**Leaving** and **Kept** follow each viewer’s library access. Plex users see titles shared with their Plex account. For local users, the owner selects at least one Plex library in **Admin → Users**. Changing library access preserves existing Keeps.
+**Leaving** and **Kept** follow each viewer’s library access. Keep checks the libraries shared with the signed-in Plex or Jellyfin account. For local users, the owner selects at least one library in **Admin → Users**. Changing library access preserves existing Keeps.
 
 **Leaving** shows titles in the Maintainerr collections selected by the owner. Countdown badges show the time before possible removal. A title's details can show its current status, request history, and watch information when the relevant integrations and data are available.
 
@@ -20,7 +21,7 @@ Choose **Keep** to protect a title from scheduled removal. You can also start a 
 
 **Automatically release temporary Keeps after watching** is off by default. The owner can turn it on under **Admin → General → Keep duration**. It applies to existing and new temporary Keeps. Only qualifying plays by the person who kept the title count, after both the start of that Keep and the latest time the setting was enabled. Turning it off stops early release. Extending a Keep still works as usual.
 
-The Temporary Keeps job checks playback and asks Maintainerr to test the current rules while protection is still in place. One episode can be enough for a show with an inactivity rule. If another rule still selects the show, it stays protected. Plex playback rules work with Plex and Maintainerr alone. Tautulli rules use the collection’s watched percentage override or Tautulli’s watched status. Keep leaves protection on its existing schedule if it cannot verify the viewer, playback, exclusion or rule results. This includes local accounts, unsupported rules and versions of Maintainerr that lack detailed rule tests. Indefinite Keeps are unaffected.
+The Temporary Keeps job checks playback and asks Maintainerr to test the current rules while protection is still in place. One episode can be enough for a show with an inactivity rule. If another rule still selects the show, it stays protected. Supported playback rules use the connected media server and Maintainerr. Tautulli rules use the collection’s watched percentage override or Tautulli’s watched status. Keep leaves protection on its existing schedule if it cannot verify the viewer, playback, exclusion or rule results. This includes local accounts, unsupported rules and versions of Maintainerr that lack detailed rule tests. Indefinite Keeps are unaffected.
 
 On **Kept**, see who protected each title, when protection expires, and use **Manage Keep** to extend it when available. The owner can grant indefinite protection and permission to manage other people's Keeps.
 
@@ -49,8 +50,8 @@ Leaving, Kept, and Manage Library show a count and storage total for each librar
 - Enter a minimum or maximum in GB, or both. **Date added** uses the date the movie or series was added to Radarr or Sonarr, regardless of when new episodes arrived.
 - Select one or more statuses or resolutions. A title can match any choice in a group and must match each selected group. **Neither** means outside Leaving and Kept. A show matches if any downloaded episode has the chosen resolution. **SD** includes 576p and below. Files without a recognized resolution stay visible when no resolution is selected.
 - **Requested by me** includes shared requests when Keep can verify your Seerr link. This option stays hidden for accounts limited to their own requests. It does not change deletion rights.
-- **Not watched by me** checks your Plex account when you select the filter. Someone else’s play does not hide a title. Keep omits titles whose watch status it cannot verify. The filter is available in Manage Library when signed in with Plex.
-- **Never watched** checks Plex across all accounts and also checks Tautulli when connected to the same server. Even a partial play counts. Playing one episode excludes the entire show. Keep excludes titles it cannot verify. Resolution and watch history are checked on demand.
+- **Not watched by me** checks your media server account when you select the filter. Someone else’s play does not hide a title. Keep omits titles whose watch status it cannot verify. The filter is available in Manage Library when signed in with Plex or Jellyfin.
+- **Never watched** checks playback across accounts. On Plex it also checks Tautulli when connected to the same server. Even a partial play counts. Playing one episode excludes the entire show. Keep excludes titles it cannot verify. Resolution and watch history are checked on demand.
 
 Choose **Leaving soonest** or **Leaving latest** to sort each library by date. Titles in Leaving come first, followed by estimated qualification dates, temporary Keeps by expiration, indefinite Keeps, and titles without estimates. Changing direction reverses dates within each group.
 
@@ -66,12 +67,12 @@ See [Seerr setup and deletion policy](seerr-attribution.md) for request matching
 
 | Connection | Required? | What it provides |
 | --- | --- | --- |
-| Plex | Yes | Owner setup, authorized Plex sign-in, and media/server identity. Local Keep accounts remain available after owner setup. |
+| Plex or Jellyfin | One | Choose the server connected to Maintainerr. It provides sign-in, library access and title identity. |
 | Maintainerr | Yes | Leaving and Kept collections, cleanup rules, and Keep protection. |
 | Radarr | Optional | Movie inventory and movie deletion in Manage Library. |
 | Sonarr | Optional | Show inventory, season cleanup, and authorized whole-series deletion. |
 | Seerr | Optional | Request history and verified requester-based deletion access. Linking an account alone does not grant deletion permission. |
-| Tautulli | Optional | Additional playback history for Never watched and watched percentages for rules that use Tautulli. Supported Plex rules work without it. |
+| Tautulli | Optional on Plex | Additional playback history for Never watched and watched percentages for rules that use Tautulli. Supported Plex rules work without it. |
 | SMTP/email | Optional | Invitations, password resets, and Leaving email summaries. With email disabled, the owner can share private account setup/reset links. |
 | ntfy | Optional | Choose topics, priorities, events and collections on ntfy.sh or a self-hosted server. |
 | Telegram | Optional | Send formatted bot messages with posters and links to private chats, groups and channels. |
@@ -80,7 +81,7 @@ See [Seerr setup and deletion policy](seerr-attribution.md) for request matching
 | Discord | Optional | Send alerts to multiple channels with independent events, collections and username settings. |
 | Pushover | Optional | Owner-only Leaving summaries, reminders, and operational alerts, configured in Admin Notifications. |
 
-Plex and Maintainerr must already be running and reachable from Keep. Optional connections enable their associated features; forecasts require supported rules and verifiable media/watch data. See [installation and configuration](INSTALLATION.md) for setup.
+Your media server and Maintainerr must already be running and reachable from Keep. Optional connections enable their associated features; forecasts require supported rules and verifiable media/watch data. See [installation and configuration](INSTALLATION.md) for setup.
 
 ## Notifications and personal preferences
 
@@ -101,6 +102,8 @@ An uncertain delivery stays available for review while other destinations contin
 The owner manages accounts, indefinite-Keep and Keep-management permissions, deletion capabilities, library grants, and Seerr account links. Under Admin, the owner also manages selected Maintainerr collections, service connections, email subscriptions, jobs, and activity records.
 
 In **Admin → Activity**, search names, actions, titles and notification recipients across the full history. Choose one or more categories to see matching entries from any of them. **All activity** clears the category selection. Loading older entries keeps the search and categories.
+
+On Jellyfin, **Admin → Users → Sync Jellyfin users** refreshes the directory. New users follow verified shares. The owner can limit access further. **Admin → General** offers a Manage Library default when Radarr or Sonarr is configured. A user's library access must also match the manager folder. Jellyfin users choose their own email subscriptions.
 
 Plex account sync discovers users with verified library access to the selected
 server before they sign in to Keep. **Admin → Users → Sync Plex users**

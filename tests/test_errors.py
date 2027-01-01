@@ -48,7 +48,7 @@ class ErrorPageTests(unittest.TestCase):
                 self.assertEqual(response.mimetype, 'text/html')
                 self.assertIn('<title>Page not found · Keep</title>', body)
                 self.assertIn('This page isn’t on the shelf.', body)
-                self.assertIn(f'/static/keep-icon.svg?v={keep.APP_VERSION}', body)
+                self.assertIn(f'/static/keep-icon.svg?v={keep.STATIC_VERSION}', body)
                 self.assertIn('rel="apple-touch-icon" sizes="180x180"', body)
                 self.assertIn('href="/static/site.webmanifest"', body)
                 self.assertIn('href="/">Back to Keep', body)

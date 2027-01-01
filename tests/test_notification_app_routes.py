@@ -224,13 +224,16 @@ class NotificationAppRoutesTests(TestCase):
             db.execute("""INSERT OR REPLACE INTO keep_schedules(collection_id,media_id,expires_at)
                 VALUES (?, '42', ?)""", (cid, keep.db_timestamp(deadline) if deadline else None))
 
-    def scan(self, seconds_left=3 * 86400, *, present=True):
+    def scan(self, seconds_left=3 * 86400, *, present=True, scheduled=True):
         def response(url, **kwargs):
             result = Mock()
-            result.json.return_value = {'items': [self.item] if present and '/exclusions/' in url else []}
+            if '/collection/' in url:
+                result.json.return_value = dict(id=int(url.rsplit('/', 1)[1]), arrAction=0 if scheduled else 4,
+                                                deleteAfterDays=30 if scheduled else None)
+            else:
+                result.json.return_value = {'items': [self.item] if present and '/exclusions/' in url else []}
             return result
-        with patch.object(keep.requests, 'get', side_effect=response), \
-                patch.object(keep, 'get_collection_delete_after_days', return_value=30):
+        with patch.object(keep.requests, 'get', side_effect=response):
             return keep.queue_due_reminders(self.deadline.timestamp() - seconds_left)
 
     def subscribe(self, user='8', event=notifications.KEEP_EXPIRING):
@@ -251,7 +254,7 @@ class NotificationAppRoutesTests(TestCase):
         self.schedule(cid=3)
         self.assertEqual(self.scan(3 * 86400 + 1), 0)
         self.assertEqual(self.scan(present=False), 0)
-        self.assertEqual(self.scan(), 2)
+        self.assertEqual(self.scan(scheduled=False), 2)
         self.assertEqual(self.scan(3600), 0)
         self.email_send.assert_not_called()
         self.push_send.assert_not_called()

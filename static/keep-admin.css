@@ -31,16 +31,24 @@
 .admin-ui .admin-toolbar-actions :is(.admin-sync-button,.admin-add-button) { font-size:var(--text-body); font-weight:600; }
 .admin-ui .admin-toolbar-actions .admin-add-button { background:var(--accent); color:var(--on-accent); }
 .admin-ui .admin-toolbar-actions .admin-add-button:not(:disabled):hover { background:var(--accent-hover); }
-.admin-toolbar-feedback { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:4px 10px; margin-top:8px; max-width:360px; }
+.admin-toolbar-feedback { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:4px 10px; max-width:360px; }
 .admin-toolbar-feedback .help { margin:0; font-size:12px; }
+.admin-toolbar-feedback .help:not(:empty) { margin-top:8px; }
 @media(max-width:700px) {
   .admin-ui .page { padding:0 16px 40px; }
   .admin-ui .page-heading h2 { font-size:24px; }
   .admin-ui .admin-nav { gap:18px; margin-bottom:18px; }
   .admin-ui .admin-nav a { padding:9px 2px; font-size:13px; }
+}
+/* Stack all Users controls together before the filter can crowd out the sync button. */
+@media(max-width:860px) {
+  .admin-toolbar[data-users] { flex-direction:column-reverse; gap:12px; }
+  .admin-toolbar[data-users] .admin-list-search { width:100%; }
+  .admin-toolbar[data-users] .admin-list-search .keep-search-control { max-width:none; }
+  .admin-ui .user-filter { flex:auto; width:100%; }
   .admin-toolbar-controls { width:100%; }
   .admin-toolbar-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-  .admin-ui .admin-toolbar-actions :is(.admin-sync-button,.admin-add-button) { width:100%; padding:10px 6px; font-size:14px; }
+  .admin-ui .admin-toolbar-actions :is(.admin-sync-button,.admin-add-button) { width:100%; padding:4px 6px; font-size:14px; white-space:normal; }
   .admin-toolbar-feedback { justify-content:flex-start; max-width:none; }
 }
 @media(prefers-reduced-motion:reduce) { .admin-ui .admin-nav a { transition:none; } }
@@ -66,12 +74,31 @@
 .admin-ui :is(.stat-value,.activity-when,.notification-delivery-main time,.about-version-details,.about-release time) {
   font-variant-numeric:tabular-nums;
 }
-.admin-ui .activity-row { padding-block:13px; }
-.admin-ui .activity-when { color:var(--muted); font-size:13px; }
-.admin-ui .activity-when summary { cursor:pointer; width:fit-content; padding-block:6px; margin-block:-6px; }
-.admin-ui .activity-when time { display:block; margin-top:4px; text-wrap:balance; }
+.admin-ui .panel.activity-panel { padding:0; overflow:hidden; }
+.admin-ui .activity-table { width:100%; table-layout:fixed; border-collapse:collapse; text-align:left; }
+.admin-ui .activity-table :is(th,td) {
+  padding:16px 11px; vertical-align:top; border-top:1px solid var(--border);
+  font-size:14px; line-height:1.5; overflow-wrap:anywhere;
+}
+.admin-ui .activity-table th {
+  padding-block:14px; color:var(--muted); background:var(--surface-2);
+  font-size:11px; font-weight:650; letter-spacing:.06em; text-transform:uppercase;
+}
+.admin-ui .activity-table :is(th,td):first-child { padding-left:22px; }
+.admin-ui .activity-table :is(th,td):last-child { padding-right:22px; }
+.admin-ui .activity-table th:first-child { width:29%; }
+.admin-ui .activity-table th:nth-child(2) { width:23%; }
+.admin-ui .activity-table .activity-when { font-size:13px; line-height:1.6; text-wrap:balance; }
+.admin-ui .activity-clock { display:inline-block; color:var(--muted); }
+.admin-ui .activity-clock::before { content:"· "; }
 .admin-ui .activity-actor { font-weight:600; }
-.admin-ui .activity-tools { margin:0 0 18px; }
+.admin-ui .activity-tools { margin:0; padding:22px; }
+.admin-ui .activity-list .history-more { margin:0; border-top:1px solid var(--border); padding:16px; }
+.admin-ui .activity-list .empty { border:0; border-top:1px solid var(--border); border-radius:0; }
+@media (min-width:701px) and (max-width:1000px) {
+  .admin-ui .activity-clock { display:block; }
+  .admin-ui .activity-clock::before { content:none; }
+}
 .admin-ui .activity-tools .panel-head { align-items:center; flex-wrap:wrap; gap:12px; margin:0; }
 .admin-ui .activity-tools h2 { margin:0; }
 .admin-ui .activity-tools .keep-search-control { max-width:400px; flex:1 1 260px; margin-left:auto; }
@@ -117,8 +144,13 @@
 @media(max-width:700px) {
   .admin-ui .service-summary { padding:16px; gap:10px; }
   .admin-ui .service-heading { gap:10px; overflow-wrap:anywhere; }
-  .admin-ui .activity-row { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .admin-ui .activity-actor { text-align:right; font-size:13px; }
+  .admin-ui .activity-tools { padding:16px; }
+  .admin-ui .activity-table, .admin-ui .activity-table tbody { display:block; }
+  .admin-ui .activity-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .admin-ui .activity-row { display:grid; grid-template-columns:minmax(0,1fr); gap:4px; padding:16px; border-top:1px solid var(--border); }
+  .admin-ui .activity-table .activity-row td { padding:0; border:0; }
+  .admin-ui .activity-table .activity-actor { grid-row:1; font-size:13px; }
+  .admin-ui .activity-table .activity-when { grid-row:3; color:var(--muted); }
   .admin-ui .summary { gap:16px; }
   .admin-ui .summary .stat { min-width:120px; }
   .admin-ui .summary .stat-value { font-size:18px; overflow-wrap:anywhere; }

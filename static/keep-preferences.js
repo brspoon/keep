@@ -12,7 +12,7 @@
         const inputs = [...section.querySelectorAll('input[type="checkbox"]')];
         const selected = inputs.filter(input => input.checked).length;
         summary.textContent = !inputs.length ? 'None available' : !selected ? 'None selected' :
-          selected === inputs.length ? `All ${selected} selected` : `${selected} selected`;
+          selected === inputs.length && selected > 1 ? `All ${selected} selected` : `${selected} selected`;
       };
       sections.set(section, sync);
       section.addEventListener('change', sync);
@@ -124,7 +124,15 @@
     event.preventDefault();
     if (saving) return;
     const form = event.target;
-    const button = form.querySelector('.save-button');
+    const address = form.getAttribute('data-address-form') !== null;
+    const button = address ? (event.submitter || form.querySelector('button') ||
+      [...form.elements].find(control => control.type === 'submit')) : form.querySelector('.save-button');
+    const draft = new Map();
+    if (address) {
+      for (const input of content.querySelectorAll('.notification-preferences input')) {
+        if (['radio', 'checkbox'].includes(input.type)) draft.set(input.name + ':' + input.value, input.checked);
+      }
+    }
     if (!button || button.disabled) return;
     // A named form control (including our hidden "action" field) shadows
     // HTMLFormElement properties. Read the attribute to keep this URL stable.
@@ -142,10 +150,24 @@
     saving = true;
     window.KeepLoading?.busy(button, true);
     button.disabled = true;
-    button.textContent = discarding ? 'Updating…' : testing ? 'Sending…' : 'Saving…';
+    button.textContent = address ? (data.get('action') === 'verify-address' ? 'Verifying…' :
+      data.get('action') === 'cancel-address' ? 'Cancelling…' : 'Sending…') : discarding ? 'Updating…' : testing ? 'Sending…' : 'Saving…';
     try {
       const saved = await render(await fetch(`${path.pathname}${path.search}`, { method: 'POST', body: data, credentials: 'same-origin' }), token);
-      if (saved && !testing) {
+      if (address && token === generation && dialog.open) {
+        for (const input of content.querySelectorAll('.notification-preferences input')) {
+          const key = input.name + ':' + input.value;
+          if (draft.has(key)) input.checked = draft.get(key);
+        }
+        bind(content);
+        const focus = content.querySelector('[data-address-focus]');
+        if (focus?.matches('[role="status"]')) {
+          focus.focus({preventScroll: true});
+          content.querySelector('.preference-address').scrollIntoView({block: 'start'});
+        } else {
+          (focus?.closest('details:not([open])') ? content.querySelector('.address-edit summary') : focus)?.focus();
+        }
+      } else if (saved && !testing) {
         const selectedTheme = content.querySelector('[name="theme_mode"]:checked')?.value;
         if (['system', 'light', 'dark'].includes(selectedTheme)) {
           savedTheme = selectedTheme;

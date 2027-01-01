@@ -1,40 +1,99 @@
+{% macro change_server(plex=false) -%}
+  {% if plex %}
+    <form method="post" action="/settings/connections/plex/connect" class="switch-server">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="setup-return" type="submit">
+  {% else %}
+    <a class="switch-server setup-return" href="/setup">
+  {% endif %}
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M3 7h17l-4-4M21 17H4l4 4"/>
+    </svg>
+    Change server
+  {% if plex %}</button></form>{% else %}</a>{% endif %}
+{%- endmacro -%}
 <!doctype html>
 <html lang="en" data-theme="{{ theme_mode }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="/static/keep-theme.js?v={{ app_version }}"></script>
 {% include 'shared_brand_head.html' %}
-<title>{{ {'login':'Sign in', 'selection':'Choose your Plex server', 'bootstrap':'Establish ownership', 'complete':'Setup verified'}.get(mode, 'Set up Keep') }} · Keep</title>
+<title>{{ {'login':'Sign in', 'selection':'Choose your Plex server', 'bootstrap':'Choose your media server', 'complete':'Setup verified', 'recovery':'Reconnect Jellyfin'}.get(mode, 'Set up Keep') }} · Keep</title>
 <link rel="stylesheet" href="/static/keep-ui.css?v={{ app_version }}">
 <script defer src="/static/keep-toast.js?v={{ app_version }}"></script>
 <script defer src="/static/keep-validation.js?v={{ app_version }}"></script>
 <link rel="stylesheet" href="/static/keep-connections.css?v={{ app_version }}">
 <link rel="stylesheet" href="/static/keep-setup.css?v={{ app_version }}">
 <link rel="stylesheet" href="/static/keep-theme.css?v={{ app_version }}">
-</head><body class="admin-ui connections-ui onboarding-ui"><a class="skip-link" href="#main-content">Skip to content</a>
-<main class="page" id="main-content"><header class="topbar"><div class="brand"><img class="mark" src="/static/keep-icon.svg?v={{ app_version }}" alt="" width="64" height="64"><h1>{{ 'Sign in to Keep' if mode == 'login' else 'Set up Keep' }}</h1></div></header>
-{% if message %}<p class="settings-error" role="alert">{{ message }}</p>{% endif %}
-<section class="panel"><div class="panel-head"><div>
-{% if mode == 'bootstrap' %}
-<h2>Establish ownership</h2><p>Enter the setup code printed by the installer. Codes expire after ten minutes; if yours expires, rerun the installation command to get a new one.</p>
-<p>Next, sign in with the Plex account that owns your media server. This account becomes Keep’s owner.</p>
-<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><label for="bootstrap-code">Setup code</label><input id="bootstrap-code" name="bootstrap_code" type="password" autocomplete="off" required><button type="submit">Continue with Plex</button></form>
-{% elif mode == 'login' %}
-<h2>Continue with Plex</h2><p>Sign in securely through Plex to access Keep.</p><form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">Sign in with Plex</button></form>
-{% elif mode == 'selection' %}
-<h2>Choose your Plex server</h2><p>Keep will verify a secure connection before saving. Saving replaces your current Plex connection, if one is configured.</p>
-<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><fieldset><legend>Owned servers</legend>{% for server in servers %}<label class="collection-choice"><input type="radio" name="server" value="{{ server.id }}" required><span>{{ server.name }}</span></label>{% endfor %}</fieldset><button type="submit">Verify and save selected server</button></form>
-{% else %}
-<h2>{{ 'Setup verified' if mode == 'complete' else 'Finish connecting your services' }}</h2>
-<dl class="setup-status">
-<div><dt>Owner</dt><dd><span class="setup-state ready">Established with Plex</span></dd></div>
-<div><dt>Plex</dt><dd><span class="setup-state {{ 'ready' if plex_configured else 'pending' }}">{{ 'Configured' if plex_configured else 'Needs configuration' if plex_url else 'Not connected' }}</span>{% if plex_url %}<small>{{ plex_url }}</small>{% endif %}</dd></div>
-<div><dt>Maintainerr</dt><dd><span class="setup-state {{ 'ready' if maintainerr_url else 'pending' }}">{{ 'Configured' if maintainerr_url else 'Not connected' }}</span>{% if maintainerr_url %}<small>{{ maintainerr_url }}</small>{% endif %}</dd></div>
-<div><dt>Collections</dt><dd><span class="setup-state {{ 'ready' if collections else 'pending' }}">{{ collections | length }} selected</span></dd></div>
-<div><dt>Email</dt><dd><span class="setup-state">{{ 'Enabled; SMTP will be verified' if email else 'Disabled (optional)' }}</span></dd></div>
-</dl>
-{% if mode == 'complete' %}<p>Plex identity and access, Maintainerr collections{{ ', and SMTP connectivity' if email else '' }} passed verification. {{ 'No email was sent.' if email else 'Email delivery remains disabled.' }}</p><a class="setup-link primary" href="/">Open Keep</a>{% else %}
-<p>In Connections, connect Plex if needed, then save and test Maintainerr, select at least one collection, and save your selection. Use <strong>Return to Setup</strong> there to come back and verify your services. Saved progress remains available.</p><p>Email is optional. If you enable it in <a href="/settings/notifications?provider=email#notification-email">Notifications</a>, SMTP must also pass verification. Radarr, Sonarr, Seerr, and Tautulli can be configured later.</p><p><a class="setup-link" href="/settings/connections">Configure services and collections</a></p>
-{% if missing_configuration %}<section class="setup-missing" id="setup-missing" aria-labelledby="setup-missing-heading"><h3 id="setup-missing-heading">Before you can finish setup</h3><ul>{% for item in missing_configuration %}<li>{{ item }}</li>{% endfor %}</ul></section>{% endif %}
-<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button id="setup-finish" type="submit" {% if missing_configuration %}disabled aria-describedby="setup-missing"{% endif %}>Verify services and finish setup</button></form>
+{% if mode in ("jellyfin", "bootstrap", "collections") %}<script defer src="/static/keep-jellyfin.js?v={{ app_version }}"></script>{% endif %}
+{% if mode == 'address' %}<link rel="stylesheet" href="/static/keep-address.css?v={{ app_version }}">
+<script defer src="/static/keep-address.js?v={{ app_version }}"></script>{% endif %}
+</head><body class="admin-ui connections-ui onboarding-ui server-setup"><a class="skip-link" href="#main-content">Skip to content</a>
+<main class="page" id="main-content"><header class="topbar"><div class="brand"><img class="mark" src="/static/keep-icon.svg?v={{ app_version }}" alt="" width="64" height="64"><h1>{{ 'Reconnect Jellyfin' if mode == 'recovery' or reconnect else 'Sign in to Keep' if mode in ('login', 'jellyfin_login') or returning else 'Set up Keep' }}</h1></div></header>
+{% if message %}
+  {% if mode == 'jellyfin' %}<p class="setup-notice" role="status">{{ message }}</p>
+  {% else %}<p class="setup-error" role="alert">{{ message }}</p>{% endif %}
 {% endif %}
+<section class="panel"><div class="panel-head"><div>
+{% if mode == 'address' %}
+  {% include 'keep_address.html' %}
+{% elif mode in ('bootstrap', 'jellyfin', 'recovery') %}
+  {% include 'setup_media_server.html' %}
+{% elif mode in ('login','jellyfin_login','selection') %}
+  {% set plex = mode != 'jellyfin_login' %}
+  <div class="connection-title">
+    {% if plex %}<img class="plex-mark" src="/static/service-icons/plex.svg?v={{ app_version }}" width="68" height="36" alt="">
+    {% else %}<img src="/static/service-icons/jellyfin.svg?v={{ app_version }}" width="38" height="38" alt="">{% endif %}
+    <div><h2>{{ 'Confirm local connection' if addresses else 'Connect your Plex server' if mode == 'selection' and not servers else 'Choose your Plex server' if mode == 'selection' else 'Continue with Plex' if plex else server.name }}</h2>
+    {% if mode == 'selection' and plex_user %}<small>Signed in as {{ plex_user.username }}</small>{% endif %}</div>
+  </div>
+  {% if mode == 'selection' %}
+    {% if addresses %}
+    <p>{% if failed %}Keep couldn’t verify the previous address. {% endif %}Plex found <strong>{{ local_name }}</strong> on your local network.</p>
+    <form method="post" class="picker">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="confirm_http" value="{{ confirmation }}">
+      <fieldset class="setup-options"><legend class="visually-hidden">Local Plex address</legend>
+        {% for address in addresses %}
+        <label><input type="radio" name="address" value="{{ loop.index0 }}" required{% if addresses|length == 1 %} checked{% endif %}>
+          <span>{{ address }}</span>
+        </label>
+        {% endfor %}
+      </fieldset>
+      <p class="setup-notice" role="status">HTTP sends your Plex token without encryption. Continue only if you recognize this address and trust the network.</p>
+      <button type="submit">Connect using local HTTP</button>
+    </form>
+    {% elif servers %}
+    <p>{% if failed %}That server didn’t respond as expected. Try another server or reconnect to Plex.{% else %}Choose the server Maintainerr uses. Keep will try HTTPS first and ask before using local HTTP.{% endif %}</p>
+    <form method="post" class="picker">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <fieldset class="setup-options"><legend class="visually-hidden">Owned servers</legend>
+      {% for server in servers %}
+        <label><input type="radio" name="server" value="{{ server.id }}" required{% if servers|length == 1 %} checked{% endif %}>
+          <span>{{ server.name }}{% if server.local %} · Local HTTP{% endif %}</span>
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="8" rx="2"/><rect x="3" y="13" width="18" height="8" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg>
+        </label>
+      {% endfor %}
+      </fieldset>
+      <button type="submit">{{ 'Verify and continue' if pending else 'Verify and save selected server' }}</button>
+    </form>
+    {% else %}
+      <p class="setup-notice" role="status">Keep couldn’t find a working address{% if unavailable %} for <strong>{{ unavailable|join(', ') }}</strong>{% endif %}.</p>
+      <p>Remote Access can stay off. Check that Keep can reach Plex, then try again or enter your connection settings.</p>
+    {% endif %}
+    {% if addresses or not servers or failed %}
+      <form method="post" action="/settings/connections/plex/connect" class="picker">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="setup-link{% if servers %} secondary{% endif %}">Try Plex again</button>
+      </form>
+    {% endif %}
+    {% if not servers %}<a class="setup-link" href="/settings/connections?open=plex#plex">Enter Plex settings manually</a>{% endif %}
+  {% else %}
+    <p>{{ 'Sign in securely through Plex to access Keep.' if plex else 'Use Quick Connect or your Jellyfin password to sign in to Keep.' }}</p>
+    <form method="post"{% if not plex %} action="/login/jellyfin"{% endif %}><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">Sign in with {{ 'Plex' if plex else 'Jellyfin' }}</button></form>
+  {% endif %}
+{% elif mode in ('pair','collections','complete') %}
+  {% include 'setup_pairing.html' %}
+{% else %}
+  {% include 'setup_checklist.html' %}
 {% endif %}
 </div></div></section></main></body></html>

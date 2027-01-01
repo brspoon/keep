@@ -15,7 +15,7 @@ import sqlite3
 import time
 import uuid
 
-from flask import Blueprint, g, jsonify, redirect, render_template, request, session
+from flask import Blueprint, g, jsonify, redirect, render_template, request
 import requests
 from werkzeug.exceptions import HTTPException
 
@@ -57,6 +57,10 @@ def stored_timestamp(value):
 
 
 def valid_media_id(value):
+    if g and getattr(g, 'jellyfin_setup', False):
+        if not isinstance(value, str) or not re.fullmatch(r'[0-9a-f]{32}', value):
+            raise ApiProblem(400, 'invalid_request', 'media_id must be a Jellyfin item ID.')
+        return value
     if not isinstance(value, str) or not MEDIA_ID.fullmatch(value):
         raise ApiProblem(400, 'invalid_request', 'media_id must be a positive Plex media ID string.')
     return value
@@ -118,26 +122,30 @@ def key_activity_description(action, name, scopes=None, expires_at=None):
     return description
 
 
+def initialize_schema(keep):
+    with closing(keep.attribution_db()) as db, db:
+        db.execute('''CREATE TABLE IF NOT EXISTS api_keys (
+            id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL,
+            prefix TEXT NOT NULL, secret_hash TEXT NOT NULL UNIQUE,
+            scopes TEXT NOT NULL, account_version INTEGER NOT NULL,
+            created_at REAL NOT NULL, expires_at REAL NOT NULL,
+            revoked_at REAL, last_used_at REAL)''')
+        db.execute('CREATE INDEX IF NOT EXISTS api_keys_user ON api_keys(user_id)')
+        db.execute('''CREATE TABLE IF NOT EXISTS api_idempotency (
+            key_id TEXT NOT NULL, request_key_hash TEXT NOT NULL,
+            request_hash TEXT NOT NULL, status TEXT NOT NULL,
+            response_status INTEGER, response_json TEXT, created_at REAL NOT NULL,
+            PRIMARY KEY(key_id, request_key_hash))''')
+        db.execute('''CREATE TABLE IF NOT EXISTS api_rate_limits (
+            subject TEXT NOT NULL, window INTEGER NOT NULL, attempts INTEGER NOT NULL,
+            PRIMARY KEY(subject, window))''')
+
+
 class ApiV1:
     def __init__(self, keep):
         self.keep = keep
         self.app = keep.app
-        with closing(keep.attribution_db()) as db, db:
-            db.execute('''CREATE TABLE IF NOT EXISTS api_keys (
-                id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL,
-                prefix TEXT NOT NULL, secret_hash TEXT NOT NULL UNIQUE,
-                scopes TEXT NOT NULL, account_version INTEGER NOT NULL,
-                created_at REAL NOT NULL, expires_at REAL NOT NULL,
-                revoked_at REAL, last_used_at REAL)''')
-            db.execute('CREATE INDEX IF NOT EXISTS api_keys_user ON api_keys(user_id)')
-            db.execute('''CREATE TABLE IF NOT EXISTS api_idempotency (
-                key_id TEXT NOT NULL, request_key_hash TEXT NOT NULL,
-                request_hash TEXT NOT NULL, status TEXT NOT NULL,
-                response_status INTEGER, response_json TEXT, created_at REAL NOT NULL,
-                PRIMARY KEY(key_id, request_key_hash))''')
-            db.execute('''CREATE TABLE IF NOT EXISTS api_rate_limits (
-                subject TEXT NOT NULL, window INTEGER NOT NULL, attempts INTEGER NOT NULL,
-                PRIMARY KEY(subject, window))''')
+        initialize_schema(keep)
         self.blueprint = Blueprint('supported_api', __name__, url_prefix='/api/v1')
         self.blueprint.before_request(self.authenticate)
         self.blueprint.after_request(self.finish_response)
@@ -236,7 +244,7 @@ class ApiV1:
             raise ApiProblem(401, 'invalid_token', 'An active API key and account are required.')
         g.api_secret_hash = hashlib.sha256(authorization[7:].encode()).hexdigest()
         with closing(self.keep.attribution_db()) as db, db:
-            key, profile = self.identity(db, g.api_secret_hash)
+            key, _ = self.identity(db, g.api_secret_hash)
             g.api_key_id, g.api_user_id = key['id'], key['user_id']
             db.execute('UPDATE api_keys SET last_used_at=? WHERE id=?', (time.time(), key['id']))
         self.rate_limit('key:' + key['id'] + (':write' if request.method in ('POST', 'PATCH', 'DELETE') else ':read'),
@@ -253,6 +261,9 @@ class ApiV1:
                 # Writes checked this under their SQLite reservation before
                 # applying the operation. Preserve a committed success if an
                 # owner changes settings afterward; discard stale read results.
+                if 'jellyfin_account' in g and not self.keep.jellyfin_viewer_current(
+                        g.jellyfin_connection, g.jellyfin_account):
+                    raise ApiProblem(403, 'permission_denied', 'Server access changed.')
                 if request.method in ('GET', 'HEAD') and g.api_settings != self.keep.connection_settings.snapshot():
                     raise ApiProblem(409, 'conflict', 'Service or collection settings changed. Reload before retrying.')
             except ApiProblem as error:
@@ -265,13 +276,37 @@ class ApiV1:
     def current(self, db, scope):
         key, profile = self.identity(db, g.api_secret_hash)
         self.require_scope(key, scope)
+        if getattr(g, 'jellyfin_setup', False) and 'jellyfin_account' not in g:
+            self.keep.verify_api_owner(profile)
         return key, profile
+
+    def catalog(self):
+        if not getattr(g, 'jellyfin_setup', False):
+            return None
+        if 'api_catalog' not in g:
+            try:
+                g.api_catalog = self.keep.jellyfin_catalog()
+            except (ValueError, self.keep.JellyfinVerificationError, requests.RequestException, OSError):
+                raise ApiProblem(502, 'upstream_unavailable', 'The selected collections could not be verified.') from None
+        return g.api_catalog
+
+    def catalog_rows(self, cid):
+        # Share verified memberships across media and Keep lookups for this request only.
+        rows = g.setdefault('api_rows', {})
+        if cid not in rows:
+            try:
+                rows[cid] = self.catalog().rows(cid, fields='ProviderIds')
+            except (ValueError, self.keep.JellyfinVerificationError, requests.RequestException, OSError):
+                raise ApiProblem(502, 'upstream_unavailable', 'The collection could not be verified.') from None
+        return rows[cid]
 
     def selected_collections(self):
         # Use the same snapshot as upstream requests; completion checks reject
         # results after an intervening configuration change.
-        raw = self.keep.connection_value('KEEP_COLLECTIONS')
-        return {int(key): label for key, label in json.loads(raw).items()} if raw else self.keep.COLLECTIONS
+        catalog = self.catalog()
+        if catalog is not None:
+            return {cid: row['title'] for cid, row in catalog.collections.items()}
+        return self.keep.get_collections()
 
     def parameters(self, allowed):
         if set(request.args) - set(allowed) or any(len(request.args.getlist(key)) != 1 for key in request.args):
@@ -306,8 +341,8 @@ class ApiV1:
         with closing(self.keep.attribution_db()) as db:
             self.current(db, 'collections:read')
         values, selected = self.parameters(('limit', 'offset', 'collection_id'))
-        access = self.keep.title_access(g.api_user_id)
-        if not access.owner:
+        access = self.keep.title_access(g.api_user_id) if self.catalog() is None else None
+        if access is not None and not access.owner:
             with closing(self.keep.attribution_db()) as db:
                 mapped = self.keep.plex_defaults_email.collection_mappings(
                     db, self.keep.plex_defaults_scope(), selected)
@@ -373,18 +408,21 @@ class ApiV1:
 
     def media_rows(self, selected, state, search='', *, exact_id=None, provider=None,
                    provider_id=None, media_type=None):
-        access = self.keep.title_access(g.api_user_id)
+        access = self.keep.title_access(g.api_user_id) if self.catalog() is None else None
         rows, deadline = [], time.monotonic() + 20
         for cid in sorted(selected):
-            kept = self.feed(cid, 'exclusions', deadline)
+            if self.catalog() is None:
+                kept = self.feed(cid, 'exclusions', deadline)
+                leaving = self.feed(cid, 'media', deadline) if state != 'kept' else []
+            else:
+                leaving, kept = self.catalog_rows(cid)
             kept_ids = {str(item['mediaServerId']) for item in kept}
-            leaving = self.feed(cid, 'media', deadline) if state != 'kept' else []
             for label, source in (('leaving', leaving), ('kept', kept)):
                 if state not in (label, 'all'):
                     continue
                 for item in source:
                     media_id = str(item['mediaServerId'])
-                    if not access.allows(media_id):
+                    if access is not None and not access.allows(media_id):
                         continue
                     if label == 'leaving' and media_id in kept_ids:
                         continue
@@ -434,12 +472,17 @@ class ApiV1:
         self.enrich_media_keeps(rows, selected)
         return self.page(rows, values)
 
+    @staticmethod
+    def match_id(value):
+        pattern = r'[0-9a-f]{32}' if getattr(g, 'jellyfin_setup', False) else r'[1-9][0-9]{0,19}'
+        return re.fullmatch(r'([1-9][0-9]{0,8}):(' + pattern + ')', value)
+
     def get_media(self, item_id):
         if request.args:
             raise ApiProblem(400, 'invalid_request', 'Unsupported query parameter.')
         with closing(self.keep.attribution_db()) as db:
             self.current(db, 'media:read')
-            match = re.fullmatch(r'([1-9][0-9]{0,8}):([1-9][0-9]{0,19})', item_id)
+            match = self.match_id(item_id)
             selected = self.selected_collections()
             if not match or int(match[1]) not in selected:
                 raise ApiProblem(404, 'not_found', 'Media not available.')
@@ -497,19 +540,25 @@ class ApiV1:
         rows = db.execute('''SELECT s.*, a.user_id FROM keep_schedules s LEFT JOIN keep_attribution a
             ON a.collection_id=s.collection_id AND a.media_id=s.media_id
             ORDER BY s.collection_id, s.media_id''').fetchall()
+        if self.catalog() is not None:
+            bindings = {(cid, item['mediaServerId']): item['binding'] for cid in selected
+                        for item in self.catalog_rows(cid)[1]}
+            return [row for row in rows if (int(row['collection_id']), row['media_id']) in bindings
+                    and self.keep.jellyfin_titles.saved_binding(db, row['collection_id'], row['media_id'])
+                    == bindings[int(row['collection_id']), row['media_id']]]
         access = self.keep.title_access(profile['plex_id'])
         return [row for row in rows if int(row['collection_id']) in selected and access.allows(row['media_id']) and
                 (self.manager(profile, self.keep.owner_id()) or row['user_id'] == profile['plex_id'])]
 
     def keeps(self):
-        values, selected = self.parameters(('limit', 'offset', 'collection_id'))
         with closing(self.keep.attribution_db()) as db:
             _, profile = self.current(db, 'keeps:read')
+            values, selected = self.parameters(('limit', 'offset', 'collection_id'))
             rows = [self.keep_row(row, profile['plex_id']) for row in self.saved_keeps(db, selected, profile)]
         return self.page(rows, values)
 
     def parse_keep_id(self, keep_id):
-        match = re.fullmatch(r'([1-9][0-9]{0,8}):([1-9][0-9]{0,19})', keep_id)
+        match = self.match_id(keep_id)
         if not match or int(match[1]) not in self.selected_collections():
             raise ApiProblem(404, 'not_found', 'Keep not available.')
         return int(match[1]), match[2]
@@ -517,9 +566,9 @@ class ApiV1:
     def get_keep(self, keep_id):
         if request.args:
             raise ApiProblem(400, 'invalid_request', 'Unsupported query parameter.')
-        cid, media_id = self.parse_keep_id(keep_id)
         with closing(self.keep.attribution_db()) as db:
             _, profile = self.current(db, 'keeps:read')
+            cid, media_id = self.parse_keep_id(keep_id)
             row = next((row for row in self.saved_keeps(db, {cid}, profile) if row['media_id'] == media_id), None)
             if not row:
                 raise ApiProblem(404, 'not_found', 'Keep not available.')
@@ -549,7 +598,7 @@ class ApiV1:
         if denied:
             return denied
         token, notice, error = None, None, False
-        user_id = str(session['plex_user']['id'])
+        user_id = str(self.keep.current_user()['id'])
         if request.method == 'POST':
             csrf = self.keep.require_form_csrf()
             if csrf:
@@ -563,7 +612,7 @@ class ApiV1:
                     profile = db.execute('SELECT * FROM user_profiles WHERE plex_id=?', (user_id,)).fetchone()
                     if (not profile or profile['status'] != 'active' or
                             not self.keep.plex_account_access_active(profile) or
-                            session['plex_user'].get('session_version') != profile['session_version']):
+                            self.keep.current_user().get('session_version') != profile['session_version']):
                         return 'Sign in again before managing API keys.', 403
                     action = request.form.get('action')
                     if action == 'create':
@@ -679,7 +728,8 @@ class ApiV1:
             raise ApiProblem(404, 'not_found', 'Collection not available.')
         try:
             with self.keep.keep_mutation_lock():
-                if not self.keep.title_access(g.api_user_id).allows(media_id):
+                catalog = self.catalog()
+                if catalog is None and not self.keep.title_access(g.api_user_id).allows(media_id):
                     raise ApiProblem(404, "not_found", "Title not available.")
                 replay = self.claim_request(request_key_hash, request_hash)
                 if replay is not None:
@@ -688,16 +738,29 @@ class ApiV1:
                 try:
                     settings = g.api_settings
                     deadline = time.monotonic() + 20
-                    exclusions = self.feed(cid, 'exclusions', deadline)
+                    if catalog is not None:
+                        leaving, exclusions = self.catalog_rows(cid)
+                    else:
+                        exclusions = self.feed(cid, 'exclusions', deadline)
                     exclusion = next((item for item in exclusions if str(item['mediaServerId']) == media_id), None)
                     if request.method == 'POST':
                         if exclusion:
                             raise ApiProblem(409, 'conflict', 'This media already has protection. Use its existing Keep.')
-                        leaving = self.feed(cid, 'media', deadline)
+                        if catalog is None:
+                            leaving = self.feed(cid, 'media', deadline)
                         if not any(str(item['mediaServerId']) == media_id for item in leaving):
                             raise ApiProblem(404, 'not_found', 'Media is not available to Keep in this collection.')
                     elif exclusion is None or ('ruleGroupId' in exclusion and exclusion['ruleGroupId'] is None):
                         raise ApiProblem(404, 'not_found', 'Keep not available.')
+
+                    if catalog is not None:
+                        try:
+                            group = catalog.group(cid)
+                            binding = catalog.confirm_scope(group, exclusion) if exclusion else None
+                            if not exclusion and catalog.exclusion(group, media_id) is not None:
+                                raise ApiProblem(409, 'conflict', 'Keep protection changed.')
+                        except (ValueError, self.keep.JellyfinVerificationError, requests.RequestException, OSError):
+                            raise ApiProblem(502, 'upstream_unavailable', 'Keep protection could not be verified.') from None
 
                     # Account/key/settings updates use SQLite too. Hold its write
                     # reservation through the bounded remote write and metadata
@@ -715,6 +778,14 @@ class ApiV1:
                             raise ApiProblem(404, 'not_found', 'Keep not available.')
                         if request.method == 'POST' and row:
                             raise ApiProblem(409, 'conflict', 'Saved Keep state requires review before protecting this media again.')
+                        if catalog is not None:
+                            if (not self.keep.jellyfin_change_current(g.jellyfin_connection, g.jellyfin_account, catalog)
+                                    or self.keep.jellyfin_titles.saved_binding(db, cid, media_id) != binding):
+                                raise ApiProblem(409, 'conflict', 'Keep protection or library access changed.')
+                            if request.method == 'POST' and db.execute(
+                                    'SELECT 1 FROM keep_attribution WHERE collection_id=? AND media_id=?',
+                                    (str(cid), media_id)).fetchone():
+                                raise ApiProblem(409, 'conflict', 'Saved Keep state requires review.')
                         duration = payload.get('duration', 'temporary')
                         if (request.method != 'DELETE' and duration == 'indefinite' and not
                                 (profile['plex_id'] == self.keep.owner_id() or profile['can_keep_indefinitely'])):
@@ -723,14 +794,23 @@ class ApiV1:
                         if request.method in ('POST', 'DELETE'):
                             attempted = True
                             try:
-                                self.exclusion_write(cid, media_id, 0 if request.method == 'POST' else 1)
+                                if catalog is None:
+                                    self.exclusion_write(cid, media_id, 0 if request.method == 'POST' else 1)
+                                elif request.method == 'POST':
+                                    binding = self.confirm_write(catalog.protect, group, media_id)
+                                    self.keep.jellyfin_titles.bind(db, binding)
+                                else:
+                                    self.confirm_write(catalog.release, group, media_id, exclusion['id'])
                             except ApiProblem:
                                 self.mark_uncertain(db, request_key_hash)
                                 db.commit()
                                 raise
                         if request.method == 'DELETE':
-                            db.execute('DELETE FROM keep_attribution WHERE collection_id=? AND media_id=?', (str(cid), media_id))
-                            db.execute('DELETE FROM keep_schedules WHERE collection_id=? AND media_id=?', (str(cid), media_id))
+                            if catalog is not None:
+                                self.keep.jellyfin_titles.forget(db, cid, media_id)
+                            else:
+                                db.execute('DELETE FROM keep_attribution WHERE collection_id=? AND media_id=?', (str(cid), media_id))
+                                db.execute('DELETE FROM keep_schedules WHERE collection_id=? AND media_id=?', (str(cid), media_id))
                             result, status = None, 204
                         else:
                             if request.method == 'POST':
@@ -750,7 +830,10 @@ class ApiV1:
                             result, status = {'data': self.keep_row(saved, profile['plex_id'])}, 201 if request.method == 'POST' else 200
                             if request.method == 'POST':
                                 try:
-                                    self.membership_remove(cid, media_id)
+                                    if catalog is None:
+                                        self.membership_remove(cid, media_id)
+                                    else:
+                                        self.confirm_write(catalog.remove_membership, group, media_id, binding[-1])
                                 except ApiProblem:
                                     # Protection succeeded: preserve its owner and
                                     # schedule even if Leaving removal is uncertain.
@@ -781,6 +864,12 @@ class ApiV1:
                     raise
         except self.keep.KeepMutationBusy:
             raise ApiProblem(409, 'busy', 'Another Keep or deletion operation is running. Retry later with the same Idempotency-Key.', 2) from None
+
+    def confirm_write(self, operation, *args):
+        try:
+            return operation(*args)
+        except (ValueError, self.keep.JellyfinVerificationError, requests.RequestException, OSError):
+            raise ApiProblem(502, 'operation_uncertain', 'Check the current Keep before trying again.') from None
 
     def mutation_payload(self):
         if (request.content_length or 0) > MAX_BODY:

@@ -34,16 +34,18 @@
   const form = byId('about-check-form'), check = byId('about-check'), retry = byId('about-refresh');
   const statuses = new Set(['never', 'success', 'failed', 'rate_limited']);
   const comparisons = new Set(['unknown', 'update_available', 'up_to_date', 'ahead']);
-  const states = new Set(['idle', 'queued', 'running']);
+  const states = new Set(['idle', 'queued', 'running', 'retrying']);
   const versionPattern = /^(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})$/;
   const validVersion = value => typeof value === 'string' && versionPattern.exec(value)?.[0] === value;
+  // Only the installed build can be a preview, as in installed_release on the server.
+  const validInstalled = value => typeof value === 'string' && validVersion(value.replace(/-(?:beta|rc)\.[1-9][0-9]{0,8}$/, ''));
   const releaseUrl = tag => typeof tag === 'string' && validVersion(tag.replace(/^v/, ''))
     ? `https://github.com/brspoon/keep/releases/tag/${encodeURIComponent(tag)}` : null;
   const normalize = value => {
     if (!value || !statuses.has(value.status) || !comparisons.has(value.comparison) || !states.has(value.check_state)
       || typeof value.can_check !== 'boolean' || typeof value.worker_available !== 'boolean') throw new Error('Invalid release status');
     const latest = validVersion(value.latest_version) ? value.latest_version : null;
-    return {...value, installed_version:validVersion(value.installed_version) ? value.installed_version : 'Unknown',
+    return {...value, installed_version:validInstalled(value.installed_version) ? value.installed_version : 'Unknown',
       latest_version:latest, comparison:value.status === 'success' && value.stale === false && latest ? value.comparison : 'unknown',
       version_refresh_pending:value.version_refresh_pending === true,
       stale:value.stale !== false, reason:typeof value.reason === 'string' ? value.reason : '',
@@ -58,7 +60,9 @@
   let releasesSignature = '';
   const controllers = new Set();
   const busy = () => snapshot.check_state !== 'idle';
-  const awaitingCheck = () => busy() || uncertain || snapshot.version_refresh_pending && snapshot.worker_available;
+  const retrying = () => snapshot.check_state === 'retrying';
+  const pendingLabel = () => ({queued:'Queued', running:'Checking', retrying:'Retrying'})[snapshot.check_state];
+  const awaitingCheck = () => uncertain || !retrying() && (busy() || snapshot.version_refresh_pending && snapshot.worker_available);
   const failed = () => ['failed', 'rate_limited'].includes(snapshot.status);
   const newFailure = previous => failed() && ['status', 'last_attempt_at', 'error_code'].some(key => snapshot[key] !== previous[key]);
   const notify = (message, error = false, tone = !busy() && snapshot.status === 'success' && !snapshot.stale ? 'ok' : 'neutral') => {
@@ -77,8 +81,8 @@
   };
   const controls = () => {
     check.disabled = pending || uncertain || unauthorized || busy() || !snapshot.can_check || !snapshot.worker_available;
-    text(check, pending ? 'Queuing…' : snapshot.check_state === 'queued' ? 'Queued' : snapshot.check_state === 'running' ? 'Checking…' : 'Check for updates');
-    form.setAttribute('aria-busy', String(pending || busy()));
+    text(check, pending ? 'Queuing…' : snapshot.check_state === 'running' ? 'Checking…' : pendingLabel() || 'Check for updates');
+    form.setAttribute('aria-busy', String(pending || busy() && !retrying()));
     if (retry) {
       retry.hidden = !recovery && snapshot.worker_available || unauthorized;
       retry.disabled = pending || refreshing;
@@ -146,12 +150,22 @@
     const stale = byId('about-latest-stale');
     if (stale) stale.hidden = !snapshot.stale || !snapshot.latest_version;
     formatTime(byId('about-last-check'), snapshot.last_attempt_at);
-    text(byId('about-check-state'), snapshot.check_state === 'queued' ? 'Queued' : snapshot.check_state === 'running' ? 'Checking'
-      : ({never:'Not checked', success:'Checked', failed:'Failed', rate_limited:'Rate limited'})[snapshot.status]);
-    byId('about-check-state')?.setAttribute('data-status', busy() ? 'neutral' : snapshot.status === 'failed' ? 'error'
-      : snapshot.status === 'rate_limited' ? 'warn' : snapshot.status === 'success' ? 'ok' : 'neutral');
+    const check = byId('about-check-state');
+    if (check) {
+      const label = pendingLabel() || ({failed:'Failed', rate_limited:'Rate limited'})[snapshot.status] || '';
+      text(check, label);
+      check.hidden = !label;
+      check.setAttribute('data-status', retrying() ? 'warn' : busy() ? 'neutral' : snapshot.status === 'failed' ? 'error'
+        : snapshot.status === 'rate_limited' ? 'warn' : 'neutral');
+    }
     const reason = byId('about-check-reason'); text(reason, snapshot.reason);
-    if (reason) reason.hidden = !snapshot.reason || busy() && snapshot.worker_available;
+    if (reason) {
+      if (retrying() && snapshot.next_attempt_at) {
+        const next = window.KeepTime.format(snapshot.next_attempt_at);
+        if (next) text(reason, 'Next retry ' + next);
+      }
+      reason.hidden = !reason.textContent || busy() && !retrying() && snapshot.worker_available;
+    }
     renderReleases(); controls();
   };
   const adopt = body => {
@@ -191,7 +205,13 @@
       timer = setTimeout(() => void refreshStatus(), Math.min(2000, deadline - Date.now()));
     } else {
       deadline = 0;
-      if (!recovery && !snapshot.can_check && snapshot.worker_available && snapshot.retry_after_seconds > 0)
+      if (!recovery && retrying() && snapshot.worker_available) {
+        // A retry can be hours away. Wait for the scheduled attempt, then allow
+        // the worker time to pick it up without spinning on an overdue timestamp.
+        const wait = Date.parse(snapshot.next_attempt_at) - Date.now();
+        const delay = wait > 0 ? Math.min(wait + 1000, 86400000) : 30000;
+        timer = setTimeout(() => void refreshStatus(), delay);
+      } else if (!recovery && !snapshot.can_check && snapshot.worker_available && snapshot.retry_after_seconds > 0)
         timer = setTimeout(() => void refreshStatus(), snapshot.retry_after_seconds * 1000 + 100);
     }
   };
@@ -211,7 +231,8 @@
       adopt(body);
       if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Could not refresh release information.');
       uncertain = false; recovery = false;
-      if (newFailure(previous) || (wasBusy && !awaitingCheck()) || manual) notify(snapshot.message, failed());
+      if (newFailure(previous) || (wasBusy && !awaitingCheck()) ||
+          (previous.check_state === 'retrying' && !busy()) || manual) notify(snapshot.message, failed());
     } catch (error) {
       if (stopped || version !== mutationVersion) return;
       if (error.unauthorized) { unauthorized = true; recovery = false; notify(error.message, true); }

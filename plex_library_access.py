@@ -65,6 +65,25 @@ def _read(read, url, limit):
     return root
 
 
+def setup_libraries(machine, base, read):
+    """Return display names and media types only, without enumerating titles or user shares."""
+    base = base.rstrip('/')
+    _require(machine and _read(read, base + '/identity', 0).get('machineIdentifier') == machine)
+    root = _read(read, base + '/library/sections', MAX_SECTIONS)
+    _require(root.get('machineIdentifier', machine) == machine)
+    libraries, seen = {}, set()
+    for row in root:
+        key = _number(row.get('key'))
+        _require(row.tag == 'Directory' and key not in seen)
+        seen.add(key)
+        kind = _KINDS.get(row.get('type'))
+        if kind:
+            title = _text(row.get('title')).strip()
+            _require(title)
+            libraries[key] = {'name': title, 'type': 'movies' if kind == 'movie' else 'tvshows'}
+    return libraries
+
+
 def _path(value):
     """Return a lexical absolute path identity without consulting this host."""
     _text(value, 4096)
@@ -91,6 +110,25 @@ def _path(value):
 
 def _contains(parent, child):
     return parent[:2] == child[:2] and child[2][:len(parent[2])] == parent[2]
+
+
+def manager_directory(value, *, movie_file=False):
+    """Return a comparable media directory on the server, independent of the host OS."""
+    platform, anchor, parts = _path(value)
+    if movie_file:
+        _require(parts and not value.endswith(('/', '\\')))
+        parts = parts[:-1]
+    return platform, anchor, parts
+
+
+def manager_item_path(root, item):
+    """Require a proper child folder and agreement with the manager's root if supplied."""
+    parent = _path(root)
+    folder = _path(item.get('path'))
+    _require(_contains(parent, folder) and parent != folder)
+    if item.get('rootFolderPath') is not None:
+        _require(_path(item['rootFolderPath']) == parent)
+    return folder
 
 
 def _catalog(root):
@@ -225,12 +263,18 @@ def collect(connection, read, user_ids):
 
 
 def automatic_mappings(sections, libraries, *, ambiguous=None):
-    """Map only a unique section covering a whole Arr root, never a partial root."""
+    _require(isinstance(sections, dict) and len(sections) <= MAX_SECTIONS)
+    for key in sections:
+        _number(key)
+    return match_library_paths(sections, libraries, ambiguous=ambiguous)
+
+
+def match_library_paths(sections, libraries, *, ambiguous=None):
+    """Map a whole manager root to one verified library of the same media type."""
     _require(isinstance(sections, dict) and len(sections) <= MAX_SECTIONS
              and isinstance(libraries, (list, tuple)) and len(libraries) <= MAX_SECTIONS)
     locations = []
     for key, section in sections.items():
-        _number(key)
         _require(isinstance(section, dict) and section.get('key') == key
                  and section.get('kind') in ('movie', 'show')
                  and isinstance(section.get('locations'), list) and 0 < len(section['locations']) <= MAX_LOCATIONS)
@@ -251,7 +295,7 @@ def automatic_mappings(sections, libraries, *, ambiguous=None):
         covering = {section_key for section_key, section_kind, path in locations
                     if section_kind == kind and _contains(path, root)}
         if len(covering) == 1 and overlapping == covering:
-            result[key] = sorted(covering, key=int)
+            result[key] = list(covering)
         elif ambiguous is not None and len(overlapping) > 1:
             ambiguous.add(key)
     return result

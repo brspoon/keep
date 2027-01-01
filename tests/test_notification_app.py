@@ -322,6 +322,25 @@ class NotificationAppTests(unittest.TestCase):
         self.send_email.assert_not_called()
         self.send_push.assert_not_called()
 
+    def test_server_access_and_connection_alerts_name_the_right_provider(self):
+        self.enable_owner_alerts()
+        for server, name, start in (('plex', 'Plex', 200), ('jellyfin', 'Jellyfin', 1000)):
+            job = server + '-access-sync'
+            data = dict(current_job_scopes={job: None}, current_connection_scopes={server: 'current'},
+                        releases={})
+            self.send_push.reset_mock()
+            for offset, failures, state in ((0, 2, 'failed'), (300, 3, 'failed'), (360, 0, 'success')):
+                now = start + offset
+                self.runtime.observe_recorded(**data, now=now,
+                    connections={server: dict(fingerprint='current', checked=now, failures=failures)},
+                    jobs={job: dict(scope=None, finished=now, status=state, run_token=str(now))})
+                self.runtime.process_operational(now=now)
+            self.assertEqual(self.send_push.call_count, 4)
+            messages = str(self.send_push.call_args_list)
+            for subject in ('connection unavailable', 'connection restored',
+                            'account access needs attention', 'account access recovered'):
+                self.assertIn(name + ' ' + subject, messages)
+
     def test_recorded_observations_ignore_stale_scopes_pending_jobs_and_duplicates_and_sanitize_alerts(self):
         self.enable_owner_alerts()
         connections = {'seerr': {'fingerprint': 'active', 'checked': 200, 'failures': 2,

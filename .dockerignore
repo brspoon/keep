@@ -68,6 +68,8 @@
 
 !helper_retirement.py
 !plex_library_access.py
+!jellyfin_users.py
+!jellyfin_titles.py
 !plex_user_defaults.py
 !plex_defaults_email.py
 

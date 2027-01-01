@@ -1220,6 +1220,7 @@ class ApiV1Tests(unittest.TestCase):
         required = {op['x-required-scope'] for path in spec['paths'].values()
                     for op in path.values() if 'x-required-scope' in op}
         page = self.client.get('/settings/api-reference').get_data(as_text=True)
+        self.assertIn('data-server="Plex"', page)
         intro = page.split('id="api-search"')[0]
         self.assertIn('<div id="api-contract-overview">', intro)
         self.assertIn('Authorization: Bearer YOUR_KEEP_API_KEY', intro)

@@ -1,5 +1,11 @@
 # Installation and configuration
 
+> **Development preview.** The 3.0.0-beta.1 installer and image are unpublished.
+> For testing, use a separate installation with Maintainerr and either Plex
+> or Jellyfin. Both support Leaving, Kept and title protection. Choose the
+> server during setup. Switching between Plex and Jellyfin requires a new
+> installation. For production, use the [current stable release](https://github.com/brspoon/keep/releases/latest).
+
 ## Requirements
 
 Install the prerequisites first. Keep's one-command setup installs Keep, then
@@ -11,7 +17,7 @@ you complete ownership and service configuration in your browser.
 | Python 3.9 or newer | [Linux](https://docs.python.org/3/using/unix.html), [macOS](https://www.python.org/downloads/macos/), or [Windows](https://www.python.org/downloads/windows/). |
 | curl on Linux/macOS | [curl downloads](https://curl.se/download.html). macOS already includes curl. |
 | PowerShell 5.1 or newer on Windows | Windows PowerShell 5.1 is sufficient, or [install PowerShell 7](https://learn.microsoft.com/en-us/powershell/scripting/install/install-powershell-on-windows). |
-| Plex and Maintainerr | [Plex Media Server](https://www.plex.tv/media-server-downloads/) and [Maintainerr installation](https://docs.maintainerr.info/installation/). Both services must already be running. |
+| Media server and Maintainerr | Connect [Maintainerr](https://docs.maintainerr.info/installation/) to [Plex Media Server](https://www.plex.tv/media-server-downloads/) or [Jellyfin](https://jellyfin.org/downloads/server/) before starting Keep. |
 
 Start Docker before running the installer. Windows requires Docker Desktop
 running Linux containers; run the installer directly in PowerShell, without a
@@ -20,7 +26,7 @@ WSL terminal. Python must be available as `py -3` or `python` on Windows, or
 worker run inside Docker with their dependencies included.
 
 Your account must be able to run Docker, and the computer needs internet access
-to download Keep. Plex and Maintainerr must already be running and reachable
+to download Keep. Your media server and Maintainerr must be reachable
 from both Keep containers. They are not included. Docker Desktop provides the
 Docker and Compose tools on Windows and macOS; on Linux you can use Docker Engine
 with the Compose v2 plugin.
@@ -30,7 +36,7 @@ is missing or unusable. It does not install prerequisites or change Docker's
 permissions automatically. See [missing prerequisite help](#missing-prerequisites).
 
 Keep starts on your trusted local network. Git, a domain, and a reverse proxy
-are not required. The installation uses the prebuilt `brspoon/keep:2.40.3` image
+are not required. The installation uses the prebuilt `brspoon/keep:3.0.0-beta.1` image
 for both the web app and worker, with a shared `keep-data` volume. Docker selects
 the amd64 or arm64 image for your server.
 
@@ -43,47 +49,89 @@ are optional alternatives; they are not additional steps for a default install.
 **Linux / macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.40.3/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/brspoon/keep/3.0.0-beta.1/install.sh | sh
 ```
 
 **Windows — PowerShell**
 
 ```powershell
-irm https://raw.githubusercontent.com/brspoon/keep/2.40.3/install.ps1 | iex
+irm https://raw.githubusercontent.com/brspoon/keep/3.0.0-beta.1/install.ps1 | iex
 ```
 
 The installer checks prerequisites, downloads the release files into your home
 directory's `keep` folder (`~/keep` on Linux/macOS, `$HOME\keep` on Windows),
 generates signing and webhook secrets, and saves a private `.env` file. It
-detects the server's private IPv4 address and uses port 5000. It validates the
+detects the server's private IPv4 address and tries port 5000. On a new install,
+if another service is using 5000, Keep picks the first free port from 15000
+through 15099 and saves it. An explicit `--port` and a saved port always stay
+fixed. If none is available, choose a free port with `--port`. Keep validates the
 Compose configuration, pulls the image, starts both services, and waits for
-both to become healthy. It then prints a setup address such as
+both to become healthy. It then prints the local address, a setup link such as
 `http://192.168.1.100:5000/setup` and a temporary owner setup code.
 
 ### Finish setup in your browser
 
-1. Open the printed `/setup` address on a computer or phone on the same network. On **Establish ownership**, enter the setup code printed by the installer and select **Continue with Plex**.
-2. Sign in with the Plex account that owns your server. Select the server on **Choose your Plex server**, then select **Verify and save selected server**. Keep verifies and saves the connection, then returns you to **Set up Keep**.
-3. Select **Configure services and collections** to open **Admin → Connections**. Enter Maintainerr's address, select **Save Maintainerr**, then **Test Maintainerr**. Choose at least one collection from the successful test and select **Save collection selection**.
-4. Select **Return to Setup** to review the setup checklist. It explains any missing configuration, and **Verify services and finish setup** stays disabled until the required settings are saved. Once available, select it to verify Plex's identity and server access, retrieve Maintainerr's collections, and check that every selected collection still exists. If email is enabled, Keep also checks the SMTP connection and configured authentication without sending an email.
-5. When **Setup verified** appears, select **Open Keep**.
+1. Open the printed `/setup` address on a computer or phone on the same network. Choose one media server and enter the setup code printed by the installer.
+   On **Keep address**, choose **Local network** to get started. If your HTTPS domain already routes to Keep, choose **Public address** and select **Test connection**. You can add a [public address](#optional-https) later.
+2. Verify the account that will own Keep.
+   - **Plex** — Sign in as the server owner. Choose the server that Maintainerr uses and select **Verify and continue**. Remote Access can stay off. Keep tries HTTPS first. If Plex offers a local HTTP address instead, confirm the address and select **Connect using local HTTP** only on a trusted network. HTTP sends the Plex token without encryption. If discovery finds no usable address, retry or choose **Enter Plex settings manually**.
+   - **Jellyfin** — Enter the server address, including any base path. Approve the Quick Connect code from a signed-in Jellyfin administrator account or choose **Password**. Keep saves a Jellyfin device access token in its database. It never saves your Jellyfin password.
+3. Review the movie and TV libraries under your server name. Use **Change server** if you chose the wrong one. Under **Connect Maintainerr**, enter the address Keep can reach and select **Find collections**. Keep checks that Maintainerr reports the same server type and server ID.
+4. Choose at least one collection. Jellyfin setup lists movie and show collections in libraries the administrator can access. If none appear, check the libraries and collections in Maintainerr. Setup only reads from Maintainerr.
+5. Select **Verify and finish setup**. Keep rechecks the server and your selection. If email is enabled, Keep tests the SMTP connection and configured authentication without sending an email.
+6. On **Setup verified**, select **Open Keep**. Keep opens on **Leaving**. Choose **Admin → Users** from the account menu to review access.
 
-Radarr, Sonarr, Seerr, Tautulli and all notification services are optional. The
-[Maintainerr webhook](#maintainerr-webhook-for-notifications) supplies new Leaving
-events for either notification channel. The checklist requires a saved Plex address, server
-identity, and credential; a Maintainerr address; and at least one selected
-collection. If email is enabled, save the SMTP host and sender address. Having
-those settings enables the button; the final verification still tests the live
-services and any configured SMTP authentication before recording completion.
-Saving or testing connections alone does not complete setup. **Return to Setup**
-appears only for the owner while setup is unfinished. After completion, `/setup`
-opens Connections instead, and later connection changes or service outages do
-not restart setup.
+Radarr, Sonarr, Seerr, Tautulli and all notification services are optional.
+See the [Maintainerr webhook](#maintainerr-webhook-for-notifications) for Leaving notifications.
 
-The setup code and Plex authorization each expire after ten minutes. If the
-code expires before you claim ownership, rerun the installation command to get
-a new code. After ownership is claimed, open `/setup` to resume saved progress;
-the installer does not replace the owner or reset your configuration.
+The installer code expires after ten minutes. Rerun the installer for a fresh
+code if it expires before ownership is saved. Jellyfin saves the owner and
+selected collections together when verification succeeds. Use **Change server**
+to cancel a pending Jellyfin pairing and disconnect its temporary session.
+
+Plex saves ownership at sign-in. Open `/setup` to resume an unfinished setup.
+If you've already saved the Plex server, Maintainerr address and collections,
+review the saved settings and select **Verify services and finish setup**.
+Optional connections can be configured later in **Admin → Connections**.
+Existing Plex installations keep their provider and settings.
+
+### Jellyfin accounts in the preview
+
+The administrator who finishes setup is the only Keep owner. Other Jellyfin
+administrators have ordinary member access. Keep discovers users from that server
+every ten minutes, including people who haven't signed in yet. Select **Sync
+Jellyfin users** in **Admin → Users** to check again. Changes here affect Keep
+only. Keep matches accounts by server and user ID, so renaming a user preserves
+their settings.
+
+New users automatically follow the movie and TV libraries shared with both
+them and the owner. Under **Users**, you can limit an individual's libraries,
+allow indefinite Keeps or disable sign-in. Keep pauses access if it cannot
+verify the directory. Accounts with time, rating or tag restrictions are held
+for now.
+
+Jellyfin sign-in works without an email address. Keep never treats a Jellyfin
+username as an email address. When the owner enables and configures email in
+**Admin → Notifications**, Jellyfin users with eligible collections can add
+an address in **Preferences**. Select **Send code** and enter the 8-digit code
+within 10 minutes. Choose **Verify email**, turn on **Receive email notifications**,
+select events and collections, then save. The notification address is separate
+from the owner’s recovery method. Local Keep accounts use their existing address.
+
+With Radarr or Sonarr configured, **Admin → General** offers a Manage Library
+default for new users. Changing it preserves existing permissions. Only Plex
+installations with email delivery configured and enabled offer automatic email
+enrollment for new users.
+
+Under **General → Keep duration**, automatic release after watching starts
+off. It applies to temporary Keeps only. Keep checks Jellyfin playback activity
+for the person who kept the title and asks Maintainerr to evaluate the rules.
+If the activity, access or rule result cannot be verified, protection stays
+in place until the scheduled expiration.
+
+Use **Add local user** for someone without a Jellyfin account. Choose
+libraries explicitly. Share their private setup link directly or use configured
+email delivery. A local account grants access to Keep only.
 
 Keep the installation's `.env` private: it contains deployment secrets. The data
 volume also holds account and service credentials. [Back up both](PORTABLE_BACKUP.md) before
@@ -125,13 +173,13 @@ server. You can also choose another available port or installation directory:
 **Linux / macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.40.3/install.sh | sh -s -- --bind-address 192.168.1.100 --port 5001 --directory "$HOME/keep"
+curl -fsSL https://raw.githubusercontent.com/brspoon/keep/3.0.0-beta.1/install.sh | sh -s -- --bind-address 192.168.1.100 --port 5001 --directory "$HOME/keep"
 ```
 
 **Windows — PowerShell**
 
 ```powershell
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/brspoon/keep/2.40.3/install.ps1'))) --bind-address 192.168.1.100 --port 5001 --directory "$HOME\keep"
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/brspoon/keep/3.0.0-beta.1/install.ps1'))) --bind-address 192.168.1.100 --port 5001 --directory "$HOME\keep"
 ```
 
 Replace the example address with your server's address. If automatic detection
@@ -150,7 +198,7 @@ The commands above execute a versioned installation script. To review the Linux/
 macOS launcher first, download the same file, read it, then run it:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.40.3/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/brspoon/keep/3.0.0-beta.1/install.sh -o install.sh
 less install.sh
 sh install.sh
 ```
@@ -159,7 +207,7 @@ On Windows, fetch the PowerShell launcher into a variable, inspect it, then
 execute that exact text:
 
 ```powershell
-$installer = irm 'https://raw.githubusercontent.com/brspoon/keep/2.40.3/install.ps1'
+$installer = irm 'https://raw.githubusercontent.com/brspoon/keep/3.0.0-beta.1/install.ps1'
 $installer
 & ([scriptblock]::Create($installer))
 ```
@@ -194,41 +242,82 @@ to the selected container image.
 
 ## Optional HTTPS
 
-You can install behind an existing HTTPS reverse proxy instead of using LAN
-HTTP. Replace the example hostname with the hostname configured in your proxy.
+### Add a public address
+
+You can start on your local network and add a domain whenever you're ready.
+In **Admin → General → Keep address**, select **Change address** and choose
+**Public address**. Use the same steps during initial setup if you already have
+a domain. Keep doesn't create DNS records, install certificates or configure
+your proxy or tunnel.
+
+Choose one upstream for your reverse proxy or Cloudflare Tunnel.
+
+| Where the proxy or tunnel runs | Address to use |
+| --- | --- |
+| On the same Docker network as Keep | `http://keep-app:5000` with the supplied Compose file |
+| On the host or elsewhere on your LAN | The host address shown by Keep, for example `http://192.168.1.100:15000` |
+| On the host with a loopback-only installation | The printed loopback address, for example `http://127.0.0.1:5000` |
+
+On a shared Docker network, the proxy can reach the **keep-app** service
+directly by name. Keep listens on port 5000 inside the container even if
+the host publishes another port. A proxy in a separate Compose project must
+join the same network to use that name. The host address must be reachable
+from wherever the proxy runs. Loopback in another container points to that
+container itself.
+
+Forward the whole site, preserve the public Host header including any custom
+port, and use a valid HTTPS certificate. In Keep, enter the address people
+will open, such as `https://keep.example.com`, without a path or `/setup`.
+Select **Test connection**. Your browser checks that the address reaches this
+installation. A proxy sign-in page, redirect or rewritten host can interrupt
+the check. It only verifies access from that browser.
+
+Select **Continue** during setup or **Review change** in General. Sign in at
+the new address with your Plex or Jellyfin owner account. Keep uses the new
+address for sign-in, invitations, password resets and notification links.
+Update bookmarks, webhook destinations and API clients, and resend outstanding
+invitations or password reset links. A failed check or canceled sign-in leaves
+the current address in place.
+
+### Install with an existing HTTPS address
+
+Pass `--url` to skip the browser address choice. Replace the example hostname
+with the hostname configured in your proxy.
 
 **Linux / macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/brspoon/keep/2.40.3/install.sh | sh -s -- --url https://keep.example.com
+curl -fsSL https://raw.githubusercontent.com/brspoon/keep/3.0.0-beta.1/install.sh | sh -s -- --url https://keep.example.com
 ```
 
 **Windows — PowerShell**
 
 ```powershell
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/brspoon/keep/2.40.3/install.ps1'))) --url https://keep.example.com
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/brspoon/keep/3.0.0-beta.1/install.ps1'))) --url https://keep.example.com
 ```
 
-HTTPS mode binds the app to `127.0.0.1:5000` by default and uses secure session
-cookies. Configure a proxy on the host to forward to that address. For a proxy
-in another container, attach it to Keep's Docker network and forward to
-`keep-app:5000`. Set the hostname and certificate in your proxy before opening
-the printed HTTPS address. Keep does not install or configure a proxy.
+With `--url`, Keep binds to loopback by default. All public addresses use
+secure session cookies. Upgrades keep your existing address. Changing it in
+General saves a setting shared by the web app and worker without editing
+`.env` or recreating containers. The installer still controls the host
+binding and port. A change in General does not close the published port.
+Keep it on a trusted network and restrict direct access to the proxy as needed.
 
-To move an existing LAN installation to HTTPS, back up the database and
-deployment files, prepare the proxy, and edit these values in the installation's `.env`:
+### Change or recover the address
 
-```dotenv
-KEEP_URL=https://keep.example.com
-KEEP_TRANSPORT_MODE=https
-KEEP_BIND_ADDRESS=127.0.0.1
+To change domains, leave the old route working until you confirm the new one.
+To return to a local address, open General from your trusted network, choose
+**Local network**, test the address and confirm with the owner account.
+A loopback-only binding needs a reachable private host binding first. Remove
+the external route separately if it is no longer needed.
+
+If you lose access after a change, run this from the installation directory
+to restore the address configured in `KEEP_URL`. This leaves the owner,
+connections and library data intact.
+
+```sh
+docker compose exec keep-app python -m onboarding reset-address
 ```
-
-From the installation directory, run `docker compose up -d` to recreate both
-services with the new configuration. Sign in again at the new address. Update Maintainerr's webhook
-URL if you use media notifications, and reissue any outstanding account setup or
-reset links. `KEEP_URL` controls browser callbacks and generated links, so it
-must match the address users will open.
 
 Enable HTTPS, reject arbitrary Host headers, and avoid logging
 `/auth/local/setup/` paths, which contain short-lived setup credentials. Keep
@@ -552,16 +641,19 @@ title and files in the media service and reload the library before retrying.
 
 - Radarr and Sonarr provide Library Management inventory and file deletion through
   their APIs. In **Admin → Connections**, test each service to discover its root
-  folders. Keep matches folders to Plex libraries by path. If a match needs
-  review, choose the Plex library that contains the entire folder or select
-  **Exclude from mapping**. Save your changes. Only grant management access
-  to trusted users. Do not mount media into Keep. Active Keeps block deletion.
+  folders. Keep matches manager folders to media libraries by path.
+  On Plex, resolve ambiguous mappings by choosing the library that contains
+  the entire folder or selecting **Exclude from mapping**, then save.
+  On Jellyfin, use matching paths in Jellyfin and the manager. Keep checks
+  the shared library, title ID and file location. It omits uncertain matches.
+  Grant management access only to trusted users. Do not mount media into
+  Keep. Active Keeps block deletion.
 - Seerr provides request history, stable account matching and requester-scoped
   deletion checks. Local accounts require explicit owner links. The worker imports
   history after configuration and every 15 minutes after success by default;
   history becomes stale after 24 hours. Successful deletions queue a Seerr availability-sync job.
   See [Seerr setup and deletion policy](seerr-attribution.md).
-- Tautulli supplies watch history and watched percentages for rules that use it.
+- On Plex, Tautulli supplies watch history and watched percentages for rules that use it.
   See [Leaving estimate setup](#leaving-estimate-setup) for Plex and mixed rules.
 - SMTP enables invitations, resets and Leaving summaries. A successful SMTP probe
   proves connection/TLS/authentication, not sender acceptance or inbox delivery.
@@ -698,6 +790,53 @@ light styling is the fallback when an email client strips stylesheet rules.
 `prefers-color-scheme: dark` adapts supporting clients to their system preference;
 client-specific automatic recoloring or missing media-query support can affect
 rendering. This is independent of the recipient’s saved app appearance.
+
+## Updating a Jellyfin server address
+
+If the server moves, use **Admin → Connections → Jellyfin**, edit the address
+and choose **Save Jellyfin**. Test checks the saved address. Connect / Reconnect
+starts sign-in at the saved address.
+
+If Keep cannot reach the old address, a signed-in owner can enter the new
+address on the reconnect screen. Include the protocol, port and any base path.
+Choose **Continue with Jellyfin**. If the server is only temporarily down,
+choose **Retry saved address** when it comes back.
+
+To set up optional recovery delivery in advance, open **Admin → Notifications**
+as the Jellyfin owner. Under **Account recovery**, choose one enabled service
+that only you can access. Keep supports email through your configured SMTP
+server, your Pushover devices, a private Telegram chat or a personal Gotify
+application over HTTPS. For email, enter your recovery address. Choose
+**Send verification code**, then enter the code and choose **Verify and save**.
+Your previous method stays active until you verify the replacement.
+
+If you are signed out, choose **Sign in with Jellyfin** and follow
+**Server moved? Update address**. You can also open
+`/login/jellyfin/recover` on your Keep installation. If you verified a method,
+request a code and enter it in the same browser. The page shows only the
+service name. If you have no verified method or delivery fails, Keep shows the
+Docker command instead.
+
+If a message never arrives, open `/login/jellyfin/recover?method=docker`.
+Run this command in the Keep installation folder on the Docker host.
+
+```sh
+docker compose exec keep-app python -m onboarding recover-jellyfin
+```
+
+Enter the private code and new address in Keep. Each code expires after ten
+minutes and works once. A new Docker code replaces the previous Docker code.
+A new message replaces the previous code requested in that browser.
+
+Confirm the change with the original Jellyfin owner using Quick Connect or a
+password. Keep checks the server identity, administrator account and selected
+Maintainerr collections before saving. If a check fails, the saved connection
+stays in place. Update Maintainerr separately if its Jellyfin address also
+changed. After saving, Keep uses the new owner session to sign out its
+previous device by ID and verify that the current device remains. The old
+address can be offline. If Keep cannot confirm sign-out, the new connection
+stays saved. Review **Dashboard → Devices** in Jellyfin and remove only an
+entry you can identify as the previous Keep session.
 
 ## Automatic Plex connection and recovery
 

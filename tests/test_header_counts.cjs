@@ -29,6 +29,16 @@ async function header({initial = '', scope = 'session', cache, response, blocked
     return {leaving, kept, calls, changed, restore, cache: () => cache};
 }
 
+test('live badges never reuse or store counts from another access check', async () => {
+    const cache = JSON.stringify({scope:'live', at:Date.now(), leaving:9, kept:5});
+    const page = await header({scope:'live', cache, pathname:'/settings/users',
+        response:{ok:true, json:async () => ({leaving:1, kept:0})}});
+    assert.equal(page.calls, 1);
+    assert.equal(page.leaving.textContent, '1');
+    assert.equal(page.kept.textContent, '0');
+    assert.equal(page.cache(), cache);
+});
+
 test('library uses its own totals and refreshes on a history restore without storage', async () => {
     const page = await header({initial:'0', pathname:'/library', blocked:true,
         response:{ok:true, json:async () => ({leaving:7, kept:2})}});

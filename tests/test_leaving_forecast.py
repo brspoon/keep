@@ -74,6 +74,23 @@ class ForecastTests(unittest.TestCase):
         self.assertEqual(thresholds, {'movie': 85, 'tv': 90})
         self.assertEqual([row['date'] for row in rows], [2])
 
+    def test_last_viewed_checks_all_pages_and_uses_the_latest_episode_stop(self):
+        episode = dict(grandparent_rating_key='42', rating_key='100', watched_status=1,
+                       percent_complete=90, date=1000, stopped=1030, user='Alex')
+        first = {'data': [episode] * 100, 'recordsFiltered': 101}
+        last = {'data': [dict(episode, rating_key='101', date=800, stopped=1040, user='Sam')],
+                'recordsFiltered': 101}
+        with patch.object(forecast, 'tautulli_api', side_effect=[first, last]) as api:
+            rows = forecast.watched_history(None, 42, 'tv', 85, last_viewed=True)
+        self.assertEqual(api.call_args.kwargs['start'], 100)
+        stamp, viewer, _ = forecast.latest_watch(rows, require_stop=True)
+        self.assertEqual((stamp.timestamp(), viewer), (1040, 'Sam'))
+        with patch.object(forecast, 'tautulli_api', return_value=last):
+            with self.assertRaises(forecast.ForecastUnavailable):
+                forecast.watched_history(None, 42, 'tv', 85, last_viewed=True)
+        self.assertEqual(forecast.latest_watch([dict(episode, stopped=None)], require_stop=False),
+                         (None, None, None))
+
     def test_plain_criteria_uses_human_scale_durations(self):
         movie = forecast.criteria(self.group())
         show = forecast.criteria(self.group('tv'))
@@ -161,7 +178,7 @@ class MembershipTests(unittest.TestCase):
     def test_popup_uses_live_threshold_and_last_qualifying_viewer(self):
         group = ForecastTests().group()
         row = {'mediaServerId': '42', 'addDate': '2026-09-01T00:00:00Z'}
-        history = [{'rating_key': '42', 'percent_complete': 85, 'date': 1758585600,
+        history = [{'rating_key': '42', 'percent_complete': 85, 'date': 1758580000, 'stopped': 1758585600,
                     'friendly_name': 'Alex'}]
         settings = lambda key: {'TAUTULLI_URL': 'http://tautulli',
                                 'TAUTULLI_API_KEY': 'key'}.get(key)

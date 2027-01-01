@@ -35,7 +35,8 @@ class PlexDefaultsRouteTests(TestCase):
         test_keep.KeepTests.setUp(self)
         token = keep._settings_snapshot.set(None)
         self.addCleanup(keep._settings_snapshot.reset, token)
-        environment = patch.dict(keep.os.environ, PLEX_ADMIN_TOKEN='synthetic-plex-admin', RADARR_URL='http://radarr', RADARR_API_KEY='test')
+        environment = patch.dict(keep.os.environ, EMAIL_ENABLED='true', SMTP_HOST='mail.test',
+            SMTP_FROM='keep@example.test', PLEX_ADMIN_TOKEN='synthetic-plex-admin', RADARR_URL='http://radarr', RADARR_API_KEY='test')
         environment.start()
         self.addCleanup(environment.stop)
         self.scope = keep.plex_defaults_scope()
@@ -101,6 +102,36 @@ class PlexDefaultsRouteTests(TestCase):
             'scope': keep._plex_sync_scope(keep._plex_sync_connection(fresh=True)),
             'started': time.monotonic()}
 
+    def test_user_cards_prefer_email_then_verified_plex_sections_without_network(self):
+        for optional in (True, False):
+            with self.subTest(radarr=optional), patch.dict(keep.os.environ,
+                    RADARR_URL='http://radarr' if optional else '', RADARR_API_KEY='test' if optional else ''):
+                with closing(keep.attribution_db()) as db, db:
+                    db.execute("UPDATE user_profiles SET email='' WHERE plex_id IN ('7', '8')")
+                    keep.plex_user_defaults.reconcile(db, proof=self.proof, scope=keep.plex_defaults_scope(), owner_id='7')
+                before = self.protected()
+                with patch.object(keep.requests.Session, 'request', side_effect=AssertionError):
+                    page = self.client.get('/settings/users')
+                self.assertEqual(page.status_code, 200)
+                for uid, value in (('7', '3 libraries'), ('8', '1 library'), ('9', 'user9@example.test')):
+                    self.assertIn(f'id="user-address-{uid}"><!--email_off-->{value}<!--/email_off-->', page.text)
+                self.assertEqual(self.protected(), before)
+
+    def test_user_cards_distinguish_empty_shares_from_unverified_access(self):
+        with closing(keep.attribution_db()) as db, db:
+            db.execute("UPDATE user_profiles SET email=''")
+            self.proof['users']['8']['sections'] = []
+            self.proof['users']['9']['restricted'] = True
+            keep.plex_user_defaults.reconcile(db, proof=self.proof, scope=self.scope, owner_id='7')
+        page = self.client.get('/settings/users')
+        self.assertIn('id="user-address-8"><!--email_off-->0 libraries', page.text)
+        self.assertIn('id="user-address-9"><!--email_off-->—', page.text)
+        with closing(keep.attribution_db()) as db, db:
+            db.execute('UPDATE plex_user_default_proof SET valid=0')
+        page = self.client.get('/settings/users')
+        for uid in ('7', '8', '9'):
+            self.assertIn(f'id="user-address-{uid}"><!--email_off-->—', page.text)
+
     def test_general_renders_only_two_new_user_default_toggles_without_writes_or_network(self):
         before = self.protected()
         with patch.object(keep.requests, 'get') as network, patch.object(keep, 'sync_plex_user_access') as sync:
@@ -121,6 +152,38 @@ class PlexDefaultsRouteTests(TestCase):
         self.assertEqual(self.protected(), before)
         network.assert_not_called()
         sync.assert_not_called()
+
+    def test_hidden_email_neither_enrolls_new_users_nor_overwrites_the_owner_default(self):
+        for missing in ({'EMAIL_ENABLED':'false'}, {'SMTP_HOST':''}, {'SMTP_FROM':''}):
+            with self.subTest(missing=missing), patch.dict(keep.os.environ, missing):
+                page = self.client.get('/settings/general')
+                self.assertNotIn('name="email_enabled"', page.text)
+                self.assertIn('name="library_enabled"', page.text)
+                self.assertEqual(self.form('/settings/general', action='plex-defaults', library_enabled='1').status_code, 302)
+                with closing(keep.attribution_db()) as db:
+                    self.assertTrue(keep.plex_user_defaults.settings(db)['email_enabled'])
+                with patch.dict(keep.os.environ, RADARR_API_KEY='', SONARR_API_KEY=''):
+                    self.assertNotIn('plex-user-defaults', self.client.get('/settings/general').text)
+                    self.assertNotIn('configure Plex user defaults', self.client.get('/help').text)
+        with patch.dict(keep.os.environ, EMAIL_ENABLED='false'):
+            keep.remember_plex_user(dict(id=10, username='Alex', email='new@example.test'), access_verified=True)
+            self.assertEqual(self.modes('10'), dict(email='unset', library='auto'))
+        self.assertNotIn('notification_address', self.client.get('/preferences').text)
+        self.assertEqual(self.form('/preferences', action='send-address', notification_address='x@example.test').status_code, 403)
+
+    def test_general_only_offers_manage_library_when_a_manager_is_configured(self):
+        for service in ('', 'RADARR', 'SONARR'):
+            config = {name + suffix: '' for name in ('RADARR', 'SONARR') for suffix in ('_URL', '_API_KEY')}
+            if service:
+                config[service + '_URL'] = 'http://offline.test'
+                config[service + '_API_KEY'] = 'test'
+            with self.subTest(service=service), patch.dict(keep.os.environ, config), \
+                    patch.object(keep.requests.Session, 'request', side_effect=AssertionError):
+                page = self.client.get('/settings/general')
+                self.assertEqual(page.status_code, 200)
+                self.assertIn('Automatically enable email notifications', page.text)
+                self.assertEqual('Automatically enable Manage Library' in page.text, bool(service))
+                self.assertNotIn('name="follow"', page.text)
 
     def test_defaults_saves_preserve_manual_permissions_auto_modes_and_email_optouts(self):
         test_keep.set_keep_duration_days(45)

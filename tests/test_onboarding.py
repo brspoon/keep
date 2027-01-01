@@ -136,6 +136,147 @@ class PlexFlowTests(unittest.TestCase):
             session['plex_selection_binding'] = 'selection-browser'
         return key
 
+    def test_unusable_addresses_offer_manual_settings_only_when_no_other_server_is_available(self):
+        row = dict(owned=True, provides='server', product='Plex Media Server',
+                   clientIdentifier='machine', accessToken='resource-secret', name='Living <Room>',
+                   connections=[dict(uri='http://media.test:32400')])
+        with patch('service_discovery.read_service', return_value=json.dumps([row]).encode()):
+            servers = keep.owned_plex_servers('broad-token')
+        self.assertEqual(servers, [dict(name='Living <Room>', urls=[])])
+        def choose():
+            key = keep.onboarding.put_flow('browser', 'selection', dict(owner='7', servers=servers))
+            with self.client.session_transaction() as session:
+                session.update(plex_selection=key, plex_selection_binding='browser')
+            return self.client.get('/settings/connections/plex/select')
+        with patch.object(keep, 'test_plex') as probe:
+            page = choose()
+            self.assertIn('Living &lt;Room&gt;', page.text)
+            self.assertIn('Remote Access can stay off', page.text)
+            self.assertNotIn('name="server"', page.text)
+            self.assertIn('/settings/connections?open=plex#plex', page.text)
+            manual = self.client.get('/settings/connections?open=plex')
+            self.assertRegex(manual.text, r'id="plex"[^>]* open')
+            post = self.client.post('/settings/connections/plex/select', data=dict(server='0', csrf_token='test-csrf'))
+            self.assertEqual(post.status_code, 400)
+            probe.assert_not_called()
+        servers.append(dict(name='Studio', urls=['https://secure.test'], id='second', token='other-secret'))
+        mixed = choose()
+        self.assertIn('name="server" value="1"', mixed.text)
+        self.assertNotIn('other-secret', mixed.text)
+        self.assertNotIn('Enter Plex settings manually', mixed.text)
+
+    def lan_selection(self, *connections):
+        row = dict(owned=True, provides='server', product='Plex Media Server',
+                   clientIdentifier='machine', accessToken='resource-secret', name='Living Room',
+                   connections=list(connections))
+        with patch('service_discovery.read_service', return_value=json.dumps([row]).encode()):
+            servers = keep.owned_plex_servers('account-secret')
+        key = keep.onboarding.put_flow('browser', 'selection', dict(owner='7', servers=servers))
+        with self.client.session_transaction() as session:
+            session.update(plex_selection=key, plex_selection_binding='browser')
+        return key
+
+    def test_lan_plex_requires_explicit_selection_bound_consent(self):
+        path = '/settings/connections/plex/select'
+        local = dict(uri='http://192.168.5.10:32400', local=True)
+        other = dict(uri='http://10.1.1.5:32400', local=True)
+        with patch.object(keep, 'verify_local_plex') as probe, patch.object(keep.connection_settings, 'save') as save:
+            key = self.lan_selection(local, other)
+            page = self.client.get(path)
+            self.assertIn('Connect using local HTTP', page.text)
+            for hidden in ('resource-secret', 'account-secret', 'Enter Plex settings manually'):
+                self.assertNotIn(hidden, page.text + str(page.headers))
+            self.assertIn(local['uri'], page.text)
+            self.assertIn(other['uri'], page.text)
+            self.assertEqual(self.client.post(path, data=dict(server='0', csrf_token='test-csrf')).status_code, 400)
+            key = self.lan_selection(local, other)
+            form = dict(confirm_http=key, address='1', csrf_token='test-csrf')
+            self.assertEqual(self.client.post(path, data=dict(form, csrf_token='bad')).status_code, 403)
+            self.assertEqual(self.client.post(path, data=dict(form, address='3')).status_code, 400)
+            self.lan_selection(local)
+            self.assertEqual(self.client.post(path, data=form).status_code, 400)
+            probe.assert_not_called()
+            save.assert_not_called()
+            form['confirm_http'] = self.lan_selection(local, other)
+            result = self.client.post(path, data=dict(form, url='http://unexpected.test'))
+            self.assertEqual(result.status_code, 302)
+            probe.assert_called_once_with(other['uri'], 'resource-secret', 'machine')
+            self.assertEqual(save.call_args.args[0]['PLEX_SERVER_URL'], other['uri'])
+            self.assertEqual(self.client.post(path, data=form).status_code, 400)
+            save.assert_called_once()
+
+    def test_local_http_is_never_an_automatic_fallback(self):
+        path = '/settings/connections/plex/select'
+        local = dict(uri='http://192.168.0.7:32400', local=True)
+        secure = dict(uri='https://plex.example')
+        with patch.object(keep, 'test_plex') as tls, patch.object(keep, 'verify_local_plex') as probe, \
+                patch.object(keep.connection_settings, 'save') as save:
+            self.lan_selection(local, secure)
+            self.assertNotIn(local['uri'], self.client.get(path).text)
+            data = dict(server='0', csrf_token='test-csrf')
+            self.assertEqual(self.client.post(path, data=data).status_code, 302)
+            self.assertEqual(save.call_args.args[0]['PLEX_SERVER_URL'], secure['uri'])
+            self.lan_selection(local, secure)
+            tls.side_effect = ValueError()
+            retry = self.client.post(path, data=data)
+            self.assertIn(local['uri'], retry.text)
+            self.assertNotIn('Enter Plex settings manually', retry.text)
+            probe.assert_not_called()
+            key = re.search('name="confirm_http" value="([^"]+)"', retry.text)[1]
+            probe.side_effect = ValueError()
+            failed = self.client.post(path, data=dict(confirm_http=key, address='0', csrf_token='test-csrf'))
+            self.assertIn('Enter Plex settings manually', failed.text)
+            save.assert_called_once()
+
+    def test_failed_https_server_leaves_other_server_selectable_before_local_confirmation(self):
+        path = '/settings/connections/plex/select'
+        servers = [dict(name='Studio', urls=['https://studio.test'], id='studio', token='one'),
+                   dict(name='Cinema', urls=[], local=['http://10.0.1.9:32400'], id='cinema', token='two')]
+        key = keep.onboarding.put_flow('browser', 'selection', dict(owner='7', servers=servers))
+        with self.client.session_transaction() as session:
+            session.update(plex_selection=key, plex_selection_binding='browser')
+        with patch.object(keep, 'test_plex', side_effect=ValueError), patch.object(keep, 'verify_local_plex') as probe:
+            retry = self.client.post(path, data=dict(server='0', csrf_token='test-csrf'))
+            self.assertIn('name="server" value="1"', retry.text)
+            self.assertNotIn('Enter Plex settings manually', retry.text)
+            page = self.client.post(path, data=dict(server='1', csrf_token='test-csrf'))
+            self.assertIn('Connect using local HTTP', page.text)
+            self.assertIn('http://10.0.1.9:32400', page.text)
+            self.assertNotIn('Enter Plex settings manually', page.text)
+            probe.assert_not_called()
+
+    def test_local_confirmation_excludes_remote_relay_ambiguous_and_non_lan_addresses(self):
+        private = 'http://192.168.1.10:32400'
+        for candidate in [dict(uri=private), dict(uri=private, local=False),
+                          dict(uri=private, local=True, relay=True),
+                          *(dict(uri='http://' + host, local=True) for host in
+                            ('127.0.0.1','localhost','8.8.8.8','169.254.169.254','[::1]',
+                             '172.32.0.1','192.168.1.10/path','a@10.0.0.1','192.168.1.1?x=1'))]:
+            with self.subTest(candidate=candidate):
+                self.lan_selection(candidate)
+                page = self.client.get('/settings/connections/plex/select')
+                self.assertNotIn('name="confirm_http"', page.text)
+                self.assertIn('Enter Plex settings manually', page.text)
+
+    def test_local_probe_checks_uncredentialed_identity_first_and_rejects_redirects(self):
+        for code, machine, valid in [(302, 'machine', False), (200, 'other', False), (200, 'machine', True)]:
+            with patch('service_discovery.requests.Session') as session:
+                http = session.return_value.__enter__.return_value
+                response = http.get.return_value.__enter__.return_value
+                response.status_code = code
+                response.iter_content.return_value = [f'<MediaContainer machineIdentifier="{machine}"/>'.encode()]
+                args = ('http://192.168.1.10:32400', 'resource-secret', 'machine')
+                if valid:
+                    keep.verify_local_plex(*args)
+                    self.assertEqual(http.get.call_args.kwargs['headers']['X-Plex-Token'], args[1])
+                else:
+                    with self.assertRaises(ValueError):
+                        keep.verify_local_plex(*args)
+                    http.get.assert_called_once()
+                self.assertFalse(http.trust_env)
+                self.assertEqual(http.get.call_args_list[0].kwargs['headers'], {})
+                self.assertTrue(all(not c.kwargs['allow_redirects'] for c in http.get.call_args_list))
+
     def test_selection_html_cookie_and_failures_never_contain_token(self):
         self.selection()
         response = self.client.get('/settings/connections/plex/select')
@@ -146,6 +287,7 @@ class PlexFlowTests(unittest.TestCase):
         with patch.dict(keep.os.environ, {}, clear=True), patch.object(keep, 'test_plex', side_effect=ValueError('resource-private-secret')):
             response = self.client.post('/settings/connections/plex/select', data={'csrf_token': 'test-csrf', 'server': '0'})
         self.assertEqual(response.status_code, 400)
+        self.assertIn('Enter Plex settings manually', response.text)
         self.assertNotIn('resource-private-secret', response.get_data(as_text=True))
         self.assertEqual(self.client.get('/settings/connections/plex/select').status_code, 400)
 
@@ -274,9 +416,9 @@ class FirstRunJourneyTests(unittest.TestCase):
         root = re.search(r'<html\b[^>]*\bdata-theme="([^"]+)"', page)
         self.assertIsNotNone(root, 'Setup must use the shared appearance preference')
         self.assertEqual(root.group(1), theme)
-        self.assertIn(f'src="/static/keep-theme.js?v={keep.APP_VERSION}"', page)
+        self.assertIn(f'src="/static/keep-theme.js?v={keep.STATIC_VERSION}"', page)
         for stylesheet in ('keep-ui.css', 'keep-theme.css', 'keep-setup.css'):
-            self.assertIn(f'href="/static/{stylesheet}?v={keep.APP_VERSION}"', page)
+            self.assertIn(f'href="/static/{stylesheet}?v={keep.STATIC_VERSION}"', page)
 
     def assert_owner_appearance(self, theme):
         with closing(keep.attribution_db()) as db, db:
@@ -295,7 +437,16 @@ class FirstRunJourneyTests(unittest.TestCase):
             ('KEEP_COLLECTIONS', '{}', 'Collections: select and save at least one Maintainerr collection.'),
         ):
             with self.subTest(field=field), self.saved_setup_configuration(**{field: value}):
-                response = self.client.get('/setup')
+                if field in ('MAINTAINERR_URL', 'KEEP_COLLECTIONS'):
+                    with patch.object(keep, 'plex_setup_libraries', return_value={}):
+                        guided = self.client.get('/setup')
+                    self.assertIn('Find collections', guided.text)
+                    self.assertNotIn('setup-finish', guided.text)
+                    self.assertNotIn('Setup checklist and advanced settings', guided.text)
+                    # A direct submit of the old checklist must still explain the missing setting.
+                    response = self.client.post('/setup', data={'csrf_token': 'bootstrap-csrf'})
+                else:
+                    response = self.client.get('/setup')
                 self.assertEqual(response.status_code, 200)
                 page = response.get_data(as_text=True)
                 self.assert_setup_finish_control(page, missing=[message])
@@ -377,6 +528,15 @@ class FirstRunJourneyTests(unittest.TestCase):
             plex_probe.assert_not_called()
             maintainerr_probe.assert_not_called()
             smtp_probe.assert_not_called()
+
+    def test_owned_server_without_https_can_get_to_manual_setup(self):
+        result = self.callback(self.store.issue(), resources=[dict(name='Family TV', urls=[])])
+        self.assertEqual(result.location, '/settings/connections/plex/select')
+        self.assertTrue(self.store.pending())
+        page = self.client.get(result.location)
+        self.assertIn('Family TV', page.text)
+        self.assertIn('Enter Plex settings manually', page.text)
+        self.assertNotIn('broad-secret', page.text)
 
     def test_first_visitor_cannot_claim_and_no_server_does_not_consume(self):
         self.assertEqual(self.client.get('/').location, '/setup')

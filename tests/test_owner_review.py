@@ -65,6 +65,8 @@ class OwnerReviewTests(TestCase):
             with self.subTest(view=view):
                 page = self.client.get('/settings/activity?filter=' + view).text
                 self.assertIn('alex@example.org', page)
+                self.assertEqual(page.count('class="activity-row delivery-event"'), 3)
+                self.assertEqual(page.count('data-local-time="activity"'), 3)
                 self.assertEqual(page.count('<span class="visually-hidden">Sent</span>'), 2)
                 self.assertNotIn('notification-delivery-state status-badge', page)
                 self.assertIn('>NEEDS REVIEW</span>', page)

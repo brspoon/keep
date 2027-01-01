@@ -45,12 +45,9 @@
 .notifications-ui .notification-owner-preferences .help { margin:0; }
 .notifications-ui .notification-owner-preferences .notification-secret { margin:0; }
 .notifications-ui .notification-owner-preferences .notification-button { justify-self:start; }
+.notifications-ui .notification-owner-preferences .preference-section { display:grid; gap:16px; padding:12px; }
 .notifications-ui .notification-topics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; min-width:0; margin:0; padding:0; border:0; }
 .notifications-ui .notification-topics legend { margin-bottom:8px; color:var(--muted); font-size:13px; font-weight:650; }
-.notifications-ui #push-collections[aria-invalid="true"] {
-  outline:2px solid var(--negative-border); outline-offset:5px; border-radius:8px;
-  background:var(--negative-surface);
-}
 .notifications-ui #push-collections-error { grid-column:1/-1; margin:0; color:var(--negative); font-size:13px; }
 .notifications-ui .notification-topics .help { grid-column:1/-1; }
 .notifications-ui .notification-topics:disabled { opacity:.6; }
@@ -186,3 +183,52 @@
   .admin-ui .delivery-event .notification-actions button { flex:1; }
   .notifications-ui .notification-test button { width:100%; }
 }
+
+/* Email verification shares the Preferences scroll area and keeps its own submit action. */
+:is(.preferences-ui,.preferences-dialog) form[data-address-form] { display:none; }
+.preference-address { display:grid; gap:14px; border-top:1px solid var(--border); padding-top:16px; min-width:0; }
+.preference-address h3, .address-verified, .address-links { display:flex; gap:10px; align-items:center; }
+.preference-address .address-verified { gap:5px; font-size:13px; font-weight:600; color:var(--positive); letter-spacing:normal; }
+.preference-address label { display:block; margin-bottom:7px; font-size:14px; font-weight:600; }
+.preference-address .address-row { display:flex; gap:10px; align-items:stretch; }
+.preference-address .address-row input {
+  flex:1; min-width:0; width:100%; min-height:46px; padding:10px 12px; box-sizing:border-box;
+  background:var(--surface-2); color:var(--text); font:inherit; font-size:16px; border:1px solid var(--border); border-radius:10px;
+}
+.preference-address [name="verification_code"] { font-variant-numeric:tabular-nums; letter-spacing:.16em; }
+.preference-address [name="verification_code"]::placeholder { letter-spacing:normal; }
+:is(.preferences-ui,.preferences-dialog) .preference-address button,
+.preference-address summary {
+  display:inline-flex; align-items:center; justify-content:center; min-height:44px; margin:0; padding:0;
+  cursor:pointer; border:none; background:none; color:var(--text); font:inherit; font-size:14px; font-weight:600;
+}
+:is(.preferences-ui,.preferences-dialog) .preference-address .address-row button {
+  flex:none; padding:0 16px; border-radius:10px; color:#191204; background:var(--accent);
+}
+.preference-address .address-links { gap:22px; }
+.preference-address summary::-webkit-details-marker { display:none; }
+.preference-address summary::after { content:""; width:7px; height:7px; margin:0 5px 3px 10px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); }
+.preference-address details[open] summary::after { transform:rotate(225deg); margin-top:6px; }
+.preference-address .address-edit { margin-top:-10px; }
+.preference-address .address-edit p, .preference-address .address-error { font-size:13px; margin:8px 0 0; line-height:1.5; color:var(--muted); }
+.preference-address .address-error { color:var(--negative); margin:0; }
+@media(max-width:440px) {
+  .preference-address .address-row { flex-direction:column; }
+  .preference-address .address-links { justify-content:space-between; }
+}
+
+/* Keep the standalone page on the same surface as the dialog. */
+body.preferences-ui main#main-content {
+  width:min(650px,calc(100% - 32px)); margin:24px auto 40px; padding:24px;
+  background:var(--surface); border:1px solid var(--border); border-radius:16px; box-shadow:none;
+}
+body.preferences-ui main#main-content .page-heading { margin-top:0; }
+:is(.preferences-ui,.preferences-dialog) .preference-address .address-links button { color:var(--text); }
+:is(.preferences-ui,.preferences-dialog) .preference-address .address-row button:hover { background:var(--accent-hover); }
+.preference-address .address-links button:hover, .preference-address summary:hover { text-decoration:underline; }
+@media(max-width:520px) {
+  body.preferences-ui main#main-content { padding:16px; margin:16px auto 24px; }
+}
+.preferences-dialog[open]:has(.preference-address) { height:min(704px,calc(100dvh - 32px)); }
+.preferences-dialog #preferences-content [data-address-form] + .notification-preferences { margin-top:0; }
+.preferences-dialog .preferences-fields:has(.preference-address) { align-content:start; }

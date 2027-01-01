@@ -663,7 +663,7 @@ class KeepTests(unittest.TestCase):
         self.assertIn('id="keep-duration-dialog"', page)
         self.assertIn('id="manage-keep-dialog"', page)
         self.assertIn('data-option-title', page)
-        self.assertIn(f'/static/keep-duration.js?v={keep.APP_VERSION}', page)
+        self.assertIn(f'/static/keep-duration.js?v={keep.STATIC_VERSION}', page)
         self.assertIn('Keep for 30 days', page)
         self.assertIn('Recommended · expires automatically', page)
         self.assertIn('A 30-day Keep protects this title. When it expires, the title may return to Leaving if it still meets the library’s rules.', page)

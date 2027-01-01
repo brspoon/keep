@@ -1,33 +1,52 @@
-        {% from 'shared_time.html' import activity_time, local_time %}
-        <div class="activity-list" data-history="activity">
-        {% for activity in activities %}
-            {% if activity.provider %}{% with delivery=activity %}{% include 'delivery_row.html' %}{% endwith %}
-            {% else %}<div class="activity-row">{{ activity_time(activity.occurred_at, activity.when) }}
-                <span class="activity-actor">{{ activity.actor_name or "System" }}</span>
-                {% if activity.deletion_pending is defined %}
-                <div class="review-detail">
-                  <div class="notification-delivery-title">
-                    <span>{{ activity.description }}</span>
-                    {% if activity.deletion_pending %}{% include 'review_badge.html' %}{% endif %}
-                  </div>
-                  {% if activity.deletion_pending %}
-                  <p class="review-note">Check the files in Radarr or Sonarr. Marking this reviewed won’t retry the deletion.</p>
-                  <form method="post" action="/settings/activity/deletions/{{ activity.id }}/review">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <button class="secondary" type="submit">Mark reviewed</button>
-                  </form>
-                  {% else %}<span class="help">Reviewed</span>{% endif %}
-                </div>
-                {% else %}<span>{{ activity.description }}{% if activity.key_expiry %}{{ local_time(activity.key_expiry) }}{% endif %}</span>{% endif %}</div>{% endif %}
+{% from 'shared_time.html' import local_time %}
+<div class="activity-list" data-history="activity">
+  {% if activities %}
+  <table class="activity-table" role="table" aria-labelledby="activity-title">
+    <thead role="rowgroup">
+      <tr role="row">
+        <th scope="col" role="columnheader">Timestamp</th>
+        <th scope="col" role="columnheader">User or service</th>
+        <th scope="col" role="columnheader">Activity</th>
+      </tr>
+    </thead>
+    <tbody role="rowgroup">
+      {% for activity in activities %}
+        {% if activity.provider %}
+          {% with delivery=activity %}{% include 'delivery_row.html' %}{% endwith %}
         {% else %}
-            <div class="empty">
-              {% if activity_filter == 'review' and not activity_query %}No activity needs review.
-              {% elif activity_query or selected_filters %}No activity matches your search or filters.
-              {% else %}No activity has been recorded yet.{% endif %}
+        <tr class="activity-row" role="row">
+          <td class="activity-when" role="cell">{{ local_time(activity.occurred_at, 'activity', fallback=activity.when) }}</td>
+          <td class="activity-actor" role="cell">{{ activity.actor_name or "System" }}</td>
+          {% if activity.deletion_pending is defined %}
+          <td role="cell"><div class="review-detail">
+            <div class="notification-delivery-title">
+              <span>{{ activity.description }}</span>
+              {% if activity.deletion_pending %}{% include 'review_badge.html' %}{% endif %}
             </div>
-        {% endfor %}
-
-        {% if older_activity %}
-        <div class="history-more"><a class="notification-button secondary" data-older href="{{ older_activity }}">Load older activity</a></div>
+            {% if activity.deletion_pending %}
+            <p class="review-note">Check the files in Radarr or Sonarr. Marking this reviewed won’t retry the deletion.</p>
+            <form method="post" action="/settings/activity/deletions/{{ activity.id }}/review">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="secondary" type="submit">Mark reviewed</button>
+            </form>
+            {% else %}<span class="help">Reviewed</span>{% endif %}
+          </div></td>
+          {% else %}
+          <td role="cell">{{ activity.description }}{% if activity.key_expiry %}{{ local_time(activity.key_expiry) }}{% endif %}</td>
+          {% endif %}
+        </tr>
         {% endif %}
-        </div>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">
+    {% if activity_filter == 'review' and not activity_query %}No activity needs review.
+    {% elif activity_query or selected_filters %}No activity matches your search or filters.
+    {% else %}No activity has been recorded yet.{% endif %}
+  </div>
+  {% endif %}
+  {% if older_activity %}
+  <div class="history-more"><a class="notification-button secondary" data-older href="{{ older_activity }}">Load older activity</a></div>
+  {% endif %}
+</div>

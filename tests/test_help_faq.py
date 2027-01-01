@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import test_names
 from test_keep import keep
+from test_leaving_forecast import rule
 
 
 class HelpFaqTests(unittest.TestCase):
@@ -29,6 +30,72 @@ class HelpFaqTests(unittest.TestCase):
         return self.client.post('/api/announcements/seen',
                                 json={'version': version or keep.ANNOUNCEMENT_VERSION},
                                 headers={'X-CSRF-Token': csrf})
+
+    def test_plex_owner_sees_only_plex_connection_help(self):
+        html = self.client.get('/help').text
+        self.assertIn('Connect / Reconnect Plex', html)
+        self.assertIn('href="/settings/connections?open=plex#plex"', html)
+        self.assertIn('Tautulli', html)
+        self.assertIn('end of the last qualifying play', html)
+        self.assertIn('use your local calendar', html)
+        for text in ('Jellyfin', 'Quick Connect', 'Account recovery', 'account-recovery',
+                     'Server moved?', 'recover?method=docker', 'faq-recovery-device'):
+            self.assertNotIn(text, html)
+
+    def test_plex_email_help_tracks_delivery_settings_for_owners_and_members(self):
+        member = keep.app.test_client()
+        with closing(keep.attribution_db()) as db, db:
+            db.execute("""INSERT INTO user_profiles(plex_id, plex_username, email, plex_checked_at)
+                          VALUES ('8', 'Basic', 'basic@example.test', CURRENT_TIMESTAMP)""")
+        with member.session_transaction() as session:
+            session['plex_user'] = {'id': 8, 'username': 'Basic'}
+        for enabled, host, sender, ready in (
+                ('false', 'mail.test', 'keep@example.test', False),
+                ('true', '', 'keep@example.test', False),
+                ('true', 'mail.test', '', False),
+                ('true', 'mail.test', 'keep@example.test', True)):
+            with self.subTest(enabled=enabled, host=host, sender=sender), patch.dict(
+                    'os.environ', EMAIL_ENABLED=enabled, SMTP_HOST=host, SMTP_FROM=sender):
+                owner = self.client.get('/help').text
+                basic = member.get('/help').text
+                self.assertIn('Connect / Reconnect Plex', owner)
+                self.assertIn('faq-job-retries', owner)
+                self.assertNotIn('faq-job-retries', basic)
+                self.assertIn('Tautulli', owner)
+                self.assertNotIn('Jellyfin', owner + basic)
+                services = owner.split('class="faq-service-list">')[1].split('</ul>')[0]
+                self.assertIn('<strong>Plex</strong>', services)
+                self.assertNotIn('email', services.lower())
+                self.assertIn('href="/settings/notifications?provider=email#notification-email"', owner)
+                settings = self.client.get('/settings/notifications?provider=email')
+                self.assertRegex(settings.text, r'<details [^>]*id="notification-email"[^>]* open>')
+                self.assertIn('With email on,', owner)
+                self.assertIn('With email off,', owner)
+                self.assertIn('single-use setup or reset link', owner)
+                self.assertIn('Other notification services continue to work.', owner)
+                self.assertEqual('faq-email-setup' in owner, not ready)
+                for topic in ('faq-email-test', 'faq-email-recipients', 'A failed SMTP test'):
+                    self.assertEqual(topic in owner, ready)
+                for topic in ('faq-email-preferences', 'faq-email-reminders'):
+                    self.assertEqual(topic in owner, ready)
+                    self.assertEqual(topic in basic, ready)
+                self.assertEqual('data-faq-topic="notifications"' in basic, ready)
+                self.assertEqual('id="notifications"' in basic, ready)
+                for topic in ('faq-email-delivery', 'faq-email-setup', 'faq-email-test',
+                              'faq-email-recipients', '/settings/notifications', 'SMTP'):
+                    self.assertNotIn(topic, basic)
+
+    def test_plex_faq_rules_keep_plex_history_and_ignore_jellyfin(self):
+        group = dict(collectionId=1, name='Movies Leaving Plex Soon', libraryId=7, dataType='movie',
+                     isActive=True, useRules=True, rules=[rule([0, 5], 2, 0, 0, None, 1)])
+        other = dict(group, collectionId=2, mediaServerType='jellyfin', rules=[rule([6, 5], 2, 0, 0, None, 2)])
+        with (patch.object(keep, 'get_collections', return_value={1: 'Movies', 2: 'Other'}),
+              patch.dict('os.environ', MAINTAINERR_URL='http://maintainerr'),
+              patch.object(keep.leaving_forecast, '_get_json', return_value=[group, other])):
+            page = self.client.get('/api/leaving-criteria')
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(page.json, [dict(name='Movies', kind='movie', watched_percent=None,
+                                          paths=['Plex reports 0 movie views.'])])
 
     def test_seerr_refresh_help_matches_the_available_jobs(self):
         for key in ('', 'test'):
@@ -99,10 +166,11 @@ class HelpFaqTests(unittest.TestCase):
             self.assertIn('data-auto-open="true"', announcement)
             self.assertIn('Explore FAQ', announcement)
             self.assertNotIn('Why titles appear in Leaving', announcement)
-            self.assertIn('In Admin → General, you can let a temporary Keep end early', announcement)
-            self.assertIn('This is off by default', announcement)
-            self.assertIn('filter for titles you haven’t watched', announcement)
-            self.assertIn('The Never watched filter', announcement)
+            self.assertIn('Change the address Keep uses', announcement)
+            self.assertIn('In Admin → Activity', announcement)
+            self.assertIn('switch between All Keeps and My Keeps', announcement)
+            self.assertNotIn('Quick Connect', announcement)
+            self.assertIn('“later today” from “tomorrow”', announcement)
 
     def test_faq_and_announcement_follow_current_permissions(self):
         with closing(keep.attribution_db()) as db, db:
@@ -113,10 +181,10 @@ class HelpFaqTests(unittest.TestCase):
         self.assertIn('id="whats-new-open"', basic)
         self.assertIn('What does a Leaving estimate mean?', basic)
         self.assertIn('A rule based only on dates needs no watch history.', basic)
-        self.assertIn('If the owner enables early release', basic)
-        self.assertNotIn('In Admin → General, you can let', basic)
-        self.assertNotIn('filter for titles you haven’t watched', basic)
-        self.assertNotIn('The Never watched filter', basic)
+        self.assertIn('switch between All Keeps and My Keeps', basic)
+        self.assertNotIn('Change the address Keep uses', basic)
+        self.assertNotIn('In Admin → Activity', basic)
+        self.assertNotIn('“later today” from “tomorrow”', basic)
         self.assertNotIn('Discord', basic)
         self.assertNotIn('API access', basic)
         self.assertNotIn('id="api"', basic)
@@ -127,6 +195,8 @@ class HelpFaqTests(unittest.TestCase):
         self.assertNotIn('href="/settings/api-reference"', basic)
         self.assertNotIn('Only the Keep owner can manage API keys', basic)
         self.assertNotIn('Plex sign-in', basic)
+        self.assertNotIn('Connect / Reconnect Plex', basic)
+        self.assertNotIn('Jellyfin', basic)
         self.assertNotIn('Maintainerr', basic)
         self.assertNotIn('Seerr', basic)
         self.assertNotIn('Radarr', basic)
@@ -143,15 +213,15 @@ class HelpFaqTests(unittest.TestCase):
         for page in ('users', 'notifications', 'connections', 'activity'):
             self.assertNotIn(f'href="/settings/{page}">Go to', basic)
         self.assertNotIn('Pushover', basic)
-        self.assertNotIn('The Keep owner can also receive connection alerts', basic)
-        self.assertIn('turn emails on or off and choose which Leaving lists to follow', basic)
-        self.assertIn('Select summaries, seven-day reminders, or both.', basic)
+        self.assertIn('Receive email notifications', basic)
+        self.assertIn('Seven-day reminders', basic)
+        self.assertNotIn('Connection alerts, job alerts', basic)
         self.assertNotIn('href="/library">Go to Manage Library', basic)
         self.assertIn('href="/preferences">Go to Preferences', basic)
         self.assertIn('<h2 id="keeps-heading">Keeps</h2>', basic)
         self.assertIn('<h2 id="library-account-heading">Library &amp; account</h2>', basic)
         self.assertNotIn('id="admin-connections"', basic)
-        self.assertNotIn('In Admin → General, you can let', self.client.get('/').text)
+        self.assertNotIn('Change the address Keep uses', self.client.get('/').text)
         with closing(keep.attribution_db()) as db, db:
             db.execute("UPDATE user_profiles SET can_keep_indefinitely=1, can_remove_any=1 WHERE plex_id='8'")
         expanded = self.client.get('/help').get_data(as_text=True)
@@ -164,9 +234,9 @@ class HelpFaqTests(unittest.TestCase):
             restricted = self.client.get('/help').get_data(as_text=True)
             self.assertIn('requested only by you', restricted)
             self.assertIn('What can I remove from Manage Library?', restricted)
-            self.assertIn('filter for titles you haven’t watched', restricted)
-            self.assertIn('The Never watched filter', restricted)
-            self.assertNotIn('In Admin → General, you can let', self.client.get('/').text)
+            self.assertIn('switch between All Keeps and My Keeps', restricted)
+            self.assertIn('“later today” from “tomorrow”', restricted)
+            self.assertNotIn('Change the address Keep uses', self.client.get('/').text)
 
     def test_local_nonowner_cannot_see_owner_faq_topics_even_with_library_permissions(self):
         with closing(keep.attribution_db()) as db, db:
@@ -185,9 +255,9 @@ class HelpFaqTests(unittest.TestCase):
                               'How do I create or replace an API key?'):
             self.assertNotIn(owner_content, html)
         self.assertIn('What can I remove from Manage Library?', html)
-        self.assertIn('Temporary Keeps on your local account', html)
-        self.assertNotIn('filter for titles you haven’t watched', html)
-        self.assertIn('The Never watched filter', html)
+        self.assertIn('switch between All Keeps and My Keeps', html)
+        self.assertNotIn('Change the address Keep uses', html)
+        self.assertIn('“later today” from “tomorrow”', html)
         self.assertIn('Can I keep a title indefinitely?', html)
         self.assertIn('Can I manage someone else’s Keep?', html)
 

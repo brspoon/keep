@@ -1,0 +1,11 @@
+{% if mode == 'summary' %}<h2>Finish connecting your services</h2>{% endif %}
+<dl class="setup-status">
+  <div><dt>Owner</dt><dd><span class="setup-state ready">Established with Plex</span></dd></div>
+  <div><dt>Plex</dt><dd><span class="setup-state {{ 'ready' if plex_configured else 'pending' }}">{{ 'Configured' if plex_configured else 'Needs configuration' if plex_url else 'Not connected' }}</span>{% if plex_url %}<small>{{ plex_url }}</small>{% endif %}</dd></div>
+  <div><dt>Maintainerr</dt><dd><span class="setup-state {{ 'ready' if maintainerr_url else 'pending' }}">{{ 'Configured' if maintainerr_url else 'Not connected' }}</span>{% if maintainerr_url %}<small>{{ maintainerr_url }}</small>{% endif %}</dd></div>
+  <div><dt>Collections</dt><dd><span class="setup-state {{ 'ready' if collections else 'pending' }}">{{ collections | length }} selected</span></dd></div>
+  <div><dt>Email</dt><dd><span class="setup-state">{{ 'Enabled' if email else 'Disabled (optional)' }}</span></dd></div>
+</dl>
+{% if missing_configuration %}<section class="setup-missing" id="setup-missing" aria-labelledby="setup-missing-heading"><h3 id="setup-missing-heading">Before you can finish setup</h3><ul>{% for item in missing_configuration %}<li>{{ item }}</li>{% endfor %}</ul></section>{% endif %}
+<p class="setup-links"><a href="/settings/connections">Configure services and collections</a><a href="/settings/notifications?provider=email#notification-email">Email settings</a></p>
+<form action="/setup" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button id="setup-finish" type="submit" {% if missing_configuration %}disabled aria-describedby="setup-missing"{% endif %}>Verify services and finish setup</button></form>

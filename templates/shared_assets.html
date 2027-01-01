@@ -1,4 +1,4 @@
-{% if session.get('plex_user') %}
+{% if session.get('plex_user') or g.header_user %}
 {# Chrome can check the incoming page's opt-in before external stylesheets apply.
    Skip the crossfade on phones, where it overlaps controls and posters. #}
 <style>

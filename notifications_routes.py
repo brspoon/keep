@@ -308,6 +308,7 @@ class Routes:
                            push_groups=PUSH_GROUPS, include_own=notifications.INCLUDE_OWN,
                            latest_sends=self._core().latest_sends(), send_labels=SEND_LABELS,
                            pushover_installation=settings.installation_view(), owner_push=push['push_preferences'],
+                           recovery=self.adapter.recovery_context() if hasattr(self.adapter, 'recovery_context') else None,
                            email_installation=self._email_installation(settings, actor))
         except PermissionError:
             return self._response(ACCESS_ERROR, 403)
