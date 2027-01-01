@@ -74,7 +74,10 @@ def require_preview(operation):
 
 
 if __name__ == '__main__':
-    version = Path('VERSION').read_text().strip()
-    if not valid_version(version):
+    version = source_version()
+    # Nonpublishing source checks can run against either version series.
+    qualifying_preview = (os.environ.get('KEEP_SOURCE_QUALIFICATION') == 'true'
+                          and PRERELEASE.fullmatch(version))
+    if not valid_version(version) and not qualifying_preview:
         raise SystemExit('VERSION does not match the selected release channel')
     print('version=' + version)
