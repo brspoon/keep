@@ -13,7 +13,7 @@ node --test tests/test_*.cjs
 Run the complete JavaScript glob; the interaction file alone omits Connections,
 welcome-dialog, pull-to-refresh and removal-explanation regression coverage.
 Tests use temporary SQLite databases, synthetic identities and mocked services.
-They do not establish that real Plex authorization, SMTP delivery, installation
+They do not establish that real Plex or Jellyfin sign-in, SMTP delivery, installation
 or recovery works end to end.
 
 Build development images locally. The active release workflow tests native amd64
@@ -58,7 +58,7 @@ or put production secrets in screenshots. Test SMTP sends no email; actual email
 acceptance requires a deliberately chosen test recipient and payload.
 
 Check account roles, owner-only settings and API pages, local-user setup with
-email disabled, connection saves and tests, Plex Connect/Reconnect, Keeps,
+email disabled, connection saves and tests, Plex Connect/Reconnect, Jellyfin Quick Connect and password sign-in, Keeps,
 email links and background-job status. Test with disposable accounts and restore
 the original settings afterward. Library deletion requires separately chosen
 disposable media; removing Keep protection is a different operation.
@@ -73,8 +73,8 @@ use the same Python installer and paired Linux container images.
 | Target | Validation scope |
 | --- | --- |
 | Linux containers, amd64 and arm64 | Each release requires native image builds, packaged tests, security/source checks, and paired web/worker health probes in CI. A real Docker installer trial also checks startup, HTTP setup cookies, reruns and synthetic owner/data preservation on each architecture. |
-| Linux/macOS shell installer | Launcher checks and isolated Python installer tests cover configuration, reruns, conflicts, bootstrap output, and simulated Docker failures. The Linux Docker trial exercises real containers; a clean macOS host, another device's LAN access and real Plex authorization remain separate acceptance checks. |
-| Windows PowerShell installer | CI requires Windows PowerShell 5.1 syntax validation and five native Windows tests covering private ACLs, unsafe ACL/junction rejection, process locking, argument forwarding and failed-download cleanup. These tests do not establish Windows Docker Desktop or firewall behavior. A full Windows installation, rerun, and phone-access/Plex trial remains a separate acceptance check. |
+| Linux/macOS shell installer | Launcher checks and isolated Python installer tests cover configuration, reruns, conflicts, bootstrap output, and simulated Docker failures. The Linux Docker trial exercises real containers; a clean macOS host, another device's LAN access and real sign-in with each supported server remain separate acceptance checks. |
+| Windows PowerShell installer | CI requires Windows PowerShell 5.1 syntax validation and five native Windows tests covering private ACLs, unsafe ACL/junction rejection, process locking, argument forwarding and failed-download cleanup. These tests do not establish Windows Docker Desktop or firewall behavior. A full Windows installation, rerun, and phone access trial with each media server remains a separate acceptance check. |
 
 Record the host OS, shell, Python version, Docker/Compose versions, image digest,
 and actual observations for an installation trial. Verify the printed LAN address

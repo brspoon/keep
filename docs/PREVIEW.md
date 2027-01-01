@@ -1,16 +1,30 @@
 # Preview
 
+[Setup gallery](SETUP_PREVIEW.md) · [Admin gallery](ADMIN_PREVIEW.md) · [All guides](README.md)
+
 These screenshots show real movies and TV series with sample accounts, viewing activity, and removal dates. Poster artwork comes from [TMDB](https://www.themoviedb.org/) and belongs to its respective owners. Titles, libraries, and available controls depend on the owner's configuration and your permissions. See [features, accounts, and permissions](FEATURES.md) for how these features work, or return to the [project README](../README.md).
 
-## Sign in — dark mode
+## Sign in
 
-Sign in with Plex or use an email address and password for a local Keep account created by the owner. Access depends on your account and the owner's permissions.
+Keep shows the sign-in method for the server selected during setup. On either installation, viewers with a local Keep account can sign in with their email address and password.
+
+### Plex
+
+Use a Plex account with access to the selected server.
 
 ![Keep's sign-in page in dark mode, with a Sign in with Plex button, email and password fields for household sign-in, and a password recovery link.](screenshots/login.png)
 
+### Jellyfin
+
+Use **Quick Connect** or your Jellyfin username and password. To use Quick Connect, enter the code shown in Keep from your signed-in Jellyfin profile.
+
+![Sign in with Jellyfin or use a local Keep account.](screenshots/jellyfin-login.png)
+
+<img src="screenshots/jellyfin-quick-connect.png" alt="Jellyfin Quick Connect on a phone, waiting for approval of a sample code." width="320">
+
 ## Leaving
 
-Browse titles scheduled to leave Plex, search your selected collections, and choose **Keep** for something you still plan to watch. The day badges show the time before possible removal.
+Browse titles scheduled to leave your library, search your selected collections, and choose **Keep** for something you still plan to watch. The day badges show the time before possible removal.
 
 ### Dark mode
 
@@ -18,11 +32,11 @@ Browse titles scheduled to leave Plex, search your selected collections, and cho
 
 ### TV shows
 
-![The Shows collection with American Horror Story, Breaking Bad, Game of Thrones, Stranger Things, and The Last of Us.](screenshots/leaving-shows.png)
+![TV shows leaving Jellyfin with countdowns for American Horror Story, Game of Thrones and Stranger Things.](screenshots/leaving-shows.png)
 
 ### Light mode
 
-The same Leaving view in light mode shows how Keep's appearance changes while keeping the familiar browsing and protection controls.
+This Plex library uses the same countdowns and Keep controls as the Jellyfin library above.
 
 ![Keep's Leaving page in light mode, with collection shortcuts, search, movie posters, removal countdowns, and Keep buttons.](screenshots/leaving-light.png)
 
@@ -36,7 +50,7 @@ Browse the same Leaving collections on your phone, with search, removal countdow
 
 When available, choose **Keep** or **Manage Keep** from the title dialog. A title's details bring together its runtime, synopsis, Keep status, and available request history. When enough information is available, Keep can also estimate when it may qualify for Leaving if nothing changes.
 
-![Keep's title-details dialog in dark mode, showing Back to the Future Part II, its runtime, Leaving status, synopsis, and request history.](screenshots/title-details.png)
+![Keep's title-details dialog in dark mode, showing Back to the Future Part II, its Leaving status, synopsis, request history and Keep button.](screenshots/title-details.png)
 
 ## Choose protection
 
@@ -64,9 +78,15 @@ When there are no protected titles, **Kept** points you back to Leaving.
 
 ## Manage Library — light mode
 
-Review downloaded titles and their file sizes, search across your granted libraries, and choose what you no longer want. Deletion permanently removes media files and requires confirmation; your permissions determine which titles and actions are available.
+Review downloaded titles and their file sizes, search across your granted libraries, and choose what you no longer want. Deletion permanently removes media files and requires confirmation. Your permissions determine which titles and actions are available.
 
 ![Keep's Manage Library page in light mode, with library shortcuts, search, movie file sizes, and Delete buttons.](screenshots/manage-library.png)
+
+### Show details
+
+Open a show to see request history and a Leaving estimate when available. Expand **Seasons** to review availability by season. The actions at the bottom let authorized users manage downloaded seasons or delete the series.
+
+![The Last of Us on Jellyfin with an estimated Leaving date, season list and library management actions.](screenshots/jellyfin-show.png)
 
 ## Manage seasons — dark mode
 
@@ -76,6 +96,6 @@ Choose downloaded seasons individually, compare their episode counts and file si
 
 ## Confirm season deletion — dark mode
 
-Review the selected season before permanently removing its files. Confirming deletion also turns off automatic downloads for that season; the series and other seasons remain. Confirm with **Delete 1 season**, or choose **Back to seasons** to change your selection.
+Review the selected season before permanently removing its files. Confirming deletion also turns off automatic downloads for that season. The series and other seasons remain. Confirm with **Delete 1 season**, or choose **Back to seasons** to change your selection.
 
 ![Keep's season-deletion confirmation in dark mode, reviewing Season 3 of American Horror Story, explaining permanent file removal, and offering Delete 1 season or Back to seasons.](screenshots/confirm-season-deletion.png)

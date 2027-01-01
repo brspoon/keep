@@ -43,7 +43,7 @@ current validation scope.
   further testing with real screen readers and other assistive technology.
 - Keyboard, zoom, contrast, and mobile behavior have not been comprehensively
   audited across all pages and account roles.
-- Plex sign-in and linked external services have their own interfaces. Barriers
+- Plex authorization, Jellyfin Quick Connect approval and other external services have their own interfaces. Barriers
   in Keep's handoff to those services can still be reported to this project.
 
 ## Report an accessibility barrier

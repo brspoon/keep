@@ -8,8 +8,10 @@ and work on Keep itself.
 
 | Guide | Use it for |
 | --- | --- |
-| [Features and access](FEATURES.md) | Understand Plex and local sign-in, account permissions, Keep protection, library cleanup, and integrations |
-| [Preview gallery](PREVIEW.md) | See Keep's main views and actions in light and dark mode |
+| [Features and access](FEATURES.md) | Understand Plex, Jellyfin and local sign-in, account permissions, Keep protection, library cleanup, and integrations |
+| [Setup gallery](SETUP_PREVIEW.md) | Follow first-run setup with Plex or Jellyfin and Maintainerr |
+| [Viewer gallery](PREVIEW.md) | Browse Leaving, Kept, title details and Manage Library on desktop and mobile |
+| [Admin gallery](ADMIN_PREVIEW.md) | Explore all nine Admin pages and the email preferences viewers use |
 | [Installation and configuration](INSTALLATION.md) | Linux/macOS and Windows one-command installs, local access, optional HTTPS, connections, and email |
 | [Backup and restore](PORTABLE_BACKUP.md) | Back up or restore the database and deployment files |
 | [Upgrade and migration](MIGRATION.md) | Upgrade an installation or move from a legacy layout |

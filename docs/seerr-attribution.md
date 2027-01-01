@@ -16,10 +16,22 @@ it does not prove that the request caused a download.
    history** to change the frequency or select **Run now**. If the worker is
    unavailable, including on web-only installations, select **Refresh now**
    there to import history directly. History becomes stale after 24 hours.
-4. Plex accounts match by stable Plex ID. Under **Admin → Users**, the owner
+4. Keep matches Plex and Jellyfin accounts by their respective server user IDs.
+   Under **Admin → Users**, the owner
    can link local Keep accounts to Seerr accounts. Duplicate or conflicting
    matches stay unlinked. Changing the Seerr connection requires a new refresh
    and relinking local accounts.
+
+## Jellyfin user discovery
+
+Keep refreshes Jellyfin accounts every ten minutes by default. Use **Admin →
+Users → Sync Jellyfin users** for an earlier refresh. Seerr must report the
+matching Jellyfin user ID for automatic attribution. A matching display name
+or email alone cannot establish who requested a title.
+
+Keep verifies the user’s library access and the title’s location in the
+corresponding Radarr or Sonarr folder. See [Jellyfin account access](INSTALLATION.md#jellyfin-accounts-in-the-preview)
+and [library deletion permissions](#library-deletion-permissions).
 
 ## Plex user discovery
 
@@ -86,7 +98,7 @@ history. Requesters do not appear on browsing cards. Keep matches movies by
 TMDB ID and series by TVDB ID, never by title, name, or email. Approved or
 completed requests can identify requesters; pending, declined, failed, missing,
 or ambiguous history does not establish ownership. Keep displays linked Keep
-display names or Plex usernames rather than private Seerr account labels.
+display names or media server usernames. Private Seerr account labels stay hidden.
 
 Season details distinguish availability from request history. A downloaded
 season without recorded history says **No request recorded**, not **Requester
@@ -95,9 +107,10 @@ requests, and stale or unavailable history remain distinct. Empty seasons with
 no request are omitted only when the current snapshot has explicit season
 scope and download counts are known.
 
-Details show runtime when the source supplies valid minutes or Plex duration
-milliseconds, and current Keep protection. A failed protection lookup displays
-unavailable status. Actions remain on the browsing cards.
+Details show runtime when available and the current Keep protection. A failed
+protection lookup displays unavailable status. Open the title from Leaving or
+Kept for Keep actions, or from Manage Library for permitted deletion and season
+controls. The same actions remain available on the cards.
 
 ## Library deletion permissions
 
@@ -164,7 +177,7 @@ state between the final check and a write.
 After confirmed movie, series, or season deletion, Keep queues Seerr's **Media
 Availability Sync** job. This is Keep's only Seerr write: it triggers the job
 without creating, modifying, cancelling, or deleting requests, changing its
-schedule, or directly editing availability. Keep does not force a Plex rescan.
+schedule, or directly editing availability. Keep does not force a media server rescan.
 
 The worker coalesces deletions for 30 seconds and waits while the job is running.
 Pending work survives restarts; transport and API failures retry with backoff

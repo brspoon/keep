@@ -1,6 +1,6 @@
 # Contributing to Keep
 
-Thanks for helping improve Keep. The project is for self-hosters running Keep with Plex and Maintainerr. Contributions should preserve account boundaries, current permissions, CSRF protections, media-deletion safeguards, and the separation between collection Keeps and Library Management.
+Thanks for helping improve Keep. Keep runs with Maintainerr and either Plex or Jellyfin. Test shared features with each server independently and with optional services disconnected. Contributions should preserve account boundaries, current permissions, CSRF protections, media-deletion safeguards, and the separation between collection Keeps and Library Management.
 
 Participation follows the [Code of Conduct](CODE_OF_CONDUCT.md). Report conduct
 concerns privately using the contact there.

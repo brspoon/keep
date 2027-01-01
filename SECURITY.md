@@ -12,8 +12,8 @@ or the proxy's connection to the container. LAN HTTP provides no transport
 encryption; use it only on a trusted network and require HTTPS for internet
 access. Plex's authorization service and identity requests continue using HTTPS.
 
-New ownership requires a locally issued random setup code plus verified Plex
-authentication. Codes are hashed, expire after ten minutes, and are consumed
+New ownership requires a locally issued random setup code and verification of
+the Plex server owner or a Jellyfin administrator. Codes are hashed, expire after ten minutes, and are consumed
 atomically. A visitor cannot claim an installation without that operator-issued
 code. Existing PLEX_OWNER_ID ownership is persisted; a conflicting override is
 rejected. Ownership cannot be reassigned in the admin UI. All settings writes, connection
@@ -60,6 +60,12 @@ privileges; no narrow administrator scope is claimed. Connection secrets and the
 masked machine identifier are revealed only through owner-authorized, CSRF-protected,
 no-store responses. They are absent from initial HTML and are not stored in cookies.
 
+Jellyfin setup supports Quick Connect and password sign-in. Keep stores a device
+access token in its database and never saves the Jellyfin password. Only the
+administrator who completes setup owns Keep. If the server moves, follow the
+[server address recovery steps](docs/INSTALLATION.md#updating-a-jellyfin-server-address)
+to verify the original server and owner.
+
 Secrets in the data volume and `.env` require host-level protection. No encryption
 at rest is claimed. Never publish database backups, populated environment files,
 invitation URLs or authenticated service responses. Local setup URLs contain
@@ -71,9 +77,9 @@ browser sessions and the existing authenticated webhook routes. Only the owner
 can access API settings and create or manage keys. Keys are named, explicitly
 scoped, revocable and replaceable. New keys default to finite expiry;
 the owner may explicitly choose Never expires. That choice skips only scheduled
-expiry, never account, Plex-access, credential-version, revocation or scope checks.
+expiry, never account, server-access, credential-version, revocation or scope checks.
 Only a SHA-256 hash of the random secret is stored. The full key appears once in a CSRF-protected, no-store
-owner response. Each request must recheck current account status, Plex access
+owner response. Each request must recheck current account status, media server access
 where applicable, account credential version, key expiry, revocation and scope.
 API keys do not replace service credentials or grant administration or media-file
 deletion. Keep writes must enforce current ownership and account permissions,

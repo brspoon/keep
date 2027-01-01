@@ -30,6 +30,8 @@ node scripts/generate_brand_icons.cjs --check
 
 For tooling kept outside the checkout, point `NODE_PATH` at that installation's `node_modules` directory. `--check` regenerates in memory and compares the exact bytes without writing files. Review the favicon at its actual size, the larger icons, and both preview compositions after regeneration. Change the icon URLs' shared cache revision when publishing updated artwork.
 
+The slogan is “Keep what you love.” Both the repository banner and social preview use the supporting line “Give Plex and Jellyfin viewers a say in what stays.”
+
 ## GitHub social preview
 
 Use the social preview PNG in the repository’s **Settings → General → Social preview**. GitHub does not apply this file automatically; upload it there when publishing a brand update.
