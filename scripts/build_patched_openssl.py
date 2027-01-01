@@ -31,9 +31,17 @@ SOURCE_DIRECTORY = 'openssl-3.5.10'
 SOURCE_URL = 'https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz'
 SOURCE_SHA256 = '809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03'
 BUILD_IMAGE = profile.BUILD_IMAGE
-IDENTITY = 'keep-openssl-3.5.10-december-backports-v1'
+IDENTITY = 'keep-openssl-3.5.10-december-backports-v2'
 COMMITS = ('7b8b76968ed09e0d9b9e4a920f269c4b639953f9',
-           'efa1372d949a1ceb61063aa4cd9fb89caeca1257')
+           'efa1372d949a1ceb61063aa4cd9fb89caeca1257',
+           '344c76691a613d6019de002e18236902e716dc13',
+           '40e7fd9d61594a24aa546d4b25033aabbcff3d58',
+           '2703386aefcaa08c2cf3e29f002978fe3418cf49',
+           '1de0360563458bbcef1f0411bef00824f04601e1',
+           '9174ab1d126ac2b10b38c9ca825fa7330f4250f1',
+           '26ab2fde0146d0322f46081d9473ea4a83b5bf51',
+           'f89bf3e87a0927178b054f1de40df9b84c83b2f2',
+           '03ac1828829ae7f5cc5a382cf91856ec474dd3b0')
 FILES = ('usr/lib/libcrypto.so.3', 'usr/lib/libssl.so.3', 'usr/bin/openssl',
          'usr/lib/engines-3/afalg.so', 'usr/lib/engines-3/capi.so',
          'usr/lib/engines-3/loader_attic.so', 'usr/lib/engines-3/padlock.so',
@@ -171,6 +179,18 @@ def apply_patches(source, manifest):
             target.write_bytes(checked(body, row['after_sha256'], 'OpenSSL patch output'))
     for path, checksum in manifest['patched_files'].items():
         checked((source / path).read_bytes(), checksum, 'Complete patched OpenSSL source')
+
+    # The upstream CCM reinit test selects behavior by provider version.
+    # This build backports that behavior to 3.5.10. Require successful reinit
+    # for the in-tree test provider too, without changing its reported version.
+    test = source / 'test/evp_libctx_test.c'
+    expected = b'fips_provider_version_match(libctx, ">=3.5.11 <3.6.0")'
+    body = checked(test.read_bytes(), '4807485934101359959ac33d5981a70dd75692d5146777ce1e758295ab75fa63',
+                   'Upstream CCM test')
+    require(body.count(expected) == 1, 'OpenSSL CCM test boundary differs')
+    test.write_bytes(checked(body.replace(expected, expected.replace(b'3.5.11', b'3.5.10')),
+                             'e4f5da9980fbfbfc0529ef97d146eb46320f5e2aed4852e7bff46df4b744fd07',
+                             'Backported CCM test'))
 
 
 def apply_auxv(source, patch):

@@ -680,6 +680,15 @@ class BenignFunctionalChecksTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'ssl version'):
                 checks.exercise_openssl()
 
+    def test_client_tls_message_tracing_is_disabled(self):
+        context = ssl.create_default_context()
+        context._msg_callback = lambda *args: None
+        with (patch.object(ssl, 'OPENSSL_VERSION', 'OpenSSL 3.5.10 fixture'),
+              patch.object(ssl, 'OPENSSL_VERSION_INFO', (3, 5, 0, 10, 0)),
+              patch.object(ssl, 'create_default_context', return_value=context),
+              self.assertRaisesRegex(ValueError, 'message callback')):
+            checks.exercise_openssl()
+
     def test_openssl_numeric_version_must_match_the_reviewed_release(self):
         with patch.object(ssl, 'OPENSSL_VERSION', 'OpenSSL 3.5.10 fixture'):
             for version in ((3, 5, 0, 8, 0), (3, 5, 10, 0, 0), (3, 5, 0, 10, 15)):

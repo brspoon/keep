@@ -1,5 +1,32 @@
 # Image security
 
+## December 31, 2026 follow-up
+
+The runtime uses [urllib3 2.8.1](https://github.com/urllib3/urllib3/security/advisories/GHSA-8qhf-47q9-4g2j)
+for bounded gzip decoding. The stricter HTTP framing checks still apply.
+The SQLite update covers full-text search, shadow tables, query handling
+and WAL recovery. It leaves the Unicode tokenizer and existing indexes alone.
+
+The [OpenSSL patch set](../scripts/openssl_security_patches.json) includes
+all four [December 29 fixes](https://openssl-library.org/news/secadv/20261229.txt)
+for the 3.5 branch, plus callback lifetime and sorting fixes. The test provider
+reports 3.5.10, so the CCM test requires the corrected behavior starting at
+that version for this build. No change to the reported version is needed.
+
+[Expat](../scripts/expat_security_patches.json) includes UTF-8, attribute,
+entity and subparser corrections. The [Python socket build](python-socket-build.json)
+includes descriptor lifetime, receive length and Unix address fixes.
+The [cookie jar update](https://github.com/python/cpython/commit/5df0979d383175a3fdf0d17167e87937a6d29f70)
+lets a matching expiration clear a host cookie while preserving domain checks.
+Python 3.14.11 already includes the earlier domain policy correction.
+
+The [CPython diagnostic callback fix](https://github.com/python/cpython/commit/8a9ed7cab4e81a67ce0dac2ff20761539a4447ae)
+is pending in the vendor interpreter. Keep does not enable TLS message
+tracing. Native validation checks that the default client context has no
+message callback. Revisit this before enabling tracing or changing Python.
+
+These changes do not extend any scanner deadline or approve new matches.
+
 ## December 30, 2026 review
 
 The [2.40.2 evidence](https://github.com/brspoon/keep/releases/tag/2.40.2)
@@ -47,7 +74,7 @@ a new review. An older package cannot use either review.
 
 ## SQLite backports
 
-Keep applies 115 upstream changes to the official SQLite 3.55.0
+Keep applies 143 upstream changes to the official SQLite 3.55.0
 amalgamation. The [patch manifest](../scripts/sqlite_security_patches.json)
 records each Git and Fossil revision and the exact source edits, including
 the follow-up for CVE-2026-154740. The [build lock](sqlite-build.json)
@@ -72,10 +99,16 @@ auto-vacuum, text conversion, JSON, FTS3/4, R-Tree, Geopoly and Session.
 The manifest records the runtime edits only. It omits upstream test
 programs, new public APIs and unrelated feature work.
 
-The final eight fixes cover stale cache entries when leaving WAL mode,
+The next eight fixes cover stale cache entries when leaving WAL mode,
 damaged FTS5 token data, FTS5 compiler compatibility, aggregate filters,
 column lookup and IN queries with joins, collations or compound selects.
 They add no scanner exceptions.
+
+The last 28 changes include [FTS5 token handling](https://github.com/sqlite/sqlite/commit/50213e0d8dda34b37a3b9597b7b56b5e356756b3),
+FTS3 snippet and recursion fixes, shadow table protections, foreign key
+and query corrections, and [WAL recovery](https://github.com/sqlite/sqlite/commit/d30fb6519c578b377b473c1430ab1aa448e1b826).
+Keep does not enable full-text indexes or require WAL mode. These paths
+are included in the library and covered by the same source checks.
 
 The signed [Alpine 3.55.0-r1 packages](https://github.com/alpinelinux/aports/commit/e36b4644865da1757126fdcbaed294cf9bc1b747)
 include patches for CVE-2026-154739 and CVE-2026-154740. Keep builds its

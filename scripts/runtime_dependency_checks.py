@@ -340,6 +340,9 @@ def exercise_openssl(version=OPENSSL_VERSION):
             and ssl.OPENSSL_VERSION_INFO == (3, 5, 0, int(version.rsplit('.', 1)[1]), 0),
             'Unexpected ordinary ssl version')
     context = ssl.create_default_context()
+    # CPython gh-164803 is specific to the optional diagnostic callback.
+    # Keep uses standard TLS client contexts without message tracing.
+    require(context._msg_callback is None, 'Unexpected TLS message callback')
     require(context.verify_mode == ssl.CERT_REQUIRED and context.check_hostname
             and bool(context.get_ca_certs()), 'Default TLS trust context is incomplete')
     incoming, outgoing = ssl.MemoryBIO(), ssl.MemoryBIO()

@@ -57,7 +57,13 @@ jobs:
         id: release
         env:
           KEEP_RELEASE_CHANNEL: ${{ inputs.preview_revision && 'preview' || 'stable' }}
-        run: python3 scripts/release_channel.py >> "$GITHUB_OUTPUT"
+          QUALIFICATION: ${{ inputs.qualification }}
+        run: |
+          # A source-only qualification can target either version series.
+          if [[ "$QUALIFICATION" == true && "$(<VERSION)" == *-* ]]; then
+            export KEEP_RELEASE_CHANNEL=preview
+          fi
+          python3 scripts/release_channel.py >> "$GITHUB_OUTPUT"
       - name: Build the image to test with temporary registry credentials
         id: build
         env:

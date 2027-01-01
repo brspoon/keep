@@ -40,7 +40,7 @@ ALIAS = 'libsqlite3.so.0'
 VENDOR_LIBRARY = '/usr/lib/libsqlite3.so.3.55.0'
 BUILD_SCRIPT = 'scripts/build_patched_sqlite.py'
 PATCH_PATH = 'scripts/sqlite_security_patches.json'
-BUILD_IDENTITY = 'keep-sqlite-3.55.0-safety-v4'
+BUILD_IDENTITY = 'keep-sqlite-3.55.0-safety-v5'
 UPSTREAM_VERSION = '3.55.0'
 SOURCE_ID = '2026-12-07 14:18:39 c63252be05c68d554991a6c822b67595ea358916c16f2c27d1c611000e56a985'
 UPSTREAM_RELEASE = {'tag': 'version-3.55.0', 'commit': '65ceee7c97b1ec3db2c2e76a78f3c254abc1d473',
@@ -53,8 +53,8 @@ PREFERRED_SOURCE_SHA256 = '253298b330bb5c78035db3334610b7aad3f03f92f6079a667ab22
 PREFERRED_SOURCE_SHA512 = 'baa5202363cce1f38c90f9671487191c173e95e3dd0bcf2dacb5238cf1bc031d1846d9ad6a80f368dddbd06bf61ee7f409e284cd63fdc368d402a27145f50bf9'
 RECIPE_URL = 'https://raw.githubusercontent.com/alpinelinux/aports/e36b4644865da1757126fdcbaed294cf9bc1b747/main/sqlite/APKBUILD'
 RECIPE_SHA256 = 'a72576c6c094c18d21e585cb4349087610c4aa6f4dcae3a8cb2213b8beaf3cd1'
-PATCH_SHA256 = 'b7c8d08c0ee1b2142fc62984a7f0c8886a98c70031b1e56fc7adbfc856f9d308'
-PATCHED_SHA256 = '0a01bf264118711df204f56f597f77602e7d3753b5afb2634a2057dc361ed40d'
+PATCH_SHA256 = '785e35b7a7dc54a8fc836f0414bc1601c8a69f656cd7494b3b2ea23a83bbd33d'
+PATCHED_SHA256 = '294161476b8aeee7883437e6f9c766ba24e5e21fc0bfa64a87953bd6679adb1e'
 AMALGAMATION_SHA256 = 'd16663a4682aed21b2e595c68d94758b94c1efba655636093cf18f12b4c1df5a'
 AMALGAMATION_SHA3_256 = '0ec0baba5c3f7d2a1b50193495f90d4336bf218d7d10ee29af0c7dedf16d3156'
 BUILD_IMAGE = 'dhi.io/python:3.14-alpine3.24-dev@sha256:b718c87cdd7bb7dc88d6bbe347f81123b9cf6f2dac6eec6d4828c2cd8262582d'
@@ -305,7 +305,7 @@ def apply_backports(source, patch):
 
 
 def verify_sources(files, preferred, patch):
-    require(isinstance(patch.get('patches'), list) and len(patch['patches']) == 115,
+    require(isinstance(patch.get('patches'), list) and len(patch['patches']) == 143,
             'Incomplete SQLite backports')
     require(patch == {'schema': 'keep-sqlite-patches-v1', 'upstream_version': UPSTREAM_VERSION,
         'upstream_release': UPSTREAM_RELEASE, 'fixes_in_upstream_release': [{'id': 'CVE-2026-119376',

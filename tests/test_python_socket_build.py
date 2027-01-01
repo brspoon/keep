@@ -21,6 +21,17 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class SocketBuildTests(unittest.TestCase):
+    def test_socket_backports_replay_in_upstream_order(self):
+        patch = json.loads(build.PATCH_PATH.read_bytes())
+        commits = list(dict.fromkeys(hunk['commit'] for hunk in patch['hunks'] if 'commit' in hunk))
+        self.assertEqual(commits, patch['upstream_commits'])
+        self.assertEqual(commits, [
+            '1f75f2b6ddee80eef1cd0c3edc914e00551d2887',
+            'ac79f3d151703cd216fab9d283960adb489310cf',
+            '7c28a9a3c56ff417c9a620672efbaab902f8e1e4',
+            '07e4c00a9a4b50387269a7458d733771b0154441',
+        ])
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
