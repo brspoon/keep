@@ -8,6 +8,15 @@ on:
     - cron: '43 6 * * *'
   workflow_dispatch:
     inputs:
+      channel:
+        description: Review main or preview validations independently
+        type: choice
+        options: [main, preview]
+        default: main
+      preview_draft_ids:
+        description: For preview execution only, comma-separated draft IDs cleared for removal after recovery review
+        type: string
+        default: ''
       execute:
         description: Remove only the superseded candidates listed by the retention plan
         type: boolean
@@ -37,9 +46,16 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           RETENTION_EXECUTE: ${{ github.event_name == 'workflow_run' || github.event_name == 'schedule' || inputs.execute }}
           RETENTION_TRIGGER_RUN_ID: ${{ github.event.workflow_run.id }}
+          RETENTION_CHANNEL: ${{ inputs.channel || 'main' }}
+          RETENTION_PREVIEW_IDS: ${{ inputs.preview_draft_ids }}
         run: |
+          case "$RETENTION_CHANNEL" in
+            main) ;;
+            preview) set -- --preview ;;
+            *) exit 1 ;;
+          esac
           if [ "$RETENTION_EXECUTE" = true ]; then
-            python3 -B scripts/validation_retention.py --execute
+            python3 -B scripts/validation_retention.py --execute "$@"
           else
-            python3 -B scripts/validation_retention.py
+            python3 -B scripts/validation_retention.py "$@"
           fi

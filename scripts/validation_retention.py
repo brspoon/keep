@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plan or remove only superseded, authenticated main-validation storage.
+"""Plan or remove only superseded, authenticated validation storage.
 
 Normal releases, Git tags and registry objects are outside this tool's scope.
 The latest usable native build survives documentation-only main changes. Cleanup
@@ -16,6 +16,7 @@ from pathlib import PurePosixPath
 import re
 import urllib.request
 
+import release_channel as channel
 import validated_build as builds
 
 REPOSITORY = builds.REPOSITORY
@@ -88,12 +89,12 @@ def timestamp(value):
         raise ValueError('Invalid provider timestamp') from None
 
 
-def identity():
+def identity(workflow_path=WORKFLOW):
     if os.environ.get('GITHUB_REPOSITORY', REPOSITORY) != REPOSITORY:
         raise ValueError('Cleanup is restricted to the primary repository')
     repository = api('')
-    workflow = api('/actions/workflows/image.yml')
-    if repository.get('full_name') != REPOSITORY or workflow.get('path') != WORKFLOW:
+    workflow = api('/actions/workflows/' + PurePosixPath(workflow_path).name)
+    if repository.get('full_name') != REPOSITORY or workflow.get('path') != workflow_path:
         raise ValueError('Cleanup repository or producer workflow differs')
     return builds.positive(repository.get('id'), 'repository ID'), builds.positive(workflow.get('id'), 'workflow ID')
 
@@ -107,13 +108,14 @@ def status(run):
     return value
 
 
-def active_runs(workflow_id):
+def active_runs(workflow_id, workflow_path=WORKFLOW):
     active = []
+    name = PurePosixPath(workflow_path).name
     # Ask only for nonterminal states: cleanup must not walk the repository's
     # entire completed Actions history before every scoped deletion.
     for state in sorted(ACTIVE):
-        for run in pages('/actions/workflows/image.yml/runs?status=' + state, 'workflow_runs'):
-            if run.get('workflow_id') != workflow_id or run.get('path') != WORKFLOW or status(run) != state:
+        for run in pages(f'/actions/workflows/{name}/runs?status=' + state, 'workflow_runs'):
+            if run.get('workflow_id') != workflow_id or run.get('path') != workflow_path or status(run) != state:
                 raise ValueError('Ambiguous active validation/publication run identity')
             active.append(builds.positive(run.get('id'), 'active workflow run ID'))
     if len(set(active)) != len(active):
@@ -121,20 +123,25 @@ def active_runs(workflow_id):
     return sorted(active)
 
 
-def run_identity(run, revision, run_id, repository_id, workflow_id):
+def run_identity(run, revision, run_id, repository_id, workflow_id, *, preview=False):
+    path, event, branch = ((channel.PREVIEW_WORKFLOW, 'workflow_dispatch', channel.DEVELOP)
+                           if preview else (WORKFLOW, 'push', 'main'))
     if (run.get('id') != run_id or run.get('workflow_id') != workflow_id or
-            run.get('path') != WORKFLOW or run.get('event') != 'push' or
-            run.get('head_branch') != 'main' or run.get('head_sha') != revision or
+            run.get('path') != path or run.get('event') != event or
+            run.get('head_branch') != branch or run.get('head_sha') != revision or
             any(run.get(key, {}).get('id') != repository_id or
                 run.get(key, {}).get('full_name') != REPOSITORY
                 for key in ('repository', 'head_repository'))):
-        raise ValueError('Candidate lacks a trusted primary-repository main producer')
+        raise ValueError(f'Candidate lacks a trusted primary-repository {branch} producer')
     builds.positive(run.get('run_attempt'), 'producer attempt')
     status(run)
 
 
-def release_identity(release):
-    match = CANDIDATE.fullmatch(release.get('tag_name', ''))
+def release_identity(release, *, preview=False):
+    tag = release.get('tag_name', '')
+    if preview and not tag.startswith('preview-candidate-'):
+        raise ValueError('Expected a preview candidate draft')
+    match = CANDIDATE.fullmatch(tag.removeprefix('preview-') if preview else tag)
     author = release.get('author', {})
     if (not match or release.get('draft') is not True or release.get('published_at') is not None or
             release.get('prerelease') is not True or release.get('target_commitish') != match[1] or
@@ -158,8 +165,9 @@ def expected_paths(version, arch, *, legacy=False, maintenance=None):
     return paths
 
 
-def asset_snapshot(assets, run_id, attempt):
+def asset_snapshot(assets, run_id, attempt, *, preview=False):
     result, ids, names = [], set(), set()
+    versions = channel.PRERELEASE if preview else VERSION
     for asset in assets:
         asset_id = builds.positive(asset.get('id'), 'candidate asset ID')
         match = re.fullmatch(rf'build-{run_id}-([1-9][0-9]{{0,19}})-(amd64|arm64)--([A-Za-z0-9_.-]+)',
@@ -171,8 +179,8 @@ def asset_snapshot(assets, run_id, attempt):
         # accepting its name does not make an incomplete index usable.
         fixed = {PurePosixPath(path).name for path in expected_paths('0.0.0', arch, maintenance=True)
                  if 'keep-0.0.0-source-materials-' not in path}
-        source = re.fullmatch(rf'keep-((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))-source-materials-{arch}\.tar\.gz(?:\.sha256)?', basename)
-        if (basename not in fixed and source is None) or asset.get('state') != 'uploaded':
+        source = re.fullmatch(rf'keep-(.+)-source-materials-{arch}\.tar\.gz(?:\.sha256)?', basename)
+        if (basename not in fixed and not (source and versions.fullmatch(source[1]))) or asset.get('state') != 'uploaded':
             raise ValueError('Candidate contains an unknown or incomplete asset')
         if asset_id in ids or asset['name'] in names:
             raise ValueError('Duplicate candidate asset identity')
@@ -186,7 +194,7 @@ def asset_snapshot(assets, run_id, attempt):
     return sorted(result, key=lambda row: row['id'])
 
 
-def artifacts_for(run, repository_id):
+def artifacts_for(run, repository_id, *, preview=False):
     result = []
     for artifact in pages(f"/actions/runs/{run['id']}/artifacts", 'artifacts'):
         name = artifact.get('name', '')
@@ -196,7 +204,7 @@ def artifacts_for(run, repository_id):
         origin = artifact.get('workflow_run', {})
         if (not match or int(match[1]) > run['run_attempt'] or type(artifact.get('expired')) is not bool or
                 origin != {'id': run['id'], 'repository_id': repository_id,
-                           'head_repository_id': repository_id, 'head_branch': 'main',
+                           'head_repository_id': repository_id, 'head_branch': channel.DEVELOP if preview else 'main',
                            'head_sha': run['head_sha']}):
             raise ValueError('Unknown or mismatched validation index artifact')
         builds.positive(artifact.get('id'), 'index artifact ID')
@@ -289,13 +297,15 @@ def native_profile(job):
     return profile
 
 
-def usable(run, release, artifacts, assets):
+def usable(run, release, artifacts, assets, *, preview=False):
     if run.get('status') != 'completed' or run.get('conclusion') != 'success':
         return False
     jobs = pages(f"/actions/runs/{run['id']}/jobs?filter=all", 'jobs')
     selected = {name: latest_producer_job(jobs, run, name)
                 for name in ('prepare-candidate', 'installer-windows', 'contributor-tests', 'required-checks',
                              *(builds.job_name(arch) for arch in builds.ARCHES))}
+    if preview:
+        selected['preflight'] = latest_producer_job(jobs, run, 'preflight')
     relevant = [job for job in jobs if job.get('name') in selected]
     if len({job['id'] for job in relevant}) != len(relevant):
         raise ValueError('Duplicate required validation producer job identity')
@@ -307,6 +317,8 @@ def usable(run, release, artifacts, assets):
     available = True
     versions = set()
     schemas = set()
+    indexed_assets = set()
+    version_pattern = channel.PRERELEASE if preview else VERSION
     for arch in builds.ARCHES:
         matches = [row for row in artifacts if row['name'].endswith('-' + arch)]
         job = selected[builds.job_name(arch)]
@@ -320,7 +332,8 @@ def usable(run, release, artifacts, assets):
             raise ValueError('Usable validation index is malformed')
         version = index.get('version', '')
         schema = index.get('schema')
-        if (not isinstance(version, str) or not VERSION.fullmatch(version) or schema not in (builds.SCHEMA, builds.LEGACY_SCHEMA) or
+        if (not isinstance(version, str) or not version_pattern.fullmatch(version) or
+                schema not in (builds.SCHEMA, builds.LEGACY_SCHEMA) or
                 index.get('repository') != REPOSITORY or index.get('revision') != run['head_sha'] or
                 index.get('architecture') != arch or
                 index.get('build') != {'run_id': run['id'], 'run_attempt': job['run_attempt'],
@@ -356,11 +369,15 @@ def usable(run, release, artifacts, assets):
         prefix = f"build-{run['id']}-{job['run_attempt']}-{arch}--"
         if {row['id'] for row in assets if row['name'].startswith(prefix)} != ids:
             raise ValueError('Candidate producer asset inventory differs from its immutable index')
+        indexed_assets.update(ids)
         versions.add(version)
     if available and len(versions) != 1:
         raise ValueError('Native indexes disagree on the version')
     if len(schemas) > 1:
         raise ValueError('Native indexes disagree on the evidence layout')
+    if preview and (len(artifacts) != len(builds.ARCHES) or indexed_assets != {a['id'] for a in assets}):
+        # A rerun can leave earlier attempts outside the two reviewed indexes.
+        return False
     # Historical storage remains protected as fallback. Neither the v1 layout
     # nor the earlier runtime contract can qualify current publication storage.
     return available and schemas == {builds.SCHEMA} and profiles == {'pre-maintenance'}
@@ -376,38 +393,67 @@ def snapshot(release, run, artifacts, assets):
                           for row in artifacts], 'assets': assets}
 
 
-def plan(now=None):
+def preview_sources(releases):
+    """Keep every published preview and any version draft awaiting publication."""
+    revisions = set()
+    for release in releases:
+        if channel.PRERELEASE.fullmatch(release.get('tag_name', '')):
+            revision = release.get('target_commitish', '')
+            if not builds.SHA.fullmatch(revision):
+                raise ValueError('Unknown preview release source')
+            revisions.add(revision)
+    return sorted(revisions)
+
+
+def development_tip():
+    revision = api('/git/ref/heads/' + channel.DEVELOP).get('object', {}).get('sha', '')
+    if not builds.SHA.fullmatch(revision):
+        raise ValueError('Development revision unavailable')
+    return revision
+
+
+def busy_runs(workflow_id, preview):
+    if not preview:
+        return active_runs(workflow_id)
+    return sorted(active_runs(workflow_id, channel.PREVIEW_WORKFLOW) + active_runs(identity()[1]))
+
+
+def plan(now=None, *, preview=False):
     now = now or dt.datetime.now(dt.timezone.utc)
     if now.tzinfo is None:
         raise ValueError('Cleanup planning requires an aware time')
-    repository_id, workflow_id = identity()
+    repository_id, workflow_id = identity(channel.PREVIEW_WORKFLOW if preview else WORKFLOW)
     main_revision = api('/git/ref/heads/main').get('object', {}).get('sha', '')
     if not builds.SHA.fullmatch(main_revision):
         raise ValueError('Current main revision is unavailable')
-    active = active_runs(workflow_id)
+    active = busy_runs(workflow_id, preview)
+    releases = pages('/releases')
+    tip = development_tip() if preview else main_revision
+    sources = preview_sources(releases) if preview else []
+    prefix = 'preview-candidate-' if preview else 'candidate-'
     candidates, release_ids, run_ids = [], set(), set()
-    for release in pages('/releases'):
+    for release in releases:
         tag = release.get('tag_name', '')
         if not isinstance(tag, str):
             raise ValueError('Invalid release tag metadata')
-        if not tag.startswith('candidate-'):
+        if not tag.startswith(prefix):
             continue
-        revision, run_id = release_identity(release)
+        revision, run_id = release_identity(release, preview=preview)
         if release['id'] in release_ids or run_id in run_ids:
             raise ValueError('Ambiguous candidate draft or producer identity')
         release_ids.add(release['id'])
         run_ids.add(run_id)
         run = api(f'/actions/runs/{run_id}')
-        run_identity(run, revision, run_id, repository_id, workflow_id)
-        assets = asset_snapshot(pages(f"/releases/{release['id']}/assets"), run_id, run['run_attempt'])
-        artifacts = artifacts_for(run, repository_id)
+        run_identity(run, revision, run_id, repository_id, workflow_id, preview=preview)
+        assets = asset_snapshot(pages(f"/releases/{release['id']}/assets"), run_id, run['run_attempt'], preview=preview)
+        artifacts = artifacts_for(run, repository_id, preview=preview)
         dates = [timestamp(row.get(key)) for row in (release, run) for key in ('created_at', 'updated_at')]
         if any(value > now for value in dates):
             raise ValueError('Candidate lifecycle timestamp is in the future')
         candidates.append({'release_id': release['id'], 'tag_name': tag, 'run_id': run_id,
                            'revision': revision,
                            'created_at': run['created_at'], 'last_activity': max(dates).isoformat(),
-                           'usable': usable(run, release, artifacts, assets),
+                           'usable': usable(run, release, artifacts, assets, preview=preview),
                            'successful': run.get('conclusion') == 'success' and run.get('status') == 'completed',
                            'snapshot': snapshot(release, run, artifacts, assets)})
     eligible = [row for row in candidates if row['usable']]
@@ -415,22 +461,29 @@ def plan(now=None):
     # until replacement validation exists rather than deleting the final copy.
     fallback = [row for row in candidates if row['successful']]
     protected = max(eligible or fallback, key=lambda row: (timestamp(row['created_at']), row['run_id']), default=None)
-    protected_ids = {row['release_id'] for row in candidates if row['revision'] == main_revision}
+    protected_ids = {row['release_id'] for row in candidates if row['revision'] == tip or row['revision'] in sources}
     if protected is not None:
         protected_ids.add(protected['release_id'])
     for row in candidates:
         if active:
             reason = 'active validation or publication'
-        elif row['revision'] == main_revision:
-            reason = 'current main candidate'
+        elif row['revision'] == tip:
+            reason = 'current development candidate' if preview else 'current main candidate'
+        elif row['revision'] in sources:
+            reason = 'preview release source'
+        elif preview and not row['usable']:
+            reason = 'preview validation evidence incomplete'
         elif protected is not None and row['release_id'] == protected['release_id']:
             reason = 'latest usable native build' if eligible else 'latest successful build; current validation unavailable'
         elif row['snapshot']['run']['status'] != 'completed':
             reason = 'producer is active'
         else:
             reason = 'superseded or abandoned candidate'
+        if preview and not reason.startswith('superseded'):
+            protected_ids.add(row['release_id'])
         row.update(action='delete' if reason.startswith('superseded') else 'keep', reason=reason)
     return {'schema': 'keep.validation-retention-plan.v1', 'repository': REPOSITORY,
+            'preview': preview, 'source_tip': tip, 'preview_sources': sources,
             'workflow_id': workflow_id, 'active_runs': active,
             'blocked': bool(active), 'protected_release_id': protected['release_id'] if protected else None,
             'protected_release_ids': sorted(protected_ids), 'main_revision': main_revision,
@@ -466,13 +519,13 @@ def execute_guard():
         run_identity(trigger, trigger_revision, trigger_id, repository_id, producer_workflow_id)
 
 
-def recheck_candidate(candidate, repository_id, workflow_id):
+def recheck_candidate(candidate, repository_id, workflow_id, *, preview=False):
     release = api(f"/releases/{candidate['release_id']}")
-    revision, run_id = release_identity(release)
+    revision, run_id = release_identity(release, preview=preview)
     run = api(f'/actions/runs/{run_id}')
-    run_identity(run, revision, run_id, repository_id, workflow_id)
-    assets = asset_snapshot(pages(f"/releases/{candidate['release_id']}/assets"), run_id, run['run_attempt'])
-    artifacts = artifacts_for(run, repository_id)
+    run_identity(run, revision, run_id, repository_id, workflow_id, preview=preview)
+    assets = asset_snapshot(pages(f"/releases/{candidate['release_id']}/assets"), run_id, run['run_attempt'], preview=preview)
+    artifacts = artifacts_for(run, repository_id, preview=preview)
     if snapshot(release, run, artifacts, assets) != candidate['snapshot']:
         raise ValueError('Candidate metadata changed before scoped cleanup')
 
@@ -480,19 +533,35 @@ def recheck_candidate(candidate, repository_id, workflow_id):
 def protection_guard(current, rows, deleted, repository_id, workflow_id):
     """Reconfirm surviving storage and workflow inactivity before EACH write."""
     execute_guard()
-    if active_runs(workflow_id):
+    preview = current['preview']
+    if busy_runs(workflow_id, preview):
         raise ValueError('Validation/publication started during cleanup')
     actual_ids = set()
-    for release in pages('/releases'):
-        if release.get('tag_name', '').startswith('candidate-'):
-            release_identity(release)
+    releases = pages('/releases')
+    if preview and (development_tip() != current['source_tip'] or
+                    preview_sources(releases) != current['preview_sources']):
+        raise ValueError('Preview protection changed during cleanup')
+    for release in releases:
+        if release.get('tag_name', '').startswith('preview-candidate-' if preview else 'candidate-'):
+            release_identity(release, preview=preview)
             if release['id'] in actual_ids:
                 raise ValueError('Ambiguous candidate inventory during cleanup')
             actual_ids.add(release['id'])
     if actual_ids != set(rows) - set(deleted):
         raise ValueError('Candidate inventory changed during cleanup')
     for release_id in current['protected_release_ids']:
-        recheck_candidate(rows[release_id], repository_id, workflow_id)
+        recheck_candidate(rows[release_id], repository_id, workflow_id, preview=preview)
+
+
+def reviewed_preview_ids(inventory, value):
+    """Require exact operator clearance of recovery dependencies per draft."""
+    if not inventory['preview'] or inventory['blocked']:
+        raise ValueError('Require an unblocked preview inventory')
+    ids = [builds.positive(part.strip(), 'preview draft ID') for part in value.split(',')]
+    eligible = {row['release_id'] for row in inventory['candidates'] if row['action'] == 'delete'}
+    if len(ids) != len(set(ids)) or not set(ids) <= eligible:
+        raise ValueError('Unrecognized, protected or duplicate preview draft ID')
+    return set(ids)
 
 
 def execute(original):
@@ -502,8 +571,16 @@ def execute(original):
     # Reassess protection once before mutations, including immutable index ZIPs.
     # Later boundaries re-read current provider metadata without downloading the
     # same immutable indexes or walking every producer's jobs for each deletion.
-    current = plan()
-    if (current['blocked'] or current['protected_release_ids'] != original['protected_release_ids'] or
+    preview = original['preview']
+    selected = None
+    if preview:
+        if os.environ.get('GITHUB_EVENT_NAME') != 'workflow_dispatch':
+            raise ValueError('Preview cleanup requires a manual dispatch')
+        selected = reviewed_preview_ids(original, os.environ.get('RETENTION_PREVIEW_IDS', ''))
+    current = plan(preview=True) if preview else plan()
+    if (current['blocked'] or current['source_tip'] != original['source_tip'] or
+            current['preview_sources'] != original['preview_sources'] or
+            current['protected_release_ids'] != original['protected_release_ids'] or
             current['main_revision'] != original['main_revision']):
         raise ValueError('Cleanup plan changed; refusing stale deletion')
     rows = {row['release_id']: row for row in current['candidates']}
@@ -512,24 +589,32 @@ def execute(original):
                 candidate['release_id'] not in rows or rows[candidate['release_id']]['action'] != 'delete' or
                 rows[candidate['release_id']]['snapshot'] != candidate['snapshot']):
             raise ValueError('Cleanup plan changed; refusing stale deletion')
-    repository_id, workflow_id = identity()
+    repository_id, workflow_id = identity(channel.PREVIEW_WORKFLOW if preview else WORKFLOW)
+    if workflow_id != current['workflow_id']:
+        raise ValueError('Producer workflow changed')
     deleted = []
     for candidate in original['candidates']:
-        if candidate['action'] != 'delete':
+        if candidate['action'] != 'delete' or (preview and candidate['release_id'] not in selected):
             continue
         protection_guard(current, rows, deleted, repository_id, workflow_id)
-        recheck_candidate(candidate, repository_id, workflow_id)
-        for artifact in candidate['snapshot']['artifacts']:
+        recheck_candidate(candidate, repository_id, workflow_id, preview=preview)
+        for offset, artifact in enumerate(candidate['snapshot']['artifacts']):
             protection_guard(current, rows, deleted, repository_id, workflow_id)
+            if preview:
+                remaining = {**candidate['snapshot'], 'artifacts': candidate['snapshot']['artifacts'][offset:]}
+                recheck_candidate({**candidate, 'snapshot': remaining}, repository_id, workflow_id, preview=True)
             actual = api(f"/actions/artifacts/{artifact['id']}")
             if {key: actual.get(key) for key in artifact} != artifact:
                 raise ValueError('Index changed before scoped deletion')
             api(f"/actions/artifacts/{artifact['id']}", method='DELETE')
         protection_guard(current, rows, deleted, repository_id, workflow_id)
+        if preview:
+            remaining = {**candidate['snapshot'], 'artifacts': []}
+            recheck_candidate({**candidate, 'snapshot': remaining}, repository_id, workflow_id, preview=True)
         release = api(f"/releases/{candidate['release_id']}")
-        release_identity(release)
+        release_identity(release, preview=preview)
         assets = asset_snapshot(pages(f"/releases/{candidate['release_id']}/assets"), candidate['run_id'],
-                                candidate['snapshot']['run']['run_attempt'])
+                                candidate['snapshot']['run']['run_attempt'], preview=preview)
         run = api(f"/actions/runs/{candidate['run_id']}")
         expected = snapshot(release, run, [], assets)
         saved = {**candidate['snapshot'], 'artifacts': []}
@@ -543,8 +628,11 @@ def execute(original):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--execute', action='store_true', help='Remove only reviewed, superseded candidate storage')
+    parser.add_argument('--preview', action='store_true', help='Review preview validations separately')
     args = parser.parse_args()
-    inventory = plan()
+    if not args.preview and os.environ.get('RETENTION_PREVIEW_IDS'):
+        raise ValueError('Preview IDs require preview mode')
+    inventory = plan(preview=args.preview)
     print(json.dumps(inventory, sort_keys=True, indent=2), flush=True)
     if args.execute:
         print(json.dumps({'deleted_candidate_ids': execute(inventory)}, sort_keys=True))
