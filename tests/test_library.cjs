@@ -111,7 +111,8 @@ function sortFixture(results, now = Date.now) {
   const grid={children:cards,querySelectorAll:()=>cards,contains:()=>false,
     append(card){cards.splice(cards.indexOf(card),1);cards.push(card);}};
   const view={querySelectorAll:s=>s==='.grid'?[grid]:cards,querySelector:()=>cards[0]};
-  const document={getElementById:id=>({'library-sort':sort,'library-sort-status':message,'library-sort-retry':retry}[id]),
+  const feedback={querySelector:s=>s==='span'?message:null};
+  const document={getElementById:id=>({'library-sort':sort,'library-sort-status':feedback,'library-sort-retry':retry}[id]),
     querySelector:s=>s==='.media-view'?view:null,querySelectorAll:()=>[]};
   let calls=0;
   vm.runInNewContext(fs.readFileSync('static/keep-time.js','utf8')+fs.readFileSync('static/keep-library.js','utf8'),{document,AbortController,Date:class extends Date {static now(){return now();}},

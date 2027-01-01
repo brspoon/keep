@@ -152,7 +152,7 @@ body.auth-ui, body.setup-ui, body.preferences-ui {
 .library-ui .media-search { margin-bottom: 36px; }
 .library-ui .search-field { width: min(540px,100%); }
 .library-ui .search-status { min-height: 18px; font-weight: 500; }
-.library-ui section { margin-bottom: 48px; }
+.library-ui .media-view > section { margin-bottom: 48px; }
 /* Leave the gap after the cards so every section anchor starts at its heading. */
 .library-ui .media-view section:has(+ section) { padding-bottom: var(--space-3); }
 .library-ui .section-header { margin-bottom: 20px; }

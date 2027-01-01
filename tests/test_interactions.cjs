@@ -393,9 +393,9 @@ test('requester warning tracks the link and both deletion options', () => {
 
 test('local library selection is required even without management', () => {
   const f = fixture(), email = {}, library = element(), messages = [];
-  const form = {elements:{can_delete_media:{checked:false}}, addEventListener(k,fn){this[k]=fn;}};
+  const form = {elements:{can_delete_media:{checked:false},add_recipient:email}, addEventListener(k,fn){this[k]=fn;}};
   const group = {hasAttribute:k=>k==='data-local-libraries', closest:()=>form,
-    querySelector:s=>({'[name="add_recipient"]':email,'[name="library_key"]':library,
+    querySelector:s=>({'[name="library_key"]':library,
       '[name="library_key"]:checked':library.checked && library}[s])};
   f.document.querySelectorAll = s=>s==='.permissions'?[group]:[];
   f.window.showToast=(...args)=>messages.push(args);

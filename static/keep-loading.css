@@ -61,7 +61,7 @@ html[data-appearance="light"] {
   animation:loading-reveal 1ms var(--loading-delay) backwards;
 }
 [data-history][aria-busy="true"]::after { inset:0 0 auto; }
-#library-sort-status.loading-compact::after,#filter-feedback.loading-compact::after {
+.library-ui .library-feedback.loading-compact::after {
   inset:auto 0 -5px; height:2px;
 }
 .navigation-pending::before { position:fixed; inset:0 0 auto; z-index:9999; }

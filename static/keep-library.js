@@ -66,7 +66,8 @@
 
   const sort = document.getElementById('library-sort');
   if (sort) {
-    const message = document.getElementById('library-sort-status');
+    const feedback = document.getElementById('library-sort-status');
+    const message = feedback.querySelector('span');
     const retry = document.getElementById('library-sort-retry');
     const loading = 'Loading Leaving estimates… The order may change as dates arrive.';
     const original = new Map([...view.querySelectorAll('.card')].map((card, i) => [card, i]));
@@ -120,7 +121,7 @@
       arrange();
       retry.hidden = true;
       message.textContent = '';
-      window.KeepLoading?.busy(message, false);
+      window.KeepLoading?.busy(feedback, false);
       if (!byLeaving()) return;
       if (fresh) {
         message.textContent = notice;
@@ -128,7 +129,7 @@
       }
       if (!view.querySelector('.card[data-state=""]')) return;
       message.textContent = loading;
-      window.KeepLoading?.busy(message, true);
+      window.KeepLoading?.busy(feedback, true);
       return loadDates();
     }
 
@@ -176,7 +177,7 @@
       } finally {
         if (activeRequest === controller) {
           activeRequest = null;
-          window.KeepLoading?.busy(message, false);
+          window.KeepLoading?.busy(feedback, false);
         }
       }
     }
@@ -194,7 +195,7 @@
     window.addEventListener('pagehide', () => {
       activeRequest?.abort();
       activeRequest = null;
-      window.KeepLoading?.busy(message, false);
+      window.KeepLoading?.busy(feedback, false);
     });
     // Let the grid paint before starting optional work. A sort can take over
     // an in-flight lookup without launching a second job or moving titles early.

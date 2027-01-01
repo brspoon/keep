@@ -37,12 +37,13 @@ function fixture() {
     querySelectorAll:selector => selector === '.media-view section' ? sections
       : selector === '.section-nav a' ? links : [scopeAll, scopeMine]
   };
-  const context = {document, window:{addEventListener() {}, KeepStorage:{
+  const events = {};
+  const context = {document, window:{addEventListener(name, fn) { events[name]=fn; }, KeepStorage:{
     heading(section, count, bytes) { section.storage = {count, bytes}; }
   }}};
   vm.runInNewContext(controls, context);
   return {search, clear, status, searchEmpty, searchDescription, browseEmpty, emptyTitle, emptyDescription, nav,
-    scopeAll, scopeMine, movies, shows, links, apply:context.applyMediaSearch,
+    scopeAll, scopeMine, movies, shows, links, events, apply:context.applyMediaSearch,
     sizes(values) {
       context.values = values;
       vm.runInNewContext('browseSizes = values; applyMediaSearch();', context);
@@ -96,6 +97,22 @@ test('My Keeps hides sections and jump links with no personal keeps, then restor
   assert.equal(f.nav.hidden, false);
   assert.equal(f.shows.hidden, false); assert.equal(f.links[1].hidden, false);
   assert.equal(f.movies.count.textContent, 2); assert.equal(f.browseEmpty.hidden, true);
+});
+
+test('returning to cached Kept resets the scope and preserves search and storage', () => {
+  const f = fixture();
+  f.search.value = '2026';
+  f.scopeMine.listeners.click();
+  f.sizes({});
+  assert.equal(f.status.textContent, '1 title in My Keeps');
+  f.events.pageshow({persisted:true});
+  assert.equal(f.scopeAll['aria-pressed'], 'true');
+  assert.equal(f.scopeMine['aria-pressed'], 'false');
+  assert.equal(f.shows.hidden, false);
+  assert.equal(f.nav.hidden, false);
+  assert.equal(f.search.value, '2026');
+  assert.equal(f.status.textContent, '3 titles found');
+  assert.equal(f.movies.storage.count, 2);
 });
 
 test('no matches preserves the shared panel across searches, storage updates and scope changes', () => {

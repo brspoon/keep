@@ -175,7 +175,7 @@
       if (group.hasAttribute?.('data-local-libraries')) {
         boundPermissions.add(group);
         const form = group.closest('form');
-        const email = group.querySelector('[name="add_recipient"]');
+        const email = form.elements.add_recipient;
         const selected = () => group.querySelector('[name="library_key"]:checked');
         const updateEmail = () => {
           if (selected()) group.removeAttribute?.('aria-invalid');

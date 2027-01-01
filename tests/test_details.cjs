@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const fs=require('node:fs');
 function fixture(fetcher,card=null){
+  if (card && !card.querySelectorAll) card.querySelectorAll=()=>[];
   const elements=[];
   let document;
   const el=()=>({children:[],listeners:{},attrs:{},html:'',append(...e){this.children.push(...e)},prepend(e){this.children.unshift(e)},replaceChildren(...e){this.innerHTML='';this.children=e},setAttribute(k,v){this.attrs[k]=v},addEventListener(k,f){this.listeners[k]=f},querySelector(selector){return selector==='h2'?this.heading:selector==='[data-status-url]'?this.live:null},focus(){this.focused=true;document.activeElement=this},remove(){this.removed=true},showModal(){this.open=true},close(){this.open=false;this.listeners.close()},getBoundingClientRect(){return {left:0,right:100,top:0,bottom:100}},get innerHTML(){return this.html},set innerHTML(value){this.html=value;this.children=[];this.heading=value.includes('<h2')?el():null;const match=value.match(/data-status-url="([^"]+)"/);this.live=match?el():null;if(this.live)this.live.dataset={statusUrl:match[1]}}});
@@ -118,17 +119,47 @@ test('season disclosure participates in the modal keyboard loop',async()=>{
   assert.equal(close.focused,true);
 });
 
+function cardAction(label, options={}) {
+  return {textContent:label, isConnected:true, dataset:{}, clicks:0,
+    getAttribute:name=>name==='aria-haspopup'?'dialog':null, focus(){this.focused=true;}, click(){this.clicks++;}, ...options};
+}
+
 function detailsWithAction(label, options={}) {
-  const action={textContent:label, isConnected:true, dataset:{}, clicks:0,
-    getAttribute:()=> 'dialog', focus(){this.focused=true;}, click(){this.clicks++;}, ...options};
-  const card={querySelector(selector) {
-    if (selector==='.new-keep-button, .keep-manage-button') return action;
-    return null;
-  }};
+  const action=cardAction(label, options);
+  const card={querySelector:()=>null, querySelectorAll:selector=>
+    selector.includes(label==='Keep'?'.new-keep-button':'.keep-manage-button')?[action]:[]};
   const f=fixture(async()=>({ok:true,text:async()=>'<h2>Title</h2>'}), card);
   f.click();
   return {f,action};
 }
+
+test('library details mirror only actionable card controls and delegate the selected action', async () => {
+  for (const [labels, index] of [[['Delete'],0],[['Seasons'],0],[['Seasons','Delete series'],0],
+                                 [['Seasons','Delete series'],1],[[],null]]) {
+    const seasons = cardAction('Seasons', {hidden:!labels.includes('Seasons')});
+    const remove = cardAction(labels.at(-1), {disabled:!labels.some(label=>label.startsWith('Delete'))});
+    const card = {querySelector:()=>null, querySelectorAll:selector=>{
+      assert.match(selector,/\.season-manage-button/);
+      assert.match(selector,/\.delete-media-button/);
+      return [seasons,remove];
+    }};
+    const f=fixture(async()=>({ok:true,text:async()=>'<h2>Title</h2>'}), card);
+    f.click();
+    const buttons=()=>f.content.children.find(el=>el.className==='details-actions')?.children;
+    assert.deepEqual((buttons() || []).map(btn=>btn.disabled), labels.map(()=>true));
+    await tick();
+    if (!labels.length) {
+      assert.equal(buttons(),undefined);
+      continue;
+    }
+    assert.deepEqual(buttons().map(btn=>btn.textContent),labels);
+    assert.ok(buttons().every(btn=>!btn.disabled));
+    buttons()[index].listeners.click();
+    assert.equal(f.dialog.open,false);
+    assert.equal(seasons.clicks,Number(labels[index]==='Seasons'));
+    assert.equal(remove.clicks,Number(labels[index]!=='Seasons'));
+  }
+});
 
 test('details delegate only after closing and leave cancellation to the existing Keep dialog',async()=>{
   for (const label of ['Keep','Manage Keep']) {

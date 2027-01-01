@@ -1,0 +1,5 @@
+<div class="details-facts">
+  {% if details.runtime %}<span>{{ details.runtime }}</span>{% endif %}
+  {% if title_status.state %}<span class="details-state-badge {{ title_status.state }}">{{ title_status.state|capitalize }}</span>{% endif %}
+  {% if not status_pending and title_status.state not in ('leaving', 'kept') and keep_status %}<span class="details-keep-status">{{ keep_status }}</span>{% endif %}
+</div>

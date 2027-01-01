@@ -252,7 +252,7 @@ window.KeepLibraryFilters = (applySearch) => {
     else panel.removeAttribute('aria-modal');
     if (sheet) panel.querySelector('.sheet-foot').before(feedback);
     else panel.before(feedback);
-    for (const node of document.querySelectorAll('header,.page-heading,.library-warning,.browse-controls,.media-view,#search-empty,.skip-link,#back-to-top')) {
+    for (const node of document.querySelectorAll('header,.page-heading,.library-warning,.browse-controls,#library-sort-status,.media-view,#search-empty,.skip-link,#back-to-top')) {
       node.inert = sheet;
     }
     toggle.setAttribute('aria-expanded', String(open));

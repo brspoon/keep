@@ -12,6 +12,38 @@ from flask import render_template
 class TitleDetailsTests(unittest.TestCase):
     setUp = test_keep.KeepTests.setUp
 
+    def test_watch_precedes_timeline_after_request_history_in_both_render_paths(self):
+        details = title_details.normalize({'title': 'A movie', 'type': 'movie'})
+        history = dict(freshness='current', label='Requested by Alex')
+        forecast = dict(days=2, eligible_at='2027-01-08T12:00:00Z')
+        for status in [dict(state='leaving', days=2), dict(state='kept', days=1, forecast=forecast),
+                       dict(state='', forecast=forecast)]:
+            with self.subTest(state=status['state']), keep.app.test_request_context():
+                status.update(played='2026-12-10', viewer='Alex')
+                context = dict(details=details, title_status=status, keep_status='Not kept')
+                full = render_template('title_details.html', **context, show_requests=True, history=history)
+                fragment = render_template('title_details_status.html', **context)
+                self.assertLess(full.index('details-facts'), full.index('Requested by Alex'))
+                self.assertLess(full.index('Requested by Alex'), full.index('details-played'))
+                for html in (full, fragment):
+                    self.assertEqual(html.count('details-facts'), 1)
+                    self.assertLess(html.index('details-played'), html.index('details-timeline'))
+                    if status['state'] == 'kept':
+                        self.assertLess(html.index('Keep expires'), html.index('Based on current rules'))
+
+    def test_series_forecast_follows_watch_and_precedes_seasons(self):
+        details = title_details.normalize({'title': 'A show', 'type': 'show'})
+        details['seasons'] = [dict(number=1)]
+        for state in ('', 'kept'):
+            with self.subTest(state=state), keep.app.test_request_context():
+                context = dict(details=details, title_status=dict(state=state, days=2,
+                    played='2026-12-10', viewer='Alex', forecast=dict(days=0, eligible_at='2026-12-11T00:00:00Z')))
+                full = render_template('title_details.html', **context, show_requests=False)
+                self.assertLess(full.index('details-played'), full.index('data-leaving-forecast'))
+                self.assertLess(full.index('data-leaving-forecast'), full.index('details-season-disclosure'))
+                self.assertEqual(full.count('data-leaving-forecast'), 1)
+                self.assertIn('data-leaving-forecast', render_template('title_details_status.html', **context))
+
     def test_forecast_copy_uses_a_readable_long_wait(self):
         details = title_details.normalize({'title': 'A movie', 'type': 'movie'})
         status = {'state': '', 'forecast': {'days': 496, 'time_label': 'in about 1 year and 4 months'},
