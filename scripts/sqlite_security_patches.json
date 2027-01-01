@@ -8,7 +8,7 @@
   ],
   "local_patches": [],
   "patched_files": {
-    "sqlite3.c": "0a01bf264118711df204f56f597f77602e7d3753b5afb2634a2057dc361ed40d"
+    "sqlite3.c": "294161476b8aeee7883437e6f9c766ba24e5e21fc0bfa64a87953bd6679adb1e"
   },
   "patches": [
     {
@@ -2716,6 +2716,542 @@
         }
       ],
       "fossil_commit": "f2fd51a4b54cc3b30f575695e25adb05c7f007e5fa2e0e9571701cab186dedd6"
+    },
+    {
+      "advisories": [],
+      "commit": "50213e0d8dda34b37a3b9597b7b56b5e356756b3",
+      "edits": [
+        {
+          "after": "  fts5IndexFlush(p);\n  pStruct = fts5StructureRead(p);\n\n  /* Each iteration of this loop visits one index term that matches the\n  ** query term pToken/nToken. e.g. if the query term is \"abc\", then \n  ** matching index terms might be \"abc\", \"abc\\0X\", \"abc\\0Y\" etc.\n  **\n  ** First iteration of this loop, pSmall is NULL. For the second and\n  ** subsequent iterations, it contains the previous matching index term.\n  */\n  while( p->rc==SQLITE_OK ){\n    Fts5Iter *pPrev = pSet ? pSet->apIter[pSet->nIter-1] : 0;\n    Fts5Iter *pNew = 0;\n",
+          "before": "  fts5IndexFlush(p);\n  pStruct = fts5StructureRead(p);\n\n  while( p->rc==SQLITE_OK ){\n    Fts5Iter *pPrev = pSet ? pSet->apIter[pSet->nIter-1] : 0;\n    Fts5Iter *pNew = 0;\n",
+          "path": "ext/fts5/fts5_index.c"
+        },
+        {
+          "after": "\n    int iLvl, iSeg, ii;\n\n    /* Allocate a multi-iter for the next matching index term. Set buffer\n    ** bSeek to contain the value to seek for - the next matching term is\n    ** equal to or greater to this string.  */\n    pNew = fts5MultiIterAlloc(p, pStruct->nSegment);\n    if( pSmall ){\n      fts5BufferSet(&p->rc, &bSeek, pSmall->n, pSmall->p);\n",
+          "before": "\n    int iLvl, iSeg, ii;\n\n    pNew = fts5MultiIterAlloc(p, pStruct->nSegment);\n    if( pSmall ){\n      fts5BufferSet(&p->rc, &bSeek, pSmall->n, pSmall->p);\n",
+          "path": "ext/fts5/fts5_index.c"
+        },
+        {
+          "after": "      break;\n    }\n\n    /* Now seek each segment-iterator in the new multi-iter to point to the\n    ** smallest term in its segment that is equal to or larger than bSeek. */\n    pNewIter = &pNew->aSeg[0];\n    pPrevIter = (pPrev ? &pPrev->aSeg[0] : 0);\n    for(iLvl=0; iLvl<pStruct->nLevel && !p->rc; iLvl++){\n      for(iSeg=pStruct->aLevel[iLvl].nSeg-1; iSeg>=0 && !p->rc; iSeg--){\n        Fts5StructureSegment *pSeg = &pStruct->aLevel[iLvl].aSeg[iSeg];\n        int bDone = 0;\n\n        /* pPrevIter is the segment iterator for this segment from the\n        ** previous matching index term. It can be used for two optimizations:\n        **\n        ** (1) If it does not point to term pSmall, then it can be reused as\n        **     part of the current multi-iter, as it already points to the \n        **     required key. \n        **\n        ** (2) If its doclist extends off the end of the current leaf, then\n        **     the fts5SegIterSeekInit() call below may be very slow (if the\n        **     doclist is extremely large). fts5SegIterNextInit() does not\n        **     have this problem.\n        */\n        if( pPrevIter ){\n          if( fts5BufferCompare(pSmall, &pPrevIter->term) ){\n            memcpy(pNewIter, pPrevIter, sizeof(Fts5SegIter));\n",
+          "before": "      break;\n    }\n\n    pNewIter = &pNew->aSeg[0];\n    pPrevIter = (pPrev ? &pPrev->aSeg[0] : 0);\n    for(iLvl=0; iLvl<pStruct->nLevel; iLvl++){\n      for(iSeg=pStruct->aLevel[iLvl].nSeg-1; iSeg>=0; iSeg--){\n        Fts5StructureSegment *pSeg = &pStruct->aLevel[iLvl].aSeg[iSeg];\n        int bDone = 0;\n\n        if( pPrevIter ){\n          if( fts5BufferCompare(pSmall, &pPrevIter->term) ){\n            memcpy(pNewIter, pPrevIter, sizeof(Fts5SegIter));\n",
+          "path": "ext/fts5/fts5_index.c"
+        },
+        {
+          "after": "          }\n        }\n\n        /* If neither of the optimizations above applied, then seek the \n        ** segment iterator to the required term the usual wal.  */\n        if( bDone==0 ){\n          fts5SegIterSeekInit(p, bSeek.p, bSeek.n, flags, pSeg, pNewIter);\n        }\n\n        /* Allocate tombstone array if required. If there is a pPrevIter then\n        ** we can just share its tombstone array, since it is the same\n        ** segment.  */\n        if( pPrevIter ){\n          if( pPrevIter->pTombArray ){\n            pNewIter->pTombArray = pPrevIter->pTombArray;\n",
+          "before": "          }\n        }\n\n        if( bDone==0 ){\n          fts5SegIterSeekInit(p, bSeek.p, bSeek.n, flags, pSeg, pNewIter);\n        }\n\n        if( pPrevIter ){\n          if( pPrevIter->pTombArray ){\n            pNewIter->pTombArray = pPrevIter->pTombArray;\n",
+          "path": "ext/fts5/fts5_index.c"
+        },
+        {
+          "after": "\n        pNewIter++;\n        if( pPrevIter ) pPrevIter++;\n      }\n    }\n    fts5TokendataSetTermIfEof(pPrev, pSmall);\n",
+          "before": "\n        pNewIter++;\n        if( pPrevIter ) pPrevIter++;\n        if( p->rc ) break;\n      }\n    }\n    fts5TokendataSetTermIfEof(pPrev, pSmall);\n",
+          "path": "ext/fts5/fts5_index.c"
+        },
+        {
+          "after": "\n    /* Append this iterator to the set and continue. */\n    pSet = fts5AppendTokendataIter(p, pSet, pNew);\n\n    /* If we have landed on a term smaller than bSeek, then the index must\n    ** be corrupt (and this loop will never exit). So report corruption. */\n    if( p->rc==SQLITE_OK && fts5BufferCompare(pSmall, &bSeek)<0 ){\n      p->rc = FTS5_CORRUPT;\n    }\n  }\n\n  if( p->rc==SQLITE_OK && pSet ){\n",
+          "before": "\n    /* Append this iterator to the set and continue. */\n    pSet = fts5AppendTokendataIter(p, pSet, pNew);\n  }\n\n  if( p->rc==SQLITE_OK && pSet ){\n",
+          "path": "ext/fts5/fts5_index.c"
+        }
+      ],
+      "fossil_commit": "b9e174547b246e458f31aca6b3e2fefa0ab4d4b167f4308c641494e1cbd9adfb"
+    },
+    {
+      "advisories": [],
+      "commit": "096bf342327e3789a0fce4a043e6291449303791",
+      "edits": [
+        {
+          "after": "      pPager->pWal = 0;\n      pagerFixMaplimit(pPager);\n\n      /* Delete a WAL file kept by SQLITE_FCNTL_PERSIST_WAL.  Otherwise the\n      ** next shared lock finds it and goes back into WAL mode. */\n      if( rc==SQLITE_OK ){\n        sqlite3BeginBenignMalloc();\n        sqlite3OsDelete(pPager->pVfs, pPager->zWal, 0);\n        sqlite3EndBenignMalloc();\n      }\n\n      /* The cache might be older than the last WAL commit, which need not\n      ** change the change counter.  Reset it at the next shared lock. */\n      memset(pPager->dbFileVers, 0xff, sizeof(pPager->dbFileVers));\n",
+          "before": "      pPager->pWal = 0;\n      pagerFixMaplimit(pPager);\n\n      /* The cache might be older than the last WAL commit, which need not\n      ** change the change counter.  Reset it at the next shared lock. */\n      memset(pPager->dbFileVers, 0xff, sizeof(pPager->dbFileVers));\n",
+          "path": "src/pager.c"
+        }
+      ],
+      "fossil_commit": "e57331fd7f55d4c7176fd93ae91fe8a0a4c33a0596ea9dc9dc61b3af4bb0078d"
+    },
+    {
+      "advisories": [],
+      "commit": "d2708a67f8a10270ad563b2f21933a4caf580bcb",
+      "edits": [
+        {
+          "after": "**      been specified\n**\n**   4) The table is a shadow table, the database connection is in\n**      defensive mode, and either a trigger is being coded or the\n**      current sqlite3_prepare() is for a top-level SQL statement.\n*/\nstatic int vtabIsReadOnly(Parse *pParse, Table *pTab){\n  assert( IsVirtual(pTab) );\n",
+          "before": "**      been specified\n**\n**   4) The table is a shadow table, the database connection is in\n**      defensive mode, and the current sqlite3_prepare()\n**      is for a top-level SQL statement.\n*/\nstatic int vtabIsReadOnly(Parse *pParse, Table *pTab){\n  assert( IsVirtual(pTab) );\n",
+          "path": "src/delete.c"
+        },
+        {
+          "after": "    return sqlite3WritableSchema(db)==0 && pParse->nested==0;\n  }\n  assert( pTab->tabFlags & TF_Shadow );\n  if( pParse->pToplevel!=0 && (db->flags & SQLITE_Defensive)!=0 ){\n    /* A trigger may not write to a shadow table in defensive mode, even\n    ** when it fires from within SQL run by the virtual table itself. */\n    return 1;\n  }\n  return sqlite3ReadOnlyShadowTables(db);\n}\n\n",
+          "before": "    return sqlite3WritableSchema(db)==0 && pParse->nested==0;\n  }\n  assert( pTab->tabFlags & TF_Shadow );\n  return sqlite3ReadOnlyShadowTables(db);\n}\n\n",
+          "path": "src/delete.c"
+        }
+      ],
+      "fossil_commit": "072c06af7c7b17bb53e378781f2576f7622a0086e1748ea374ce5c32254d9088"
+    },
+    {
+      "advisories": [],
+      "commit": "6b6d055621ce45d7e774b13c5511a08b1d6c8a2b",
+      "edits": [
+        {
+          "after": "  char *pCsr;\n  int rc;\n\n  /* Discard any pointers set by an earlier call for the same phrase. The\n  ** position list they point to may have been freed since then. */\n  pPhrase->pList = pPhrase->pHead = pPhrase->pTail = 0;\n\n  pPhrase->nToken = pExpr->pPhrase->nToken;\n  rc = sqlite3Fts3EvalPhrasePoslist(p->pCsr, pExpr, p->iCol, &pCsr);\n  assert( rc==SQLITE_OK || pCsr==0 );\n",
+          "before": "  char *pCsr;\n  int rc;\n\n  pPhrase->nToken = pExpr->pPhrase->nToken;\n  rc = sqlite3Fts3EvalPhrasePoslist(p->pCsr, pExpr, p->iCol, &pCsr);\n  assert( rc==SQLITE_OK || pCsr==0 );\n",
+          "path": "ext/fts3/fts3_snippet.c"
+        },
+        {
+          "after": "      pPhrase->iHead = iFirst;\n      pPhrase->iTail = iFirst;\n    }\n  }\n\n  return rc;\n",
+          "before": "      pPhrase->iHead = iFirst;\n      pPhrase->iTail = iFirst;\n    }\n  }else{\n    assert( rc!=SQLITE_OK || (\n       pPhrase->pList==0 && pPhrase->pHead==0 && pPhrase->pTail==0\n    ));\n  }\n\n  return rc;\n",
+          "path": "ext/fts3/fts3_snippet.c"
+        },
+        {
+          "after": "  rc = sqlite3Fts3ExprIterate(pExpr, fts3SnippetFindPositions, (void*)&sIter);\n  if( rc==SQLITE_OK ){\n    /* Iterate through the expression twice, in case pointers garnered during\n    ** the first iteration are invalidated by a call to fts3EvalRestart(). */\n    rc = sqlite3Fts3ExprIterate(pExpr, fts3SnippetFindPositions, (void*)&sIter);\n  }\n  if( rc==SQLITE_OK ){\n",
+          "before": "  rc = sqlite3Fts3ExprIterate(pExpr, fts3SnippetFindPositions, (void*)&sIter);\n  if( rc==SQLITE_OK ){\n    /* Iterate through the expression twice, in case pointers garnered during\n    ** the first iteration are invalidated by a call to fts5EvalRestart(). */\n    rc = sqlite3Fts3ExprIterate(pExpr, fts3SnippetFindPositions, (void*)&sIter);\n  }\n  if( rc==SQLITE_OK ){\n",
+          "path": "ext/fts3/fts3_snippet.c"
+        }
+      ],
+      "fossil_commit": "6d55f501ce67af47ce15a2e94be5817392bdd8fae370ae032e5bf84fc7f979d5"
+    },
+    {
+      "advisories": [],
+      "commit": "7c0e32e0b8ef069937014e7c044430ba402a47a1",
+      "edits": [
+        {
+          "after": "static void fts3EvalUpdateCounts(Fts3Expr *pExpr, int nCol){\n  if( pExpr ){\n    Fts3Phrase *pPhrase = pExpr->pPhrase;\n\n    /* Fts3Expr.aMI is NULL for phrases on the right-hand side of a NOT, as\n    ** sqlite3Fts3ExprIterate() does not visit them. Such phrases do not\n    ** require statistics.  */\n    if( pExpr->aMI && pPhrase && pPhrase->doclist.pList ){\n      int iCol = 0;\n      char *p = pPhrase->doclist.pList;\n\n",
+          "before": "static void fts3EvalUpdateCounts(Fts3Expr *pExpr, int nCol){\n  if( pExpr ){\n    Fts3Phrase *pPhrase = pExpr->pPhrase;\n    if( pPhrase && pPhrase->doclist.pList ){\n      int iCol = 0;\n      char *p = pPhrase->doclist.pList;\n\n",
+          "path": "ext/fts3/fts3.c"
+        }
+      ],
+      "fossil_commit": "da78c0cc68e8f9a44719896b087d16f32779a9a05580d763d71b1c2c4b78bb6b"
+    },
+    {
+      "advisories": [],
+      "commit": "b0034c7a2ab00b754e383d9200c12db00c2e77e9",
+      "edits": [
+        {
+          "after": "**\n** Or, if no error occurs and it seems the current row does match the FTS\n** query, return 0.\n**\n** Expression pExpr may be the root of the cursor expression, or it may be\n** the root of any sub-expression.\n*/\nstatic int fts3EvalTestDeferred(Fts3Cursor *pCsr, Fts3Expr *pExpr, int *pRc){\n  int rc = *pRc;\n  int bMiss = 0;\n  if( rc==SQLITE_OK ){\n",
+          "before": "**\n** Or, if no error occurs and it seems the current row does match the FTS\n** query, return 0.\n*/\nSQLITE_PRIVATE int sqlite3Fts3EvalTestDeferred(Fts3Cursor *pCsr, int *pRc){\n  int rc = *pRc;\n  int bMiss = 0;\n  if( rc==SQLITE_OK ){\n",
+          "path": "ext/fts3/fts3.c"
+        },
+        {
+          "after": "        rc = sqlite3Fts3CacheDeferredDoclists(pCsr);\n      }\n    }\n    bMiss = (0==fts3EvalTestExpr(pCsr, pExpr, &rc));\n\n    /* Free the position-lists accumulated for each deferred token above. */\n    sqlite3Fts3FreeDeferredDoclists(pCsr);\n",
+          "before": "        rc = sqlite3Fts3CacheDeferredDoclists(pCsr);\n      }\n    }\n    bMiss = (0==fts3EvalTestExpr(pCsr, pCsr->pExpr, &rc));\n\n    /* Free the position-lists accumulated for each deferred token above. */\n    sqlite3Fts3FreeDeferredDoclists(pCsr);\n",
+          "path": "ext/fts3/fts3.c"
+        },
+        {
+          "after": "  return (rc==SQLITE_OK && bMiss);\n}\n\n/*\n** Invoke fts3EvalTestDeferred() on the entire cursor expression.\n*/\nint sqlite3Fts3EvalTestDeferred(Fts3Cursor *pCsr, int *pRc){\n  return fts3EvalTestDeferred(pCsr, pCsr->pExpr, pRc);\n}\n\n/*\n** Advance to the next document that matches the FTS expression in\n** Fts3Cursor.pExpr.\n",
+          "before": "  return (rc==SQLITE_OK && bMiss);\n}\n\n/*\n** Advance to the next document that matches the FTS expression in\n** Fts3Cursor.pExpr.\n",
+          "path": "ext/fts3/fts3.c"
+        },
+        {
+          "after": "  assert( pExpr->eType==FTSQUERY_PHRASE );\n  if( pExpr->aMI==0 ){\n    Fts3Table *pTab = (Fts3Table *)pCsr->base.pVtab;\n    Fts3Expr *pNear;                /* Root of NEAR expression, or pExpr */\n    Fts3Expr *pRoot;                /* Expression to iterate through */\n\n    sqlite3_int64 iPrevId = pCsr->iPrevId;\n    sqlite3_int64 iDocid;\n    u8 bEof;\n\n    /* Find the root of the NEAR expression */\n    pNear = pExpr;\n    while( pNear->pParent && pNear->pParent->eType==FTSQUERY_NEAR ){\n      pNear = pNear->pParent;\n    }\n\n    /* If the NEAR expression consists entirely of deferred tokens, then it\n    ** has no doclist to iterate through. In this case iterate through the\n    ** rows visited by the closest ancestor that is not entirely deferred.  */\n    pRoot = pNear;\n    while( pRoot->pParent && pRoot->bDeferred ){\n      pRoot = pRoot->pParent;\n    }\n    iDocid = pRoot->iDocid;\n    bEof = pRoot->bEof;\n    assert( pRoot->bStart );\n\n    /* Allocate space for the aMI[] array of each phrase in the NEAR. Phrases\n    ** that are part of pRoot but not pNear are not populated here. */\n    rc = sqlite3Fts3ExprIterate(pNear, fts3AllocateMSI, (void*)pTab);\n    if( rc!=SQLITE_OK ) return rc;\n    fts3EvalRestart(pCsr, pRoot, &rc);\n\n    while( pCsr->isEof==0 && rc==SQLITE_OK ){\n      int bMiss = 0;\n\n      /* Ensure the %_content statement is reset. */\n      if( pCsr->isRequireSeek==0 ) sqlite3_reset(pCsr->pStmt);\n      assert( sqlite3_data_count(pCsr->pStmt)==0 );\n\n      /* Advance to the next document */\n      fts3EvalNextRow(pCsr, pRoot, &rc);\n      pCsr->isEof = pRoot->bEof;\n      pCsr->isRequireSeek = 1;\n      pCsr->isMatchinfoNeeded = 1;\n      pCsr->iPrevId = pRoot->iDocid;\n\n      /* If this is a NEAR expression, load the position lists for any\n      ** deferred tokens and check that the NEAR really matches the row. Test\n      ** pNear only, not the entire query, as expression nodes that are not\n      ** part of pRoot do not currently point to this row.  */\n      if( pCsr->isEof==0 && pNear!=pExpr ){\n        bMiss = fts3EvalTestDeferred(pCsr, pNear, &rc);\n      }\n\n      if( rc==SQLITE_OK && pCsr->isEof==0 && bMiss==0 ){\n        fts3EvalUpdateCounts(pNear, pTab->nColumn);\n      }\n    }\n\n",
+          "before": "  assert( pExpr->eType==FTSQUERY_PHRASE );\n  if( pExpr->aMI==0 ){\n    Fts3Table *pTab = (Fts3Table *)pCsr->base.pVtab;\n    Fts3Expr *pRoot;                /* Root of NEAR expression */\n\n    sqlite3_int64 iPrevId = pCsr->iPrevId;\n    sqlite3_int64 iDocid;\n    u8 bEof;\n\n    /* Find the root of the NEAR expression */\n    pRoot = pExpr;\n    while( pRoot->pParent\n        && (pRoot->pParent->eType==FTSQUERY_NEAR || pRoot->bDeferred)\n    ){\n      pRoot = pRoot->pParent;\n    }\n    iDocid = pRoot->iDocid;\n    bEof = pRoot->bEof;\n    assert( pRoot->bStart );\n\n    /* Allocate space for the aMSI[] array of each FTSQUERY_PHRASE node */\n    rc = sqlite3Fts3ExprIterate(pRoot, fts3AllocateMSI, (void*)pTab);\n    if( rc!=SQLITE_OK ) return rc;\n    fts3EvalRestart(pCsr, pRoot, &rc);\n\n    while( pCsr->isEof==0 && rc==SQLITE_OK ){\n\n      do {\n        /* Ensure the %_content statement is reset. */\n        if( pCsr->isRequireSeek==0 ) sqlite3_reset(pCsr->pStmt);\n        assert( sqlite3_data_count(pCsr->pStmt)==0 );\n\n        /* Advance to the next document */\n        fts3EvalNextRow(pCsr, pRoot, &rc);\n        pCsr->isEof = pRoot->bEof;\n        pCsr->isRequireSeek = 1;\n        pCsr->isMatchinfoNeeded = 1;\n        pCsr->iPrevId = pRoot->iDocid;\n      }while( pCsr->isEof==0\n           && pRoot->eType==FTSQUERY_NEAR\n           && sqlite3Fts3EvalTestDeferred(pCsr, &rc)\n      );\n\n      if( rc==SQLITE_OK && pCsr->isEof==0 ){\n        fts3EvalUpdateCounts(pRoot, pTab->nColumn);\n      }\n    }\n\n",
+          "path": "ext/fts3/fts3.c"
+        },
+        {
+          "after": "**\n**   * If the phrase is part of a NEAR expression, then only phrase instances\n**     that meet the NEAR constraint are included in the counts.\n**\n**   * If the phrase is part of a NEAR expression that consists entirely of\n**     deferred tokens, then only those rows visited by the closest ancestor\n**     of the NEAR that is not entirely deferred are considered. For example,\n**     if all tokens in the NEAR of \"(a NEAR b) AND c\" are deferred, instances\n**     of \"a\" and \"b\" in rows that do not contain \"c\" are not counted.\n*/\nSQLITE_PRIVATE int sqlite3Fts3EvalPhraseStats(\n  Fts3Cursor *pCsr,               /* FTS cursor handle */\n",
+          "before": "**\n**   * If the phrase is part of a NEAR expression, then only phrase instances\n**     that meet the NEAR constraint are included in the counts.\n*/\nSQLITE_PRIVATE int sqlite3Fts3EvalPhraseStats(\n  Fts3Cursor *pCsr,               /* FTS cursor handle */\n",
+          "path": "ext/fts3/fts3.c"
+        }
+      ],
+      "fossil_commit": "ba3d792927c90499dcfe66f745677ff88b89515a30fe82403fb856aced6fa1c1"
+    },
+    {
+      "advisories": [],
+      "commit": "f06e0df037b0f67a281c69bef13f92ce832aad8c",
+      "edits": [
+        {
+          "after": "      ** expressions like (iPos1+nToken) below cannot overflow.  */\n      fts3GetDeltaVarint(&p1, &iPos1);\n      fts3GetDeltaVarint(&p2, &iPos2);\n      if( !FTS3_POSVAL_OK(iPos1) || !FTS3_POSVAL_OK(iPos2) ){\n        *pRc = FTS_CORRUPT_VTAB;\n        return 0;\n      }\n      iPos1 -= 2;\n      iPos2 -= 2;\n\n",
+          "before": "      ** expressions like (iPos1+nToken) below cannot overflow.  */\n      fts3GetDeltaVarint(&p1, &iPos1);\n      fts3GetDeltaVarint(&p2, &iPos2);\n      if( !FTS3_POSVAL_OK(iPos1) || !FTS3_POSVAL_OK(iPos2) ) break;\n      iPos1 -= 2;\n      iPos2 -= 2;\n\n",
+          "path": "ext/fts3/fts3.c"
+        },
+        {
+          "after": "        if( (!isSaveLeft && iPos2<=(iPos1+nToken)) || iPos2<=iPos1 ){\n          if( (*p2&0xFE)==0 ) break;\n          fts3GetDeltaVarint(&p2, &iPos2);\n          if( !FTS3_POSVAL_OK(iPos2) ){\n            *pRc = FTS_CORRUPT_VTAB;\n            return 0;\n          }\n          iPos2 -= 2;\n        }else{\n          if( (*p1&0xFE)==0 ) break;\n          fts3GetDeltaVarint(&p1, &iPos1);\n          if( !FTS3_POSVAL_OK(iPos1) ){\n            *pRc = FTS_CORRUPT_VTAB;\n            return 0;\n          }\n          iPos1 -= 2;\n        }\n      }\n",
+          "before": "        if( (!isSaveLeft && iPos2<=(iPos1+nToken)) || iPos2<=iPos1 ){\n          if( (*p2&0xFE)==0 ) break;\n          fts3GetDeltaVarint(&p2, &iPos2);\n          if( !FTS3_POSVAL_OK(iPos2) ) break;\n          iPos2 -= 2;\n        }else{\n          if( (*p1&0xFE)==0 ) break;\n          fts3GetDeltaVarint(&p1, &iPos1);\n          if( !FTS3_POSVAL_OK(iPos1) ) break;\n          iPos1 -= 2;\n        }\n      }\n",
+          "path": "ext/fts3/fts3.c"
+        },
+        {
+          "after": "\n  assert( nDist>0 );\n  if( bDescDoclist ){\n    aOut = sqlite3_malloc64(\n        (sqlite3_int64)*pnRight + FTS3_VARINT_MAX + FTS3_BUFFER_PADDING\n    );\n    if( aOut==0 ) return SQLITE_NOMEM;\n    pOutEnd = &aOut[*pnRight + FTS3_VARINT_MAX];\n  }else{\n",
+          "before": "\n  assert( nDist>0 );\n  if( bDescDoclist ){\n    aOut = sqlite3_malloc64((sqlite3_int64)*pnRight + FTS3_VARINT_MAX);\n    if( aOut==0 ) return SQLITE_NOMEM;\n    pOutEnd = &aOut[*pnRight + FTS3_VARINT_MAX];\n  }else{\n",
+          "path": "ext/fts3/fts3.c"
+        },
+        {
+          "after": "\n  *pnRight = (int)(p - aOut);\n  if( bDescDoclist ){\n    memset(p, 0, FTS3_BUFFER_PADDING);\n    sqlite3_free(aRight);\n    *paRight = aOut;\n  }\n",
+          "before": "\n  *pnRight = (int)(p - aOut);\n  if( bDescDoclist ){\n    sqlite3_free(aRight);\n    *paRight = aOut;\n  }\n",
+          "path": "ext/fts3/fts3.c"
+        }
+      ],
+      "fossil_commit": "a278481a3d6860ea5102c5f4764c66621deec9b782970db23aaf5e216251e005"
+    },
+    {
+      "advisories": [],
+      "commit": "974f0c66d7ff5829d1e9dbb3c33f6a3dac7457bd",
+      "edits": [
+        {
+          "after": "  testcase( pParse->zAuthContext==0 );\n\n  rc = db->xAuth(db->pAuthArg,code,zArg1,zArg2,zArg3,pParse->zAuthContext);\n  if( rc==SQLITE_IGNORE && code==SQLITE_SELECT ){\n    /* There is no way to leave out just part of a query, so treat\n    ** SQLITE_IGNORE on a SELECT as SQLITE_DENY. */\n    rc = SQLITE_DENY;\n  }\n  if( rc==SQLITE_DENY ){\n    sqlite3ErrorMsg(pParse, \"not authorized\");\n    pParse->rc = SQLITE_AUTH;\n",
+          "before": "  testcase( pParse->zAuthContext==0 );\n\n  rc = db->xAuth(db->pAuthArg,code,zArg1,zArg2,zArg3,pParse->zAuthContext);\n  if( rc==SQLITE_DENY ){\n    sqlite3ErrorMsg(pParse, \"not authorized\");\n    pParse->rc = SQLITE_AUTH;\n",
+          "path": "src/auth.c"
+        },
+        {
+          "after": "    pSub = pSub->pPrior;                              /* Repeat over compound */\n  }while( pSub );\n\n#ifndef SQLITE_OMIT_AUTHORIZATION\n  /* Authorize the view or subquery, as it is never coded by itself */\n  {\n    const char *zSavedAuthContext = pParse->zAuthContext;\n    int rc;\n    pParse->zAuthContext = pFrom->zName;\n    rc = sqlite3AuthCheck(pParse, SQLITE_SELECT, 0, 0, 0);\n    pParse->zAuthContext = zSavedAuthContext;\n    if( rc ) return 0;\n  }\n#endif\n\n  /* If we reach this point then it is OK to perform the transformation */\n\n  db = pParse->db;\n",
+          "before": "    pSub = pSub->pPrior;                              /* Repeat over compound */\n  }while( pSub );\n\n  /* If we reach this point then it is OK to perform the transformation */\n\n  db = pParse->db;\n",
+          "path": "src/select.c"
+        },
+        {
+          "after": "        ** else in the tree, and in this case it is important that it use\n        ** a unique cursor number.  */\n        sqlite3 *db = pParse->db;\n        int *aCsrMap;\n        /* Authorize the subquery here, since it is never coded by itself */\n        if( sqlite3AuthCheck(pParse, SQLITE_SELECT, 0, 0, 0) ) return;\n        aCsrMap = sqlite3DbMallocZero(db, (pParse->nTab+2)*sizeof(int));\n        if( aCsrMap==0 ) return;\n        aCsrMap[0] = (pParse->nTab+1);\n        renumberCursors(pParse, pSub, -1, aCsrMap);\n",
+          "before": "        ** else in the tree, and in this case it is important that it use\n        ** a unique cursor number.  */\n        sqlite3 *db = pParse->db;\n        int *aCsrMap = sqlite3DbMallocZero(db, (pParse->nTab+2)*sizeof(int));\n        if( aCsrMap==0 ) return;\n        aCsrMap[0] = (pParse->nTab+1);\n        renumberCursors(pParse, pSub, -1, aCsrMap);\n",
+          "path": "src/select.c"
+        },
+        {
+          "after": "  SelectDest *pDest      /* What to do with the query results */\n){\n  int i, j;              /* Loop counters */\n  WhereInfo *pWInfo;     /* Return from sqlite3WhereBegin() */\n  Vdbe *v;               /* The virtual machine under construction */\n  int isAgg;             /* True for select lists like \"count(*)\" */\n",
+          "before": "  SelectDest *pDest      /* What to do with the query results */\n){\n  int i, j;              /* Loop counters */\n  int rx;                /* Value returned by subroutine calls */\n  WhereInfo *pWInfo;     /* Return from sqlite3WhereBegin() */\n  Vdbe *v;               /* The virtual machine under construction */\n  int isAgg;             /* True for select lists like \"count(*)\" */\n",
+          "path": "src/select.c"
+        },
+        {
+          "after": "    return 1;\n  }\n  assert( db->mallocFailed==0 );\n  if( sqlite3AuthCheck(pParse, SQLITE_SELECT, 0, 0, 0) ) return 1;\n#if TREETRACE_ENABLED\n  TREETRACE(0x1,pParse,p, (\"begin processing:\\n\", pParse->addrExplain));\n  if( sqlite3TreeTrace & 0x10000 ){\n",
+          "before": "    return 1;\n  }\n  assert( db->mallocFailed==0 );\n  rx = sqlite3AuthCheck(pParse, SQLITE_SELECT, 0, 0, 0);\n  if( rx ){\n    if( rx==SQLITE_IGNORE ){\n      /* If authorizer disallows this SELECT, treat it as a SELECT that\n      ** returns no rows, so that callers still get a usable result. */\n      if( pDest->eDest==SRT_EphemTab ){\n        sqlite3VdbeAddOp2(v, OP_OpenEphemeral,pDest->iSDParm,p->pEList->nExpr);\n      }\n      return 0;\n    }else{\n      return 1;\n    }\n  }\n#if TREETRACE_ENABLED\n  TREETRACE(0x1,pParse,p, (\"begin processing:\\n\", pParse->addrExplain));\n  if( sqlite3TreeTrace & 0x10000 ){\n",
+          "path": "src/select.c"
+        }
+      ],
+      "fossil_commit": "c38658277e0057b22b34e0f31e7825fc31c285e93b30e3118788adfb077f5664"
+    },
+    {
+      "advisories": [],
+      "commit": "81b41808b828ca1da7ecf4d81ce99b8a3690bf29",
+      "edits": [
+        {
+          "after": "            for(iCol=0; iCol<pInfo->nCol; iCol++){\n              u32 iVal;\n              sqlite3_int64 nToken;\n              a += sqlite3Fts3GetVarintBounded(a, pEnd, &nToken);\n              if( a>pEnd ){\n                rc = SQLITE_CORRUPT_VTAB;\n                break;\n",
+          "before": "            for(iCol=0; iCol<pInfo->nCol; iCol++){\n              u32 iVal;\n              sqlite3_int64 nToken;\n              a += sqlite3Fts3GetVarint(a, &nToken);\n              if( a>pEnd ){\n                rc = SQLITE_CORRUPT_VTAB;\n                break;\n",
+          "path": "ext/fts3/fts3_snippet.c"
+        }
+      ],
+      "fossil_commit": "0b1a6927c0c137717a2e914542db231c5dad53687a053af6022611ef890c05d8"
+    },
+    {
+      "advisories": [],
+      "commit": "4662307d7352790ec429cd5d9e76c8c80aff812e",
+      "edits": [
+        {
+          "after": "      i64 iVal;\n      if( op==TK_INTEGER && 0==sqlite3DecOrHexToI64(pExpr->u.zToken, &iVal) ){\n        sqlite3VdbeMemSetInt64(pVal, iVal*negInt);\n      }else if( op==TK_FLOAT ){\n        /* Convert the token directly.  Its text might be longer than\n        ** SQLITE_LIMIT_LENGTH allows for a string. */\n        sqlite3AtoF(pExpr->u.zToken, &pVal->u.r);\n        if( negInt<0 ) pVal->u.r = -pVal->u.r;\n        pVal->flags = MEM_Real;\n      }else{\n        zVal = sqlite3MPrintf(db, \"%s%s\", zNeg, pExpr->u.zToken);\n        if( zVal==0 ) goto no_mem;\n        sqlite3ValueSetStr(pVal, -1, zVal, SQLITE_UTF8, SQLITE_DYNAMIC);\n      }\n    }\n    if( affinity==SQLITE_AFF_BLOB ){\n",
+          "before": "      i64 iVal;\n      if( op==TK_INTEGER && 0==sqlite3DecOrHexToI64(pExpr->u.zToken, &iVal) ){\n        sqlite3VdbeMemSetInt64(pVal, iVal*negInt);\n      }else{\n        zVal = sqlite3MPrintf(db, \"%s%s\", zNeg, pExpr->u.zToken);\n        if( zVal==0 ) goto no_mem;\n        sqlite3ValueSetStr(pVal, -1, zVal, SQLITE_UTF8, SQLITE_DYNAMIC);\n        if( op==TK_FLOAT ){\n          assert( pVal && pVal->z && pVal->flags==(MEM_Str|MEM_Term) );\n          sqlite3AtoF(pVal->z, &pVal->u.r);\n          pVal->flags = MEM_Real;\n        }\n      }\n    }\n    if( affinity==SQLITE_AFF_BLOB ){\n",
+          "path": "src/vdbemem.c"
+        }
+      ],
+      "fossil_commit": "43ebdcf8d398d375f6a1e7bdc0c1b76878f1b66f1b9af3c868fd47153280e9bc"
+    },
+    {
+      "advisories": [],
+      "commit": "b00895490b2ca636f4081677055844e4c767518d",
+      "edits": [
+        {
+          "after": "        assert( pIdx==0 || pIdx->aiColumn[i]>=0 );\n  #ifndef SQLITE_OMIT_AUTHORIZATION\n        /* Request permission to read the parent key columns. If the\n        ** authorization callback returns SQLITE_IGNORE for any of them,\n        ** behave as if any values read from the parent table are NULL. */\n        if( db->xAuth ){\n          int rcauth;\n          char *zCol = pTo->aCol[pIdx ? pIdx->aiColumn[i] : pTo->iPKey].zCnName;\n          rcauth = sqlite3AuthReadCol(pParse, pTo->zName, zCol, iDb);\n          if( rcauth==SQLITE_IGNORE ) bIgnore = 1;\n        }\n  #endif\n      }\n",
+          "before": "        assert( pIdx==0 || pIdx->aiColumn[i]>=0 );\n  #ifndef SQLITE_OMIT_AUTHORIZATION\n        /* Request permission to read the parent key columns. If the\n        ** authorization callback returns SQLITE_IGNORE, behave as if any\n        ** values read from the parent table are NULL. */\n        if( db->xAuth ){\n          int rcauth;\n          char *zCol = pTo->aCol[pIdx ? pIdx->aiColumn[i] : pTo->iPKey].zCnName;\n          rcauth = sqlite3AuthReadCol(pParse, pTo->zName, zCol, iDb);\n          bIgnore = (rcauth==SQLITE_IGNORE);\n        }\n  #endif\n      }\n",
+          "path": "src/fkey.c"
+        }
+      ],
+      "fossil_commit": "9ce2022317ebff4adccee00a640e5be345e90caabe6fbef577b77d57d1753673"
+    },
+    {
+      "advisories": [],
+      "commit": "a5414f962f6d8459b8d1e18768f7b228d6e9d578",
+      "edits": [
+        {
+          "after": "    ** fts3AllocateSegdirIdx() will merge the segments at level iLevel+1 to\n    ** a single iLevel+2 segment if necessary.  */\n    assert( FTS3_SEGCURSOR_PENDING==-1 );\n    if( iLevel+1>=FTS3_SEGDIR_MAXLEVEL ){\n      /* This is only possible if the %_segdir table is corrupt. */\n      rc = FTS_CORRUPT_VTAB;\n      goto finished;\n    }\n    iNewLevel = getAbsoluteLevel(p, iLangid, iIndex, iLevel+1);\n    rc = fts3AllocateSegdirIdx(p, iLangid, iIndex, iLevel+1, &iIdx);\n    bIgnoreEmpty = (iLevel!=FTS3_SEGCURSOR_PENDING) && (iNewLevel>iMaxLevel);\n",
+          "before": "    ** fts3AllocateSegdirIdx() will merge the segments at level iLevel+1 to\n    ** a single iLevel+2 segment if necessary.  */\n    assert( FTS3_SEGCURSOR_PENDING==-1 );\n    iNewLevel = getAbsoluteLevel(p, iLangid, iIndex, iLevel+1);\n    rc = fts3AllocateSegdirIdx(p, iLangid, iIndex, iLevel+1, &iIdx);\n    bIgnoreEmpty = (iLevel!=FTS3_SEGCURSOR_PENDING) && (iNewLevel>iMaxLevel);\n",
+          "path": "ext/fts3/fts3_write.c"
+        },
+        {
+          "after": "    if( nSeg<=0 ) break;\n\n    assert( nMod<=0x7FFFFFFF );\n    if( iAbsLevel<0 || iAbsLevel>(nMod<<32) \n     || (iAbsLevel % FTS3_SEGDIR_MAXLEVEL)==FTS3_SEGDIR_MAXLEVEL-1\n    ){\n      /* The %_segdir table or merge-hint is corrupt. In the third case, the\n      ** output level (iAbsLevel+1) would belong to a different index.  */\n      rc = FTS_CORRUPT_VTAB;\n      break;\n    }\n",
+          "before": "    if( nSeg<=0 ) break;\n\n    assert( nMod<=0x7FFFFFFF );\n    if( iAbsLevel<0 || iAbsLevel>(nMod<<32) ){\n      rc = FTS_CORRUPT_VTAB;\n      break;\n    }\n",
+          "path": "ext/fts3/fts3_write.c"
+        }
+      ],
+      "fossil_commit": "2609b1384e37197f66e687e63cf9247183b52967fecb9d1510910fbb974d13c5"
+    },
+    {
+      "advisories": [],
+      "commit": "59a3e7b62630ef5a8e5b5e90f3cdb23c0895ba0d",
+      "edits": [
+        {
+          "after": "  VdbeModuleComment((v, \"END: GenRowDel()\"));\n}\n\n/*\n** Return true if foreign key checks for an UPDATE of pTab might scan the\n** indexes of pTab itself, after the old index entries are deleted but\n** before the new ones are inserted.  This happens if pTab has a foreign\n** key that refers to pTab.  An UPDATE must then delete every old index\n** entry, even one that it would insert again unchanged, since otherwise\n** the scan could find an entry for a row that is deleted or out of date.\n*/\nstatic int fkScansSelf(Parse *pParse, Table *pTab){\n  FKey *p;\n  if( (pParse->db->flags & SQLITE_ForeignKeys)==0 ) return 0;\n  for(p=sqlite3FkReferences(pTab); p; p=p->pNextTo){\n    if( p->pFrom==pTab ) return 1;\n  }\n  return 0;\n}\n\n/*\n** This routine generates VDBE code that causes the deletion of all\n** index entries associated with a single row of a single table, pTab\n",
+          "before": "  VdbeModuleComment((v, \"END: GenRowDel()\"));\n}\n\n/*\n** This routine generates VDBE code that causes the deletion of all\n** index entries associated with a single row of a single table, pTab\n",
+          "path": "src/delete.c"
+        },
+        {
+          "after": "    VdbeModuleComment((v, \"GenRowIdxDel for %s\", pIdx->zName));\n    r1 = sqlite3GenerateIndexKey(pParse, pIdx, iDataCur, 0, 1,\n        &iPartIdxLabel, pPrior, r1);\n    if( pIdx->bHasExpr && aRegIdx && !fkScansSelf(pParse, pTab) ){\n      /* An UPDATE can keep an entry that it would insert again unchanged */\n      p3 = aRegIdx[i];\n    }\n    sqlite3VdbeAddOp3(v, OP_IdxDelete, iIdxCur+i, r1, p3);\n",
+          "before": "    VdbeModuleComment((v, \"GenRowIdxDel for %s\", pIdx->zName));\n    r1 = sqlite3GenerateIndexKey(pParse, pIdx, iDataCur, 0, 1,\n        &iPartIdxLabel, pPrior, r1);\n    if( pIdx->bHasExpr && aRegIdx ){\n      p3 = aRegIdx[i];\n    }\n    sqlite3VdbeAddOp3(v, OP_IdxDelete, iIdxCur+i, r1, p3);\n",
+          "path": "src/delete.c"
+        }
+      ],
+      "fossil_commit": "92ef2897b8d9afe07a883434967f72fdabf56d87a9e7a375c31ea61185bd8959"
+    },
+    {
+      "advisories": [],
+      "commit": "0c13811d813b6a835cc107b38003c877400743dd",
+      "edits": [
+        {
+          "after": "    char *zDb = db->aDb[iDb].zDbSName;\n    pTable = sqlite3FindTable(db, zName, zDb);\n    if( pTable ){\n      if( !noErr || db->init.busy ){\n        sqlite3ErrorMsg(pParse, \"%s %T already exists\",\n                        (IsView(pTable)? \"view\" : \"table\"), pName);\n      }else{\n        sqlite3CodeVerifySchema(pParse, iDb);\n        sqlite3ForceNotReadOnly(pParse);\n      }\n",
+          "before": "    char *zDb = db->aDb[iDb].zDbSName;\n    pTable = sqlite3FindTable(db, zName, zDb);\n    if( pTable ){\n      if( !noErr ){\n        sqlite3ErrorMsg(pParse, \"%s %T already exists\",\n                        (IsView(pTable)? \"view\" : \"table\"), pName);\n      }else{\n        assert( !db->init.busy || CORRUPT_DB );\n        sqlite3CodeVerifySchema(pParse, iDb);\n        sqlite3ForceNotReadOnly(pParse);\n      }\n",
+          "path": "src/build.c"
+        }
+      ],
+      "fossil_commit": "94a63348813586f47e293ce652a1ed67529eca61bec999c23f4f0e0f2a562710"
+    },
+    {
+      "advisories": [],
+      "commit": "f2cdb6df7cdd899dab950a10bb07932e16f5b498",
+      "edits": [
+        {
+          "after": "  SelectDest dest;            /* How to deal with SELECT result */\n  int nReg;                   /* Registers to allocate */\n  Expr *pLimit;               /* New limit expression */\n  Select *pX;                 /* For searching the compound for DISTINCT */\n#ifdef SQLITE_ENABLE_STMT_SCANSTATUS\n  int addrExplain;            /* Address of OP_Explain instruction */\n#endif\n",
+          "before": "  SelectDest dest;            /* How to deal with SELECT result */\n  int nReg;                   /* Registers to allocate */\n  Expr *pLimit;               /* New limit expression */\n#ifdef SQLITE_ENABLE_STMT_SCANSTATUS\n  int addrExplain;            /* Address of OP_Explain instruction */\n#endif\n",
+          "path": "src/expr.c"
+        },
+        {
+          "after": "  pParse->nMem += nReg;\n  if( pExpr->op==TK_SELECT ){\n    dest.eDest = SRT_Mem;\n    pX = 0;\n    if( pSel->pLimit && pSel->pLimit->pRight ){\n      /* Look for DISTINCT on any arm of a compound SELECT */\n      for(pX=pSel; pX && (pX->selFlags&SF_Distinct)==0; pX=pX->pPrior){}\n    }\n    if( pX ){\n      /* If there is both a DISTINCT and an OFFSET clause, then allocate\n      ** a separate dest.iSdst array for sqlite3Select() and other\n      ** routines to populate. In this case results will be copied over\n",
+          "before": "  pParse->nMem += nReg;\n  if( pExpr->op==TK_SELECT ){\n    dest.eDest = SRT_Mem;\n    if( (pSel->selFlags&SF_Distinct) && pSel->pLimit && pSel->pLimit->pRight ){\n      /* If there is both a DISTINCT and an OFFSET clause, then allocate\n      ** a separate dest.iSdst array for sqlite3Select() and other\n      ** routines to populate. In this case results will be copied over\n",
+          "path": "src/expr.c"
+        }
+      ],
+      "fossil_commit": "97886f37cd835584606764315e607c7e5beefb3c90c0c2f51989187e12660086"
+    },
+    {
+      "advisories": [],
+      "commit": "5bd24afc454e50be2722441aab4a74e5cddd5ab2",
+      "edits": [
+        {
+          "after": "  double C, B;           /* y = C*x + B */\n  double y;              /* Current y value */\n  float y0;              /* Initial y value */\n  float x1, y1;          /* Final x and y values */\n  unsigned char side;    /* 1 for p1, 2 for p2 */\n  unsigned int idx;      /* Which segment within the side */\n  GeoSegment *pNext;     /* Next segment in a list sorted by y */\n",
+          "before": "  double C, B;           /* y = C*x + B */\n  double y;              /* Current y value */\n  float y0;              /* Initial y value */\n  unsigned char side;    /* 1 for p1, 2 for p2 */\n  unsigned int idx;      /* Which segment within the side */\n  GeoSegment *pNext;     /* Next segment in a list sorted by y */\n",
+          "path": "ext/rtree/geopoly.c"
+        },
+        {
+          "after": "  pSeg->C = ((double)y1-y0)/((double)x1-x0);\n  pSeg->B = y1 - x1*pSeg->C;\n  pSeg->y0 = y0;\n  pSeg->x1 = x1;\n  pSeg->y1 = y1;\n  pSeg->side = side;\n  pSeg->idx = idx;\n  pEvent = p->aEvent + p->nEvent;\n",
+          "before": "  pSeg->C = ((double)y1-y0)/((double)x1-x0);\n  pSeg->B = y1 - x1*pSeg->C;\n  pSeg->y0 = y0;\n  pSeg->side = side;\n  pSeg->idx = idx;\n  pEvent = p->aEvent + p->nEvent;\n",
+          "path": "ext/rtree/geopoly.c"
+        },
+        {
+          "after": "      }\n      pPrev = 0;\n      for(pSeg=pActive; pSeg; pSeg=pSeg->pNext){\n        double y;\n        if( rX==pSeg->x1 ){\n          /* Use the exact end point to avoid rounding errors */\n          y = pSeg->y1;\n        }else{\n          y = pSeg->C*rX + pSeg->B;\n        }\n        GEODEBUG((\"Segment %d.%d %g->%g\\n\", pSeg->side, pSeg->idx, pSeg->y, y));\n        pSeg->y = y;\n        if( pPrev ){\n",
+          "before": "      }\n      pPrev = 0;\n      for(pSeg=pActive; pSeg; pSeg=pSeg->pNext){\n        double y = pSeg->C*rX + pSeg->B;\n        GEODEBUG((\"Segment %d.%d %g->%g\\n\", pSeg->side, pSeg->idx, pSeg->y, y));\n        pSeg->y = y;\n        if( pPrev ){\n",
+          "path": "ext/rtree/geopoly.c"
+        }
+      ],
+      "fossil_commit": "06f1d1c530915415e151ea49fd9fd5ae1648a35cbb725fdaadac50ec03927e42"
+    },
+    {
+      "advisories": [],
+      "commit": "9f59d9e232a702d211377a93481463664a560e0e",
+      "edits": [
+        {
+          "after": "      }else if( iDb!=1 ){\n        int iLevel;\n        if( sqlite3Isdigit(zRight[0]) ){\n          iLevel = sqlite3Atoi(zRight) & 0x7;\n        }else{\n          iLevel = getSafetyLevel(zRight,0,1);\n        }\n",
+          "before": "      }else if( iDb!=1 ){\n        int iLevel;\n        if( sqlite3Isdigit(zRight[0]) ){\n          iLevel = sqlite3Atoi(zRight);\n        }else{\n          iLevel = getSafetyLevel(zRight,0,1);\n        }\n",
+          "path": "src/pragma.c"
+        }
+      ],
+      "fossil_commit": "6b7f69e137fdc6c6b218d7bac9f18d66af8e2d9a52535715288e574dcd4177e5"
+    },
+    {
+      "advisories": [],
+      "commit": "f75ea82a788ddfa6e959be0be2c26ed52911db50",
+      "edits": [
+        {
+          "after": "static void resolveSetOneExprSubtypeArg(Expr*, int);\nstatic void resolveSetExprSubtypeArg(ExprList*, int);\n\n/*\n** Walker callback used by resolveAlias() to count SELECT statements.\n*/\nstatic int resolveCountSelect(Walker *pWalker, Select *NotUsed){\n  UNUSED_PARAMETER(NotUsed);\n  pWalker->u.n++;\n  return WRC_Continue;\n}\n\n/*\n** Turn the pExpr expression into an alias for the iCol-th column of the\n** result set in pEList.\n",
+          "before": "static void resolveSetOneExprSubtypeArg(Expr*, int);\nstatic void resolveSetExprSubtypeArg(ExprList*, int);\n\n/*\n** Turn the pExpr expression into an alias for the iCol-th column of the\n** result set in pEList.\n",
+          "path": "src/resolve.c"
+        },
+        {
+          "after": "  assert( !ExprHasProperty(pExpr, EP_Reduced|EP_TokenOnly) );\n  if( pExpr->pAggInfo ) return;\n  db = pParse->db;\n  if( ExprHasProperty(pOrig, EP_Subquery) ){\n    /* Each alias expansion copies the subqueries of pOrig, and nested\n    ** aliases can make the number of copies grow exponentially.  Limit\n    ** the total number of copies. */\n    Walker w;\n    memset(&w, 0, sizeof(w));\n    w.xExprCallback = sqlite3ExprWalkNoop;\n    w.xSelectCallback = resolveCountSelect;\n    sqlite3WalkExpr(&w, pOrig);\n    pParse->nAliasSel += w.u.n;\n    if( pParse->nAliasSel>db->aLimit[SQLITE_LIMIT_EXPR_DEPTH] ){\n      sqlite3ErrorMsg(pParse, \"too many subqueries copied by aliases\");\n      return;\n    }\n  }\n  bSubtArg = ExprHasProperty(pExpr, EP_SubtArg);\n  pDup = sqlite3ExprDup(db, pOrig, 0);\n  if( db->mallocFailed ){\n",
+          "before": "  assert( !ExprHasProperty(pExpr, EP_Reduced|EP_TokenOnly) );\n  if( pExpr->pAggInfo ) return;\n  db = pParse->db;\n  bSubtArg = ExprHasProperty(pExpr, EP_SubtArg);\n  pDup = sqlite3ExprDup(db, pOrig, 0);\n  if( db->mallocFailed ){\n",
+          "path": "src/resolve.c"
+        },
+        {
+          "after": "  yDbMask cookieMask;  /* Bitmask of schema verified databases */\n  int nMaxArg;         /* Max args to xUpdate and xFilter vtab methods */\n  int nSelect;         /* Number of SELECT stmts. Counter for Select.selId */\n  int nAliasSel;       /* SELECTs copied by alias expansion */\n#ifndef SQLITE_OMIT_PROGRESS_CALLBACK\n  u32 nProgressSteps;  /* xProgress steps taken during sqlite3_prepare() */\n#endif\n",
+          "before": "  yDbMask cookieMask;  /* Bitmask of schema verified databases */\n  int nMaxArg;         /* Max args to xUpdate and xFilter vtab methods */\n  int nSelect;         /* Number of SELECT stmts. Counter for Select.selId */\n#ifndef SQLITE_OMIT_PROGRESS_CALLBACK\n  u32 nProgressSteps;  /* xProgress steps taken during sqlite3_prepare() */\n#endif\n",
+          "path": "src/sqliteInt.h"
+        }
+      ],
+      "fossil_commit": "38c6c66a8fae36b4d708fe5ffbe4abe61d96174e907670f44b8835964f8d7b70"
+    },
+    {
+      "advisories": [],
+      "commit": "fa46979a14a43ca3dfd365c2e2b530a6d8bf4574",
+      "edits": [
+        {
+          "after": "    }\n    if( regTrigCnt ){\n      int addrBypass;  /* Jump destination to bypass recheck logic */\n      int addrCkEnd;   /* First opcode after the conflict check code */\n      int lblConflict; /* The copied check jumps here on a conflict */\n\n      addrCkEnd = addrConflictCk + nConflictCk;\n      lblConflict = sqlite3VdbeMakeLabel(pParse);\n      sqlite3VdbeAddOp2(v, OP_AddImm, regTrigCnt, 1); /* incr trigger cnt */\n      addrBypass = sqlite3VdbeAddOp0(v, OP_Goto);  /* Bypass recheck */\n      VdbeComment((v, \"bypass recheck\"));\n",
+          "before": "    }\n    if( regTrigCnt ){\n      int addrBypass;  /* Jump destination to bypass recheck logic */\n\n      sqlite3VdbeAddOp2(v, OP_AddImm, regTrigCnt, 1); /* incr trigger cnt */\n      addrBypass = sqlite3VdbeAddOp0(v, OP_Goto);  /* Bypass recheck */\n      VdbeComment((v, \"bypass recheck\"));\n",
+          "path": "src/insert.c"
+        },
+        {
+          "after": "      }\n      /* Copy the constraint check code from above, except change\n      ** the constraint-ok jump destination to be the address of\n      ** the next retest block.  A jump to the end of the check code\n      ** means a conflict, so point it at the abort below. */\n      while( nConflictCk>0 ){\n        VdbeOp x;    /* Conflict check opcode to copy */\n        /* The sqlite3VdbeAddOp4() call might reallocate the opcode array.\n",
+          "before": "      }\n      /* Copy the constraint check code from above, except change\n      ** the constraint-ok jump destination to be the address of\n      ** the next retest block */\n      while( nConflictCk>0 ){\n        VdbeOp x;    /* Conflict check opcode to copy */\n        /* The sqlite3VdbeAddOp4() call might reallocate the opcode array.\n",
+          "path": "src/insert.c"
+        },
+        {
+          "after": "          int p2;      /* New P2 value for copied conflict check opcode */\n          const char *zP4;\n          if( sqlite3OpcodeProperty[x.opcode]&OPFLG_JUMP ){\n            p2 = x.p2==addrCkEnd ? lblConflict : lblRecheckOk;\n          }else{\n            p2 = x.p2;\n          }\n          zP4 = x.p4type==P4_INT32 ? SQLITE_INT_TO_PTR(x.p4.i) : x.p4.z;\n          sqlite3VdbeAddOp4(v, x.opcode, x.p1, p2, x.p3, zP4, x.p4type);\n          sqlite3VdbeChangeP5(v, x.p5);\n          VdbeCoverageIf(v, p2==x.p2);\n          VdbeCoverageIf(v, p2==lblConflict);\n          VdbeCoverageIf(v, p2==lblRecheckOk);\n        }\n        nConflictCk--;\n        addrConflictCk++;\n      }\n      /* If the retest fails, issue an abort */\n      sqlite3VdbeResolveLabel(v, lblConflict);\n      sqlite3UniqueConstraint(pParse, OE_Abort, pIdx);\n\n      sqlite3VdbeJumpHere(v, addrBypass); /* Terminate the recheck bypass */\n",
+          "before": "          int p2;      /* New P2 value for copied conflict check opcode */\n          const char *zP4;\n          if( sqlite3OpcodeProperty[x.opcode]&OPFLG_JUMP ){\n            p2 = lblRecheckOk;\n          }else{\n            p2 = x.p2;\n          }\n          zP4 = x.p4type==P4_INT32 ? SQLITE_INT_TO_PTR(x.p4.i) : x.p4.z;\n          sqlite3VdbeAddOp4(v, x.opcode, x.p1, p2, x.p3, zP4, x.p4type);\n          sqlite3VdbeChangeP5(v, x.p5);\n          VdbeCoverageIf(v, p2!=x.p2);\n        }\n        nConflictCk--;\n        addrConflictCk++;\n      }\n      /* If the retest fails, issue an abort */\n      sqlite3UniqueConstraint(pParse, OE_Abort, pIdx);\n\n      sqlite3VdbeJumpHere(v, addrBypass); /* Terminate the recheck bypass */\n",
+          "path": "src/insert.c"
+        }
+      ],
+      "fossil_commit": "1074d6b30d77dbc317935ec37434bb76a4a4bf02ed2a782eea5291bed25a9907"
+    },
+    {
+      "advisories": [],
+      "commit": "29f99a55190b1bc5d507c00c45ae2c93945a045e",
+      "edits": [
+        {
+          "after": "    sqlite3VdbeMemSetZeroBlob(pOut, pOp->p1);\n    if( sqlite3VdbeMemExpandBlob(pOut) ) goto no_mem;\n  }else{\n    if( sqlite3VdbeMemSetStr(pOut, pOp->p4.z, pOp->p1, 0, 0) ) goto too_big;\n  }\n  pOut->enc = encoding;\n  UPDATE_MAX_BLOBSIZE(pOut);\n",
+          "before": "    sqlite3VdbeMemSetZeroBlob(pOut, pOp->p1);\n    if( sqlite3VdbeMemExpandBlob(pOut) ) goto no_mem;\n  }else{\n    sqlite3VdbeMemSetStr(pOut, pOp->p4.z, pOp->p1, 0, 0);\n  }\n  pOut->enc = encoding;\n  UPDATE_MAX_BLOBSIZE(pOut);\n",
+          "path": "src/vdbe.c"
+        }
+      ],
+      "fossil_commit": "5a82ba46487881114848a1e3b4de347ade30585c9a3aba6bf15579902c2bf3a9"
+    },
+    {
+      "advisories": [],
+      "commit": "31a332e001ba969e2077ac09d7b71122c4fafb9e",
+      "edits": [
+        {
+          "after": "      z++;\n      mState |= 2;\n      while( (v = (unsigned)z[0] - '0')<10 ){\n        if( exp<5000000000LL ) exp = exp*10 + v;\n        z++;\n      }\n      d += esign*exp;\n    }else{\n      z--;  /* Leave z[0] at 'e' or '+' or '-',\n            ** so that the return is 0 or -1 */\n",
+          "before": "      z++;\n      mState |= 2;\n      while( (v = (unsigned)z[0] - '0')<10 ){\n        exp = exp*10 + v + (exp & (0xffULL<<32));\n        z++;\n      }\n      d += esign*(exp & ((1ULL<<48)-1));\n    }else{\n      z--;  /* Leave z[0] at 'e' or '+' or '-',\n            ** so that the return is 0 or -1 */\n",
+          "path": "src/util.c"
+        }
+      ],
+      "fossil_commit": "796264564299d63201a052fef60dfde189fb0a94fbc6a53c2db0eaf50b9c00d9"
+    },
+    {
+      "advisories": [],
+      "commit": "9aabaa0b51664638f129d00e63ac38f90fec3a47",
+      "edits": [
+        {
+          "after": "  return 0;\n}\n\n/*\n** Return true if zName is a term of the USING clause of some join to the\n** right of pSrc->a[i], and pSrc->a[i] is the left-most table in pSrc with\n** a column of that name.\n*/\nstatic int isLeftmostUsing(SrcList *pSrc, int i, const char *zName){\n  int iJoin;\n  for(iJoin=i+1; iJoin<pSrc->nSrc; iJoin++){\n    SrcItem *p = &pSrc->a[iJoin];\n    if( p->fg.isUsing && sqlite3IdListIndex(p->u3.pUsing, zName)>=0 ){\n      int bSynth = p->fg.isSynthUsing;\n      return tableAndColumnIndex(pSrc, i, i, zName, 0, 0, bSynth)\n          && (i==0 || !tableAndColumnIndex(pSrc, 0, i-1, zName, 0, 0, bSynth));\n    }\n  }\n  return 0;\n}\n\n\n/*\n** This routine is a Walker callback for \"expanding\" a SELECT statement.\n",
+          "before": "  return 0;\n}\n\n\n/*\n** This routine is a Walker callback for \"expanding\" a SELECT statement.\n",
+          "path": "src/select.c"
+        },
+        {
+          "after": "          char *zTabName;              /* AS name for this data source */\n          const char *zSchemaName = 0; /* Schema name for this data source */\n          int iDb;                     /* Schema index for this data src */\n\n          if( (zTabName = pFrom->zAlias)==0 ){\n            zTabName = pTab->zName;\n",
+          "before": "          char *zTabName;              /* AS name for this data source */\n          const char *zSchemaName = 0; /* Schema name for this data source */\n          int iDb;                     /* Schema index for this data src */\n          IdList *pUsing;              /* USING clause for pFrom[1] */\n\n          if( (zTabName = pFrom->zAlias)==0 ){\n            zTabName = pTab->zName;\n",
+          "path": "src/select.c"
+        },
+        {
+          "after": "            iDb = sqlite3SchemaToIndex(db, pTab->pSchema);\n            zSchemaName = iDb>=0 ? db->aDb[iDb].zDbSName : \"*\";\n          }\n          nAdd = pTab->nCol;\n          if( VisibleRowid(pTab) && (selFlags & SF_NestedFrom)!=0 ) nAdd++;\n          for(j=0; j<nAdd; j++){\n",
+          "before": "            iDb = sqlite3SchemaToIndex(db, pTab->pSchema);\n            zSchemaName = iDb>=0 ? db->aDb[iDb].zDbSName : \"*\";\n          }\n          if( i+1<pTabList->nSrc\n           && pFrom[1].fg.isUsing\n           && (selFlags & SF_NestedFrom)!=0\n          ){\n            int ii;\n            pUsing = pFrom[1].u3.pUsing;\n            for(ii=0; ii<pUsing->nId; ii++){\n              const char *zUName = pUsing->a[ii].zName;\n              pRight = sqlite3Expr(db, TK_ID, zUName);\n              sqlite3ExprSetErrorOffset(pRight, iErrOfst);\n              pNew = sqlite3ExprListAppend(pParse, pNew, pRight);\n              if( pNew ){\n                struct ExprList_item *pX = &pNew->a[pNew->nExpr-1];\n                assert( pX->zEName==0 );\n                pX->zEName = sqlite3MPrintf(db,\"..%s\", zUName);\n                pX->fg.eEName = ENAME_TAB;\n                pX->fg.bUsingTerm = 1;\n              }\n            }\n          }else{\n            pUsing = 0;\n          }\n\n          nAdd = pTab->nCol;\n          if( VisibleRowid(pTab) && (selFlags & SF_NestedFrom)!=0 ) nAdd++;\n          for(j=0; j<nAdd; j++){\n",
+          "path": "src/select.c"
+        },
+        {
+          "after": "            assert( zName );\n            tableSeen = 1;\n\n            /* If this is a parenthesized join, zName is in the USING clause\n            ** of a join to the right of pFrom, and no table to the left of\n            ** pFrom has a column named zName, then append a \"merged column\"\n            ** for zName. This must come before the pFrom column itself, as\n            ** name lookups use the first matching column.\n            **\n            ** The pFrom column is then omitted from any outer \"*\" expansion\n            ** because its name collides with that of the merged column. */\n            if( (selFlags & SF_NestedFrom)!=0\n             && j<pTab->nCol\n             && isLeftmostUsing(pTabList, i, zName)\n            ){\n              pRight = sqlite3Expr(db, TK_ID, zName);\n              sqlite3ExprSetErrorOffset(pRight, iErrOfst);\n              pNew = sqlite3ExprListAppend(pParse, pNew, pRight);\n              if( pNew ){\n                pX = &pNew->a[pNew->nExpr-1];\n                assert( pX->zEName==0 );\n                pX->zEName = sqlite3MPrintf(db,\"..%s\", zName);\n                pX->fg.eEName = ENAME_TAB;\n                pX->fg.bUsingTerm = 1;\n              }\n            }\n\n            if( i>0 && zTName==0 && (selFlags & SF_NestedFrom)==0 ){\n              if( pFrom->fg.isUsing\n               && sqlite3IdListIndex(pFrom->u3.pUsing, zName)>=0\n",
+          "before": "            assert( zName );\n            tableSeen = 1;\n\n            if( i>0 && zTName==0 && (selFlags & SF_NestedFrom)==0 ){\n              if( pFrom->fg.isUsing\n               && sqlite3IdListIndex(pFrom->u3.pUsing, zName)>=0\n",
+          "path": "src/select.c"
+        },
+        {
+          "after": "              pX->fg.eEName = (j==pTab->nCol ? ENAME_ROWID : ENAME_TAB);\n              if( (pFrom->fg.isUsing\n                   && sqlite3IdListIndex(pFrom->u3.pUsing, zName)>=0)\n               || (j<pTab->nCol && (pTab->aCol[j].colFlags & COLFLAG_NOEXPAND))\n              ){\n                pX->fg.bNoExpand = 1;\n",
+          "before": "              pX->fg.eEName = (j==pTab->nCol ? ENAME_ROWID : ENAME_TAB);\n              if( (pFrom->fg.isUsing\n                   && sqlite3IdListIndex(pFrom->u3.pUsing, zName)>=0)\n               || (pUsing && sqlite3IdListIndex(pUsing, zName)>=0)\n               || (j<pTab->nCol && (pTab->aCol[j].colFlags & COLFLAG_NOEXPAND))\n              ){\n                pX->fg.bNoExpand = 1;\n",
+          "path": "src/select.c"
+        }
+      ],
+      "fossil_commit": "0d9bcf5746a78d1f7fa6927409d722f41c04de74b74cfa78a4b924942dce1851"
+    },
+    {
+      "advisories": [],
+      "commit": "108dfc9535285994fa06e0aea734ec36162cb6cc",
+      "edits": [
+        {
+          "after": "}\n\n/*\n** Return true if both:\n**\n**    (1)  zName is a term of the USING clause of some join to the\n**         right of pSrc->a[i], and\n**\n**    (2)  pSrc->a[i] is the left-most table in pSrc with a column\n**         of that name.\n*/\nstatic int SQLITE_NOINLINE isLeftmostUsing(\n  SrcList *pSrc,         /* The FROM clause to search */\n  int i,                 /* The reference entry in the FROM clause */\n  const char *zName      /* USING clause term we are searching for */\n){\n  int iJoin;\n  for(iJoin=i+1; iJoin<pSrc->nSrc; iJoin++){\n    SrcItem *p = &pSrc->a[iJoin];\n    if( p->fg.isUsing && sqlite3IdListIndex(p->u3.pUsing, zName)>=0 ){\n      int bSynth = p->fg.isSynthUsing;\n      if( NEVER(!tableAndColumnIndex(pSrc, i, i, zName, 0, 0, bSynth)) ){\n        return 0; /* Requirement (1) is false */\n      }\n      if( i>0 && tableAndColumnIndex(pSrc, 0, i-1, zName, 0, 0, bSynth) ){\n        return 0; /* Requirement (2) is false */\n      }\n      return 1;  /* Both requirements are met */\n    }\n  }\n  return 0;\n",
+          "before": "}\n\n/*\n** Return true if zName is a term of the USING clause of some join to the\n** right of pSrc->a[i], and pSrc->a[i] is the left-most table in pSrc with\n** a column of that name.\n*/\nstatic int isLeftmostUsing(SrcList *pSrc, int i, const char *zName){\n  int iJoin;\n  for(iJoin=i+1; iJoin<pSrc->nSrc; iJoin++){\n    SrcItem *p = &pSrc->a[iJoin];\n    if( p->fg.isUsing && sqlite3IdListIndex(p->u3.pUsing, zName)>=0 ){\n      int bSynth = p->fg.isSynthUsing;\n      return tableAndColumnIndex(pSrc, i, i, zName, 0, 0, bSynth)\n          && (i==0 || !tableAndColumnIndex(pSrc, 0, i-1, zName, 0, 0, bSynth));\n    }\n  }\n  return 0;\n",
+          "path": "src/select.c"
+        },
+        {
+          "after": "            **\n            ** The pFrom column is then omitted from any outer \"*\" expansion\n            ** because its name collides with that of the merged column. */\n            if( j<pTab->nCol\n             && (selFlags & SF_NestedFrom)!=0\n             && isLeftmostUsing(pTabList, i, zName)\n            ){\n              pRight = sqlite3Expr(db, TK_ID, zName);\n",
+          "before": "            **\n            ** The pFrom column is then omitted from any outer \"*\" expansion\n            ** because its name collides with that of the merged column. */\n            if( (selFlags & SF_NestedFrom)!=0\n             && j<pTab->nCol\n             && isLeftmostUsing(pTabList, i, zName)\n            ){\n              pRight = sqlite3Expr(db, TK_ID, zName);\n",
+          "path": "src/select.c"
+        }
+      ],
+      "fossil_commit": "7e978e726145cea452e6e2cda9613ed666538360549abf5a549a72a45711850c"
+    },
+    {
+      "advisories": [],
+      "commit": "4358475a24e5888395280d7a5acf5072516210b3",
+      "edits": [
+        {
+          "after": "  if( rc!=SQLITE_OK ){\n    goto begin_unreliable_shm_out;\n  }\n  if( szWal<=WAL_HDRSIZE ){\n    /* If the wal file is too small to contain any frames and the\n    ** wal-index header has mxFrame==0, then it must be safe to proceed\n    ** reading the database file only. However, the page cache cannot\n    ** be trusted, as a read/write connection may have connected, written\n",
+          "before": "  if( rc!=SQLITE_OK ){\n    goto begin_unreliable_shm_out;\n  }\n  if( szWal<WAL_HDRSIZE ){\n    /* If the wal file is too small to contain a wal-header and the\n    ** wal-index header has mxFrame==0, then it must be safe to proceed\n    ** reading the database file only. However, the page cache cannot\n    ** be trusted, as a read/write connection may have connected, written\n",
+          "path": "src/wal.c"
+        }
+      ],
+      "fossil_commit": "09e46bd4eecbc977f028d29163d5e307b1cc968b8114d7cb1683f819f533c96f"
+    },
+    {
+      "advisories": [],
+      "commit": "7e00283a9263866d1d6090a8a7bc265997d2bf3c",
+      "edits": [
+        {
+          "after": "        sqlite3VdbeAddOp1(v, OP_NullRow, pItem->iCursor);\n      }\n      pSub->nSelectRow = pCteUse->nRowEst;\n      if( pCteUse->bNoOrderBy && pSub->pOrderBy ){\n        /* The ORDER BY was omitted when the CTE was materialized. Remove\n        ** the pOrderBy from pSub so that the planner does not assume the\n        ** rows are already sorted. */\n        selectOmitOrderBy(pParse, pSub);\n      }\n    }else if( (pPrior = isSelfJoinView(pTabList, pItem, 0, i))!=0 ){\n      /* This view has already been materialized by a prior entry in\n      ** this same FROM clause.  Reuse it.  tag-select-0486 */\n",
+          "before": "        sqlite3VdbeAddOp1(v, OP_NullRow, pItem->iCursor);\n      }\n      pSub->nSelectRow = pCteUse->nRowEst;\n    }else if( (pPrior = isSelfJoinView(pTabList, pItem, 0, i))!=0 ){\n      /* This view has already been materialized by a prior entry in\n      ** this same FROM clause.  Reuse it.  tag-select-0486 */\n",
+          "path": "src/select.c"
+        },
+        {
+          "after": "        VdbeNoopComment((v, \"materialize %!S\", pItem));\n      }\n      sqlite3SelectDestInit(&dest, SRT_EphemTab, pItem->iCursor);\n      if( pItem->fg.isCte && pSub->pOrderBy==0 ){\n        pItem->u2.pCteUse->bNoOrderBy = 1;\n      }\n\n      ExplainQueryPlan2(addrExplain, (pParse, 1, \"MATERIALIZE %!S\", pItem));\n      sqlite3Select(pParse, pSub, &dest);\n",
+          "before": "        VdbeNoopComment((v, \"materialize %!S\", pItem));\n      }\n      sqlite3SelectDestInit(&dest, SRT_EphemTab, pItem->iCursor);\n\n      ExplainQueryPlan2(addrExplain, (pParse, 1, \"MATERIALIZE %!S\", pItem));\n      sqlite3Select(pParse, pSub, &dest);\n",
+          "path": "src/select.c"
+        },
+        {
+          "after": "  int iCur;              /* Ephemeral table holding the materialization */\n  LogEst nRowEst;        /* Estimated number of rows in the table */\n  u8 eM10d;              /* The MATERIALIZED flag */\n  u8 bNoOrderBy;         /* True if materialized without an ORDER BY */\n};\n\n\n",
+          "before": "  int iCur;              /* Ephemeral table holding the materialization */\n  LogEst nRowEst;        /* Estimated number of rows in the table */\n  u8 eM10d;              /* The MATERIALIZED flag */\n};\n\n\n",
+          "path": "src/sqliteInt.h"
+        }
+      ],
+      "fossil_commit": "45f289ca5beaa1ab62014886c587e2eace4a30a1e2ff8a239f28f5b3c1e287e8"
+    },
+    {
+      "advisories": [],
+      "commit": "42c971b623c1bd16ba035fdcdc7365be92e5784b",
+      "edits": [
+        {
+          "after": "      sqlite3VdbeAddOp4(v, OP_VUpdate, 1, pTab->nCol+2, regIns, pVTab, P4_VTAB);\n      sqlite3VdbeChangeP5(v, onError==OE_Default ? OE_Abort : onError);\n      sqlite3MayAbort(pParse);\n      if( pTrigger ){\n        /* The only trigger possible here is RETURNING.  Give it the\n        ** column values with table affinity applied. */\n        sqlite3TableAffinity(v, pTab, regData);\n      }\n    }else\n#endif\n    {\n",
+          "before": "      sqlite3VdbeAddOp4(v, OP_VUpdate, 1, pTab->nCol+2, regIns, pVTab, P4_VTAB);\n      sqlite3VdbeChangeP5(v, onError==OE_Default ? OE_Abort : onError);\n      sqlite3MayAbort(pParse);\n    }else\n#endif\n    {\n",
+          "path": "src/insert.c"
+        },
+        {
+          "after": "        ** us what time of trigger it should be. */\n        assert( sqlite3IsToplevel(pParse) );\n        p->op = op;\n        if( IsVirtual(pTab) && op!=TK_INSERT ){\n          sqlite3ErrorMsg(pParse,\n            \"%s RETURNING is not available on virtual tables\",\n            op==TK_DELETE ? \"DELETE\" : \"UPDATE\");\n        }\n        p->tr_tm = TRIGGER_AFTER;\n        mask |= p->tr_tm;\n      }else if( p->bReturning && p->op==TK_INSERT && op==TK_UPDATE\n                && sqlite3IsToplevel(pParse) ){\n",
+          "before": "        ** us what time of trigger it should be. */\n        assert( sqlite3IsToplevel(pParse) );\n        p->op = op;\n        if( IsVirtual(pTab) ){\n          if( op!=TK_INSERT ){\n            sqlite3ErrorMsg(pParse,\n              \"%s RETURNING is not available on virtual tables\",\n              op==TK_DELETE ? \"DELETE\" : \"UPDATE\");\n          }\n          p->tr_tm = TRIGGER_BEFORE;\n        }else{\n          p->tr_tm = TRIGGER_AFTER;\n        }\n        mask |= p->tr_tm;\n      }else if( p->bReturning && p->op==TK_INSERT && op==TK_UPDATE\n                && sqlite3IsToplevel(pParse) ){\n",
+          "path": "src/trigger.c"
+        },
+        {
+          "after": "**\n** P1 is a boolean flag. If it is set to true and the xUpdate call\n** is successful, then the value returned by sqlite3_last_insert_rowid()\n** is set to the value of the rowid for the row just inserted.  If\n** argv[1] was NULL, then the new rowid is also written into register P3+1.\n**\n** P5 is the error actions (OE_Replace, OE_Fail, OE_Ignore, etc) to\n** apply in the case of a constraint failure on an insert or update.\n",
+          "before": "**\n** P1 is a boolean flag. If it is set to true and the xUpdate call\n** is successful, then the value returned by sqlite3_last_insert_rowid()\n** is set to the value of the rowid for the row just inserted.\n**\n** P5 is the error actions (OE_Replace, OE_Fail, OE_Ignore, etc) to\n** apply in the case of a constraint failure on an insert or update.\n",
+          "path": "src/vdbe.c"
+        },
+        {
+          "after": "    pVtab->nRef--;\n    db->vtabOnConflict = vtabOnConflict;\n    sqlite3VtabImportErrmsg(p, pVtab);\n    for(i=0; i<nArg; i++){\n      /* xUpdate might have changed the text encoding of an argument, but\n      ** RETURNING reads these registers afterwards */\n      if( sqlite3VdbeChangeEncoding(apArg[i], encoding) ) goto no_mem;\n    }\n    if( rc==SQLITE_OK && pOp->p1 ){\n      assert( nArg>1 && apArg[0] && (apArg[0]->flags&MEM_Null) );\n      db->lastRowid = rowid;\n      if( apArg[1]->flags & MEM_Null ){\n        /* Store the rowid chosen by xUpdate where RETURNING can see it */\n        sqlite3VdbeMemSetInt64(apArg[1], rowid);\n      }\n    }\n    if( (rc&0xff)==SQLITE_CONSTRAINT && pOp->p4.pVtab->bConstraint ){\n      if( pOp->p5==OE_Ignore ){\n",
+          "before": "    pVtab->nRef--;\n    db->vtabOnConflict = vtabOnConflict;\n    sqlite3VtabImportErrmsg(p, pVtab);\n    if( rc==SQLITE_OK && pOp->p1 ){\n      assert( nArg>1 && apArg[0] && (apArg[0]->flags&MEM_Null) );\n      db->lastRowid = rowid;\n    }\n    if( (rc&0xff)==SQLITE_CONSTRAINT && pOp->p4.pVtab->bConstraint ){\n      if( pOp->p5==OE_Ignore ){\n",
+          "path": "src/vdbe.c"
+        }
+      ],
+      "fossil_commit": "78a6e01939660a38cdf29012634e7da33b8e8a968004a67a7606566bcbb0f8c4"
+    },
+    {
+      "advisories": [],
+      "commit": "3ecd3abd86aaed03ecb90b7155a79737064a5735",
+      "edits": [
+        {
+          "after": "  sqlite3_int64 iSyncPoint;    /* Fsync at this offset */\n  int syncFlags;               /* Flags for the fsync */\n  int szPage;                  /* Size of one page */\n  sqlite3_int64 szFile;        /* Size of the WAL file before any frames */\n} WalWriter;\n\n/*\n",
+          "before": "  sqlite3_int64 iSyncPoint;    /* Fsync at this offset */\n  int syncFlags;               /* Flags for the fsync */\n  int szPage;                  /* Size of one page */\n} WalWriter;\n\n/*\n",
+          "path": "src/wal.c"
+        },
+        {
+          "after": "  u8 aFrame[WAL_FRAME_HDRSIZE];   /* Buffer to assemble frame-header in */\n  pData = pPage->pData;\n  walEncodeFrame(p->pWal, pPage->pgno, nTruncate, pData, aFrame);\n  if( iOffset+WAL_FRAME_HDRSIZE+p->szPage>p->szFile ){\n    /* This frame does not fit within the original file, so there is no\n    ** stale page beneath it.  Write it in order, as writing past the end\n    ** of the file can be very slow on some filesystems.  If the process\n    ** dies between the two writes, the frame is cut short and so is not\n    ** counted by recovery. */\n    rc = walWriteToLog(p, aFrame, sizeof(aFrame), iOffset);\n    if( rc ) return rc;\n    rc = walWriteToLog(p, pData, p->szPage, iOffset+sizeof(aFrame));\n  }else if( iOffset<p->iSyncPoint\n   && iOffset+WAL_FRAME_HDRSIZE+p->szPage>=p->iSyncPoint\n  ){\n    /* This padding frame reaches the sync point.  Write it in order, so\n",
+          "before": "  u8 aFrame[WAL_FRAME_HDRSIZE];   /* Buffer to assemble frame-header in */\n  pData = pPage->pData;\n  walEncodeFrame(p->pWal, pPage->pgno, nTruncate, pData, aFrame);\n  if( iOffset<p->iSyncPoint\n   && iOffset+WAL_FRAME_HDRSIZE+p->szPage>=p->iSyncPoint\n  ){\n    /* This padding frame reaches the sync point.  Write it in order, so\n",
+          "path": "src/wal.c"
+        },
+        {
+          "after": "  w.iSyncPoint = 0;\n  w.syncFlags = sync_flags;\n  w.szPage = szPage;\n  rc = sqlite3OsFileSize(pWal->pWalFd, &w.szFile);\n  if( rc ) return rc;\n  iOffset = walFrameOffset(iFrame+1, szPage);\n  szFrame = szPage + WAL_FRAME_HDRSIZE;\n\n",
+          "before": "  w.iSyncPoint = 0;\n  w.syncFlags = sync_flags;\n  w.szPage = szPage;\n  iOffset = walFrameOffset(iFrame+1, szPage);\n  szFrame = szPage + WAL_FRAME_HDRSIZE;\n\n",
+          "path": "src/wal.c"
+        }
+      ],
+      "fossil_commit": "ba9e9acf017e6ceb9acfe7e9cca6f7dc47372c219357719b3ed122ca407f73d3"
+    },
+    {
+      "advisories": [],
+      "commit": "d30fb6519c578b377b473c1430ab1aa448e1b826",
+      "edits": [
+        {
+          "after": "  iLastPage = walFramePage(iLast);\n  iZero = iFirstPage ? (HASHTABLE_NPAGE_ONE+(iFirstPage-1)*HASHTABLE_NPAGE) : 0;\n\n  if( (i64)(iLast-iZero)*sizeof(ht_slot)>(i64)pWal->hdr.nPage*sizeof(u32) ){\n    /* Algorithm WALITER-2 */\n    nSegment = 1;\n    eAlg = 2;\n    nByte = SZ_WALITERATOR(nSegment) + (i64)pWal->hdr.nPage*sizeof(u32);\n    nExtra = 0;\n  }else{\n    /* Algorithm WALITER-1 */\n    nSegment = iLastPage - iFirstPage + 1;\n    eAlg = 1;\n    nByte = SZ_WALITERATOR(nSegment) + (i64)(iLast-iZero)*sizeof(ht_slot);\n    nExtra = sizeof(ht_slot) * (iLast>HASHTABLE_NPAGE?HASHTABLE_NPAGE:iLast);\n  }\n\n",
+          "before": "  iLastPage = walFramePage(iLast);\n  iZero = iFirstPage ? (HASHTABLE_NPAGE_ONE+(iFirstPage-1)*HASHTABLE_NPAGE) : 0;\n\n  if( (iLast-iZero)*sizeof(ht_slot)>pWal->hdr.nPage*sizeof(u32) ){\n    /* Algorithm WALITER-2 */\n    nSegment = 1;\n    eAlg = 2;\n    nByte = SZ_WALITERATOR(nSegment) + pWal->hdr.nPage * sizeof(u32);\n    nExtra = 0;\n  }else{\n    /* Algorithm WALITER-1 */\n    nSegment = iLastPage - iFirstPage + 1;\n    eAlg = 1;\n    nByte = SZ_WALITERATOR(nSegment) + (iLast-iZero)*sizeof(ht_slot);\n    nExtra = sizeof(ht_slot) * (iLast>HASHTABLE_NPAGE?HASHTABLE_NPAGE:iLast);\n  }\n\n",
+          "path": "src/wal.c"
+        }
+      ],
+      "fossil_commit": "3fa90598ae4b80ae0c8c2867240f82b0da30cd7a891e2f006d58ff5c14eb7040"
     }
   ],
   "schema": "keep-sqlite-patches-v1",

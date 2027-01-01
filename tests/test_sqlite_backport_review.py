@@ -57,6 +57,13 @@ class SQLiteReviewTests(unittest.TestCase):
             ('b99c7b6b82f5e628a6617c1c37ddef41fa53cd14', 'src/btree.c'),
             ('534d945ddbd5f51d67d070be11fae55804546566', 'src/pager.c'),
             ('3e50b3e1c40cf9cb8ed81749234eac0a6afcbcf6', 'src/vtab.c'),
+            ('50213e0d8dda34b37a3b9597b7b56b5e356756b3', 'ext/fts5/fts5_index.c'),
+            ('096bf342327e3789a0fce4a043e6291449303791', 'src/pager.c'),
+            ('6b6d055621ce45d7e774b13c5511a08b1d6c8a2b', 'ext/fts3/fts3_snippet.c'),
+            ('974f0c66d7ff5829d1e9dbb3c33f6a3dac7457bd', 'src/auth.c'),
+            ('5bd24afc454e50be2722441aab4a74e5cddd5ab2', 'ext/rtree/geopoly.c'),
+            ('3ecd3abd86aaed03ecb90b7155a79737064a5735', 'src/wal.c'),
+            ('d30fb6519c578b377b473c1430ab1aa448e1b826', 'src/wal.c'),
         ):
             with self.subTest(commit=commit):
                 self.assertIn(source, paths[commit])
@@ -67,7 +74,7 @@ class SQLiteReviewTests(unittest.TestCase):
         commits = [change['commit'] for change in changes]
         self.assertEqual(len(commits), len(set(commits)))
         self.assertEqual(len({change['fossil_commit'] for change in changes}), len(commits))
-        self.assertEqual(len(changes), 115)
+        self.assertEqual(len(changes), 143)
         for change in changes:
             self.assertTrue(change['edits'])
             for edit in change['edits']:

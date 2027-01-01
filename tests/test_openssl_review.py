@@ -13,6 +13,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class OpenSSLReviewTests(unittest.TestCase):
+    def test_advisory_fixes_are_bound_to_the_native_build(self):
+        patches = json.loads((ROOT / 'scripts/openssl_security_patches.json').read_bytes())['patches']
+        self.assertEqual([row['commit'] for row in patches], list(build.COMMITS))
+        self.assertEqual({row['cve']: row['commit'] for row in patches if row['cve']}, {
+            'CVE-2026-107495': 'f89bf3e87a0927178b054f1de40df9b84c83b2f2',
+            'CVE-2026-120664': '7b8b76968ed09e0d9b9e4a920f269c4b639953f9',
+            'CVE-2026-133887': '1de0360563458bbcef1f0411bef00824f04601e1',
+            'CVE-2026-136763': '03ac1828829ae7f5cc5a382cf91856ec474dd3b0',
+            'CVE-2026-72896': '9174ab1d126ac2b10b38c9ca825fa7330f4250f1',
+            'CVE-2026-95690': 'efa1372d949a1ceb61063aa4cd9fb89caeca1257',
+        })
+
     def setUp(self):
         # These tests exercise finding decisions, not the checkout integrity gate.
         self.policy = json.loads((ROOT / 'docs/image-exceptions.json').read_text())

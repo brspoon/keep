@@ -2,7 +2,8 @@
 
 ## 2.40.4 — 2027-01-01
 
-- Update urllib3 to fix a problem that could cause Keep to run out of memory when reading compressed responses from connected services. No configuration changes are needed.
+- Update urllib3 to fix a problem that could cause Keep to run out of memory when reading compressed responses from connected services.
+- Include security and reliability fixes for OpenSSL, Python, SQLite and Expat. No configuration changes are needed.
 
 ## 2.40.3 — 2026-12-30
 
