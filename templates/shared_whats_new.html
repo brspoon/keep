@@ -3,20 +3,18 @@
         data-version="{{ announcement_version }}" data-csrf="{{ csrf_token }}">
   <button type="button" class="welcome-close" aria-label="Close what's new">×</button>
   <div class="whats-new-eyebrow">NEW IN KEEP</div>
-  <h2 id="whats-new-title" tabindex="-1" autofocus>What happens after you watch</h2>
+  <h2 id="whats-new-title" tabindex="-1" autofocus>{{ 'Keep for Jellyfin' if jellyfin else 'Finding your Keeps' }}</h2>
   <ul class="whats-new-list">
-    {% if owner %}
-    <li>In Admin → General, you can let a temporary Keep end early when the person who kept the title watches it and it no longer qualifies for Leaving. This is off by default.</li>
-    {% elif g.keep_account_type in ('plex', 'jellyfin') %}
-    <li>If the owner enables early release, your temporary Keep can end after you watch the title and it no longer qualifies for Leaving. Someone else’s play won’t end your Keep.</li>
-    {% else %}
-    <li>Temporary Keeps on your local account still last until their scheduled expiry. Watching a title won’t end them early.</li>
+    {% if jellyfin and g.keep_account_type == 'jellyfin' %}
+    <li>Sign in with your Jellyfin password or use Quick Connect if your server allows it.</li>
     {% endif %}
-    {% if personal_watch %}
-    <li>In Manage Library, you can now filter for titles you haven’t watched, even if someone else has.</li>
-    {% endif %}
+    <li>On Kept, switch between All Keeps and My Keeps without losing your search.</li>
     {% if capabilities.delete_media and granted_libraries %}
-    <li>The Never watched filter checks everyone’s watch history faster.</li>
+    <li>In Manage Library, Leaving estimates now distinguish “later today” from “tomorrow” using your local time.</li>
+    {% endif %}
+    {% if owner %}
+    <li>Change the address Keep uses for sign-in, invitations and email links in Admin → General.</li>
+    <li>In Admin → Activity, you can see when each event happened without opening it.</li>
     {% endif %}
   </ul>
   <p class="whats-new-error" role="alert" hidden>Couldn’t save. Select Got it to retry, or close for now.</p>

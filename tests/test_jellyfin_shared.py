@@ -151,6 +151,12 @@ class SharedPagesTests(unittest.TestCase):
             self.assertIn('Your preferences were saved.', result.text)
             self.assertIn(f'data-theme="{mode}"', client.get('/').text)
             self.assertEqual(self.directory.profile(uid)['theme_mode'], mode)
+            announcement = client.get('/').text.split('id="whats-new-dialog"', 1)[1].split('</dialog>', 1)[0]
+            self.assertIn('Keep for Jellyfin', announcement)
+            self.assertIn('Quick Connect', announcement)
+            self.assertIn('All Keeps and My Keeps', announcement)
+            self.assertNotIn('In Manage Library', announcement)
+            self.assertEqual('Change the address Keep uses' in announcement, client is self.owner)
             self.assertFalse(keep.announcement_seen(uid))
             result = client.post('/api/announcements/seen', headers={'X-CSRF-Token': token},
                                  json={'version': keep.ANNOUNCEMENT_VERSION})

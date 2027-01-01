@@ -166,10 +166,11 @@ class HelpFaqTests(unittest.TestCase):
             self.assertIn('data-auto-open="true"', announcement)
             self.assertIn('Explore FAQ', announcement)
             self.assertNotIn('Why titles appear in Leaving', announcement)
-            self.assertIn('In Admin → General, you can let a temporary Keep end early', announcement)
-            self.assertIn('This is off by default', announcement)
-            self.assertIn('filter for titles you haven’t watched', announcement)
-            self.assertIn('The Never watched filter', announcement)
+            self.assertIn('Change the address Keep uses', announcement)
+            self.assertIn('In Admin → Activity', announcement)
+            self.assertIn('switch between All Keeps and My Keeps', announcement)
+            self.assertNotIn('Quick Connect', announcement)
+            self.assertIn('“later today” from “tomorrow”', announcement)
 
     def test_faq_and_announcement_follow_current_permissions(self):
         with closing(keep.attribution_db()) as db, db:
@@ -180,10 +181,10 @@ class HelpFaqTests(unittest.TestCase):
         self.assertIn('id="whats-new-open"', basic)
         self.assertIn('What does a Leaving estimate mean?', basic)
         self.assertIn('A rule based only on dates needs no watch history.', basic)
-        self.assertIn('If the owner enables early release', basic)
-        self.assertNotIn('In Admin → General, you can let', basic)
-        self.assertNotIn('filter for titles you haven’t watched', basic)
-        self.assertNotIn('The Never watched filter', basic)
+        self.assertIn('switch between All Keeps and My Keeps', basic)
+        self.assertNotIn('Change the address Keep uses', basic)
+        self.assertNotIn('In Admin → Activity', basic)
+        self.assertNotIn('“later today” from “tomorrow”', basic)
         self.assertNotIn('Discord', basic)
         self.assertNotIn('API access', basic)
         self.assertNotIn('id="api"', basic)
@@ -220,7 +221,7 @@ class HelpFaqTests(unittest.TestCase):
         self.assertIn('<h2 id="keeps-heading">Keeps</h2>', basic)
         self.assertIn('<h2 id="library-account-heading">Library &amp; account</h2>', basic)
         self.assertNotIn('id="admin-connections"', basic)
-        self.assertNotIn('In Admin → General, you can let', self.client.get('/').text)
+        self.assertNotIn('Change the address Keep uses', self.client.get('/').text)
         with closing(keep.attribution_db()) as db, db:
             db.execute("UPDATE user_profiles SET can_keep_indefinitely=1, can_remove_any=1 WHERE plex_id='8'")
         expanded = self.client.get('/help').get_data(as_text=True)
@@ -233,9 +234,9 @@ class HelpFaqTests(unittest.TestCase):
             restricted = self.client.get('/help').get_data(as_text=True)
             self.assertIn('requested only by you', restricted)
             self.assertIn('What can I remove from Manage Library?', restricted)
-            self.assertIn('filter for titles you haven’t watched', restricted)
-            self.assertIn('The Never watched filter', restricted)
-            self.assertNotIn('In Admin → General, you can let', self.client.get('/').text)
+            self.assertIn('switch between All Keeps and My Keeps', restricted)
+            self.assertIn('“later today” from “tomorrow”', restricted)
+            self.assertNotIn('Change the address Keep uses', self.client.get('/').text)
 
     def test_local_nonowner_cannot_see_owner_faq_topics_even_with_library_permissions(self):
         with closing(keep.attribution_db()) as db, db:
@@ -254,9 +255,9 @@ class HelpFaqTests(unittest.TestCase):
                               'How do I create or replace an API key?'):
             self.assertNotIn(owner_content, html)
         self.assertIn('What can I remove from Manage Library?', html)
-        self.assertIn('Temporary Keeps on your local account', html)
-        self.assertNotIn('filter for titles you haven’t watched', html)
-        self.assertIn('The Never watched filter', html)
+        self.assertIn('switch between All Keeps and My Keeps', html)
+        self.assertNotIn('Change the address Keep uses', html)
+        self.assertIn('“later today” from “tomorrow”', html)
         self.assertIn('Can I keep a title indefinitely?', html)
         self.assertIn('Can I manage someone else’s Keep?', html)
 

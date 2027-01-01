@@ -4277,7 +4277,7 @@ def current_account_session():
 
 
 # Change this only for a meaningful user-facing announcement, not every app version.
-ANNOUNCEMENT_VERSION = "watch-filters-and-temporary-keeps"
+ANNOUNCEMENT_VERSION = "jellyfin-and-keep-address"
 
 
 def announcement_seen(user_id):
