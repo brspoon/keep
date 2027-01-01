@@ -34,7 +34,7 @@ IMAGE_RE = re.compile(
 # This installer is also downloaded standalone. Keep the accepted release
 # grammar in sync with release_channel.py without importing the repository.
 PINNED_VERSION = r"(?:0|[1-9][0-9]{0,8})(?:\.(?:0|[1-9][0-9]{0,8})){2}(?:-(?:beta|rc)\.[1-9][0-9]{0,8})?"
-RELEASE_VERSION = "2.40.3"
+RELEASE_VERSION = "2.40.4"
 RELEASE_BASE = f"https://raw.githubusercontent.com/brspoon/keep/{RELEASE_VERSION}/"
 MANAGED_KEYS = ("KEEP_URL", "FLASK_SECRET_KEY", "KEEP_WEBHOOK_SECRET", "KEEP_IMAGE",
                 "KEEP_TRANSPORT_MODE", "KEEP_BIND_ADDRESS", "KEEP_PORT")

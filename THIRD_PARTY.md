@@ -53,7 +53,7 @@ The Dockerfile includes Alpine software, exact CPython security patches identifi
 in scripts/python_security_patches.json, and the signed Alpine zlib 1.3.2-r1
 package. Python's license is retained in docs/PYTHON_LICENSE.txt; zlib's complete
 license is retained with its verified upstream sources and OS notices.
-The pinned urllib3 2.8.0 includes upstream response-framing correction
+The pinned urllib3 2.8.1 includes upstream response-framing correction
 `5feb993421a48a508bc70c78e745337cc6415265`. Its original MIT notices and
 source archive remain included, together with the exact patch, patched module
 and a source hash checked against the installed module. Package version metadata

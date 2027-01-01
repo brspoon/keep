@@ -94,16 +94,16 @@ class HttpFramingTests(unittest.TestCase):
                                     for name, row in lock.items()}}
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            archive = root / 'python/urllib3-2.8.0/urllib3-2.8.0.tar.gz'
+            archive = root / 'python/urllib3-2.8.1/urllib3-2.8.1.tar.gz'
             archive.parent.mkdir(parents=True)
             with tarfile.open(archive, 'w:gz') as package:
                 body = source.encode()
-                member = tarfile.TarInfo('urllib3-2.8.0/src/urllib3/response.py')
+                member = tarfile.TarInfo('urllib3-2.8.1/src/urllib3/response.py')
                 member.size = len(body)
                 package.addfile(member, io.BytesIO(body))
             self.assertEqual(retain_http_framing_sources(root, inventory, ROOT),
                              inventory['http_framing'])
-            self.assertEqual((root / 'python/urllib3-2.8.0/patched/urllib3/response.py').read_bytes(),
+            self.assertEqual((root / 'python/urllib3-2.8.1/patched/urllib3/response.py').read_bytes(),
                              Path(urllib3.response.__file__).read_bytes())
 
     def test_upstream_contexts_preserve_separate_commit_provenance(self):
@@ -115,8 +115,11 @@ class HttpFramingTests(unittest.TestCase):
             '03cc8bb1ea4d62d069124cebba437e2c7145021c'])
         self.assertEqual(http[-1]['source_id'], 'keep-http-framing-bounds-v1')
         self.assertIsNone(http[-1]['commit'])
-        self.assertEqual(json.loads((ROOT / 'scripts/urllib3_security_patches.json').read_text())[0]['commit'],
-                         '5feb993421a48a508bc70c78e745337cc6415265')
+        lock = json.loads((ROOT / 'scripts/http_framing_sources.json').read_text())
+        self.assertEqual(lock['urllib3.response']['commits'], ['5feb993421a48a508bc70c78e745337cc6415265'])
+        corrections = json.loads((ROOT / 'scripts/urllib3_security_patches.json').read_text())
+        self.assertEqual([(row['commit'], row['source_id']) for row in corrections],
+                         [(None, 'keep-http-framing-bounds-v1')])
 
     def test_full_stdlib_module_replay_and_response_controls(self):
         # The host interpreter is test infrastructure. Replay only the reviewed
@@ -145,11 +148,11 @@ class HttpFramingTests(unittest.TestCase):
             lock = json.loads((ROOT / 'scripts/http_framing_sources.json').read_text())
             inventory = {'http_framing': {name: {'sha256': row['after_sha256']}
                                         for name, row in lock.items()}}
-            archive = Path(directory) / 'python/urllib3-2.8.0/urllib3-2.8.0.tar.gz'
+            archive = Path(directory) / 'python/urllib3-2.8.1/urllib3-2.8.1.tar.gz'
             archive.parent.mkdir(parents=True)
             with tarfile.open(archive, 'w:gz') as package:
                 body = b'unreviewed source'
-                member = tarfile.TarInfo('urllib3-2.8.0/src/urllib3/response.py')
+                member = tarfile.TarInfo('urllib3-2.8.1/src/urllib3/response.py')
                 member.size = len(body)
                 package.addfile(member, io.BytesIO(body))
             with self.assertRaisesRegex(ValueError, 'patch input'):
