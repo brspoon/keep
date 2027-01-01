@@ -53,6 +53,8 @@ Follow the [installation and configuration guide](https://github.com/brspoon/kee
 
 Use an explicit version tag, such as `brspoon/keep:2.40.4`, for a predictable deployment; `stable` tracks the current stable release and can change. [GitHub Releases](https://github.com/brspoon/keep/releases) provides release notes, matching source archives, and checksums. Only the latest stable release receives support and security fixes.
 
+**Jellyfin beta** · [Keep 3.0.0-beta.1](https://github.com/brspoon/keep/releases/tag/3.0.0-beta.1) supports Plex or Jellyfin. Pin `brspoon/keep:3.0.0-beta.1` for this beta or use `brspoon/keep:preview` to follow published previews. Use a [separate installation](https://github.com/brspoon/keep/blob/3.0.0-beta.1/docs/INSTALLATION.md) for testing. If you already run Plex, connect Jellyfin to a separate Maintainerr instance.
+
 ## Integrations and API
 
 Maintainerr supplies Leaving collections and Keep protection. Supported Plex rules can provide Leaving estimates without Tautulli. Connect Tautulli for rules that use its watch history. Radarr and Sonarr provide optional library cleanup, and Seerr verifies request ownership for restricted deletion. The [API guide](https://github.com/brspoon/keep/blob/main/docs/API.md) describes scoped access to Leaving and Kept lists and Keep protection. The owner manages API keys; those keys do not grant administration or media-file deletion.
