@@ -1,4 +1,5 @@
 """Offline response-framing controls for the loaded stdlib and Requests paths."""
+import gzip
 import hashlib
 import http.client
 import io
@@ -67,6 +68,16 @@ def check_framing(case, client=http.client):
             case.assertTrue(raw.isclosed())
             raw, _ = response(b'Content-Length: ' + value.encode(), b'HELLO'[:length])
             case.assertEqual(requests_response(raw).content, b'HELLO'[:length])
+    # Read a small, ordinary concatenated gzip response through the client Keep uses.
+    body = gzip.compress(b'Keep ') + gzip.compress(b'library')
+    headers = b'Content-Encoding: gzip\r\nContent-Length: ' + str(len(body)).encode()
+    raw, _ = response(headers, body, client=client)
+    with requests_response(raw) as wrapped:
+        chunks = wrapped.iter_content(chunk_size=5)
+        case.assertEqual(next(chunks), b'Keep ')
+        case.assertEqual(next(chunks), b'libra')
+        case.assertEqual(next(chunks), b'ry')
+        case.assertIsNone(next(chunks, None))
     for method, status in (('HEAD', 200), ('GET', 204), ('GET', 304)):
         raw, _ = response(b'Content-Length: 5', method=method, status=status, client=client)
         case.assertEqual(raw.length, 0)
@@ -121,7 +132,7 @@ def check_framing(case, client=http.client):
 def verify_sources(lock):
     paths = {'http.client': Path(http.client.__file__),
              'urllib3.response': Path(urllib3.response.__file__)}
-    if urllib3.__version__ != '2.8.0':
+    if urllib3.__version__ != '2.8.1':
         raise ValueError('Unreviewed urllib3 runtime version')
     records = {}
     for name, path in paths.items():

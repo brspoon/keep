@@ -76,6 +76,9 @@ class Settings:
     def initialize(self):
         notifications.Store(self.path)
         with closing(self._connect()) as db, db:
+            # Web and worker may migrate together. Only schema setup gets the longer wait.
+            db.execute('PRAGMA busy_timeout=10000')
+            db.execute('BEGIN IMMEDIATE')
             db.execute('''CREATE TABLE IF NOT EXISTS notification_provider_generations (
                 provider TEXT PRIMARY KEY, fingerprint TEXT NOT NULL,
                 generation TEXT NOT NULL, synchronized_at REAL NOT NULL

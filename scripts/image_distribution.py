@@ -30,11 +30,11 @@ PRIVATE_MARKERS_ENV = 'KEEP_PRIVATE_IMAGE_MARKERS'
 MAX_PRIVATE_MARKERS = 32
 MAX_PRIVATE_MARKER_BYTES = 512
 FORBIDDEN_NAMES = {'.env', '.git', '.netrc', '.npmrc', '.pypirc', 'id_rsa', 'id_ed25519'}
-# urllib3 2.8.0's URL parser contains an invalid documentation example, not
+# urllib3 2.8.1's URL parser contains an invalid documentation example, not
 # credentials. Review the entire exact source file, never exempt its directory.
 BENIGN_EXAMPLES = {
-    ('credential-url', '6a2814d91987dd9728278d413a154ee5277b15cb262d9945425377f2a693311f'):
-        'urllib3 2.8.0 util/url.py line 236: synthetic URL in the Url.url docstring',
+    ('credential-url', 'b2fda11a5cab9671d4ba3f519529073b257d4383ca51f7b91b946f138ea495b4'):
+        'urllib3 2.8.1 util/url.py line 236: synthetic URL in the Url.url docstring',
 }
 # The CLI's help text and recover callback are separate from libsqlite3 and
 # Python's sqlite3 module. Match combinations in ELF payloads, not source/docs.

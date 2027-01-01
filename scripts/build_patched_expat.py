@@ -43,7 +43,7 @@ CPP_HELPER = 'scripts/dhi_cpp_packages.py'
 CPP_HELPER_SHA256 = '3563bab213c2e8d24ccf362d51e58ff1275ec09cce383c10148185b9b87c7cfb'
 BUILD_TOOLS_HELPER = 'scripts/expat_build_tools.py'
 BUILD_TOOLS_HELPER_SHA256 = '648f9c4be04ffa54e13d3dc0d382f8c6f019b76619ac14163486581b7370b9fa'
-BUILD_IDENTITY = 'keep-expat-2.11.0-release-v1'
+BUILD_IDENTITY = 'keep-expat-2.11.0-backports-v1'
 UPSTREAM_VERSION = '2.11.0'
 UPSTREAM_RELEASE = {'tag': 'R_2_11_0', 'commit': 'bbdb35e85b68284cb20ad8876c56e9b80175babb', 'url': 'https://github.com/libexpat/libexpat/releases/tag/R_2_11_0'}
 BUILD_IMAGE = ('dhi.io/python:3.14-alpine3.24-dev@sha256:'
@@ -52,13 +52,91 @@ SOURCE_URL = 'https://github.com/libexpat/libexpat/releases/download/R_2_11_0/ex
 SOURCE_SHA256 = '61e7614b602201c28a189dafee78f5bceaee192bbde46a930752ff09cf5542fa'
 SOURCE_SHA512 = '9a820eba2d2fc966d891e60e38c832a1477e16aa2f35c2f0e9cec36b10a70cccbf6b94dd2750b74925b74210543c57acb22b344ce522b7d03bfdadeeacbcca03'
 COPYING_SHA256 = '31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87'
-PATCH_SHA256 = 'c416dd1b862bfdd5c9f4ed24df340e4c0965602519d3647cbe9883cc67c8aaa0'
+PATCH_SHA256 = 'c48e22c5abf9b24064d4e54c0f15e90be00c8a352785cd685b40ed1f6e3f9807'
 RECIPE_URL = 'https://gitlab.alpinelinux.org/api/v4/projects/alpine%2Faports/repository/files/main%2Fexpat%2FAPKBUILD/raw?ref=17a850105cb64f89503b8f0735b3330a65830387'
 RECIPE_SHA256 = '639f1221c09ac2f3598cd8b4497c78be21a9e20ce671b298becf8531473ddf57'
-COMMITS = ()
+COMMITS = ('cd97b390fc12d51122cd2740d974d1f454698c5f',
+ '6341e5240d07cb1635ddf0e18c314915f5a5b249',
+ 'accaab524822d6191bc2ddbeeb7f01e0a56c37fc',
+ 'e54f3b23382dbe9a6667edc688fa0253423bb4cf',
+ '8ee5a2dfffad1349432953e9ba0fce171ec15bfe',
+ 'f19730c20dc06c5ae74e0afe79b0a96e8a205a05',
+ 'e06b823b1be5120c7537590f4d5be0e74d77ac1d',
+ 'c9087a0715f281a00155ceb6f7d7b07e89f82777',
+ 'e1759e34cb9d56c4e487cbd44a2d80dc9a50f331',
+ '307189a1aca41873aed81df4640a8f60874fc5e2',
+ '37ab297fd1a32f6e22192ab881b24cb46b9abf82',
+ '747f052faee5eea3e87d7be1a295b424e4486177',
+ 'be4e19b03142a2c9a0607cf0d7710fb704a32802',
+ 'd6492919dc80934d985f935c304db6383ec40e6c',
+ 'e5ba0c5160c7c6a8e6a827bf65add4fd2f97d94a',
+ '71c726791f8970125d0b9ff3b678039242145b5c',
+ 'c30aaa27adb664881d8bb1175c3dcdafa9559265',
+ '0ee77e3af667f1e3d098cbc7bfe78f173ac0aecb',
+ '855096f91d9754f5ec6f2a556329c8aa2a56d88d',
+ '8c34d95953889670ac0e43e15a5e7f924e70bd2d',
+ 'd3f882d685f06d211d10286984e663b3b1108d6b',
+ '9c315fc015bcd24fa80057bf611a01207c42d9a6',
+ '9f78c42b030d3804d29099dd48b01ef83d39b5f4',
+ '64ab6bdd20747240db8cc252d3f704df3a1911ac',
+ '7d19adc1946c2c801dffc6655c8e7cd844596222',
+ '8e4c46fdfa51bc142724edc451d77bacd7a740c3',
+ '1ef196b47c6d41bd603999c52bc39b3c8b316f29',
+ '3ded53a7ce4e1cc14fc90ea26424d1094de764f1',
+ 'd900c1b3b94914301dd543a88eab4b333b377b68',
+ '995be5c48a1ad391b4caeeef4adf00909e91a984',
+ 'c76d2e86ec3018e31ad1c1b2be98fc40cca42a83',
+ 'a8bde070700f1c17228b73b8bcb120e7dc0d8313',
+ 'a49fdca3c1bc634a1c1911f72517ffffab70e260',
+ '5ebca47cf6e9c4394f5bfe3ec27ad2ba3b82c112',
+ 'cf702bd1f0bf283f5cda7d20dce9fb9fd76c9a39',
+ 'db1c5f161b0ba423940ac1fd921d7a51be1c8d3f',
+ '37faaa096edbccd74105bec5fb6252a3044b89e1',
+ '3b9032821f870fb2a2609786d99baa0f1b1a0980',
+ '7ddf8b0369296cba31b67c8a90769713c80d4510',
+ '1923f564f7b5de224a7a4b8c82fcdcef0af796fd',
+ 'a48e73953efc997508b5e5bdc2788c8ad125fce2',
+ '9744d5a849cbecc17f3e81bb19a3bbb72e9167a3',
+ '09e8e60993555ba3036af4577b9fffcff53cf3f5',
+ 'c0bb70209db17ecd55a04ad5aa735c9d8d5144b5',
+ '324b19d9397475121eb6e9a76661434feb1a628f',
+ '3aee17c3d68889d04b6ac4d7829e4cfae6b70602',
+ '75e4d8659a9f1990bb800fbce64ad0c47572af0c',
+ '0bdbc30831d80b70a02d55502b6985389920bcc8',
+ '20937920d83da6910cc02071f5316ad61baf0fa3',
+ '03bc42aa0d8ed5f630d0a8acba75b34c0e68f9f0',
+ '898e041cc1ba18863516588ac016e2d626b003d0',
+ '26d9e1f0b1ecde26427f53ec1a99837ffb2f6af6',
+ '4375331888d664f97abcc176691f28ddb84539d4',
+ '8a45359a7c7f962ee7b8e902903e0333a0441a1e',
+ '8d073ab0667ba734dc4bef2273b35f530a730144')
 LOCAL_PATCHES = ()
-ORIGINAL_FILES = {'lib/xmlparse.c': '9fb20afd85f627248e637f150f5f1031bdaaed2ec3b96fd1c99d56a02fda74d9', 'lib/xcs.c': 'ab9228cf9662af965bd2222cae6797c6379ab0408501965294c00ca828f6bcb8', 'lib/internal.h': '959b292f428b4ba899a620ae9c214e5a731396982aa445a997705bd8a420a6c8', 'lib/entities.h': 'ed3546fec0e33f14a99c95753357becfaec7c577965dc442d1cefd437acc5e92', 'tests/acc_tests.c': '15452296497c3a241852eea8c03657d8a15a2c78447743951764528658669817', 'tests/alloc_tests.c': '5772f1a59c60c16ed53982ebbf169a06b6081ca13fd6b87137c75f0eb73261fa', 'tests/misc_tests.c': '46f513837611c15cd97b8998abdc1c7b90f1faea0a8533f384b23c0109cf8ee7'}
-PATCHED_FILES = dict(ORIGINAL_FILES)
+ORIGINAL_FILES = {'lib/entities.h': 'ed3546fec0e33f14a99c95753357becfaec7c577965dc442d1cefd437acc5e92',
+ 'lib/expat.h': '8dfdb5b7d0392391e74cd9cdb74455fcbebfdcfa75c5d7c6ac59fb5855af31fe',
+ 'lib/hash_table.h': 'ad93851f86df1f4e8f85488dbac53cab3539e59d701ad747c7beea354d69e0dc',
+ 'lib/internal.h': '959b292f428b4ba899a620ae9c214e5a731396982aa445a997705bd8a420a6c8',
+ 'lib/random_dev_urandom.c': '4d2a204c94285b0c459397619acfca5a8f5d690fbd8f419ac45879074e6afebd',
+ 'lib/xcs.c': 'ab9228cf9662af965bd2222cae6797c6379ab0408501965294c00ca828f6bcb8',
+ 'lib/xmlparse.c': '9fb20afd85f627248e637f150f5f1031bdaaed2ec3b96fd1c99d56a02fda74d9',
+ 'lib/xmltok.c': '14cc3ff861c70528c7807a1fccf794c7e0c5c00185462e5066092e61e3e1d23c',
+ 'lib/xmltok_impl.c': '2e0e61c0125f165c98b310888c642e36b49068a33b93662e5989a07094cb20bc',
+ 'tests/acc_tests.c': '15452296497c3a241852eea8c03657d8a15a2c78447743951764528658669817',
+ 'tests/alloc_tests.c': '5772f1a59c60c16ed53982ebbf169a06b6081ca13fd6b87137c75f0eb73261fa',
+ 'tests/basic_tests.c': '2497fc66434dd9c6824689ec7dfdbd51ff3d819b24fc498cf837b668d86e4ab0',
+ 'tests/misc_tests.c': '46f513837611c15cd97b8998abdc1c7b90f1faea0a8533f384b23c0109cf8ee7'}
+PATCHED_FILES = {'lib/entities.h': 'a932c25aeec55bb2d3a0e714739d89380c0c0f2b3452063466ad51441d89c4e1',
+ 'lib/expat.h': '66fc947b88ffdc38850e1022b049244b53c3b19a06d65190555e89c2dfba39ec',
+ 'lib/hash_table.h': 'dd3feb4a58be1ec2ec619e7c2bd297d1b7990b43a29d49ec27e1df3f3121bcdb',
+ 'lib/internal.h': '90a8dc2dc25711f9470cfabb001869875b86118e74e138d10b437967fdb93606',
+ 'lib/random_dev_urandom.c': '09c5165725280b1e286527701a16406e493855406f41e957b201c5c906564500',
+ 'lib/xcs.c': 'ab9228cf9662af965bd2222cae6797c6379ab0408501965294c00ca828f6bcb8',
+ 'lib/xmlparse.c': 'f7f37f7912827352d6706063c0fe5b8c78a22cb138c5c6634663fa6ff2326249',
+ 'lib/xmltok.c': '2584b098d400d6a6ae14385069f89ae37de26205b77f4a8514b1d4aa094c54b3',
+ 'lib/xmltok_impl.c': 'c52f54f690412d672a39f8c768b49732336cf95e7f674d7453306a494aabefc5',
+ 'tests/acc_tests.c': '15452296497c3a241852eea8c03657d8a15a2c78447743951764528658669817',
+ 'tests/alloc_tests.c': '5772f1a59c60c16ed53982ebbf169a06b6081ca13fd6b87137c75f0eb73261fa',
+ 'tests/basic_tests.c': '7625b471d0b52f874052157c85d1f808a28445d2c466f1478dce2bfbf4f51d6f',
+ 'tests/misc_tests.c': '2e81a4f6171eacbdddaed8013adde2a08bdfe246fe6b081a3949f5f61f74eed2'}
 
 TARGETS = {'amd64': 'x86_64-alpine-linux-musl', 'arm64': 'aarch64-alpine-linux-musl'}
 # Commit timestamp of the reviewed R_2_11_0 release.

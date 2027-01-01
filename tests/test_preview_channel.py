@@ -198,6 +198,24 @@ class PreviewTests(unittest.TestCase):
             Path('VERSION').write_text('3.0.0')
             self.assertEqual(registry.sync_target(SHA), ('s', {}))
 
+    @unittest.skipUnless(os.name == 'posix', 'Native builds use Bash on Linux')
+    def test_native_qualification_accepts_preview_without_changing_stable_builds(self):
+        import subprocess
+
+        workflow = (ROOT / '.github/workflows/native-image.yml').read_text()
+        step = workflow.split('- name: Read release metadata', 1)[1].split('      - name:', 1)[0]
+        self.assertIn('KEEP_SOURCE_QUALIFICATION: ${{ inputs.qualification }}', step)
+        self.assertIn('run: python3 scripts/release_channel.py >> "$GITHUB_OUTPUT"', step)
+        for version, qualification, allowed in [(TAG, 'true', True), ('2.40.4', 'true', True),
+                                                (TAG, 'false', False), ('2.40.4', 'false', True),
+                                                ('invalid-beta.1', 'true', False)]:
+            with self.subTest(version=version, qualification=qualification):
+                Path('VERSION').write_text(version + '\n')
+                env = dict(os.environ, KEEP_RELEASE_CHANNEL='stable', KEEP_SOURCE_QUALIFICATION=qualification)
+                result = subprocess.run([sys.executable, channel.__file__], env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode == 0, allowed, result.stderr)
+                self.assertEqual(result.stdout.strip(), 'version=' + version if allowed else '')
+
     def test_preview_workflow_is_manual_only_and_separate_from_stable(self):
         workflow = (ROOT / channel.PREVIEW_WORKFLOW).read_text()
         self.assertEqual(re.findall(r'^  (\w+):', workflow.split('permissions:', 1)[0], re.M), ['workflow_dispatch'])

@@ -6,22 +6,22 @@
     "scripts/publish_image.py": "ec7e287f8b44ebd571e0d9119283fdb770c19f8fd2a9d0c2da41b8412279bd98",
     "scripts/preview_registry.py": "43e4ee45e0d12dfdc17736a85e44d1ebfe3a963ae08735abd9bb9552f9f60d05",
     "scripts/preview_release.py": "7b4996b6ddc75dff6068dbfff7c02331c3af66fd18d364eed690de856a22ab0b",
-    "scripts/release_channel.py": "c8eca51904c3807e467225f3c10a42bc6e996c8bfb43884c5b3cbf06a14f34da",
+    "scripts/release_channel.py": "f67d013ac9b99c3a4d0b024bbba3638e70a484ac7e863e941994db3bb0fbb435",
     "Dockerfile": "9e6828109feb6ebfdc5ac76b39a7f19425522ec55996c1d902ccb80ffa46d684",
     "scripts/inspect_candidate.py": "ab5532fd7e443f0c7b4b76cd942639ecdde136123906b7f9190e554f5d90120a",
-    "requirements.txt": "601cdb57645d6a96ab6f6a7e6acf12485b66f00c3a22d506377d48867239da91",
-    "scripts/python_security_patches.json": "8e7da07e2577ebabe4291a64d68f098b7025cde0e5faae87f7baede606768693",
+    "requirements.txt": "aa2ef856f396704984a20b480c6d8becd0eb040e2ae0a1b5400cfac2c4ae4a4e",
+    "scripts/python_security_patches.json": "94996875e971162111b89dbe17bbf444d736bb11b3e755083666b67f0dd2ae05",
     "scripts/patch_python_runtime.py": "7e04ab28f407cd4e78b21b31b357c9d93b39fafe1aabd988145673ff34034ac1",
     "scripts/python_security_checks.py": "6238d76408139eb7af727b77368374ccb05d3cec98759d9c6072e09828465df4",
     "scripts/alpine_expat_sources.py": "54f767687d56438e12b4c57f773217df68a2ee75784de9f59a90a598ef22bc43",
-    "scripts/runtime_dependency_checks.py": "8eef4304588ef3b9ac4635d46356d8b8d6e6c5517ab65925a2a3e4ba17c7f0bc",
+    "scripts/runtime_dependency_checks.py": "d1d1931401646afee4bbaaec55301c9888f5b3b4bcc98b8fe36fdd1208e03477",
     "docs/os-package-sources.json": "bfaa198078819a2105f5c58a6f5d9b74b855269b2b0504a97835c21f58b8f512",
     ".dockerignore": "a0e3a70556c5061729f10ad8cff501e3e91a5c3ebc8e873e968f74fb6cb415d8",
     "scripts/review_image.py": "aec80cce7c6fbb2692ff5509bdb4fcb946a7dea73ebe0b6edea9c2f67de9a4d1",
     "scripts/alpine_zlib_sources.py": "48e4efea36608b7aa471de7124ec27ef89b4b8388e20004d554ecb2efe3a138d",
     "scripts/dhi_python_packages.py": "0ebd0cea9d44d98193c5d8d86e04627a87dcb6de1a51b75d6d6ee2aac0468977",
     "scripts/install_runtime_packages.py": "3e636046d45ef2b995c0d0cd8ead071602b8e9abddb6f8d22a5866bccc35b8e3",
-    "scripts/build_distribution_bundle.py": "acc6a95053e11fd7c7c72605316e61397c2725ecbe33e804e4037522a35e8545",
+    "scripts/build_distribution_bundle.py": "636d4d9c31ab6b9a32913bc0156fccdabb47abeb082b7ec78e987156a6475e05",
     "scripts/collect_package_sources.py": "97fe6dbfc40319515f0ff6314a9829330139c46eada027d375bae7faaea7c3fe",
     "scripts/package_source_notices.py": "1ce1894419ee67a0742dc0659cd93fb8acda26f78ddb766c58fede2a3cab3807",
     "docs/base-python-sources.json": "b8abcdccd4ba86f509cd1dee0d170b7473e0c9b2dc3b173bcd76546cd12439ad",
@@ -32,51 +32,51 @@
     "scripts/hub_analysis_review.py": "a9d1a4869e02aef115f18e211987e344ea1d32bf34fb1b97adfedb04b97a761a",
     ".github/workflows/image.yml": "638f42cd96d71622e3820a165712807ee54e2364e42e90a5b910355c935d8aa6",
     "scripts/publish_portable.py": "1b2efc68756dc895f1a98804bab92d98f2b7fcd0ae3be2ecdba87cb0458236d4",
-    ".github/workflows/native-image.yml": "f0d08a5c05b17015f80b2f8f642b43c845e6ab7dd00c85d6b78d90b82a822744",
+    ".github/workflows/native-image.yml": "152525a7d5cc0c64beb2626a904e5cb151ea0c4f952487dbfd5f88f5e61fb8d5",
     "scripts/validated_build.py": "d7f5d9b0ca8a96c70c83234a600987371a93728237b32307576f9ff880c63863",
     "scripts/dhi_certificate_packages.py": "7816b3238d890045e30b49e0eec0ea4f704f2772a4d751b258c53105d661057a",
     "scripts/certificate_trust_checks.py": "2dbe723d7cd8c2423c4eb9bcd015486e53ecd87472904c08fec9432d115fe279",
     "scripts/bootstrap_build_pip.py": "e2f5aec604af9add63fab0f2078f02f794851c7d2ac8d0a19f0c54c5e4b01474",
-    "docs/distribution-sources.json": "16d4002d62ef78b772afaa3e3e620fbac0804a0038641116ca6386fe4a02ee2d",
+    "docs/distribution-sources.json": "03294900e2c42c793d2874c653920ff545adc2493ec0a14c8db91158b6cec27b",
     "scripts/package_provenance_sources.py": "6cf5d353e12a205efea1729f03fcd24c50b985c2d98e1c0aae98b51069d869bd",
     "docs/aports-source-lock.json": "e42ff59ea4a31f00baab26d645359a4060479a4bca5bb17f00d897bf788b02c5",
     "scripts/alpine_musl_sources.py": "458afd7b046d1def97208eca5296c840b3a7eda9d2ec9de8d1921666959121b9",
     "scripts/scout_exception_policy.py": "18b729b937a6864a26dd7b416bc3b4ba71e7a2b5f41d71411f10e7431253c665",
-    "scripts/build_patched_expat.py": "e2e447d0692ad253132e242220ac83689a571036909b43abb2af44159d1e798f",
-    "scripts/expat_security_patches.json": "c416dd1b862bfdd5c9f4ed24df340e4c0965602519d3647cbe9883cc67c8aaa0",
+    "scripts/build_patched_expat.py": "5f7c4f97630d34755d17fe80ec173c706021ddc1de5df5f8bd027f3b6303b318",
+    "scripts/expat_security_patches.json": "c48e22c5abf9b24064d4e54c0f15e90be00c8a352785cd685b40ed1f6e3f9807",
     "scripts/expat_security_checks.py": "293e15b76deb820aacc27a33f7d3f9c08f3f2669882a90b6c6e2a65aa30b786d",
-    "docs/expat-build.json": "147773a6b9e4a278176d82db183b297d732a7dbc1916604d2f0576d11321bdae",
-    "scripts/image_distribution.py": "94331544e292f4c4a63438abe56b4f119a51b6f2fa810d6dc07545398cfe6599",
+    "docs/expat-build.json": "18dad657c0c4d3f6c06744ec6ef8773782000794eec9ffd7f6b38df5f0b9bbe5",
+    "scripts/image_distribution.py": "e593cebe7e88a3b9f1385caf028aa4a54240a6fc20199a6322545d33d93ddb2e",
     ".github/workflows/runtime-base-review.yml": "059e208bbf7736b2c7fea68767f3c8763597737a4a337ab2e14fc903e7604f54",
     "scripts/fortify_header_sources.py": "931dee2acb84af6bb7f18f5eb0bd8e46c931c954d6e96e3e1a27ae8cb44b66e0",
     "scripts/dhi_cpp_packages.py": "3563bab213c2e8d24ccf362d51e58ff1275ec09cce383c10148185b9b87c7cfb",
     "scripts/expat_build_tools.py": "648f9c4be04ffa54e13d3dc0d382f8c6f019b76619ac14163486581b7370b9fa",
-    "scripts/patch_urllib3_runtime.py": "105fbf36d7ce3f20cd8a15c850db983e22c4406f7eba693dad300cf985ced789",
-    "scripts/urllib3_security_patches.json": "399e8e24ab1a00bfbbf87ad99b9b2da473e23594bbc8985d2b1b9ef9c89786c6",
-    "scripts/http_framing_checks.py": "3d7ebd0b07fb5c3da470d50cc8c22b5f7db96225e14ad143c95279c79b778356",
-    "scripts/http_framing_sources.json": "c69b59233f785ba94b0cbb71d2fd48b95bcd5b13384f3e9f089f8bef558c5e2e",
+    "scripts/patch_urllib3_runtime.py": "ba357381565128b16c44c9f101585915cf7848f1798cd793d2d00718f7349c20",
+    "scripts/urllib3_security_patches.json": "6c8dbab34036a9b4f15b6e37e910264fb28460f0925a47006d50615be27eb363",
+    "scripts/http_framing_checks.py": "c5ee2c21d1583c1c9a8fb8ab1db76130b429c94159385998dbf418517977cdb2",
+    "scripts/http_framing_sources.json": "54b9ffea6008b10728af9f367d21386d7b8f438ec7d6be02ce205c87c4bba25a",
     "scripts/build_patched_socket.py": "dcc20fbf12859f65453523e1429f9bd10304f65088c99bd0188a5d163a2c15cc",
-    "scripts/python_socket_patches.json": "6d43a9427dfb0b156c9fb48bf4900a65c7e8dcee862d758fad292745bde02a8b",
+    "scripts/python_socket_patches.json": "ba0a4941fbec021cdce9febf934a9726f66e70e04d33f29b69f5a5e4ef4b9b91",
     "scripts/socket_security_checks.py": "9b40b1ca6390090bbc4f6f0b9ff3c327dec6be7775778d0e849fe878ba836429",
-    "docs/python-socket-build.json": "7f01c992bfeec188b98ae23e18da5f818116b7f652cfbacc0e5e1cf91398b30a",
+    "docs/python-socket-build.json": "0d7fcf7c23a4ff0465b91511f7ddf7f433d95ac5a7a1f1ac59074b7728fdde63",
     "scripts/security-fixtures/distrusted.zip": "8a9874e20b8583e80e9d7d6c82ea566c22d50458a93bfef6400d70dde132a053",
     "docs/source-archive-fixtures.json": "78704b3e2a2e16e4f166985b3fbae236b32b8078fb2f96ab019883b791ba08b4",
-    "scripts/build_patched_sqlite.py": "d9b5e04c0bd948347a9efc26ec723c2fbd4dc6cd0625f21f4acbf0cf9bac8d0b",
-    "scripts/sqlite_security_patches.json": "b7c8d08c0ee1b2142fc62984a7f0c8886a98c70031b1e56fc7adbfc856f9d308",
+    "scripts/build_patched_sqlite.py": "059b530984779573622775f29276c5e4d37ac7eb01181f8eb6d4071f2f9bb072",
+    "scripts/sqlite_security_patches.json": "785e35b7a7dc54a8fc836f0414bc1601c8a69f656cd7494b3b2ea23a83bbd33d",
     "scripts/sqlite_security_checks.py": "2530ff16fd14766010935db9d7342ab2f582497d07bfa17b7a8c4b81075396f9",
-    "docs/sqlite-build.json": "dff448b3aadb5948e1e368d6cde61f25fda3e7980fbf55925cfde3beb5ae6f2e",
+    "docs/sqlite-build.json": "f89e5110fde4d09938ffecca707bad2d5341e7f2972d064fa61c88d40b7eb23a",
     "scripts/alpine_sqlite_sources.py": "488e5ca55e1f39a1dd2c7f90cf9271832746132c99f915c63f1ad1a5f7f6b545",
     "scripts/hashlib_security_checks.py": "f1792656ccca3aeb84825dc454f64a8dfe97feed7cac91d96af55d4f9b284c25",
-    "docs/openssl-build.json": "e086c9a8af64e32a20d3d21b7c746c1b7a80ff61bdab81665a64103efff1eec8",
+    "docs/openssl-build.json": "7ae7e9254de2a73932777c093d0031c5aca93531d75fe656f69ad8b4c70ce90e",
     "scripts/openssl_build_tools.py": "cb9af504166f17799475d79e71ca89d449a78d87682d3fcd78faa463db26de26",
-    "scripts/openssl_security_patches.json": "c16551604c2fd74b1e34d17d7852306a9cc83218fdd77d8136345cfd7b134305",
+    "scripts/openssl_security_patches.json": "3018a648b98314e5ef4144d8bfd36c95a9aeb857b09dfeb2b86959342f45225f",
     "docs/openssl-build-tools.json": "ab1c9835a194ff22f161d9498268fa34e1b12e731cad548cd12941cf74b32cc8",
-    "scripts/build_patched_openssl.py": "1d75c8e89fd847291cbc6b069762642b688b24e5b04c04e42795e0ab9cb96f08",
+    "scripts/build_patched_openssl.py": "16a19b87103d2559ad172505b5ce4530d8e1c71ed0bf61a3d144ca966eb6bd38",
     "scripts/openssl_overlay_sources.py": "ce04a2a109c53d452d185e862edb2eb97f486645a4aa4e4962ca05a34d96cb4f",
     "scripts/dhi_openssl_packages.py": "abbcf9b45d7fac1cab18eee1c93092e30bf0989135ef134a8b9a82e7231937a1",
     "scripts/check_vendor_openssl_sources.py": "85d46022fd1d4bc7948e9ec365083d1309710e1946603ab8dbcc8a8d14983bd5",
     "docs/openssl-vendor-source-candidate.json": "0e7f2b1281da53da6375442b2e2e53e0bb09f7551cca493cb918ea0bfbcabc92",
-    "docs/licenses/os/manifest.json": "873f4121b7ebe668eba59e9f3664d0858c9a49c061d978b6d85f649e2ee987f0",
+    "docs/licenses/os/manifest.json": "47ac888b1d1825ae489cea88e01434ef9ed4cb0faed5dfa25bbaba14b359e9c7",
     "scripts/source_download.py": "38ba60f8da614e4c1b884fe38bff9f356fbb8c4333f368949d4bf35b366f30e6"
   },
   "exceptions": {
@@ -166,7 +166,7 @@
       "status": "fixed_false_positive",
       "source_bindings": {
         "scripts/alpine_musl_sources.py": "458afd7b046d1def97208eca5296c840b3a7eda9d2ec9de8d1921666959121b9",
-        "scripts/runtime_dependency_checks.py": "8eef4304588ef3b9ac4635d46356d8b8d6e6c5517ab65925a2a3e4ba17c7f0bc"
+        "scripts/runtime_dependency_checks.py": "d1d1931401646afee4bbaaec55301c9888f5b3b4bcc98b8fe36fdd1208e03477"
       },
       "evidence": "Alpine 3.24 records the regex fix at 1.2.6-r3. The r5 recipe includes both the original fix 7813e9119eb5fe681b6750b8a033a0490bca0941 and the follow-up be9f02c865e902e41cf86d3e72451b33ef247ee3. Alpine aports 440576dfec0247bbf8648a7403ee55780f5d821d and edge use identical checksums for these patches. Scout 1.30.0 identified Alpine 3.24 but used the edge threshold 1.2.6-r6. Native run 52658644806 at 026d639404b1e7609cc263f000f02d639f84b78a verified both signed runtime payloads and loaded libraries. The run failed scanner acceptance and cannot qualify publication. See https://secdb.alpinelinux.org/v3.24/main.json and https://secdb.alpinelinux.org/edge/main.json.",
       "review": {
@@ -189,7 +189,7 @@
       "status": "fixed_false_positive",
       "source_bindings": {
         "scripts/alpine_musl_sources.py": "458afd7b046d1def97208eca5296c840b3a7eda9d2ec9de8d1921666959121b9",
-        "scripts/runtime_dependency_checks.py": "8eef4304588ef3b9ac4635d46356d8b8d6e6c5517ab65925a2a3e4ba17c7f0bc"
+        "scripts/runtime_dependency_checks.py": "d1d1931401646afee4bbaaec55301c9888f5b3b4bcc98b8fe36fdd1208e03477"
       },
       "evidence": "Alpine 3.24 records the netlink fix at 1.2.6-r5. The r5 recipe includes upstream change 6e87820d545c37b79797c41c988feeb9295715f1. Earlier packages lack this fix. Alpine aports 440576dfec0247bbf8648a7403ee55780f5d821d and edge use identical checksums for these patches. Scout 1.30.0 identified Alpine 3.24 but used the edge threshold 1.2.6-r9. Native run 52658644806 at 026d639404b1e7609cc263f000f02d639f84b78a verified both signed runtime payloads and loaded libraries. The run failed scanner acceptance and cannot qualify publication. See https://secdb.alpinelinux.org/v3.24/main.json and https://secdb.alpinelinux.org/edge/main.json.",
       "review": {
@@ -379,79 +379,6 @@
       ],
       "review": {
         "approval": "Only the CVE-2026-152923 sqlite-libs 3.55.0-r1 CPE match on the signed Alpine input with the qualified native replacement and all listed upstream FTS5 changes. No automatic renewal.",
-        "deadline": "2027-01-13",
-        "remove_when": "Both native scans clear this match. Reassess when SQLite or Alpine ships the fixes.",
-        "reviewed_on": "2026-12-30"
-      }
-    },
-    "CVE-2026-154739": {
-      "component": "sqlite",
-      "matches_by_arch": {
-        "amd64": [
-          {
-            "severity": "High",
-            "namespace": "nvd:cpe",
-            "package": "sqlite-libs",
-            "type": "apk",
-            "version": "3.55.0-r1",
-            "purl": "pkg:apk/alpine/sqlite-libs@3.55.0-r1?arch=x86_64&distro=alpine-3.24&upstream=sqlite",
-            "match_details_sha256": "d7bd605a8c7258ea55a61b2036242fdd44141115aceed51787e43efa1d771b57"
-          }
-        ],
-        "arm64": [
-          {
-            "severity": "High",
-            "namespace": "nvd:cpe",
-            "package": "sqlite-libs",
-            "type": "apk",
-            "version": "3.55.0-r1",
-            "purl": "pkg:apk/alpine/sqlite-libs@3.55.0-r1?arch=aarch64&distro=alpine-3.24&upstream=sqlite",
-            "match_details_sha256": "d7bd605a8c7258ea55a61b2036242fdd44141115aceed51787e43efa1d771b57"
-          }
-        ]
-      },
-      "commits": [
-        "2f98790dd224128726c92a5771334d50fbab5f3a"
-      ],
-      "review": {
-        "approval": "Only the CVE-2026-154739 sqlite-libs 3.55.0-r1 CPE match on the signed Alpine input with the qualified native replacement and all listed upstream FTS5 changes. No automatic renewal.",
-        "deadline": "2027-01-13",
-        "remove_when": "Both native scans clear this match. Reassess when SQLite or Alpine ships the fixes.",
-        "reviewed_on": "2026-12-30"
-      }
-    },
-    "CVE-2026-154740": {
-      "component": "sqlite",
-      "matches_by_arch": {
-        "amd64": [
-          {
-            "severity": "High",
-            "namespace": "nvd:cpe",
-            "package": "sqlite-libs",
-            "type": "apk",
-            "version": "3.55.0-r1",
-            "purl": "pkg:apk/alpine/sqlite-libs@3.55.0-r1?arch=x86_64&distro=alpine-3.24&upstream=sqlite",
-            "match_details_sha256": "bbda3c8fd449b8e1b52759aadc0ab88367d60e574fb17137be961bf5e6e864a9"
-          }
-        ],
-        "arm64": [
-          {
-            "severity": "High",
-            "namespace": "nvd:cpe",
-            "package": "sqlite-libs",
-            "type": "apk",
-            "version": "3.55.0-r1",
-            "purl": "pkg:apk/alpine/sqlite-libs@3.55.0-r1?arch=aarch64&distro=alpine-3.24&upstream=sqlite",
-            "match_details_sha256": "bbda3c8fd449b8e1b52759aadc0ab88367d60e574fb17137be961bf5e6e864a9"
-          }
-        ]
-      },
-      "commits": [
-        "2e21a28e8d6f579abceae3e995797a866e83356e",
-        "152da2a6123ffc311ffdf24a843fe0f3360a43c0"
-      ],
-      "review": {
-        "approval": "Only the CVE-2026-154740 sqlite-libs 3.55.0-r1 CPE match on the signed Alpine input with the qualified native replacement and all listed upstream FTS5 changes. No automatic renewal.",
         "deadline": "2027-01-13",
         "remove_when": "Both native scans clear this match. Reassess when SQLite or Alpine ships the fixes.",
         "reviewed_on": "2026-12-30"

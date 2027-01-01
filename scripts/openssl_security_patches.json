@@ -1,19 +1,55 @@
 {
   "original_files": {
+    "crypto/evp/evp_pbe.c": "ad8a2b9127be753e9659c88d470c1104a74408b1b1cd4ea079baebcde905e68d",
+    "crypto/rsa/rsa_ossl.c": "60facf87378240ead701833f79cffe7967b25d71589e40c673d851155c8bb1bd",
     "crypto/x509/v3_addr.c": "72677e2fb14b496815e1284014315df1b3fb572ddfe575fb01882917deea8fb8",
     "crypto/x509/v3_asid.c": "a40620cde5122a3182829fd6516718fcb4b4315d81a2ce3a7d8b53c06a26acca",
+    "crypto/x509/v3_lib.c": "6f1092daad6075488c3bcfbb9aa40204c761fea03f7e76e3f75c5da7b4f682b0",
+    "crypto/x509/x509_trust.c": "d33c7ff6560bdcf8a854ded1caf87924ff18c54f8d3ef3a638f013bc1fcd68b0",
+    "crypto/x509/x509_vpm.c": "0d2330f8f84e86a44009e5eeab68f78615af9673d89d1fe90314125fd245b59f",
+    "doc/man3/EVP_EncryptInit.pod": "8ff25e67d7e59572e2f61eba66a4b00caae19cf34e86e3668267a2d2450e6c14",
+    "providers/implementations/ciphers/cipher_aes_ccm_hw_s390x.inc": "4bcae6b6699de72c2d1a72d8f285d348ade40dfa40b76dbb0cbcba2504b7d510",
+    "providers/implementations/ciphers/ciphercommon_ccm.c": "6a73e902b19b830001827495c7aee09ed3a0811c3a4d9f36d3da180652746b52",
+    "providers/implementations/ciphers/ciphercommon_ccm_hw.c": "8d31d994f596d284c0c9bd0f4cf13895769201928c195ebf3c8283ec17a9850d",
+    "providers/implementations/include/prov/ciphercommon_ccm.h": "e8ec827a5ab2e1ae2bcc39f3fadd21bbc1a60fa905b99647d24746ff9e91406d",
     "ssl/ssl_local.h": "5bc4d48bac2f68fcd79546f1fedbd8247fc3db620db6aa189cc051068348d74e",
+    "ssl/statem/extensions.c": "a4d36b5469bfd181eb7c0bcd3a68026972d59212c5f2afe97c33ee49d33ea3c0",
+    "ssl/statem/extensions_srvr.c": "004fb384e61fd3ca36d12c7d83baa29fa5ed42950ab727e3d19504f97f5606f6",
     "ssl/statem/statem_dtls.c": "093307f4d3ec81a1e6f931691fac0dfa5952652cb6a80c5f6de0b4299024a219",
+    "ssl/statem/statem_lib.c": "cbafef33f345261b4448fb061840b005c941675e377f7e59170a0471d98f3e73",
+    "ssl/statem/statem_srvr.c": "ba776dc685e18c9cdad459744bfc8d6cc95f40d1fa5813b7d53aea3b61b80e48",
+    "ssl/t1_lib.c": "27c05e8a805ccb8a0e1bad9b984311fabd649780cb9cd85247b72d01fd4bda17",
     "test/build.info": "af144dc4ab39d32bc306e0cf8240f89c5b8c16f664cd15b84b63cb3f77022a0f",
-    "test/dtlstest.c": "234d055ec84eae6b7e21fd1050d2388b7f82fbbd509e3c744299d983526da511"
+    "test/dtlstest.c": "234d055ec84eae6b7e21fd1050d2388b7f82fbbd509e3c744299d983526da511",
+    "test/evp_extra_test2.c": "8606bad15ffccf5dca65fdc3d9ba50517f4317a840966501e3cab46e4dcfa2fd",
+    "test/evp_libctx_test.c": "c675bddb10b0c863da14a6dd3fbc4569d640d3440dea3f838af661aa6f2fd78d",
+    "test/sslapitest.c": "e065c681c3472d5fcd3338c101442d23e618aa9c42b416e64fccd840a1057f09"
   },
   "patched_files": {
+    "crypto/evp/evp_pbe.c": "505a1e7ec9ef3305db061e9becfe65aa9f8d5314f7b5692d4de2823fefc8bc59",
+    "crypto/rsa/rsa_ossl.c": "fecae64f51bfe03af5460e84d94a0e33bbfb404c3148935611b55aaea9c36ebf",
     "crypto/x509/v3_addr.c": "cfc440aea196857eb02519aca51b572069fba655f16ec39b5d14bfe59b69acf5",
     "crypto/x509/v3_asid.c": "5dcc4264af57bacc40bf874b652f9157e51c722c6677dfba7ebb2c19aa0d704f",
+    "crypto/x509/v3_lib.c": "c132b0f37673f2ec048f384078e1caaf01a89302b4cdab5bed97eb5f8f0b4c64",
+    "crypto/x509/x509_trust.c": "c6f9da35735d3b5c776d7778fe5d6fa59733ce9f6acd8f92f40640899c853e5f",
+    "crypto/x509/x509_vpm.c": "ff86946e81a53d0800c84b219e7d6ad76bf14c70b340373eae79d67dec920fb0",
+    "doc/man3/EVP_EncryptInit.pod": "e42156f2aa265ce776e4707e488682854b22d737d9b3ef37421e9bcdfd8a32b2",
+    "providers/implementations/ciphers/cipher_aes_ccm_hw_s390x.inc": "302d3087dbacf37ae85fca1d7e6685fe7941fd83972123f91d68f4717fd62508",
+    "providers/implementations/ciphers/ciphercommon_ccm.c": "c903d5754868133c9f0836486e015c0d1454ba96b46ac4ae93b49d7aee149b89",
+    "providers/implementations/ciphers/ciphercommon_ccm_hw.c": "0cf00ea9f3599b04b46c58b93762bf262bda7e3ac93120259caa5f45e5544df9",
+    "providers/implementations/include/prov/ciphercommon_ccm.h": "b8896e45ad51a717e1e781e6fbeb605bf62f56b2b4d8dee2733b484a4af1f672",
     "ssl/ssl_local.h": "440d7ea6ef476ef5048ddafd700e5c0710e680b4def0537f97395edc9dccef19",
+    "ssl/statem/extensions.c": "980c4df08dc28d06ce63e9bca7f5342f674bb7a6a6ea93c8a328d24a69fb7a99",
+    "ssl/statem/extensions_srvr.c": "ada5a304853d1ee1dd06442b091db1ae4a9113397c9081f5e66b4de465856fe4",
     "ssl/statem/statem_dtls.c": "859f6cf26986c4417de6a4adb3f8d6539177ab17c4d2291af5cbbf01f8001f52",
+    "ssl/statem/statem_lib.c": "76947587a096f3066f1270a6af9a4b09d7400caed53d459fad5f764fb2fe07c0",
+    "ssl/statem/statem_srvr.c": "cc915ec01f813f55bcc06917d24d8f4e54aaf03a2281beba02aed102880813a7",
+    "ssl/t1_lib.c": "083e8a317a030b563621075bf5c732b2274f24c75676145de9863b5e2590be43",
     "test/build.info": "5018d41fd0acd73d77272f37b42f0a3d95144e1aaf97c76d604245b5ff4820bd",
-    "test/dtlstest.c": "3dc6ad426f202663a6b36778aeb31099efed098fe9c1dddc261493618b7c0b81"
+    "test/dtlstest.c": "31a9adf8a14e11ac6f3b4f7713e26f764ac44d23e1d5710a0fa105f9294b9a25",
+    "test/evp_extra_test2.c": "3db5fb2a17dab4b369ddfafb0eec175650eb477b88b3fdb42d3b6a11e9e730c0",
+    "test/evp_libctx_test.c": "4807485934101359959ac33d5981a70dd75692d5146777ce1e758295ab75fa63",
+    "test/sslapitest.c": "f0e3171abc9dce1298a274ef0727f8c601a33e38cd4d9e0a0961668861cadf02"
   },
   "patches": [
     {
@@ -149,6 +185,395 @@
       ],
       "sha256": "507437f7344d6bcf6b4255c9e8d16f4799b0e75f205561f2881d042990d016ae",
       "url": "https://github.com/openssl/openssl/commit/efa1372d949a1ceb61063aa4cd9fb89caeca1257.patch"
+    },
+    {
+      "commit": "344c76691a613d6019de002e18236902e716dc13",
+      "cve": null,
+      "files": [
+        {
+          "after_sha256": "980c4df08dc28d06ce63e9bca7f5342f674bb7a6a6ea93c8a328d24a69fb7a99",
+          "before_sha256": "a4d36b5469bfd181eb7c0bcd3a68026972d59212c5f2afe97c33ee49d33ea3c0",
+          "hunks": [
+            {
+              "after": "        ret = s->session_ctx->ext.servername_cb(ussl, &altmp,\n            s->session_ctx->ext.servername_arg);\n\n    /*\n     * The callback may have called SSL_set_SSL_CTX(), which can free the\n     * context we started with. Use the current one from here on.\n     */\n    sctx = SSL_CONNECTION_GET_CTX(s);\n\n    /*\n     * For servers, propagate the SNI hostname from the temporary\n     * storage in the SSL to the persistent SSL_SESSION, now that we\n",
+              "before": "        ret = s->session_ctx->ext.servername_cb(ussl, &altmp,\n            s->session_ctx->ext.servername_arg);\n\n    /*\n     * For servers, propagate the SNI hostname from the temporary\n     * storage in the SSL to the persistent SSL_SESSION, now that we\n"
+            },
+            {
+              "after": "     * context, to avoid the confusing situation of having sess_accept_good\n     * exceed sess_accept (zero) for the new context.\n     */\n    if (s->server && SSL_IS_FIRST_HANDSHAKE(s) && sctx != s->session_ctx\n        && s->hello_retry_request == SSL_HRR_NONE) {\n        ssl_tsan_counter(sctx, &sctx->stats.sess_accept);\n        ssl_tsan_decr(s->session_ctx, &s->session_ctx->stats.sess_accept);",
+              "before": "     * context, to avoid the confusing situation of having sess_accept_good\n     * exceed sess_accept (zero) for the new context.\n     */\n    if (SSL_IS_FIRST_HANDSHAKE(s) && sctx != s->session_ctx\n        && s->hello_retry_request == SSL_HRR_NONE) {\n        ssl_tsan_counter(sctx, &sctx->stats.sess_accept);\n        ssl_tsan_decr(s->session_ctx, &s->session_ctx->stats.sess_accept);"
+            }
+          ],
+          "path": "ssl/statem/extensions.c"
+        },
+        {
+          "after_sha256": "9201daa08fbfdc2c29fe56267407083ddadb13dc2458be13c07ba706b911447c",
+          "before_sha256": "004fb384e61fd3ca36d12c7d83baa29fa5ed42950ab727e3d19504f97f5606f6",
+          "hunks": [
+            {
+              "after": "    SSL_SESSION *sess = NULL;\n    unsigned int id, i, ext = 0;\n    const EVP_MD *md = NULL;\n    SSL *ussl = SSL_CONNECTION_GET_USER_SSL(s);\n\n    /*\n",
+              "before": "    SSL_SESSION *sess = NULL;\n    unsigned int id, i, ext = 0;\n    const EVP_MD *md = NULL;\n    SSL_CTX *sctx = SSL_CONNECTION_GET_CTX(s);\n    SSL *ussl = SSL_CONNECTION_GET_USER_SSL(s);\n\n    /*\n"
+            },
+            {
+              "after": "            }\n        }\n\n        /*\n         * The callbacks above may have called SSL_set_SSL_CTX(), which can\n         * free the context this function started with, so always look up\n         * the digests in the current one.\n         */\n        md = ssl_md(SSL_CONNECTION_GET_CTX(s), sess->cipher->algorithm2);\n        if (md == NULL) {\n            SSLfatal(s, SSL_AD_INTERNAL_ERROR, ERR_R_INTERNAL_ERROR);\n            goto err;\n        }\n        if (!EVP_MD_is_a(md,\n                EVP_MD_get0_name(ssl_md(SSL_CONNECTION_GET_CTX(s),\n                    s->s3.tmp.new_cipher->algorithm2)))) {\n            /* The ciphersuite is not compatible with this session. */\n            SSL_SESSION_free(sess);",
+              "before": "            }\n        }\n\n        md = ssl_md(sctx, sess->cipher->algorithm2);\n        if (md == NULL) {\n            SSLfatal(s, SSL_AD_INTERNAL_ERROR, ERR_R_INTERNAL_ERROR);\n            goto err;\n        }\n        if (!EVP_MD_is_a(md,\n                EVP_MD_get0_name(ssl_md(sctx,\n                    s->s3.tmp.new_cipher->algorithm2)))) {\n            /* The ciphersuite is not compatible with this session. */\n            SSL_SESSION_free(sess);"
+            }
+          ],
+          "path": "ssl/statem/extensions_srvr.c"
+        },
+        {
+          "after_sha256": "cc915ec01f813f55bcc06917d24d8f4e54aaf03a2281beba02aed102880813a7",
+          "before_sha256": "ba776dc685e18c9cdad459744bfc8d6cc95f40d1fa5813b7d53aea3b61b80e48",
+          "hunks": [
+            {
+              "after": "    return MSG_PROCESS_ERROR;\n}\n\nstatic int early_post_process_client_hello(SSL_CONNECTION *s)\n{\n    unsigned int j;\n    int i, al = SSL_AD_INTERNAL_ERROR;\n    int protverr;\n    unsigned long id;\n#ifndef OPENSSL_NO_COMP\n    SSL_COMP *comp = NULL;\n    const STACK_OF(SSL_COMP) *comp_methods;\n#endif\n    const SSL_CIPHER *c;\n    STACK_OF(SSL_CIPHER) *ciphers = NULL;\n    STACK_OF(SSL_CIPHER) *scsvs = NULL;\n    CLIENTHELLO_MSG *clienthello = s->clienthello;\n    DOWNGRADE dgrd = DOWNGRADE_NONE;\n    /*\n     * After the ClientHello callback, sctx is used only to choose the DTLS\n     * cookie verifier, even if the callback has replaced the SSL_CTX. See\n     * tls_early_post_process_client_hello().\n     */\n    SSL_CTX *sctx = SSL_CONNECTION_GET_CTX(s);\n    SSL *ssl = SSL_CONNECTION_GET_SSL(s);\n    SSL *ussl = SSL_CONNECTION_GET_USER_SSL(s);\n",
+              "before": "    return MSG_PROCESS_ERROR;\n}\n\nstatic int tls_early_post_process_client_hello(SSL_CONNECTION *s)\n{\n    unsigned int j;\n    int i, al = SSL_AD_INTERNAL_ERROR;\n    int protverr;\n    unsigned long id;\n#ifndef OPENSSL_NO_COMP\n    SSL_COMP *comp = NULL;\n#endif\n    const SSL_CIPHER *c;\n    STACK_OF(SSL_CIPHER) *ciphers = NULL;\n    STACK_OF(SSL_CIPHER) *scsvs = NULL;\n    CLIENTHELLO_MSG *clienthello = s->clienthello;\n    DOWNGRADE dgrd = DOWNGRADE_NONE;\n    SSL_CTX *sctx = SSL_CONNECTION_GET_CTX(s);\n    SSL *ssl = SSL_CONNECTION_GET_SSL(s);\n    SSL *ussl = SSL_CONNECTION_GET_USER_SSL(s);\n"
+            },
+            {
+              "after": "\n    /*\n     * Worst case, we will use the NULL compression, but if we have other\n     * options, we will now look for them. Fetch the current context's methods\n     * after ssl_allow_compression(), which can invoke the security callback.\n     */\n    s->s3.tmp.new_compression = NULL;\n    if (SSL_CONNECTION_IS_TLS13(s)) {\n",
+              "before": "\n    /*\n     * Worst case, we will use the NULL compression, but if we have other\n     * options, we will now look for them.  We have complen-1 compression\n     * algorithms from the client, starting at q.\n     */\n    s->s3.tmp.new_compression = NULL;\n    if (SSL_CONNECTION_IS_TLS13(s)) {\n"
+            },
+            {
+              "after": "                SSL_R_INCONSISTENT_COMPRESSION);\n            goto err;\n        }\n        /* Look for the resumed compression method in the current SSL_CTX. */\n        comp_methods = SSL_CONNECTION_GET_CTX(s)->comp_methods;\n        for (m = 0; m < sk_SSL_COMP_num(comp_methods); m++) {\n            comp = sk_SSL_COMP_value(comp_methods, m);\n            if (comp_id == comp->id) {\n                s->s3.tmp.new_compression = comp;\n                break;\n",
+              "before": "                SSL_R_INCONSISTENT_COMPRESSION);\n            goto err;\n        }\n        /* Look for resumed compression method */\n        for (m = 0; m < sk_SSL_COMP_num(sctx->comp_methods); m++) {\n            comp = sk_SSL_COMP_value(sctx->comp_methods, m);\n            if (comp_id == comp->id) {\n                s->s3.tmp.new_compression = comp;\n                break;\n"
+            },
+            {
+              "after": "        }\n    } else if (s->hit) {\n        comp = NULL;\n    } else if (ssl_allow_compression(s)\n        && (comp_methods = SSL_CONNECTION_GET_CTX(s)->comp_methods) != NULL) {\n        /* See if we have a match */\n        int m, nn, v, done = 0;\n        unsigned int o;\n\n        nn = sk_SSL_COMP_num(comp_methods);\n        for (m = 0; m < nn; m++) {\n            comp = sk_SSL_COMP_value(comp_methods, m);\n            v = comp->id;\n            for (o = 0; o < clienthello->compressions_len; o++) {\n                if (v == clienthello->compressions[o]) {\n",
+              "before": "        }\n    } else if (s->hit) {\n        comp = NULL;\n    } else if (ssl_allow_compression(s) && sctx->comp_methods) {\n        /* See if we have a match */\n        int m, nn, v, done = 0;\n        unsigned int o;\n\n        nn = sk_SSL_COMP_num(sctx->comp_methods);\n        for (m = 0; m < nn; m++) {\n            comp = sk_SSL_COMP_value(sctx->comp_methods, m);\n            v = comp->id;\n            for (o = 0; o < clienthello->compressions_len; o++) {\n                if (v == clienthello->compressions[o]) {\n"
+            },
+            {
+              "after": "    return 0;\n}\n\n/*\n * The callbacks run while the ClientHello is processed can replace the\n * SSL_CTX with SSL_set_SSL_CTX() and free the one in use on entry. The\n * reference taken here keeps that SSL_CTX alive until this call returns.\n *\n * Its verify callback checks the DTLS cookie: DTLSv1_listen() keeps no\n * copy of the cookie in the connection, and the replacement SSL_CTX may\n * have no verify callback. After SSL_CLIENT_HELLO_RETRY, the next call\n * enters with the replacement SSL_CTX and uses its verify callback.\n */\nstatic int tls_early_post_process_client_hello(SSL_CONNECTION *s)\n{\n    SSL_CTX *sctx = SSL_CONNECTION_GET_CTX(s);\n    int ret;\n\n    if (!SSL_CTX_up_ref(sctx)) {\n        SSLfatal(s, SSL_AD_INTERNAL_ERROR, ERR_R_INTERNAL_ERROR);\n        return 0;\n    }\n    ret = early_post_process_client_hello(s);\n    SSL_CTX_free(sctx);\n    return ret;\n}\n\n/*\n * Call the status request callback if needed. Upon success, returns 1.\n * Upon failure, returns 0.",
+              "before": "    return 0;\n}\n\n/*\n * Call the status request callback if needed. Upon success, returns 1.\n * Upon failure, returns 0."
+            }
+          ],
+          "path": "ssl/statem/statem_srvr.c"
+        },
+        {
+          "after_sha256": "083e8a317a030b563621075bf5c732b2274f24c75676145de9863b5e2590be43",
+          "before_sha256": "27c05e8a805ccb8a0e1bad9b984311fabd649780cb9cd85247b72d01fd4bda17",
+          "hunks": [
+            {
+              "after": "    slen += declen;\n    p = sdec;\n\n    /*\n     * The ticket key callback may have called SSL_set_SSL_CTX(), which can\n     * free the context we started with, so fetch the current one here.\n     */\n    sctx = SSL_CONNECTION_GET_CTX(s);\n    sess = d2i_SSL_SESSION_ex(NULL, &p, slen, sctx->libctx, sctx->propq);\n    slen -= p - sdec;\n    OPENSSL_free(sdec);",
+              "before": "    slen += declen;\n    p = sdec;\n\n    sess = d2i_SSL_SESSION_ex(NULL, &p, slen, sctx->libctx, sctx->propq);\n    slen -= p - sdec;\n    OPENSSL_free(sdec);"
+            }
+          ],
+          "path": "ssl/t1_lib.c"
+        },
+        {
+          "after_sha256": "31a9adf8a14e11ac6f3b4f7713e26f764ac44d23e1d5710a0fa105f9294b9a25",
+          "before_sha256": "3dc6ad426f202663a6b36778aeb31099efed098fe9c1dddc261493618b7c0b81",
+          "hunks": [
+            {
+              "after": "    return testresult;\n}\n\n#ifndef OPENSSL_NO_DTLS1_2\nstatic int old_cookie_verify_count, new_cookie_verify_count;\nstatic int old_cookie_ctx_freed;\nstatic int cookie_ctx_ex_index = -1;\n\nstatic void cookie_ctx_free_cb(void *parent, void *ptr, CRYPTO_EX_DATA *ad,\n    int idx, long argl, void *argp)\n{\n    if (ptr != NULL)\n        (*(int *)ptr)++;\n}\n\nstatic int verify_old_ctx_cookie_cb(SSL *ssl, const unsigned char *cookie,\n    unsigned int cookie_len)\n{\n    old_cookie_verify_count++;\n    /* The SSL_CTX this callback was set on must still be alive */\n    if (!TEST_int_eq(old_cookie_ctx_freed, 0))\n        return 0;\n    return verify_cookie_cb(ssl, cookie, cookie_len);\n}\n\nstatic int verify_new_ctx_cookie_cb(SSL *ssl, const unsigned char *cookie,\n    unsigned int cookie_len)\n{\n    new_cookie_verify_count++;\n    return verify_cookie_cb(ssl, cookie, cookie_len);\n}\n\nstatic int switch_cookie_ctx_cb(SSL *ssl, int *al, void *arg)\n{\n    if (SSL_set_SSL_CTX(ssl, arg) == NULL) {\n        *al = SSL_AD_INTERNAL_ERROR;\n        return SSL_CLIENT_HELLO_ERROR;\n    }\n    return SSL_CLIENT_HELLO_SUCCESS;\n}\n\n/*\n * With the server restricted to DTLS 1.2, the ClientHello callback runs on\n * the ClientHello carrying the cookie. A context switch must not change\n * which callback verifies it during the handshake.\n * Test 0: Switch away from the session context before SSL_accept(), then\n * switch back in the callback. Both contexts have verifiers. The switch drops\n * the last reference to the old context, whose verifier fails if it runs\n * after that context is freed.\n * Test 1: DTLSv1_listen() then SSL_accept() with no verifier on the replacement.\n */\nstatic int test_cookie_ctx_switch(int listen)\n{\n    SSL_CTX *sctx = NULL, *cctx = NULL, *newsctx = NULL;\n    SSL *serverssl = NULL, *clientssl = NULL;\n    int testresult = 0;\n\n#ifdef OPENSSL_NO_SOCK\n    if (listen)\n        return TEST_skip(\"DTLSv1_listen() requires socket support\");\n#endif\n\n    if (cookie_ctx_ex_index == -1\n        && !TEST_int_ge(cookie_ctx_ex_index = SSL_CTX_get_ex_new_index(0, NULL,\n                            NULL, NULL, cookie_ctx_free_cb),\n            0))\n        goto end;\n\n    if (!TEST_true(create_ssl_ctx_pair(NULL, DTLS_server_method(),\n            DTLS_client_method(), DTLS1_2_VERSION, DTLS1_2_VERSION,\n            &sctx, &cctx, cert, privkey))\n        || !TEST_true(create_ssl_ctx_pair(NULL, DTLS_server_method(), NULL,\n            DTLS1_2_VERSION, DTLS1_2_VERSION, &newsctx, NULL, cert, privkey))\n        || !TEST_true(SSL_CTX_set_ex_data(sctx, cookie_ctx_ex_index,\n            &old_cookie_ctx_freed)))\n        goto end;\n\n    if (!listen)\n        SSL_CTX_set_cookie_verify_cb(newsctx, verify_new_ctx_cookie_cb);\n    SSL_CTX_set_cookie_generate_cb(sctx, generate_cookie_cb);\n    SSL_CTX_set_cookie_verify_cb(sctx, verify_old_ctx_cookie_cb);\n    SSL_CTX_set_client_hello_cb(sctx, switch_cookie_ctx_cb, newsctx);\n\n    old_cookie_verify_count = new_cookie_verify_count = 0;\n    old_cookie_ctx_freed = 0;\n    if (!TEST_true(create_ssl_objects(listen ? sctx : newsctx, cctx,\n            &serverssl, &clientssl, NULL, NULL)))\n        goto end;\n    if (!listen) {\n        if (!TEST_ptr_eq(SSL_set_SSL_CTX(serverssl, sctx), sctx))\n            goto end;\n        SSL_set_options(serverssl, SSL_OP_COOKIE_EXCHANGE);\n        /* Leave the connection holding the only reference to sctx */\n        SSL_CTX_free(sctx);\n        sctx = NULL;\n        if (!TEST_int_eq(old_cookie_ctx_freed, 0))\n            goto end;\n    }\n    if (!TEST_true(create_bare_ssl_connection(serverssl, clientssl,\n            SSL_ERROR_NONE, 1, listen))\n        || !TEST_ptr_eq(SSL_get_SSL_CTX(serverssl), newsctx)\n        /* DTLSv1_listen() verifies the cookie before SSL_accept() checks it. */\n        || !TEST_int_eq(old_cookie_verify_count, listen ? 2 : 1)\n        || !TEST_int_eq(new_cookie_verify_count, 0)\n        || !TEST_int_eq(old_cookie_ctx_freed, listen ? 0 : 1))\n        goto end;\n\n    testresult = 1;\nend:\n    SSL_free(serverssl);\n    SSL_free(clientssl);\n    SSL_CTX_free(sctx);\n    SSL_CTX_free(cctx);\n    SSL_CTX_free(newsctx);\n    return testresult;\n}\n#endif\n\n/*\n * Test just sending a Finished message as the first message. Should fail due\n * to an unexpected message.\n",
+              "before": "    return testresult;\n}\n\n/*\n * Test just sending a Finished message as the first message. Should fail due\n * to an unexpected message.\n"
+            },
+            {
+              "after": "#endif\n    ADD_TEST(test_cookie);\n    ADD_TEST(test_dtls_duplicate_records);\n#ifndef OPENSSL_NO_DTLS1_2\n    ADD_ALL_TESTS(test_cookie_ctx_switch, 2);\n#endif\n    ADD_TEST(test_just_finished);\n    ADD_ALL_TESTS(test_swap_records, 4);\n    ADD_TEST(test_listen);",
+              "before": "#endif\n    ADD_TEST(test_cookie);\n    ADD_TEST(test_dtls_duplicate_records);\n    ADD_TEST(test_just_finished);\n    ADD_ALL_TESTS(test_swap_records, 4);\n    ADD_TEST(test_listen);"
+            }
+          ],
+          "path": "test/dtlstest.c"
+        },
+        {
+          "after_sha256": "54efd9b72b4ff9245fc8e677e583a01170128f827c41b0b2bbfc7c3ec54d0437",
+          "before_sha256": "e065c681c3472d5fcd3338c101442d23e618aa9c42b416e64fccd840a1057f09",
+          "hunks": [
+            {
+              "after": "    SSL_CTX_free(cctx);\n    return testresult;\n}\n\n/*\n * A callback run during the handshake may switch the connection to another\n * SSL_CTX with SSL_set_SSL_CTX(). Subsequent accesses to the current context\n * must use the replacement: the switch drops the connection's reference to\n * the old context, and frees it when that was the last one. These tests cover\n * the current-context lookups in SNI, PSK and ticket processing.\n */\nstatic SSL_CTX *ctx_switch_target;\nstatic int ctx_switch_count;\nstatic int ctx_switch_ex_index = -1;\n\nstatic void ctx_switch_free_cb(void *parent, void *ptr, CRYPTO_EX_DATA *ad,\n    int idx, long argl, void *argp)\n{\n    if (ptr != NULL)\n        (*(int *)ptr)++;\n}\n\nstatic int ctx_switch_to_target(SSL *s)\n{\n    if (ctx_switch_target == NULL || SSL_get_SSL_CTX(s) == ctx_switch_target)\n        return 1;\n    if (SSL_set_SSL_CTX(s, ctx_switch_target) == NULL)\n        return 0;\n    ctx_switch_count++;\n    return 1;\n}\n\nstatic int ctx_switch_sni_cb(SSL *s, int *al, void *arg)\n{\n    if (!ctx_switch_to_target(s)) {\n        *al = SSL_AD_INTERNAL_ERROR;\n        return SSL_TLSEXT_ERR_ALERT_FATAL;\n    }\n    return SSL_TLSEXT_ERR_OK;\n}\n\nstatic int ctx_switch_tick_key_evp_cb(SSL *s, unsigned char key_name[16],\n    unsigned char iv[EVP_MAX_IV_LENGTH], EVP_CIPHER_CTX *ctx,\n    EVP_MAC_CTX *hctx, int enc)\n{\n    /* Switch while decrypting a ticket */\n    if (!enc && !ctx_switch_to_target(s))\n        return -1;\n    return tick_key_evp_cb(s, key_name, iv, ctx, hctx, enc);\n}\n\n#ifndef OSSL_NO_USABLE_TLS1_3\nstatic const unsigned char ctx_switch_psk_key[] = {\n    0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,\n    0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,\n    0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17,\n    0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f\n};\n\nstatic int ctx_switch_find_session_cb(SSL *ssl, const unsigned char *identity,\n    size_t identity_len, SSL_SESSION **sess)\n{\n    if (!ctx_switch_to_target(ssl))\n        return 0;\n    return find_session_cb(ssl, identity, identity_len, sess);\n}\n#endif\n\n/*\n * After a servername callback switches context, the handshake counts as\n * accepted by the new server context rather than by the session context.\n * A client context switch must leave the accept counts at zero and keep\n * the connect counts on the session context.\n * Test 0: TLSv1.2, server switches in the servername callback\n * Test 1: TLSv1.3, server switches in the servername callback\n * Test 2: TLSv1.2, client switches in the servername callback\n * Test 3: TLSv1.3, client switches in the servername callback\n * Test 4: TLSv1.2, client switches before the handshake\n * Test 5: TLSv1.3, client switches before the handshake\n */\nstatic int test_ctx_switch_accept_stats(int idx)\n{\n    SSL_CTX *sctx = NULL, *newctx = NULL, *cctx = NULL;\n    SSL *serverssl = NULL, *clientssl = NULL;\n    int prot = idx % 2 == 0 ? TLS1_2_VERSION : TLS1_3_VERSION;\n    int server = idx < 2;\n    int before_handshake = idx >= 4;\n    int testresult = 0;\n\n#ifdef OPENSSL_NO_TLS1_2\n    if (prot == TLS1_2_VERSION)\n        return TEST_skip(\"TLSv1.2 is disabled\");\n#endif\n#ifdef OSSL_NO_USABLE_TLS1_3\n    if (prot == TLS1_3_VERSION)\n        return TEST_skip(\"No usable TLSv1.3\");\n#endif\n\n    ctx_switch_count = 0;\n\n    if (!TEST_true(create_ssl_ctx_pair(libctx, TLS_server_method(),\n            TLS_client_method(), prot, prot, &sctx, &cctx, cert, privkey))\n        || !TEST_true(create_ssl_ctx_pair(libctx, TLS_server_method(),\n            TLS_client_method(), prot, prot,\n            server ? &newctx : NULL, server ? NULL : &newctx, cert, privkey))\n        || (!before_handshake\n            && !TEST_true(SSL_CTX_set_tlsext_servername_callback(server ? sctx : cctx,\n                ctx_switch_sni_cb))))\n        goto end;\n\n    ctx_switch_target = newctx;\n    if (!TEST_true(create_ssl_objects(sctx, cctx, &serverssl, &clientssl,\n            NULL, NULL))\n        || !TEST_true(SSL_set_tlsext_host_name(clientssl, \"localhost\"))\n        || (before_handshake && !TEST_true(ctx_switch_to_target(clientssl)))\n        || !TEST_true(create_ssl_connection(serverssl, clientssl,\n            SSL_ERROR_NONE))\n        || !TEST_int_eq(ctx_switch_count, 1)\n        || !TEST_ptr_eq(SSL_get_SSL_CTX(server ? serverssl : clientssl), newctx)\n        || !TEST_long_eq(SSL_CTX_sess_accept(sctx), server ? 0 : 1)\n        || !TEST_long_eq(SSL_CTX_sess_accept_good(sctx), server ? 0 : 1)\n        || !TEST_long_eq(SSL_CTX_sess_accept(newctx), server ? 1 : 0)\n        || !TEST_long_eq(SSL_CTX_sess_accept_good(newctx), server ? 1 : 0)\n        || !TEST_long_eq(SSL_CTX_sess_accept(cctx), 0)\n        || !TEST_long_eq(SSL_CTX_sess_accept_good(cctx), 0)\n        || !TEST_long_eq(SSL_CTX_sess_connect(cctx), 1)\n        || !TEST_long_eq(SSL_CTX_sess_connect_good(cctx), 1)\n        || !TEST_long_eq(SSL_CTX_sess_connect(newctx), 0)\n        || !TEST_long_eq(SSL_CTX_sess_connect_good(newctx), 0))\n        goto end;\n\n    testresult = 1;\nend:\n    ctx_switch_target = NULL;\n    SSL_free(serverssl);\n    SSL_free(clientssl);\n    SSL_CTX_free(sctx);\n    SSL_CTX_free(newctx);\n    SSL_CTX_free(cctx);\n    return testresult;\n}\n\n/*\n * The connection holds the only reference to its current SSL_CTX when a\n * callback switches it to another one, so the switch frees the old context\n * while the handshake is still running.\n * Test 0: TLSv1.3, the servername callback switches\n * Test 1: TLSv1.3, the PSK find session callback switches\n * Test 2: TLSv1.3, the ticket key callback switches while decrypting\n * Test 3: TLSv1.2, the ticket key callback switches while decrypting\n * Test 4: TLSv1.2, the servername callback switches\n */\nstatic int test_ctx_switch_frees_old_ctx(int idx)\n{\n    SSL_CTX *sctx = NULL, *oldsctx = NULL, *newsctx = NULL, *cctx = NULL;\n    SSL *serverssl = NULL, *clientssl = NULL;\n    SSL_SESSION *sess = NULL;\n    int prot = idx >= 3 ? TLS1_2_VERSION : TLS1_3_VERSION;\n    int sni = idx == 0 || idx == 4;\n    int oldctx_freed = 0;\n    int testresult = 0;\n\n#ifdef OSSL_NO_USABLE_TLS1_3\n    if (prot == TLS1_3_VERSION)\n        return TEST_skip(\"No usable TLSv1.3\");\n#endif\n#ifdef OPENSSL_NO_TLS1_2\n    if (prot == TLS1_2_VERSION)\n        return TEST_skip(\"TLSv1.2 is disabled\");\n#endif\n\n    ctx_switch_target = NULL;\n    ctx_switch_count = 0;\n\n    if (ctx_switch_ex_index == -1\n        && !TEST_int_ge(ctx_switch_ex_index = SSL_CTX_get_ex_new_index(0, NULL,\n                            NULL, NULL, ctx_switch_free_cb),\n            0))\n        goto end;\n\n    if (!TEST_true(create_ssl_ctx_pair(libctx, TLS_server_method(),\n            TLS_client_method(), prot, prot, &sctx, &cctx, cert, privkey))\n        || !TEST_true(create_ssl_ctx_pair(libctx, TLS_server_method(), NULL,\n            prot, prot, &oldsctx, NULL, cert, privkey))\n        || !TEST_true(create_ssl_ctx_pair(libctx, TLS_server_method(), NULL,\n            prot, prot, &newsctx, NULL, cert, privkey))\n        || !TEST_true(SSL_CTX_set_ex_data(oldsctx, ctx_switch_ex_index,\n            &oldctx_freed)))\n        goto end;\n\n    if (sni) {\n        /* The callback of the current context runs, and that is oldsctx */\n        if (!TEST_true(SSL_CTX_set_tlsext_servername_callback(oldsctx,\n                ctx_switch_sni_cb)))\n            goto end;\n    } else if (idx == 1) {\n#ifndef OSSL_NO_USABLE_TLS1_3\n        /* The PSK uses a SHA256 ciphersuite, so make sure we negotiate one */\n        if (!TEST_true(SSL_CTX_set_ciphersuites(cctx,\n                \"TLS_AES_128_GCM_SHA256\")))\n            goto end;\n        SSL_CTX_set_psk_use_session_callback(cctx, use_session_cb);\n        SSL_CTX_set_psk_find_session_callback(sctx,\n            ctx_switch_find_session_cb);\n        srvid = pskid;\n        use_session_cb_cnt = 0;\n        find_session_cb_cnt = 0;\n#endif\n    } else {\n        /* Tickets use the keys of the session context, so set them there */\n        tick_key_renew = 0;\n        if (!TEST_true(SSL_CTX_set_tlsext_ticket_key_evp_cb(sctx,\n                ctx_switch_tick_key_evp_cb))\n            || !TEST_true(create_ssl_objects(sctx, cctx, &serverssl,\n                &clientssl, NULL, NULL))\n            || !TEST_true(create_ssl_connection(serverssl, clientssl,\n                SSL_ERROR_NONE))\n            || !TEST_ptr(sess = SSL_get1_session(clientssl)))\n            goto end;\n        shutdown_ssl_connection(serverssl, clientssl);\n        serverssl = clientssl = NULL;\n    }\n\n    if (!TEST_true(create_ssl_objects(sctx, cctx, &serverssl, &clientssl,\n            NULL, NULL))\n        || (sni && !TEST_true(SSL_set_tlsext_host_name(clientssl, \"localhost\")))\n        || (sess != NULL && !TEST_true(SSL_set_session(clientssl, sess)))\n        || !TEST_ptr(SSL_set_SSL_CTX(serverssl, oldsctx)))\n        goto end;\n\n#ifndef OSSL_NO_USABLE_TLS1_3\n    if (idx == 1) {\n        const SSL_CIPHER *cipher;\n\n        cipher = SSL_CIPHER_find(clientssl, TLS13_AES_128_GCM_SHA256_BYTES);\n        clientpsk = SSL_SESSION_new();\n        if (!TEST_ptr(clientpsk)\n            || !TEST_ptr(cipher)\n            || !TEST_true(SSL_SESSION_set1_master_key(clientpsk,\n                ctx_switch_psk_key, sizeof(ctx_switch_psk_key)))\n            || !TEST_true(SSL_SESSION_set_cipher(clientpsk, cipher))\n            || !TEST_true(SSL_SESSION_set_protocol_version(clientpsk,\n                TLS1_3_VERSION))\n            || !TEST_true(SSL_SESSION_up_ref(clientpsk)))\n            goto end;\n        serverpsk = clientpsk;\n    }\n#endif\n\n    /* Leave the connection holding the only reference to oldsctx */\n    SSL_CTX_free(oldsctx);\n    oldsctx = NULL;\n    if (!TEST_int_eq(oldctx_freed, 0))\n        goto end;\n\n    ctx_switch_target = newsctx;\n    if (!TEST_true(create_ssl_connection(serverssl, clientssl,\n            SSL_ERROR_NONE))\n        || !TEST_int_eq(ctx_switch_count, 1)\n        || !TEST_int_eq(oldctx_freed, 1)\n        || !TEST_ptr_eq(SSL_get_SSL_CTX(serverssl), newsctx)\n        || (sni && !TEST_str_eq(SSL_get_servername(serverssl, TLSEXT_NAMETYPE_host_name), \"localhost\"))\n        || (!sni && !TEST_true(SSL_session_reused(clientssl))))\n        goto end;\n\n    testresult = 1;\nend:\n    ctx_switch_target = NULL;\n    SSL_SESSION_free(sess);\n    SSL_free(serverssl);\n    SSL_free(clientssl);\n    SSL_CTX_free(sctx);\n    SSL_CTX_free(oldsctx);\n    SSL_CTX_free(newsctx);\n    SSL_CTX_free(cctx);\n#ifndef OSSL_NO_USABLE_TLS1_3\n    if (idx == 1) {\n        SSL_SESSION_free(clientpsk);\n        SSL_SESSION_free(serverpsk);\n        clientpsk = serverpsk = NULL;\n    }\n#endif\n    return testresult;\n}\n#endif\n\n#ifndef OPENSSL_NO_TLS1_2\n",
+              "before": "    SSL_CTX_free(cctx);\n    return testresult;\n}\n#endif\n\n#ifndef OPENSSL_NO_TLS1_2\n"
+            },
+            {
+              "after": "#if !defined(OPENSSL_NO_TLS1_2) || !defined(OSSL_NO_USABLE_TLS1_3)\n    ADD_ALL_TESTS(test_sigalg_ctx_switch, 4);\n    ADD_ALL_TESTS(test_ctx_switch_more_custom_exts, 2);\n    ADD_ALL_TESTS(test_ctx_switch_accept_stats, 6);\n    ADD_ALL_TESTS(test_ctx_switch_frees_old_ctx, 5);\n    ADD_ALL_TESTS(test_sigalg_ctx_switch_cert_cb, 2);\n    ADD_TEST(test_copy_session_id_ctx_mismatch);\n#ifndef OPENSSL_NO_TLS1_2",
+              "before": "#if !defined(OPENSSL_NO_TLS1_2) || !defined(OSSL_NO_USABLE_TLS1_3)\n    ADD_ALL_TESTS(test_sigalg_ctx_switch, 4);\n    ADD_ALL_TESTS(test_ctx_switch_more_custom_exts, 2);\n    ADD_ALL_TESTS(test_sigalg_ctx_switch_cert_cb, 2);\n    ADD_TEST(test_copy_session_id_ctx_mismatch);\n#ifndef OPENSSL_NO_TLS1_2"
+            }
+          ],
+          "path": "test/sslapitest.c"
+        }
+      ],
+      "sha256": "e6dd5b35849b83762c201fee7123a66fc01481fa31a87f4b60dc7cf6b1aef36b",
+      "url": "https://github.com/openssl/openssl/commit/344c76691a613d6019de002e18236902e716dc13.patch"
+    },
+    {
+      "commit": "40e7fd9d61594a24aa546d4b25033aabbcff3d58",
+      "cve": null,
+      "files": [
+        {
+          "after_sha256": "ada5a304853d1ee1dd06442b091db1ae4a9113397c9081f5e66b4de465856fe4",
+          "before_sha256": "9201daa08fbfdc2c29fe56267407083ddadb13dc2458be13c07ba706b911447c",
+          "hunks": [
+            {
+              "after": "        return EXT_RETURN_FAIL;\n    }\n\n    /*\n     * The callback may have called SSL_set_SSL_CTX(), which can free the\n     * context we started with. Use the current one from here on.\n     */\n    sctx = SSL_CONNECTION_GET_CTX(s);\n\n    if (!WPACKET_allocate_bytes(pkt, appcookielen, &appcookie2)\n        || !ossl_assert(appcookie1 == appcookie2)\n        || !WPACKET_close(pkt)",
+              "before": "        return EXT_RETURN_FAIL;\n    }\n\n    if (!WPACKET_allocate_bytes(pkt, appcookielen, &appcookie2)\n        || !ossl_assert(appcookie1 == appcookie2)\n        || !WPACKET_close(pkt)"
+            }
+          ],
+          "path": "ssl/statem/extensions_srvr.c"
+        },
+        {
+          "after_sha256": "f0e3171abc9dce1298a274ef0727f8c601a33e38cd4d9e0a0961668861cadf02",
+          "before_sha256": "54efd9b72b4ff9245fc8e677e583a01170128f827c41b0b2bbfc7c3ec54d0437",
+          "hunks": [
+            {
+              "after": "    SSL_CTX_free(cctx);\n    return testresult;\n}\n\nstatic SSL_CTX *cookie_switch_target = NULL;\n\nstatic int generate_stateless_cookie_switch_callback(SSL *ssl,\n    unsigned char *cookie, size_t *cookie_len)\n{\n    /*\n     * Switch the connection to a different context, as an application\n     * performing per-connection context selection might. If the connection\n     * held the last reference to the original context, this frees it.\n     */\n    if (cookie_switch_target != NULL\n        && SSL_set_SSL_CTX(ssl, cookie_switch_target) == NULL)\n        return 0;\n\n    return generate_stateless_cookie_callback(ssl, cookie, cookie_len);\n}\n\n/*\n * The stateless cookie generation callback switches the connection's\n * SSL_CTX (and frees the original context, whose last reference is held\n * by the connection). tls_construct_stoc_cookie() must not use the\n * original context after the callback returns.\n */\nstatic int test_stateless_cookie_ctx_switch(void)\n{\n    SSL_CTX *sctx = NULL, *oldsctx = NULL, *newsctx = NULL, *cctx = NULL;\n    SSL *serverssl = NULL, *clientssl = NULL;\n    int testresult = 0;\n\n    if (!TEST_true(create_ssl_ctx_pair(libctx, TLS_server_method(),\n            TLS_client_method(), TLS1_VERSION, 0,\n            &sctx, &cctx, cert, privkey))\n        || !TEST_true(create_ssl_ctx_pair(libctx, TLS_server_method(), NULL,\n            TLS1_VERSION, 0, &oldsctx, NULL, cert, privkey))\n        || !TEST_true(create_ssl_ctx_pair(libctx, TLS_server_method(), NULL,\n            TLS1_VERSION, 0, &newsctx, NULL, cert, privkey)))\n        goto end;\n\n    /* The arrival of CCS messages can confuse the test */\n    SSL_CTX_clear_options(cctx, SSL_OP_ENABLE_MIDDLEBOX_COMPAT);\n\n    SSL_CTX_set_stateless_cookie_generate_cb(oldsctx,\n        generate_stateless_cookie_switch_callback);\n    SSL_CTX_set_stateless_cookie_verify_cb(sctx,\n        verify_stateless_cookie_callback);\n    SSL_CTX_set_stateless_cookie_verify_cb(oldsctx,\n        verify_stateless_cookie_callback);\n    SSL_CTX_set_stateless_cookie_verify_cb(newsctx,\n        verify_stateless_cookie_callback);\n\n    cookie_switch_target = newsctx;\n\n    if (!TEST_true(create_ssl_objects(sctx, cctx, &serverssl, &clientssl,\n            NULL, NULL))\n        || !TEST_ptr(SSL_set_SSL_CTX(serverssl, oldsctx)))\n        goto end;\n\n    /* Leave the connection holding the only reference to oldsctx */\n    SSL_CTX_free(oldsctx);\n    oldsctx = NULL;\n\n    if (/* Send the first ClientHello */\n        !TEST_false(create_ssl_connection(serverssl, clientssl,\n            SSL_ERROR_WANT_READ))\n        /* Cookie generation switches (and frees) the starting context */\n        || !TEST_int_eq(SSL_stateless(serverssl), 0)\n        /* Send the second ClientHello */\n        || !TEST_false(create_ssl_connection(serverssl, clientssl,\n            SSL_ERROR_WANT_READ))\n        /* This should succeed because a cookie is now present */\n        || !TEST_int_eq(SSL_stateless(serverssl), 1)\n        /* Complete the connection */\n        || !TEST_true(create_ssl_connection(serverssl, clientssl,\n            SSL_ERROR_NONE)))\n        goto end;\n\n    shutdown_ssl_connection(serverssl, clientssl);\n    serverssl = clientssl = NULL;\n    testresult = 1;\n\nend:\n    cookie_switch_target = NULL;\n    SSL_free(serverssl);\n    SSL_free(clientssl);\n    SSL_CTX_free(sctx);\n    SSL_CTX_free(oldsctx);\n    SSL_CTX_free(newsctx);\n    SSL_CTX_free(cctx);\n    return testresult;\n}\n#endif /* OSSL_NO_USABLE_TLS1_3 */\n\n/*\n",
+              "before": "    SSL_CTX_free(cctx);\n    return testresult;\n}\n#endif /* OSSL_NO_USABLE_TLS1_3 */\n\n/*\n"
+            },
+            {
+              "after": "    ADD_ALL_TESTS(test_custom_exts, 6);\n    ADD_TEST(test_stateless);\n    ADD_TEST(test_pha_key_update);\n    ADD_TEST(test_stateless_cookie_ctx_switch);\n#else\n    ADD_ALL_TESTS(test_custom_exts, 3);\n#endif",
+              "before": "    ADD_ALL_TESTS(test_custom_exts, 6);\n    ADD_TEST(test_stateless);\n    ADD_TEST(test_pha_key_update);\n#else\n    ADD_ALL_TESTS(test_custom_exts, 3);\n#endif"
+            }
+          ],
+          "path": "test/sslapitest.c"
+        }
+      ],
+      "sha256": "67a37278e83f298c952bc4986628e2528b8659db656701ac93f04bfddd6e540c",
+      "url": "https://github.com/openssl/openssl/commit/40e7fd9d61594a24aa546d4b25033aabbcff3d58.patch"
+    },
+    {
+      "commit": "2703386aefcaa08c2cf3e29f002978fe3418cf49",
+      "cve": null,
+      "files": [
+        {
+          "after_sha256": "505a1e7ec9ef3305db061e9becfe65aa9f8d5314f7b5692d4de2823fefc8bc59",
+          "before_sha256": "ad8a2b9127be753e9659c88d470c1104a74408b1b1cd4ea079baebcde905e68d",
+          "hunks": [
+            {
+              "after": "\n    if (pbe_algs != NULL) {\n        /* Ideally, this would be done under lock */\n        i = sk_EVP_PBE_CTL_find(pbe_algs, &pbelu);\n        pbetmp = sk_EVP_PBE_CTL_value(pbe_algs, i);\n    }",
+              "before": "\n    if (pbe_algs != NULL) {\n        /* Ideally, this would be done under lock */\n        sk_EVP_PBE_CTL_sort(pbe_algs);\n        i = sk_EVP_PBE_CTL_find(pbe_algs, &pbelu);\n        pbetmp = sk_EVP_PBE_CTL_value(pbe_algs, i);\n    }"
+            }
+          ],
+          "path": "crypto/evp/evp_pbe.c"
+        },
+        {
+          "after_sha256": "c132b0f37673f2ec048f384078e1caaf01a89302b4cdab5bed97eb5f8f0b4c64",
+          "before_sha256": "6f1092daad6075488c3bcfbb9aa40204c761fea03f7e76e3f75c5da7b4f682b0",
+          "hunks": [
+            {
+              "after": "    if (!ext_list)\n        return NULL;\n    /* Ideally, this would be done under a lock */\n    idx = sk_X509V3_EXT_METHOD_find(ext_list, &tmp);\n    /* A failure to locate the item is handled by the value method */\n    return sk_X509V3_EXT_METHOD_value(ext_list, idx);",
+              "before": "    if (!ext_list)\n        return NULL;\n    /* Ideally, this would be done under a lock */\n    sk_X509V3_EXT_METHOD_sort(ext_list);\n    idx = sk_X509V3_EXT_METHOD_find(ext_list, &tmp);\n    /* A failure to locate the item is handled by the value method */\n    return sk_X509V3_EXT_METHOD_value(ext_list, idx);"
+            }
+          ],
+          "path": "crypto/x509/v3_lib.c"
+        },
+        {
+          "after_sha256": "c6f9da35735d3b5c776d7778fe5d6fa59733ce9f6acd8f92f40640899c853e5f",
+          "before_sha256": "d33c7ff6560bdcf8a854ded1caf87924ff18c54f8d3ef3a638f013bc1fcd68b0",
+          "hunks": [
+            {
+              "after": "        return -1;\n    tmp.trust = id;\n    /* Ideally, this would be done under lock */\n    idx = sk_X509_TRUST_find(trtable, &tmp);\n    if (idx < 0)\n        return -1;",
+              "before": "        return -1;\n    tmp.trust = id;\n    /* Ideally, this would be done under lock */\n    sk_X509_TRUST_sort(trtable);\n    idx = sk_X509_TRUST_find(trtable, &tmp);\n    if (idx < 0)\n        return -1;"
+            }
+          ],
+          "path": "crypto/x509/x509_trust.c"
+        },
+        {
+          "after_sha256": "ff86946e81a53d0800c84b219e7d6ad76bf14c70b340373eae79d67dec920fb0",
+          "before_sha256": "0d2330f8f84e86a44009e5eeab68f78615af9673d89d1fe90314125fd245b59f",
+          "hunks": [
+            {
+              "after": "    pm.name = (char *)name;\n    if (param_table != NULL) {\n        /* Ideally, this would be done under a lock */\n        idx = sk_X509_VERIFY_PARAM_find(param_table, &pm);\n        if (idx >= 0)\n            return sk_X509_VERIFY_PARAM_value(param_table, idx);",
+              "before": "    pm.name = (char *)name;\n    if (param_table != NULL) {\n        /* Ideally, this would be done under a lock */\n        sk_X509_VERIFY_PARAM_sort(param_table);\n        idx = sk_X509_VERIFY_PARAM_find(param_table, &pm);\n        if (idx >= 0)\n            return sk_X509_VERIFY_PARAM_value(param_table, idx);"
+            }
+          ],
+          "path": "crypto/x509/x509_vpm.c"
+        }
+      ],
+      "sha256": "6401b4d599805b1c930d538a58458cd7b55e1b9fd13e87a378526ec046dba88a",
+      "url": "https://github.com/openssl/openssl/commit/2703386aefcaa08c2cf3e29f002978fe3418cf49.patch"
+    },
+    {
+      "commit": "1de0360563458bbcef1f0411bef00824f04601e1",
+      "cve": "CVE-2026-133887",
+      "files": [
+        {
+          "after_sha256": "fecae64f51bfe03af5460e84d94a0e33bbfb404c3148935611b55aaea9c36ebf",
+          "before_sha256": "60facf87378240ead701833f79cffe7967b25d71589e40c673d851155c8bb1bd",
+          "hunks": [
+            {
+              "after": "        goto err;\n\n    /* For X9.31: Assuming e is odd it does a 12 mod 16 test */\n    if (padding == RSA_X931_PADDING\n        && (BN_is_zero(ret) || (bn_get_words(ret)[0] & 0xf) != 12))\n        if (!BN_sub(ret, rsa->n, ret))\n            goto err;\n",
+              "before": "        goto err;\n\n    /* For X9.31: Assuming e is odd it does a 12 mod 16 test */\n    if ((padding == RSA_X931_PADDING) && ((bn_get_words(ret)[0] & 0xf) != 12))\n        if (!BN_sub(ret, rsa->n, ret))\n            goto err;\n"
+            }
+          ],
+          "path": "crypto/rsa/rsa_ossl.c"
+        },
+        {
+          "after_sha256": "3db5fb2a17dab4b369ddfafb0eec175650eb477b88b3fdb42d3b6a11e9e730c0",
+          "before_sha256": "8606bad15ffccf5dca65fdc3d9ba50517f4317a840966501e3cab46e4dcfa2fd",
+          "hunks": [
+            {
+              "after": "    return ret;\n}\n\n/* An X9.31 verification of the given signature has to fail. */\nstatic int rsa_x931_verify_fails(EVP_PKEY *pkey, const unsigned char *sig,\n    size_t sig_len)\n{\n    EVP_PKEY_CTX *pctx = NULL;\n    unsigned char mdbuf[256 / 8] = { 0 };\n    int ret;\n\n    ret = TEST_ptr(pctx = EVP_PKEY_CTX_new_from_pkey(mainctx, pkey, NULL))\n        && TEST_int_gt(EVP_PKEY_verify_init(pctx), 0)\n        && TEST_int_gt(EVP_PKEY_CTX_set_signature_md(pctx, EVP_sha256()), 0)\n        && TEST_int_gt(EVP_PKEY_CTX_set_rsa_padding(pctx, RSA_X931_PADDING), 0)\n        && TEST_int_eq(EVP_PKEY_verify(pctx, sig, sig_len, mdbuf,\n                           sizeof(mdbuf)),\n            0);\n\n    EVP_PKEY_CTX_free(pctx);\n\n    return ret;\n}\n\n/* A zero result is not required to have an allocated low word. */\nstatic int test_rsa_x931_verify_zero_sig(void)\n{\n    EVP_PKEY *pkey = NULL;\n    const unsigned char *pdata = keydata[0].kder;\n    unsigned char *sig = NULL;\n    size_t sig_len = 0;\n    int ret;\n\n    ret = TEST_ptr(pkey = d2i_AutoPrivateKey_ex(NULL, &pdata, (long)keydata[0].size,\n                       mainctx, NULL))\n        && TEST_size_t_gt(sig_len = EVP_PKEY_get_size(pkey), 0)\n        && TEST_ptr(sig = OPENSSL_zalloc(sig_len))\n        && rsa_x931_verify_fails(pkey, sig, sig_len);\n\n    OPENSSL_free(sig);\n    EVP_PKEY_free(pkey);\n\n    return ret;\n}\n\n/* n = 1, e = 0 leaves the result zero without allocating any words. */\nstatic int test_rsa_x931_verify_modulus_one(void)\n{\n    /* SubjectPublicKeyInfo containing RSA n = 1, e = 0. */\n    static const unsigned char spki[] = {\n        0x30, 0x1a, 0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86,\n        0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05,\n        0x00, 0x03, 0x09, 0x00, 0x30, 0x06, 0x02, 0x01,\n        0x01, 0x02, 0x01, 0x00\n    };\n    EVP_PKEY *pkey = NULL;\n    const unsigned char *pdata = spki;\n    unsigned char sig[1] = { 0 };\n    int ret;\n\n    ret = TEST_ptr(pkey = d2i_PUBKEY_ex(NULL, &pdata, sizeof(spki), mainctx,\n                       NULL))\n        && rsa_x931_verify_fails(pkey, sig, sizeof(sig));\n\n    EVP_PKEY_free(pkey);\n\n    return ret;\n}\n\nstatic int test_evp_md_ctx_dup(void)\n{\n    EVP_MD_CTX *mdctx;\n",
+              "before": "    return ret;\n}\n\nstatic int test_evp_md_ctx_dup(void)\n{\n    EVP_MD_CTX *mdctx;\n"
+            },
+            {
+              "after": "    ADD_ALL_TESTS(test_PEM_read_bio_negative, OSSL_NELEM(keydata));\n    ADD_ALL_TESTS(test_PEM_read_bio_negative_wrong_password, 2);\n    ADD_TEST(test_rsa_pss_sign);\n    ADD_TEST(test_rsa_x931_verify_zero_sig);\n    ADD_TEST(test_rsa_x931_verify_modulus_one);\n    ADD_TEST(test_evp_md_ctx_dup);\n    ADD_TEST(test_evp_md_ctx_copy);\n    ADD_TEST(test_evp_md_ctx_copy2);",
+              "before": "    ADD_ALL_TESTS(test_PEM_read_bio_negative, OSSL_NELEM(keydata));\n    ADD_ALL_TESTS(test_PEM_read_bio_negative_wrong_password, 2);\n    ADD_TEST(test_rsa_pss_sign);\n    ADD_TEST(test_evp_md_ctx_dup);\n    ADD_TEST(test_evp_md_ctx_copy);\n    ADD_TEST(test_evp_md_ctx_copy2);"
+            }
+          ],
+          "path": "test/evp_extra_test2.c"
+        }
+      ],
+      "sha256": "2e334e3f4d2ec7c7d96ada0a9540a41048409e9c24db55db6975313dd8ad64e9",
+      "url": "https://github.com/openssl/openssl/commit/1de0360563458bbcef1f0411bef00824f04601e1.patch"
+    },
+    {
+      "commit": "9174ab1d126ac2b10b38c9ca825fa7330f4250f1",
+      "cve": "CVE-2026-72896",
+      "files": [
+        {
+          "after_sha256": "e42156f2aa265ce776e4707e488682854b22d737d9b3ef37421e9bcdfd8a32b2",
+          "before_sha256": "8ff25e67d7e59572e2f61eba66a4b00caae19cf34e86e3668267a2d2450e6c14",
+          "hunks": [
+            {
+              "after": "used (12 for AES). When decrypting, the tag needs to be set before passing\nin data to be decrypted, but as in GCM and OCB mode, it can be set after\npassing additional authenticated data (see L</AEAD INTERFACE>).\nThe tag length can be set before or after the key. As it is authenticated\ntogether with the message, it must be set before the total plaintext or\nciphertext length is passed. A tag value that is set later, after passing the\nadditional authenticated data, must have that length. If it is not the default\none, set it first by a call with the C<tag> parameter set to NULL. If the tag\nlength is changed after the total length was passed, processing the message\nfails.\n\n=item EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_CCM_SET_L, ivlen, NULL)\n\nSets the CCM B<L> value. If not set a default is used (8 for AES).\nThe same rules apply as for B<EVP_CTRL_AEAD_SET_IVLEN>.\n\n=item EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_SET_IVLEN, ivlen, NULL)\n\nSets the CCM nonce (IV) length. This call can be made before or after the key\nis set. Changing the nonce length discards a nonce that was already set and\nany message in progress, so the nonce has to be set again afterwards. The\nnonce length is given by B<15 - L> so it is 7 by default for AES.\n\n=back\n",
+              "before": "used (12 for AES). When decrypting, the tag needs to be set before passing\nin data to be decrypted, but as in GCM and OCB mode, it can be set after\npassing additional authenticated data (see L</AEAD INTERFACE>).\n\n=item EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_CCM_SET_L, ivlen, NULL)\n\nSets the CCM B<L> value. If not set a default is used (8 for AES).\n\n=item EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_SET_IVLEN, ivlen, NULL)\n\nSets the CCM nonce (IV) length. This call can only be made before specifying a\nnonce value. The nonce length is given by B<15 - L> so it is 7 by default for\nAES.\n\n=back\n"
+            }
+          ],
+          "path": "doc/man3/EVP_EncryptInit.pod"
+        },
+        {
+          "after_sha256": "302d3087dbacf37ae85fca1d7e6685fe7941fd83972123f91d68f4717fd62508",
+          "before_sha256": "4bcae6b6699de72c2d1a72d8f285d348ade40dfa40b76dbb0cbcba2504b7d510",
+          "hunks": [
+            {
+              "after": "    /* Store encoded m and l. */\n    sctx->ccm.s390x.nonce.b[0] = ((ctx->l - 1) & 0x7)\n                                | (((ctx->m - 2) >> 1) & 0x7) << 3;\n    memset(sctx->ccm.s390x.nonce.b + 1, 0,\n           sizeof(sctx->ccm.s390x.nonce.b) - 1);\n    sctx->ccm.s390x.blocks = 0;\n    ctx->key_set = 1;\n    return 1;\n",
+              "before": "    /* Store encoded m and l. */\n    sctx->ccm.s390x.nonce.b[0] = ((ctx->l - 1) & 0x7)\n                                | (((ctx->m - 2) >> 1) & 0x7) << 3;\n    memset(sctx->ccm.s390x.nonce.b + 1, 0, sizeof(sctx->ccm.s390x.nonce.b));\n    sctx->ccm.s390x.blocks = 0;\n    ctx->key_set = 1;\n    return 1;\n"
+            },
+            {
+              "after": "{\n    PROV_AES_CCM_CTX *sctx = (PROV_AES_CCM_CTX *)ctx;\n\n    /*\n     * Encode m and l for every message, they can be changed after the key\n     * was set. This clears the AAD flag as well.\n     */\n    sctx->ccm.s390x.nonce.b[0] = ((ctx->l - 1) & 0x7)\n                                | (((ctx->m - 2) >> 1) & 0x7) << 3;\n    sctx->ccm.s390x.nonce.g[1] = mlen;\n    memcpy(sctx->ccm.s390x.nonce.b + 1, nonce, 15 - ctx->l);\n    return 1;\n",
+              "before": "{\n    PROV_AES_CCM_CTX *sctx = (PROV_AES_CCM_CTX *)ctx;\n\n    sctx->ccm.s390x.nonce.b[0] &= ~S390X_CCM_AAD_FLAG;\n    sctx->ccm.s390x.nonce.g[1] = mlen;\n    memcpy(sctx->ccm.s390x.nonce.b + 1, nonce, 15 - ctx->l);\n    return 1;\n"
+            },
+            {
+              "after": "{\n    PROV_AES_CCM_CTX *sctx = (PROV_AES_CCM_CTX *)ctx;\n\n    if (tlen != ctx->msg_m)\n        return 0;\n    memcpy(tag, sctx->ccm.s390x.kmac.icv.b, tlen);\n    return 1;",
+              "before": "{\n    PROV_AES_CCM_CTX *sctx = (PROV_AES_CCM_CTX *)ctx;\n\n    if (tlen > ctx->m)\n        return 0;\n    memcpy(tag, sctx->ccm.s390x.kmac.icv.b, tlen);\n    return 1;"
+            }
+          ],
+          "path": "providers/implementations/ciphers/cipher_aes_ccm_hw_s390x.inc"
+        },
+        {
+          "after_sha256": "27fa208e31d112a49e8604dae21ecf78e71d5998ce945cc6cf4eb7f9de494456",
+          "before_sha256": "6a73e902b19b830001827495c7aee09ed3a0811c3a4d9f36d3da180652746b52",
+          "hunks": [
+            {
+              "after": "        if (ctx->l != ivlen) {\n            ctx->l = ivlen;\n            ctx->iv_set = 0;\n            ctx->len_set = 0;\n        }\n    }\n\n",
+              "before": "        if (ctx->l != ivlen) {\n            ctx->l = ivlen;\n            ctx->iv_set = 0;\n        }\n    }\n\n"
+            },
+            {
+              "after": "    if (!hw->setiv(ctx, ctx->iv, ccm_get_ivlen(ctx), mlen))\n        return 0;\n    ctx->len_set = 1;\n    ctx->msg_m = ctx->m;\n    return 1;\n}\n\n",
+              "before": "    if (!hw->setiv(ctx, ctx->iv, ccm_get_ivlen(ctx), mlen))\n        return 0;\n    ctx->len_set = 1;\n    return 1;\n}\n\n"
+            },
+            {
+              "after": "        if (!ctx->len_set && !ccm_set_iv(ctx, len))\n            goto err;\n\n        /*\n         * The tag length is authenticated together with the message. It was\n         * encoded when the message length was passed and it cannot be changed\n         * for this message any more.\n         */\n        if (ctx->m != ctx->msg_m) {\n            ERR_raise(ERR_LIB_PROV, PROV_R_INVALID_TAG_LENGTH);\n            goto err;\n        }\n\n        if (ctx->enc) {\n            if (!hw->auth_encrypt(ctx, in, out, len, NULL, 0))\n                goto err;",
+              "before": "        if (!ctx->len_set && !ccm_set_iv(ctx, len))\n            goto err;\n\n        if (ctx->enc) {\n            if (!hw->auth_encrypt(ctx, in, out, len, NULL, 0))\n                goto err;"
+            }
+          ],
+          "path": "providers/implementations/ciphers/ciphercommon_ccm.c"
+        },
+        {
+          "after_sha256": "0cf00ea9f3599b04b46c58b93762bf262bda7e3ac93120259caa5f45e5544df9",
+          "before_sha256": "8d31d994f596d284c0c9bd0f4cf13895769201928c195ebf3c8283ec17a9850d",
+          "hunks": [
+            {
+              "after": "int ossl_ccm_generic_setiv(PROV_CCM_CTX *ctx, const unsigned char *nonce,\n    size_t nlen, size_t mlen)\n{\n    /*\n     * CRYPTO_ccm128_init() encodes L and M into the flags octet, but it is\n     * only called when the key is set. Both can be changed after that, so\n     * encode them for every message. Otherwise the nonce would be truncated\n     * to the length that was valid when the key was set.\n     */\n    ctx->ccm_ctx.nonce.c[0] = (unsigned char)(((ctx->l - 1) & 0x7)\n        | (((ctx->m - 2) >> 1) & 0x7) << 3);\n    return CRYPTO_ccm128_setiv(&ctx->ccm_ctx, nonce, nlen, mlen) == 0;\n}\n",
+              "before": "int ossl_ccm_generic_setiv(PROV_CCM_CTX *ctx, const unsigned char *nonce,\n    size_t nlen, size_t mlen)\n{\n    return CRYPTO_ccm128_setiv(&ctx->ccm_ctx, nonce, nlen, mlen) == 0;\n}\n"
+            }
+          ],
+          "path": "providers/implementations/ciphers/ciphercommon_ccm_hw.c"
+        },
+        {
+          "after_sha256": "a62a0c8da9c657e1180680fc8b2e23edae1a43ad6f59054287b12b9a00193c03",
+          "before_sha256": "e8ec827a5ab2e1ae2bcc39f3fadd21bbc1a60fa905b99647d24746ff9e91406d",
+          "hunks": [
+            {
+              "after": "    unsigned int tag_set : 1; /* Set if tag is valid */\n    unsigned int len_set : 1; /* Set if message length set */\n    size_t l, m; /* L and M parameters from RFC3610 */\n    size_t msg_m; /* M encoded for the current or the last message */\n    size_t keylen;\n    size_t tls_aad_len; /* TLS AAD length */\n    size_t tls_aad_pad_sz;",
+              "before": "    unsigned int tag_set : 1; /* Set if tag is valid */\n    unsigned int len_set : 1; /* Set if message length set */\n    size_t l, m; /* L and M parameters from RFC3610 */\n    size_t keylen;\n    size_t tls_aad_len; /* TLS AAD length */\n    size_t tls_aad_pad_sz;"
+            }
+          ],
+          "path": "providers/implementations/include/prov/ciphercommon_ccm.h"
+        }
+      ],
+      "sha256": "a5a735bae0b31036c0913b0375b7724695c62a234bd9ab762d8a6bac9e372e28",
+      "url": "https://github.com/openssl/openssl/commit/9174ab1d126ac2b10b38c9ca825fa7330f4250f1.patch"
+    },
+    {
+      "commit": "26ab2fde0146d0322f46081d9473ea4a83b5bf51",
+      "cve": null,
+      "files": [
+        {
+          "after_sha256": "4807485934101359959ac33d5981a70dd75692d5146777ce1e758295ab75fa63",
+          "before_sha256": "c675bddb10b0c863da14a6dd3fbc4569d640d3440dea3f838af661aa6f2fd78d",
+          "hunks": [
+            {
+              "after": "    if (!TEST_ptr(cipher = EVP_CIPHER_fetch(libctx, name, NULL)))\n        goto err;\n\n    /*\n     * ccm fails on the second update with FIPS providers that do not start a\n     * new message on reinit - this matches OpenSSL 1_1_1 behaviour.\n     * Without a FIPS provider the version checks always match.\n     */\n    ccm = (EVP_CIPHER_get_mode(cipher) == EVP_CIPH_CCM_MODE\n        && !fips_provider_version_match(libctx, \">=3.5.11 <3.6.0\")\n        && !fips_provider_version_match(libctx, \">=4.0.5 <4.1.0\")\n        && !fips_provider_version_match(libctx, \">=4.1.2\"));\n\n    /* siv cannot be called with NULL key as the iv is irrelevant */\n    siv = (EVP_CIPHER_get_mode(cipher) == EVP_CIPH_SIV_MODE);",
+              "before": "    if (!TEST_ptr(cipher = EVP_CIPHER_fetch(libctx, name, NULL)))\n        goto err;\n\n    /* ccm fails on the second update on <4.2.0 - this matches OpenSSL 1_1_1 behaviour */\n    ccm = (EVP_CIPHER_get_mode(cipher) == EVP_CIPH_CCM_MODE\n        && fips_provider_version_match(libctx, \"<4.2.0\"));\n\n    /* siv cannot be called with NULL key as the iv is irrelevant */\n    siv = (EVP_CIPHER_get_mode(cipher) == EVP_CIPH_SIV_MODE);"
+            }
+          ],
+          "path": "test/evp_libctx_test.c"
+        }
+      ],
+      "sha256": "303acc373c7cfe82cf42cd90920df753ace76425dafa23a2c04654f1b44c7b7d",
+      "url": "https://github.com/openssl/openssl/commit/26ab2fde0146d0322f46081d9473ea4a83b5bf51.patch"
+    },
+    {
+      "commit": "f89bf3e87a0927178b054f1de40df9b84c83b2f2",
+      "cve": "CVE-2026-107495",
+      "files": [
+        {
+          "after_sha256": "c903d5754868133c9f0836486e015c0d1454ba96b46ac4ae93b49d7aee149b89",
+          "before_sha256": "27fa208e31d112a49e8604dae21ecf78e71d5998ce945cc6cf4eb7f9de494456",
+          "hunks": [
+            {
+              "after": "\n    ctx->enc = enc;\n\n    /* a new key or iv starts a new message */\n    if (key != NULL || iv != NULL) {\n        ctx->len_set = 0;\n        ctx->aad_set = 0;\n    }\n\n    if (iv != NULL) {\n        if (ivlen != ccm_get_ivlen(ctx)) {\n            ERR_raise(ERR_LIB_PROV, PROV_R_INVALID_IV_LENGTH);\n",
+              "before": "\n    ctx->enc = enc;\n\n    if (iv != NULL) {\n        if (ivlen != ccm_get_ivlen(ctx)) {\n            ERR_raise(ERR_LIB_PROV, PROV_R_INVALID_IV_LENGTH);\n"
+            },
+            {
+              "after": "    if (!hw->setiv(ctx, ctx->iv, ccm_get_ivlen(ctx), mlen))\n        return 0;\n    ctx->len_set = 1;\n    ctx->aad_set = 0;\n\n    /* a new message starts here: no tag yet when encrypting */\n    if (ctx->enc)\n        ctx->tag_set = 0;\n    ctx->msg_m = ctx->m;\n    return 1;\n}\n",
+              "before": "    if (!hw->setiv(ctx, ctx->iv, ccm_get_ivlen(ctx), mlen))\n        return 0;\n    ctx->len_set = 1;\n    ctx->msg_m = ctx->m;\n    return 1;\n}\n"
+            },
+            {
+              "after": "\n    if (out == NULL) {\n        if (in == NULL) {\n            /* the message length is set once per message */\n            if (ctx->len_set) {\n                ERR_raise(ERR_LIB_PROV, PROV_R_UPDATE_CALL_OUT_OF_ORDER);\n                goto err;\n            }\n            if (!ccm_set_iv(ctx, len))\n                goto err;\n        } else if (len > 0) {\n            /* If we have AAD, we need the message length */\n            if (!ctx->len_set)\n                goto err;\n            /* the AAD is taken in one call, before the payload */\n            if (ctx->aad_set || (ctx->enc && ctx->tag_set)) {\n                ERR_raise(ERR_LIB_PROV, PROV_R_UPDATE_CALL_OUT_OF_ORDER);\n                goto err;\n            }\n            if (!hw->setaad(ctx, in, len))\n                goto err;\n            ctx->aad_set = 1;\n        }\n    } else {\n        /* If not set length yet do it */\n",
+              "before": "\n    if (out == NULL) {\n        if (in == NULL) {\n            if (!ccm_set_iv(ctx, len))\n                goto err;\n        } else {\n            /* If we have AAD, we need a message length */\n            if (!ctx->len_set && len)\n                goto err;\n            if (!hw->setaad(ctx, in, len))\n                goto err;\n        }\n    } else {\n        /* If not set length yet do it */\n"
+            },
+            {
+              "after": "        }\n\n        if (ctx->enc) {\n            /* the payload is taken in one call */\n            if (ctx->tag_set) {\n                ERR_raise(ERR_LIB_PROV, PROV_R_UPDATE_CALL_OUT_OF_ORDER);\n                goto err;\n            }\n            if (!hw->auth_encrypt(ctx, in, out, len, NULL, 0))\n                goto err;\n            ctx->tag_set = 1;\n",
+              "before": "        }\n\n        if (ctx->enc) {\n            if (!hw->auth_encrypt(ctx, in, out, len, NULL, 0))\n                goto err;\n            ctx->tag_set = 1;\n"
+            },
+            {
+              "after": "    ctx->iv_set = 0;\n    ctx->tag_set = 0;\n    ctx->len_set = 0;\n    ctx->aad_set = 0;\n    ctx->l = 8;\n    ctx->m = 12;\n    ctx->tls_aad_len = UNINITIALISED_SIZET;",
+              "before": "    ctx->iv_set = 0;\n    ctx->tag_set = 0;\n    ctx->len_set = 0;\n    ctx->l = 8;\n    ctx->m = 12;\n    ctx->tls_aad_len = UNINITIALISED_SIZET;"
+            }
+          ],
+          "path": "providers/implementations/ciphers/ciphercommon_ccm.c"
+        },
+        {
+          "after_sha256": "b8896e45ad51a717e1e781e6fbeb605bf62f56b2b4d8dee2733b484a4af1f672",
+          "before_sha256": "a62a0c8da9c657e1180680fc8b2e23edae1a43ad6f59054287b12b9a00193c03",
+          "hunks": [
+            {
+              "after": "    unsigned int iv_set : 1; /* Set if an iv is set */\n    unsigned int tag_set : 1; /* Set if tag is valid */\n    unsigned int len_set : 1; /* Set if message length set */\n    unsigned int aad_set : 1; /* Set if AAD has been passed */\n    size_t l, m; /* L and M parameters from RFC3610 */\n    size_t msg_m; /* M encoded for the current or the last message */\n    size_t keylen;",
+              "before": "    unsigned int iv_set : 1; /* Set if an iv is set */\n    unsigned int tag_set : 1; /* Set if tag is valid */\n    unsigned int len_set : 1; /* Set if message length set */\n    size_t l, m; /* L and M parameters from RFC3610 */\n    size_t msg_m; /* M encoded for the current or the last message */\n    size_t keylen;"
+            }
+          ],
+          "path": "providers/implementations/include/prov/ciphercommon_ccm.h"
+        }
+      ],
+      "sha256": "ce39035f8708c740eccff97f7798ecb285037f14cc890ed719d4977a96841da1",
+      "url": "https://github.com/openssl/openssl/commit/f89bf3e87a0927178b054f1de40df9b84c83b2f2.patch"
+    },
+    {
+      "commit": "03ac1828829ae7f5cc5a382cf91856ec474dd3b0",
+      "cve": "CVE-2026-136763",
+      "files": [
+        {
+          "after_sha256": "76947587a096f3066f1270a6af9a4b09d7400caed53d459fad5f764fb2fe07c0",
+          "before_sha256": "cbafef33f345261b4448fb061840b005c941675e377f7e59170a0471d98f3e73",
+          "hunks": [
+            {
+              "after": "\n    /* Reset any extension flags */\n    memset(s->ext.extflags, 0, sizeof(s->ext.extflags));\n    s->statem.no_cert_verify = 0;\n\n    if (ssl_get_min_max_version(s, &ver_min, &ver_max, NULL) != 0) {\n        SSLfatal(s, SSL_AD_PROTOCOL_VERSION, SSL_R_NO_PROTOCOLS_AVAILABLE);",
+              "before": "\n    /* Reset any extension flags */\n    memset(s->ext.extflags, 0, sizeof(s->ext.extflags));\n\n    if (ssl_get_min_max_version(s, &ver_min, &ver_max, NULL) != 0) {\n        SSLfatal(s, SSL_AD_PROTOCOL_VERSION, SSL_R_NO_PROTOCOLS_AVAILABLE);"
+            }
+          ],
+          "path": "ssl/statem/statem_lib.c"
+        }
+      ],
+      "sha256": "67fbbfa565cb4f00162f4892b61312c65af168c62efbf8cf4dbe3c5304c057a9",
+      "url": "https://github.com/openssl/openssl/commit/03ac1828829ae7f5cc5a382cf91856ec474dd3b0.patch"
     }
   ],
   "schema": "keep-openssl-patches-v1",
