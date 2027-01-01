@@ -158,8 +158,9 @@ regression probes.
 The HTTP framing group exercises both loaded `http.client` and the actual
 Requests/urllib3 response path. Python's upstream correction `2eb2af8` and
 whitespace follow-up `9f52b44` are replayed against the signed Python inputs;
-urllib3's upstream `5feb993` is replayed against pinned 2.8.0. The latter is
-required because urllib3 parses streaming chunk lengths independently. Source
+urllib3 2.8.1 includes upstream `5feb993` for streaming chunk lengths and
+the gzip decompression fix for [CVE-2026-141413](https://github.com/urllib3/urllib3/security/advisories/GHSA-8qhf-47q9-4g2j).
+The runtime check reads a compressed response through Requests. Source
 correction `keep-http-framing-bounds-v1` separately restricts padding to HTTP
 whitespace and preserves unknown-length fallback when Python's decimal
 conversion limit is reached; that limit is not disabled or increased. Source
@@ -694,7 +695,7 @@ current policy and deadlines against those original reports.
 The [DHI Python `3.14.8-r1` recipe](https://github.com/docker-hardened-images/catalog/commit/63431ba13a121bcaa4aa09975b91715103a3be9c)
 patches pip's bundled urllib3. Its Python patch inputs are unchanged and both
 signed native packages still need the cleanup correction and Keep guard.
-Keep already pins urllib3 `2.8.0` and removes pip from the final runtime.
+Keep already pins urllib3 `2.8.1` and removes pip from the final runtime.
 The revised package is not a qualified replacement for these protections.
 
 Wolfi's [October 14 Python recipe change](https://github.com/wolfi-dev/os/commit/b284ec5596d7290b37ef0bcb6ea6d30cb3db6834)
