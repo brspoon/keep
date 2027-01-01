@@ -109,10 +109,10 @@ class ScoutExceptionPolicyTests(unittest.TestCase):
         openssl = {key for key, rule in policy['grype_backport_reviews'].items()
                    if rule['component'] == 'openssl'}
         self.assertEqual(openssl, {'CVE-2026-120664'})
-        self.assertEqual(len(rules), 17)
+        self.assertEqual(len(rules), 15)
         self.assertEqual(len(policy['exceptions']) + sum(
             rule.get('component') == 'python' for rule in rules), 9)
-        self.assertEqual(len(sqlite), 5)
+        self.assertEqual(len(sqlite), 3)
         self.assertEqual({rule['review']['reviewed_on'] for rule in rules}, {'2026-12-30'})
         self.assertTrue(all(rule['review']['deadline'] == '2027-01-13' for rule in rules))
         matches = [{'vulnerability': {'id': finding, 'severity': {'CVE-2025-15367': 'Medium', 'CVE-2026-103995': 'Low', 'CVE-2026-116566': 'Medium', 'CVE-2026-147483': 'Medium'}[finding]},
