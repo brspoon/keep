@@ -2,11 +2,14 @@
 
 # Keep
 
+[![Stable release](https://img.shields.io/docker/v/brspoon/keep/stable?label=Stable&labelColor=343b48&color=186844)](https://github.com/brspoon/keep/releases/latest)
+[![Preview release](https://img.shields.io/docker/v/brspoon/keep/preview?label=Preview&labelColor=343b48&color=f2b64d)](https://github.com/brspoon/keep/releases)
+
 [Website](https://brspoon.github.io/keep/)
 
 Keep gives Plex and Jellyfin viewers a say in what stays. Connect [Maintainerr](https://docs.maintainerr.info/installation/) and **one media server**. Each installation uses either Plex or Jellyfin.
 
-> Jellyfin support is available for testing in this branch. The [current stable release](https://github.com/brspoon/keep/releases/latest) supports Plex.
+> **Jellyfin support is in the [3.0 beta](#install).** For production Plex servers, use the [stable release](https://github.com/brspoon/keep/releases/latest).
 
 Keep is a self-hosted app for reviewing movies and shows before Maintainerr removes them. Viewers sign in, see what’s leaving, and choose **Keep** to give a title more time. The owner chooses how long protection lasts and can allow indefinite Keeps. Maintainerr continues to handle cleanup.
 
@@ -67,12 +70,9 @@ Keep starts on your local network. You do not need Git, a domain, or a reverse p
 
 ## Install
 
-> **Development preview.** These commands target 3.0.0-beta.1. Check
-> [GitHub Releases](https://github.com/brspoon/keep/releases) for the prerelease before running them.
-> For testing, use a separate installation with Maintainerr and either Plex
-> or Jellyfin. Both support Leaving, Kept and title protection. Choose the
-> server during setup. Switching between Plex and Jellyfin requires a new
-> installation. For production, use the [current stable release](https://github.com/brspoon/keep/releases/latest).
+> **These commands install [Keep 3.0.0-beta.1](https://github.com/brspoon/keep/releases/tag/3.0.0-beta.1).**
+> Test the beta in a separate Keep installation. To run Plex and Jellyfin side by side, give each server its own Keep and Maintainerr instances.
+> For production, use the [stable installer](https://github.com/brspoon/keep/blob/main/README.md#install).
 
 After installing the prerequisites, run one command for your system on the computer where Keep will live. Then finish setup in your browser.
 

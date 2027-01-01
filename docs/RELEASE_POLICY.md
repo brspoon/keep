@@ -382,6 +382,26 @@ plan. The local command `python3 scripts/validation_retention.py` also defaults 
 an inventory and requires authenticated read access to drafts. Deletion is
 restricted to the trusted retention workflow on current main.
 
+### Preview validation drafts
+
+Preview drafts use the `preview-candidate-` prefix. They stay separate from
+automatic main cleanup. In **Clean superseded validation drafts**, choose
+`preview` and leave **execute** off to review the plan. For a local inventory,
+run `python3 scripts/validation_retention.py --preview` with read access to
+drafts and Actions artifacts.
+
+The plan protects the development tip, commits used by numbered previews,
+the newest usable preview build and drafts with incomplete validation evidence.
+Active validation or publication in either channel blocks removal. Check each
+remaining draft against test installations and recovery plans before retiring
+its private builds.
+
+For an approved cleanup, run the workflow on `main` again with `preview`,
+enter the exact comma-separated draft release IDs in `preview_draft_ids`
+and enable **execute**. Review the resulting inventory. Only the selected
+drafts and their verified Actions indexes are eligible. If a check stops the
+run, inspect the remaining evidence before planning another attempt.
+
 ## Upgrades and registry retention
 
 Publication does not restart an installation. Operators upgrade both Keep
