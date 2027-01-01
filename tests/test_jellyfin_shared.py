@@ -58,6 +58,8 @@ class SharedPagesTests(unittest.TestCase):
                 self.assertEqual(page.status_code, 200)
                 self.assertIn('Jellyfin Quick Connect', page.text)
                 self.assertIn('Check approval', page.text)
+                self.assertIn('another viewer’s watch can move the Leaving estimate', page.text)
+                self.assertIn('Marking it as watched in Jellyfin', page.text)
                 self.assertEqual('Jellyfin can mark a short video' in page.text, client is self.owner)
                 for text in ('Plex', 'Tautulli', 'watched percentage', 'faq-plex-reconnect',
                              'faq-recovery-unavailable', 'faq-recovery-docker', 'recover?method=docker',

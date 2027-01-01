@@ -643,6 +643,10 @@ def jellyfin_values(group, key, stats, now):
                     or (i and check.get('operator') != 'AND')):
                 raise ForecastUnavailable('Missing rule input')
             if field in JELLYFIN_COUNTS:
+                # Maintainerr can return a boolean observation with a numeric boolean operand.
+                if (field == 'jf_watched' and check.get('secondValueName') == 'boolean'
+                        and type(target) is int and target in (0, 1)):
+                    target = bool(target)
                 valid = type(actual) is bool if field in WATCH_FLAGS else type(actual) is int and actual >= 0
                 if (not valid or check.get('action') != 'equals'
                         or type(target) is not type(actual) or target != value):

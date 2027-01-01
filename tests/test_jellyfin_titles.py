@@ -512,6 +512,36 @@ class TitleTests(unittest.TestCase):
             compare.side_effect = requests.Timeout
             self.assertIn('Kept indefinitely', self.owner.get(path).text)
 
+    def test_shared_last_view_with_maintainerr_watched_flag(self):
+        from test_leaving_forecast import rule
+        self.group.update(isActive=True, useRules=True, rules=[
+            rule([6, 42], 2, 1, 0, None, 1), rule([6, 7], 5, 365 * 86400, 0, 0, 2)])
+        now = datetime.now(timezone.utc)
+        watched = dict(firstValue=True, action='equals', secondValueName='boolean', secondValue=1, result=True)
+        last = dict(operator='AND', action='before', secondValue=(now - timedelta(days=365)).isoformat(),
+                    result=False)
+        section = dict(id=0, ruleResults=[watched, last])
+        stats = [dict(mediaServerId=KEPT, sectionResults=[section])]
+        path = DETAIL.replace('leaving', 'kept').replace(MOVIE, KEPT) + '&view=status'
+        with patch('requests.post') as compare:
+            for age in (60, 1):
+                played = now - timedelta(days=age)
+                last['firstValue'] = played.isoformat()
+                compare.return_value = setup.reply(dict(code=1, result=stats))
+                for client in (self.owner, self.member):
+                    status = client.get(path).text
+                    self.assertIn('Last viewed in Jellyfin', status)
+                    self.assertIn(played.isoformat(), status)
+                    self.assertIn((played + timedelta(days=365)).isoformat(), status)
+            for change in (dict(secondValue=0), dict(secondValue='1'), dict(secondValue=1.0),
+                           dict(secondValueName='number'), dict(firstValue=1), dict(result=False)):
+                section['ruleResults'] = [{**watched, **change}, last]
+                compare.return_value = setup.reply(dict(code=1, result=stats))
+                status = self.owner.get(path).text
+                self.assertIn('Kept indefinitely', status)
+                self.assertNotIn('Last viewed in Jellyfin', status)
+                self.assertNotIn('forecast-date', status)
+
     def test_invalid_poster_content_does_not_reach_the_browser(self):
         def invalid_image(method, url, **kwargs):
             response = self.respond(method, url, **kwargs)

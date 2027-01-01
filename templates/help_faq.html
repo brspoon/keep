@@ -64,6 +64,7 @@
             <details class="faq-question" id="faq-watch-threshold"><summary>How much do I need to watch?</summary><div class="faq-answer">
               {% if jellyfin %}
               <p>It depends on the rule. Keep can check whether Jellyfin marks a movie as watched, how many plays it recorded or when someone last watched. Open “Why is a title here?” above to see which rules apply to your library.</p>
+              <p>For a movie rule that uses Jellyfin’s last view date, another viewer’s watch can move the Leaving estimate for everyone who can see the movie. Marking it as watched in Jellyfin can also update that date. A partial play may leave the estimate unchanged.</p>
               {% else %}
               <p>When a library shows a watched percentage above, shorter plays don’t count toward that rule. Plex rules use Plex’s own history or watched status. Marking an episode played can change its status without adding a play to its history.</p>
               {% endif %}
