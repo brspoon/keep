@@ -57,7 +57,8 @@ async function check(browser, width, height, theme, motion) {
     .filter(a => a.effect.getTiming().iterations === 1).map(a => a.finished)));
   const open = async (kind, trigger) => {
     const button = page.locator('.card[data-kind="'+kind+'"] '+trigger).first();
-    await button.evaluate(node => node.scrollIntoView({block:'center'}));
+    await button.evaluate(node => node.scrollIntoView({block:'center', behavior:'instant'}));
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const before = await scroll(page);
     await Promise.all([request(/view=core/), button.click()]);
     await page.waitForSelector('.loading-details');
@@ -123,6 +124,17 @@ async function check(browser, width, height, theme, motion) {
       assert.deepEqual(await frame(page),long);
       await close(long);
       if (path === '/') {
+        // A quick status response without a countdown used to collapse an
+        // invisible placeholder above the disclosure before its first paint.
+        const series = await open('Series', '.title-details-trigger');
+        await Promise.all([request(/\/live$/), respond(pages.unscheduled)]);
+        const summary = '.details-season-disclosure summary';
+        const pendingRow = await rect(page, summary);
+        await respond(pages.facts);
+        await page.waitForSelector('.details-live-status[aria-busy="false"]', {state:'attached'});
+        assert.deepEqual(await rect(page, summary), pendingRow);
+        assert.equal(await page.locator('.details-facts').count(), 1);
+        await close(series);
         await page.evaluate(() => window.scrollTo({top: 0, behavior: 'instant'}));
         leaving = await rect(page, '#media-search');
         const firstLink = await rect(page, '.section-nav a:first-child');
@@ -221,6 +233,18 @@ async function check(browser, width, height, theme, motion) {
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.ok(Math.abs(await scroll(page) - saved) <= 1);
     assert.equal(await page.locator('#media-search').inputValue(), '2026');
+    await page.goto(origin + '/settings/general');
+    const copy = page.locator('#ka-current [data-copy]').first();
+    await copy.scrollIntoViewIfNeeded();
+    const address = await rect(page, '.keep-address');
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+      value:{writeText:async text => { window.copiedAddress = text; }}
+    }));
+    await copy.click();
+    await copy.locator('.ka-check').waitFor();
+    assert.equal(await page.evaluate(() => window.copiedAddress), 'http://keep.test:5000');
+    assert.equal(await page.locator('#ka-current [role="status"]').first().textContent(), 'Address copied.');
+    assert.deepEqual(await rect(page, '.keep-address'), address);
     assert.deepEqual(errors,[]);
     console.log(width,height,theme,motion,'Leaving, Kept and Library passed');
   } finally {

@@ -5,10 +5,7 @@
   {% if details.genres %}<p class="details-genres">{{ details.genres|join(' · ') }}</p>{% endif %}
   <p class="details-overview">{{ details.overview }}</p>
   {% if status_pending %}
-  <div class="details-live-status" data-status-url="{{ status_url }}" aria-busy="true" aria-live="polite">
-    <div class="details-facts">{% if details.runtime %}<span>{{ details.runtime }}</span>{% endif %}{% if title_status.state %}<span class="details-state-badge {{ title_status.state }}">{{ title_status.state|capitalize }}</span>{% endif %}</div>
-    <p class="details-muted" role="status">Checking Keep status…</p>
-  </div>
+  <div class="details-facts">{% if details.runtime %}<span>{{ details.runtime }}</span>{% endif %}{% if title_status.state %}<span class="details-state-badge {{ title_status.state }}">{{ title_status.state|capitalize }}</span>{% endif %}</div>
   {% else %}{% include 'title_details_status.html' %}{% endif %}
   {% if show_requests %}<section class="details-history" aria-label="Request history">
     <h3>Request history</h3>
@@ -27,6 +24,11 @@
       {% endfor %}
     </ul>
     </details>
+    {% endif %}
+    {% if status_pending %}
+    <div class="details-live-status" data-status-url="{{ status_url }}" aria-busy="true" aria-live="polite">
+      <p class="details-muted" role="status">Checking Keep status…</p>
+    </div>
     {% endif %}
   </div>
 </div>

@@ -41,6 +41,19 @@
 .ka-copy-line span { overflow-wrap:anywhere; user-select:all; -webkit-user-select:all; line-height:1.5; }
 .keep-address :is(#ka-current, #ka-form) .ka-copy-line button { min-width:44px; color:var(--muted); background:transparent; border-color:transparent; padding:0; }
 .ka-copy-line button svg { width:18px; height:18px; }
+.ka-copy-line button:not([data-copied]) .ka-check,
+.ka-copy-line button[data-copied] svg:not(.ka-check) { display:none; }
+.ka-copy-line button .ka-check {
+  color:var(--positive); background:var(--positive-surface); border-radius:50%;
+  width:26px; height:26px; padding:3px; box-sizing:border-box; stroke-width:2.5;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .ka-copy-line [data-copied] .ka-check path { stroke-dasharray:1; animation:ka-confirm .18s ease-out; }
+}
+@keyframes ka-confirm { from { stroke-dashoffset:1; } }
+.keep-address .ka-target small.ka-confirmed {
+  position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); margin:0;
+}
 .keep-address #ka-domain { flex:1; width:100%; min-width:0; background:var(--surface-2); cursor:text; font-size:16px; font-weight:400; min-height:48px; }
 #ka-domain[aria-invalid="true"] { border-color:var(--negative-border); }
 #ka-domain[hidden]+#ka-test { margin-top:14px; }

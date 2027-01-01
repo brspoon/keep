@@ -10,9 +10,9 @@
   background:#17191f; color:#f5f6f7; box-shadow:0 32px 100px #0009; overflow:clip;
 }
 .title-details-dialog::backdrop{background:#050609c9;backdrop-filter:blur(8px)}
-@media (prefers-reduced-motion:no-preference) {
-  dialog.title-details-dialog[open] { animation-name:backdrop-arrive; }
-}
+/* Fade only the backdrop. Cross-fading the card and its poster shows both
+   images through the dialog while details are arriving. */
+dialog.title-details-dialog[open] { animation:none; }
 .details-close { position:absolute; top:14px; right:14px; z-index:5; }
 .details-content {
   --details-gutter:32px; display:grid; height:100%;
@@ -53,7 +53,7 @@
 .details-seasons{list-style:none;margin:16px 0;padding:0}
 .details-seasons li{display:grid;gap:5px;padding:12px 0;border-top:1px solid #ffffff12;font-size:14px}
 .details-seasons span{color:#bfc3cc}
-.details-facts{display:flex;flex-wrap:wrap;align-items:center;gap:10px;color:#bfc3cc;font-size:13px;margin-bottom:16px}
+.details-facts{display:flex;flex-wrap:wrap;align-items:center;gap:10px;color:#bfc3cc;font-size:13px;margin-bottom:16px;min-height:30px}
 .details-keep-status{padding:5px 10px;border:1px solid #ffffff24;border-radius:99px}
 .details-season-disclosure{border-top:1px solid #ffffff18;margin-top:20px}
 .details-season-disclosure summary{list-style:none;display:flex;align-items:center;gap:10px;min-height:48px;cursor:pointer;font-weight:600;font-size:15px}

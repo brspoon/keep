@@ -91,6 +91,10 @@
       if (token !== generation || !dialog.open) return;
       const restoreFocus = retryControl && document.activeElement === retryControl;
       host.innerHTML = html;
+      // Keep the facts in place. Load optional information below the usable
+      // controls so a late or empty status cannot move Seasons under a tap.
+      const facts = host.querySelector('.details-facts');
+      if (facts) host.parentElement.querySelector(':scope > .details-facts')?.replaceWith(facts);
       localizeDetails(host);
       host.setAttribute('aria-busy', 'false');
       if (restoreFocus) { host.tabIndex = -1; host.focus({preventScroll:true}); }
@@ -109,6 +113,9 @@
       });
       const restoreFocus = retryControl && document.activeElement === retryControl;
       host.replaceChildren(status, retry);
+      // Keep failures and their retry control next to the facts, even when
+      // the viewer has a long request history or an expanded season list.
+      content.querySelector('.details-facts')?.after(host);
       if (restoreFocus) retry.focus({preventScroll:true});
     }
   }

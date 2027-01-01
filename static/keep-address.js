@@ -109,29 +109,40 @@
   }
 
   for (const button of root.querySelectorAll('[data-copy]')) {
+    let timeout, attempt = 0;
     button.addEventListener('click', async () => {
+      const current = ++attempt;
       const value = button.previousElementSibling;
       const feedback = button.parentElement.nextElementSibling;
+      let copied = false;
+      clearTimeout(timeout);
+      feedback.textContent = '';
       try {
         await navigator.clipboard.writeText(value.textContent);
-        feedback.textContent = 'Copied';
+        copied = true;
       } catch {
+        if (current !== attempt) return;
         const selection = window.getSelection();
-        selection.selectAllChildren(value);
-        let copied = false;
         try {
+          selection.selectAllChildren(value);
           copied = selection.toString() === value.textContent && document.execCommand('copy');
         } catch { /* Leave the address selected for manual copying. */ }
-        if (copied) {
-          selection.removeAllRanges();
-          feedback.textContent = 'Copied';
-        } else {
-          const shortcut = /Mac/.test(navigator.platform) ? '⌘C' : 'Ctrl+C';
-          feedback.textContent = matchMedia('(pointer: coarse)').matches
-            ? 'Touch and hold the address to copy it.' : 'Press ' + shortcut + ' to copy.';
-        }
+        if (copied) selection.removeAllRanges();
       }
-      setTimeout(() => { feedback.textContent = ''; }, 4000);
+      if (current !== attempt) return;
+      button.toggleAttribute('data-copied', copied);
+      feedback.classList.toggle('ka-confirmed', copied);
+      if (copied) {
+        feedback.textContent = 'Address copied.';
+      } else {
+        const shortcut = /Mac/.test(navigator.platform) ? '⌘C' : 'Ctrl+C';
+        feedback.textContent = matchMedia('(pointer: coarse)').matches
+          ? 'Touch and hold the address to copy it.' : 'Press ' + shortcut + ' to copy.';
+      }
+      timeout = setTimeout(() => {
+        button.removeAttribute('data-copied');
+        feedback.textContent = '';
+      }, copied ? 1800 : 4000);
     });
   }
 
