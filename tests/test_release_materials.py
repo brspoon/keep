@@ -79,6 +79,14 @@ class ReleaseMaterialsTests(unittest.TestCase):
             self.assertEqual(identity['evidence_layout'], materials.EVIDENCE_LAYOUT)
             self.assertNotIn(f'maintenance-native-{arch}.json', {row['path'] for row in identity['evidence']})
 
+    def test_manual_dispatch_requires_validation_provenance_even_without_run_id(self):
+        rows, bodies = self.verify_fixture()
+        with chdir(self.root), patch.dict(os.environ, {'GITHUB_EVENT_NAME': 'workflow_dispatch'}), \
+             patch.object(materials, 'api', return_value=rows), \
+             patch.object(materials, 'asset_body', side_effect=lambda asset: bodies[asset['name']]):
+            with self.assertRaisesRegex(ValueError, 'Durable evidence inventory is incomplete'):
+                materials.verify_identities(self.VERSION, {'id': 88})
+
     def test_historical_evidence_remains_hash_bound_without_deleted_helper_source(self):
         rows, bodies = self.verify_fixture(legacy=True)
         originals = dict(bodies)
@@ -174,6 +182,9 @@ class ReleaseMaterialsTests(unittest.TestCase):
         self.distribution.mkdir()
         (self.root / 'VERSION').write_text(self.VERSION + '\n')
         self.environ = patch.dict(os.environ, {
+            # Default fixtures model a push, regardless of how the test suite was launched.
+            'GITHUB_EVENT_NAME': 'push',
+            'KEEP_VALIDATION_RUN_ID': '',
             'GITHUB_SHA': self.REVISION,
             'GITHUB_REPOSITORY': 'brspoon/keep',
             'GITHUB_TOKEN': 'test-token',
