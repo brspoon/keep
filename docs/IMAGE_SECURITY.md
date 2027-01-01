@@ -116,9 +116,12 @@ replacement library from the original upstream archive, so both fixes
 and the follow-up still belong in the patch manifest. Both vendor patches
 are retained with the matching Alpine recipe.
 
-Grype checks the installed `sqlite-libs` 3.55.0-r1 package record.
-The [review](image-exceptions.json) covers CVE-2026-152923 and
-CVE-2026-154739 through CVE-2026-154742. It expires at the end of
+Both native Grype scans cleared CVE-2026-154739 and CVE-2026-154740 on
+January 1, 2027. The patches remain in the build. A new match for either
+issue will block publication until it is reviewed.
+
+The remaining SQLite [review](image-exceptions.json) covers CVE-2026-152923,
+CVE-2026-154741 and CVE-2026-154742 for `sqlite-libs` 3.55.0-r1. It expires at the end of
 January 13, 2027 UTC. It requires exact per-platform r1 matches,
 the corresponding commits, image identity and qualified replacement
 library. Native checks verify the loaded library and exercise FTS5 prefix
